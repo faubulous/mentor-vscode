@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { renderWebview } from '@src/utilities/mocks/webview-test-utils';
+import { chooseMenuItem, renderWebview, runCommand } from '@src/utilities/mocks/webview-test-utils';
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
 import { createResourceListItem } from '@src/utilities/mocks/resource-list-item-fixtures';
 import { RDFS } from '@faubulous/mentor-rdf';
@@ -55,9 +55,7 @@ describe('ResourceCard', () => {
 		expect(container.querySelector('.resource-card-types')?.textContent).toBe('Class, Named individual');
 
 		await userEvent.click(screen.getByRole('button', { name: TREE.subject.value }));
-		await act(async () => {
-			container.querySelector('.resource-card-menu vscode-context-menu')!.dispatchEvent(new CustomEvent('vsc-context-menu-select', { detail: { value: 'reveal' } }));
-		});
+		await chooseMenuItem(container.querySelector<HTMLElement>('.resource-card-menu > .icon-button')!, 'Reveal in Editor');
 
 		expect(onOpenExternal).toHaveBeenCalledWith(TREE.subject.value);
 		expect(onRevealInTextEditor).toHaveBeenCalledWith({ line: 4, character: 0 });
@@ -111,54 +109,57 @@ describe('ResourceCard', () => {
 		expect(screen.getByRole('button', { name: 'Collapse all nested' })).toBeTruthy();
 	});
 
-	it('leaves out the description, the usage count and Reveal in Editor of a resource without them', () => {
+	it('leaves out the description, the usage count and Reveal in Editor of a resource without them', async () => {
 		const { container } = renderCard({ onRevealInTextEditor: vi.fn() }, false, createResourceListItem('Bare'));
-		const menu = container.querySelector('.resource-card-menu vscode-context-menu') as HTMLElement & { data?: { value?: string }[] };
 
 		expect(container.querySelector('.resource-card-description')).toBeNull();
 		expect(container.querySelector('.card-usage')).toBeNull();
-		expect(menu.data?.map(item => item.value)).not.toContain('reveal');
+
+		await act(async () => fireEvent.click(container.querySelector<HTMLElement>('.resource-card-menu > .icon-button')!));
+
+		expect(within(document.querySelector<HTMLElement>('.form-menu')!).queryByRole('menuitem', { name: 'Reveal in Editor', hidden: true })).toBeNull();
 	});
 
-	it('opens its ⋯ menu on a right-click on the card, and leaves a right-click in a row to the menu of the row', () => {
+	it('opens its ⋯ menu on a right-click on the card, and leaves a right-click in a row to the menu of the row', async () => {
 		const { container } = renderCard({ readOnly: false, onSetPin: vi.fn(), pinScopes: ['user'] }, true, { ...TREE, pins: [] });
-		const menu = container.querySelector('.resource-card-menu vscode-context-menu') as HTMLElement & { show?: boolean };
 		const row = Array.from(container.querySelectorAll<HTMLElement>('.statement-line')).find(line => line.querySelector('.row-menu'))!;
-		const rowMenu = row.querySelector('.row-menu vscode-context-menu') as HTMLElement & { show?: boolean };
 
-		fireEvent.contextMenu(row);
+		await act(async () => fireEvent.contextMenu(row));
 
-		expect(rowMenu.show).toBe(true);
-		expect(menu.show).not.toBe(true);
+		expect(Array.from(document.querySelectorAll('.form-menu')).map(menu => menu.getAttribute('aria-label'))).toEqual([`Actions for ${row.getAttribute('aria-label')}`]);
 
-		fireEvent.contextMenu(container.querySelector('.resource-card-title-bar')!);
+		await act(async () => fireEvent.contextMenu(container.querySelector('.resource-card-title-bar')!));
 
-		expect(menu.show).toBe(true);
+		expect(Array.from(document.querySelectorAll('.form-menu')).map(menu => menu.getAttribute('aria-label'))).toEqual(['Actions for the resource']);
 	});
 
-	it('opens its ⋯ menu at the pointer on a right-click, and under the ⋯ button on a click on it', () => {
+	it('opens its ⋯ menu at the pointer on a right-click, and under the ⋯ button on a click on it, which closes it again', async () => {
 		const { container } = renderCard({ readOnly: false }, true, { ...TREE, pins: [] });
-		const menu = container.querySelector('.resource-card-menu vscode-context-menu') as HTMLElement & { show?: boolean };
+		const button = container.querySelector<HTMLElement>('.resource-card-menu > .icon-button')!;
+		const menu = (): HTMLElement | null => document.querySelector<HTMLElement>('.form-menu');
 
-		fireEvent.contextMenu(container.querySelector('.resource-card-title-bar')!, { clientX: 40, clientY: 25 });
+		await act(async () => fireEvent.contextMenu(container.querySelector('.resource-card-title-bar')!, { clientX: 40, clientY: 25 }));
 
-		expect(menu.style.left).toBe('40px');
-		expect(menu.style.top).toBe('25px');
+		expect(menu()?.style.left).toBe('40px');
+		expect(menu()?.style.top).toBe('25px');
 
-		fireEvent.click(container.querySelector('.resource-card-menu .icon-button')!);
-		fireEvent.click(container.querySelector('.resource-card-menu .icon-button')!);
+		await act(async () => fireEvent.keyDown(menu()!, { key: 'Escape' }));
+		await act(async () => fireEvent.click(button));
 
-		expect(menu.show).toBe(true);
-		expect(menu.style.left).toBe('');
-		expect(menu.style.top).toBe('');
+		expect(menu()?.classList.contains('is-at-point')).toBe(false);
+		expect(menu()?.style.left).toBe('');
+
+		await act(async () => fireEvent.click(button));
+
+		expect(menu()).toBeNull();
 	});
 
-	it('removes the card by Ctrl+Shift+K from its title bar, and not from a row', async () => {
+	it('removes the card by its command from its title bar, and the row instead from a row', async () => {
 		const onRemoveResource = vi.fn();
 		const { container } = renderCard({ readOnly: false, onRemoveResource }, true);
 
-		fireEvent.keyDown(container.querySelector('.resource-card-title-bar button')!, { key: 'K', ctrlKey: true, shiftKey: true });
-		fireEvent.keyDown(container.querySelector('.statement-line')!, { key: 'K', ctrlKey: true, shiftKey: true });
+		await runCommand('remove', container.querySelector('.resource-card-title-bar button'));
+		await runCommand('remove', container.querySelector('.statement-line'));
 
 		expect(onRemoveResource.mock.calls).toEqual([[TREE.subject]]);
 	});
@@ -182,5 +183,22 @@ describe('ResourceCard', () => {
 
 		expect(container.querySelector('.statement-list')).toBeNull();
 	});
-});
 
+	it('collapses by its command from anywhere in it, moving the focus to its chevron, which is a Tab stop only while the card is collapsed', async () => {
+		const { container, onToggle } = renderCard({}, true);
+
+		expect(within(container.querySelector<HTMLElement>('.resource-card-title-bar')!).getByRole('button', { name: 'Collapse' }).tabIndex).toBe(-1);
+
+		await runCommand('collapseCard', container.querySelector('.statement-line'));
+
+		expect(onToggle).toHaveBeenCalledWith(TREE.subject);
+		expect(document.activeElement).toBe(container.querySelector('.resource-card-chevron'));
+	});
+
+	it('keeps the collapsed label row and the pinned fields out of the order of Tab, which stops at the chevron', () => {
+		const { container } = renderCard();
+
+		expect(container.querySelector<HTMLElement>('.resource-card-header')!.tabIndex).toBe(-1);
+		expect(container.querySelector<HTMLElement>('.resource-card-chevron')!.tabIndex).toBe(0);
+	});
+});

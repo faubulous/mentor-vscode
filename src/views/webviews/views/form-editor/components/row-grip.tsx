@@ -34,7 +34,7 @@ export interface RowGripProps {
 /**
  * The grip of a row, shown in the gutter before the row while the pointer or the focus is in the
  * row: dragging it moves the row among the rows of its card, and ↑ and ↓ on the focused grip move
- * the row one place.
+ * the row one place. It is no Tab stop, as Alt+↑ and Alt+↓ move the row from any of its fields.
  * @param props The row and how it moves.
  * @returns The grip.
  */
@@ -55,6 +55,7 @@ export function RowGrip({ label, onMoveUp, onMoveDown, onDragStart, onDragEnd }:
 		<button
 			type="button"
 			className="icon-button row-grip"
+			tabIndex={-1}
 			aria-label={`Move ${label}`}
 			title="Drag to move, or press ↑ or ↓"
 			draggable

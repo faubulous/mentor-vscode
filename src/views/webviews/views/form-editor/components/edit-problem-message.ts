@@ -22,6 +22,12 @@ export function getEditProblemMessage(problem: EditProblem): string {
 			return 'The resource does not carry this predicate any more.';
 		case 'predicateTaken':
 			return 'The resource already carries this predicate.';
+		case 'resourceTaken':
+			return 'The document describes a resource with this IRI already.';
+		case 'resourceWithoutTypes':
+			return 'A new resource needs a type.';
+		case 'notMovable':
+			return 'This cannot move there: it is written in more than one place, or other text stands next to it.';
 		case 'lastStatements':
 			return 'These are the last statements about the resource. Delete the resource to remove it.';
 		case 'duplicateValue':

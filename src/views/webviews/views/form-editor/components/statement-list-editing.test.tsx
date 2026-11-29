@@ -1,15 +1,15 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
 import { act, createEvent, fireEvent, screen, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { RDF, RDFS, XSD } from '@faubulous/mentor-rdf';
 import { createEditingHostStub, EditingHostStub } from '@src/utilities/mocks/editing-host-fixtures';
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
 import { EXAMPLE_NAMESPACE, TEST_NAMESPACES, TEST_SUBJECT, createIriView, createLiteralView, createProperty, createSampleCardBody, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
-import { renderWebview, typeInto } from '@src/utilities/mocks/webview-test-utils';
+import { renderWebview, runCommand, typeInto } from '@src/utilities/mocks/webview-test-utils';
 import { PredicateData, ResourceCardBodyData } from '../form-editor-model';
 import { EditingController } from '../state/editing-controller';
 import { FormEditorContext, FormEditorContextValue } from '../state/form-editor-context';
+import { getCommentEditingLabel } from './comment-field';
 import { StatementList } from './statement-list';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 
@@ -84,10 +84,19 @@ function withValues(index: number, values: PredicateData['values']): ResourceCar
 }
 
 /**
+ * Press the Add property row that ends the card.
+ */
+async function addProperty(): Promise<void> {
+	await act(async () => {
+		fireEvent.click(screen.getByRole('button', { name: 'Add property' }));
+	});
+}
+
+/**
  * Open a row for a new statement with Add property, type a statement into it and leave it.
  */
 async function typeNewStatement(predicate: string, value: string): Promise<void> {
-	await userEvent.click(screen.getByRole('button', { name: 'Add property' }));
+	await addProperty();
 
 	const row = rows()[rows().length - 1];
 
@@ -98,11 +107,11 @@ async function typeNewStatement(predicate: string, value: string): Promise<void>
 }
 
 describe('StatementList, edited', () => {
-	it('shows each statement as fields, and the link that adds a property after them', () => {
+	it('shows each statement as fields, ended by the Add property row', () => {
 		renderList();
 
 		expect(rowLabels()).toEqual(['rdf:type', 'rdfs:label', 'rdfs:subClassOf']);
-		expect(screen.getByRole('button', { name: 'Add property' })).toBeTruthy();
+		expect(screen.getByRole('button', { name: 'Add property' }).classList.contains('add-property-row')).toBe(true);
 		expect((within(rows()[1]).getByLabelText('Value 1') as HTMLInputElement).value).toBe('Tree');
 		expect(within(rows()[1]).getByText('en', { selector: '.literal-field-annotation' })).toBeTruthy();
 		expect(within(rows()[1]).getByRole('button', { name: 'en' }).classList.contains('statement-predicate-annotation')).toBe(true);
@@ -300,27 +309,78 @@ describe('StatementList, edited', () => {
 	it('opens a row for a new statement with Add property, and closes it when it is left empty', async () => {
 		renderList();
 
-		await userEvent.click(screen.getByRole('button', { name: 'Add property' }));
+		await addProperty();
 
 		const row = rows()[3];
 
 		expect(row.getAttribute('aria-label')).toBe('New statement');
-		expect(screen.queryByRole('button', { name: 'Add property' })).toBeNull();
 
 		await leave(row);
 
 		expect(rowLabels()).toEqual(['rdf:type', 'rdfs:label', 'rdfs:subClassOf']);
-		expect(screen.getByRole('button', { name: 'Add property' })).toBeTruthy();
 	});
 
-	it('writes a new statement typed into its row, keeps the row editable until the host shows it, and offers Add property again', async () => {
+	it('opens a row for a new statement above a row, and writes it before that predicate', async () => {
+		const { host } = renderList();
+
+		await runCommand('insertPropertyAbove', within(rows()[1]).getByLabelText('Value 1'));
+
+		expect(rowLabels()).toEqual(['rdf:type', 'New statement', 'rdfs:label', 'rdfs:subClassOf']);
+
+		const row = rows()[1];
+
+		typeInto(within(row).getByLabelText('Predicate'), 'rdfs:comment');
+		fireEvent.focusOut(within(row).getByLabelText('Predicate'), { relatedTarget: within(row).getByLabelText('New value') });
+		typeInto(within(row).getByLabelText('New value'), 'A tree');
+		await leave(row);
+
+		expect(host.submitted[0].operations).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.comment, values: [{ kind: 'term', term: RdfDataFactory.literal('A tree') }], position: { target: RDFS.label, placement: 'before' } }]);
+	});
+
+	it('turns a row for a new statement into the comment of the row under it when # is typed first into its predicate', async () => {
+		renderList();
+
+		await runCommand('insertPropertyAbove', within(rows()[1]).getByLabelText('Value 1'));
+		await act(async () => {
+			fireEvent.keyDown(within(rows()[1]).getByLabelText('Predicate'), { key: '#' });
+		});
+
+		const field = screen.getByLabelText(getCommentEditingLabel('Comment on the property'));
+
+		expect(document.activeElement).toBe(field);
+		expect(field.closest('.statement-line')?.getAttribute('aria-label')).toBe('rdfs:label');
+	});
+
+	it('opens the comment above a row, and the comment at the end of the card from a new last row turned into a comment', async () => {
+		const { host } = renderList();
+
+		await runCommand('insertCommentAbove', within(rows()[1]).getByLabelText('Predicate'));
+
+		expect(screen.getByLabelText(getCommentEditingLabel('Comment on the property')).closest('.statement-line')?.getAttribute('aria-label')).toBe('rdfs:label');
+
+		await act(async () => fireEvent.blur(screen.getByLabelText(getCommentEditingLabel('Comment on the property'))));
+		await addProperty();
+		await act(async () => {
+			fireEvent.keyDown(within(rows()[3]).getByLabelText('Predicate'), { key: '#' });
+		});
+
+		const end = screen.getByLabelText(getCommentEditingLabel('Comment at the end'));
+
+		await act(async () => {
+			fireEvent.change(end, { target: { value: 'the end' } });
+			fireEvent.blur(end);
+		});
+
+		expect(host.submitted[0].operations).toEqual([{ op: 'setComment', at: { kind: 'end', subject: TEST_SUBJECT }, lines: ['the end'] }]);
+	});
+
+	it('writes a new statement typed into its row, and keeps the row editable until the host shows it', async () => {
 		const { host, deliver } = renderList();
 
 		await typeNewStatement('rdfs:comment', 'A tree');
 
 		expect(host.submitted[0].operations).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.comment, values: [{ kind: 'term', term: RdfDataFactory.literal('A tree') }] }]);
 		expect(rowLabels()).toEqual(['rdf:type', 'rdfs:label', 'rdfs:subClassOf', 'New statement']);
-		expect(screen.getByRole('button', { name: 'Add property' })).toBeTruthy();
 
 		const submitted = rows()[3];
 
@@ -575,9 +635,140 @@ describe('StatementList, moving rows', () => {
 	it('has no grip in a row of a new statement', async () => {
 		renderList();
 
-		await userEvent.click(screen.getByRole('button', { name: 'Add property' }));
+		await addProperty();
 
 		expect(within(rows()[3]).queryByRole('button', { name: /^Move / })).toBeNull();
 		expect(rows().slice(0, 3).every(row => within(row).queryByRole('button', { name: /^Move / }) !== null)).toBe(true);
+	});
+});
+
+describe('StatementList, by its commands', () => {
+	/**
+	 * A card of three rows of literals, whose fields take the focus in jsdom.
+	 */
+	const LITERALS = withAnchors(createTestCardBody(['rdfs:label', 'rdfs:comment', 'ex:note'].map(predicate => createProperty(predicate, [createLiteralView(`${predicate} text`)]))));
+
+	/**
+	 * Put the focus into the text of a literal of a row.
+	 * @param row The row.
+	 * @returns The text.
+	 */
+	async function focusLiteral(row: HTMLElement): Promise<HTMLElement> {
+		const field = within(row).getByLabelText('Value 1');
+
+		await act(async () => field.focus());
+
+		return field;
+	}
+
+	it('inserts a row below and above a row, written next to it, with the focus in its predicate', async () => {
+		const { host } = renderList();
+
+		await runCommand('insertPropertyBelow', await focusLiteral(rows()[1]));
+
+		expect(rowLabels()).toEqual(['rdf:type', 'rdfs:label', 'New statement', 'rdfs:subClassOf']);
+		expect(document.activeElement?.closest('.statement-line')).toBe(rows()[2]);
+		expect(document.activeElement?.closest('.statement-predicate')).not.toBeNull();
+
+		const row = rows()[2];
+
+		typeInto(within(row).getByLabelText('Predicate'), 'rdfs:comment');
+		fireEvent.focusOut(within(row).getByLabelText('Predicate'), { relatedTarget: within(row).getByLabelText('New value') });
+		typeInto(within(row).getByLabelText('New value'), 'A tree');
+		await leave(row);
+
+		expect(host.submitted[0].operations[0]).toMatchObject({ op: 'setValues', predicate: RDFS.comment, position: { target: RDFS.subClassOf, placement: 'before' } });
+	});
+
+	it('gives up a row just inserted on Escape and returns the focus to where it was asked for', async () => {
+		const { host } = renderList();
+		const field = await focusLiteral(rows()[1]);
+
+		await runCommand('insertPropertyAbove', field);
+
+		expect(rowLabels()).toEqual(['rdf:type', 'New statement', 'rdfs:label', 'rdfs:subClassOf']);
+
+		await act(async () => {
+			fireEvent.keyDown(within(rows()[1]).getByLabelText('Predicate'), { key: 'Escape' });
+		});
+
+		expect(rowLabels()).toEqual(['rdf:type', 'rdfs:label', 'rdfs:subClassOf']);
+		expect(document.activeElement).toBe(field);
+		expect(host.submitted).toEqual([]);
+	});
+
+	it('moves the focus between the rows in the same column, and past the last row to Add property and back', async () => {
+		renderList(LITERALS);
+
+		const addProperty = screen.getByRole('button', { name: 'Add property' });
+
+		await runCommand('focusNextRow', await focusLiteral(rows()[1]));
+
+		expect(document.activeElement).toBe(within(rows()[2]).getByLabelText('Value 1'));
+
+		await runCommand('focusNextRow');
+
+		expect(document.activeElement).toBe(addProperty);
+
+		await runCommand('focusPreviousRow');
+
+		expect(document.activeElement).toBe(within(rows()[2]).getByLabelText('Value 1'));
+
+		await runCommand('renameProperty');
+		await runCommand('focusPreviousRow');
+
+		expect(document.activeElement).toBe(within(rows()[1]).getByLabelText('Predicate'));
+	});
+
+	it('appends a row from the Add property row by the key of an insert', async () => {
+		renderList();
+
+		await act(async () => screen.getByRole('button', { name: 'Add property' }).focus());
+		await runCommand('insertPropertyBelow');
+
+		expect(rowLabels()).toEqual(['rdf:type', 'rdfs:label', 'rdfs:subClassOf', 'New statement']);
+	});
+
+	it('removes the row the focus is in and moves the focus to the row after it, else to the one before it', async () => {
+		const { host } = renderList(LITERALS);
+		const [, comment, note] = rows();
+
+		await runCommand('remove', await focusLiteral(comment));
+
+		expect(host.submitted[0].operations).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.comment, values: [] }]);
+		expect(document.activeElement).toBe(within(note).getByLabelText('Value 1'));
+
+		await runCommand('remove', document.activeElement);
+
+		expect(document.activeElement?.closest('.statement-line')).toBe(rows()[0]);
+	});
+
+	it('opens the predicate of the row for renaming, and keeps a move of the first row up from its card', async () => {
+		renderList();
+
+		const field = await focusLiteral(rows()[1]);
+
+		await runCommand('renameProperty', field);
+
+		expect(document.activeElement).toBe(within(rows()[1]).getByLabelText('Predicate'));
+		expect(await runCommand('moveUp', within(rows()[0]).getByLabelText('Predicate'))).toBe(true);
+	});
+
+	it('lists the insert, rename, move and removal of a row in its ⋮ menu, with their keys', async () => {
+		renderList();
+
+		await act(async () => fireEvent.click(within(rows()[1]).getByRole('button', { name: 'More actions for rdfs:label' })));
+
+		const items = Array.from(document.querySelectorAll('.form-menu-item')).map(item => `${item.querySelector('.form-menu-label')?.textContent} ${item.querySelector('.form-menu-key')?.textContent ?? ''}`.trim());
+
+		expect(items).toEqual([
+			'Insert property above Ctrl+Shift+Enter',
+			'Insert property below Ctrl+Enter',
+			'Add comment above Ctrl+/',
+			'Rename property F2',
+			'Move up Alt+↑',
+			'Move down Alt+↓',
+			'Remove property Ctrl+Shift+K'
+		]);
 	});
 });

@@ -3,6 +3,7 @@ import { PredicateData, TermData } from '../form-editor-model';
 import { splitInferredValues } from '@src/services/resource/inferred-statements';
 import { TypedTermReader } from '../services/statement/typed-term-reader';
 import { IEditingController } from './editing-controller.interface';
+import { PropertyPosition } from './property-position';
 import { StatementDraft } from './statement-draft';
 import { StatementRowData } from './statement-row-data';
 import { StatementRowEditor } from './statement-row-editor';
@@ -132,6 +133,8 @@ export class StatementRows implements StatementRowOwner {
 
 	private _leadingPlaceholder?: StatementRowEditor;
 
+	private readonly _positions = new Map<StatementRowEditor, PropertyPosition>();
+
 	/**
 	 * Create the rows of a card.
 	 * @param _editing Writes the rows.
@@ -222,8 +225,10 @@ export class StatementRows implements StatementRowOwner {
 		this._editors = this._editors.filter(editor => !unmatched.has(editor) || editor.isNew);
 
 		for (const editor of this._editors.filter(current => current.isNew && current !== this._leadingPlaceholder)) {
-			editor.deliver({ ...data, property: undefined, predicateText: editor.state.predicateText });
-			entries.push({ key: `row-${editor.id}`, editor });
+			const position = this._positions.get(editor);
+
+			editor.deliver({ ...data, property: undefined, predicateText: editor.state.predicateText, position });
+			_insertAt(entries, { key: `row-${editor.id}`, editor }, position);
 		}
 
 		if (this._options.leadingRow) {
@@ -247,6 +252,7 @@ export class StatementRows implements StatementRowOwner {
 
 	merged(row: StatementRowEditor): void {
 		this._editors = this._editors.filter(editor => editor !== row);
+		this._positions.delete(row);
 
 		if (row === this._leadingPlaceholder) {
 			this._leadingPlaceholder = undefined;
@@ -262,18 +268,33 @@ export class StatementRows implements StatementRowOwner {
 	}
 
 	/**
-	 * Open a row for a new statement after the others, or find the one that is open, as Add
-	 * property does.
+	 * Open a row for a new statement next to the row of another predicate, or after the others, as
+	 * the insert gaps between the rows do; or find the one that is open, which moves there while
+	 * nothing is typed into it.
+	 * @param position Where the row stands, and its statement is written; after the others when
+	 * absent.
 	 * @returns The row, or `undefined` before the card rendered its rows.
 	 */
-	addRow(): StatementRowEditor | undefined {
+	addRow(position?: PropertyPosition): StatementRowEditor | undefined {
 		const open = this._editors.find(editor => editor.isOpen && editor !== this._leadingPlaceholder);
 
-		if (open || !this._data) {
+		if (!this._data || (open && !open.isBlank)) {
 			return open;
 		}
 
-		const editor = this._create({ ...this._data, property: undefined, predicateText: '' });
+		const known = open && this._positions.get(open);
+
+		if (open && known?.target === position?.target && known?.placement === position?.placement) {
+			return open;
+		}
+
+		const editor = open ?? this._create({ ...this._data, property: undefined, predicateText: '' });
+
+		if (position) {
+			this._positions.set(editor, position);
+		} else {
+			this._positions.delete(editor);
+		}
 
 		this._notify();
 
@@ -348,5 +369,22 @@ export class StatementRows implements StatementRowOwner {
 		for (const listener of this._listeners) {
 			listener();
 		}
+	}
+}
+
+/**
+ * Put a row for a new statement among the rows: next to the row of the predicate a position names,
+ * else after the others.
+ * @param entries The rows.
+ * @param entry The row to put.
+ * @param position Where it stands.
+ */
+function _insertAt(entries: StatementRowEntry[], entry: StatementRowEntry, position: PropertyPosition | undefined): void {
+	const index = position ? entries.findIndex(candidate => candidate.property?.predicate.term.value === position.target) : -1;
+
+	if (index < 0) {
+		entries.push(entry);
+	} else {
+		entries.splice(position!.placement === 'after' ? index + 1 : index, 0, entry);
 	}
 }

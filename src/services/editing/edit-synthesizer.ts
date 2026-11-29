@@ -4,6 +4,7 @@ import { EditOperation } from './edit-operation';
 import { EditPlan, mergePlans } from './edit-plan';
 import { EditRejection, EditRejectionError } from './edit-rejection';
 import { LocalStyleDetector } from './local-style-detector';
+import { BlockMoveOperations } from './operations/block-move-operations';
 import { CommentOperations } from './operations/comment-operations';
 import { DeclarePrefixOperation, PrefixOperations } from './operations/prefix-operations';
 import { PropertyOperations } from './operations/property-operations';
@@ -95,10 +96,16 @@ export class EditSynthesizer {
 				return new PropertyOperations(context).moveProperty(operation);
 			case 'removeResource':
 				return new ResourceOperations(context).removeResource(operation);
+			case 'addResource':
+				return new ResourceOperations(context).addResource(operation);
 			case 'setComment':
 				return new CommentOperations(context).setComment(operation);
 			case 'addComment':
 				return new CommentOperations(context).addComment(operation);
+			case 'moveResource':
+				return new BlockMoveOperations(context).moveResource(operation);
+			case 'moveComment':
+				return new BlockMoveOperations(context).moveComment(operation);
 			default:
 				throw new EditRejectionError({ kind: 'unsupportedOperation', op: (operation as { op: string }).op });
 		}

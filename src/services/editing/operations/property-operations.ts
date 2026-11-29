@@ -3,6 +3,7 @@ import { BlankNode, NamedNode } from '@rdfjs/types';
 import { EditPlan, createPlan, netExpectedChanges } from '../edit-plan';
 import { EditRejectionError } from '../edit-rejection';
 import { PredicateGroup, SubjectBlock } from '../statement-model';
+import { NewPropertyPlace } from './new-property-place';
 import { PropertyOrderWriter } from './property-order-writer';
 import { ValueOperations } from './value-operations';
 import { StatementLocator } from '../statement-locator';
@@ -44,20 +45,53 @@ export class PropertyOperations {
 	}
 
 	/**
-	 * Add a statement with a predicate the subject does not carry yet, after the last predicate of a
-	 * block. A nested block written on one line stays on one line; anything else puts the predicate
-	 * on a line of its own, indented like its neighbours. A predicate the subject already carries is
-	 * handled by the value operations, which append to its list instead.
-	 * @param block The block to write the statement into.
+	 * Where a predicate the subject does not carry yet is written: next to the predicate a position
+	 * names, before its first group or after its last, in the block of that group; else after the
+	 * last predicate of the block {@link newPropertyBlock} names.
+	 * @param subject The subject.
+	 * @param position The predicate the new one is written next to, and on which side.
+	 * @returns The place.
+	 * @throws {EditRejectionError} If the subject has no block in the document.
+	 */
+	newPropertyPlace(subject: NamedNode | BlankNode, position?: { target: string; placement: 'before' | 'after' }): NewPropertyPlace {
+		const found = position ? this._groupsOf(subject, position.target) : [];
+
+		if (!position || found.length === 0) {
+			return { block: this.newPropertyBlock(subject) };
+		}
+
+		if (position.placement === 'before') {
+			return { block: found[0].block, before: found[0].group };
+		}
+
+		const { block, group } = found[found.length - 1];
+
+		return { block, before: block.groups[block.groups.indexOf(group) + 1] };
+	}
+
+	/**
+	 * Add a statement with a predicate the subject does not carry yet: before a group of a block,
+	 * above the comments of that group, or after the last predicate of the block. A nested block
+	 * written on one line stays on one line; anything else puts the predicate on a line of its own,
+	 * indented like its neighbours. A predicate the subject already carries is handled by the value
+	 * operations, which append to its list instead.
+	 * @param place Where the statement is written.
 	 * @param predicateIri The IRI of the predicate.
 	 * @param written The values as they are to appear in the text.
 	 * @returns The edit inserting the statement.
 	 */
-	newProperty(block: SubjectBlock, predicateIri: string, written: string): TextEditSpec {
+	newProperty(place: NewPropertyPlace, predicateIri: string, written: string): TextEditSpec {
 		const predicate = this._context.writer.writePredicate(predicateIri);
-		const separator = this._separator(block);
+		const { block, before } = place;
 
-		return { start: block.end, end: block.end, newText: `${separator}${predicate} ${written}` };
+		if (!before) {
+			return { start: block.end, end: block.end, newText: `${this._separator(block)}${predicate} ${written}` };
+		}
+
+		const start = before.leadingComments[0]?.startOffset ?? before.start;
+		const separator = this._separator(block).trimStart();
+
+		return { start, end: start, newText: `${predicate} ${written} ${separator}` };
 	}
 
 	/**
@@ -189,21 +223,22 @@ export class PropertyOperations {
 	 * Find the groups of a predicate across the blocks of a subject, in document order.
 	 * @param subject The subject whose groups to find.
 	 * @param predicate The predicate of the groups.
+	 * @returns The groups with the blocks holding them, none where the subject does not carry it.
+	 */
+	private _groupsOf(subject: NamedNode | BlankNode, predicate: string): { block: SubjectBlock; group: PredicateGroup }[] {
+		return new StatementLocator(this._context.model).blocksOf(subject).flatMap(block =>
+			block.groups.filter(group => group.predicateIri === predicate).map(group => ({ block, group })));
+	}
+
+	/**
+	 * Find the groups of a predicate across the blocks of a subject, in document order.
+	 * @param subject The subject whose groups to find.
+	 * @param predicate The predicate of the groups.
 	 * @returns The groups with the blocks holding them.
 	 * @throws {EditRejectionError} If the subject does not carry the predicate.
 	 */
 	findPredicateGroups(subject: NamedNode | BlankNode, predicate: string): { block: SubjectBlock; group: PredicateGroup }[] {
-		const context = this._context;
-
-		const found: { block: SubjectBlock; group: PredicateGroup }[] = [];
-
-		for (const block of new StatementLocator(context.model).blocksOf(subject)) {
-			for (const group of block.groups) {
-				if (group.predicateIri === predicate) {
-					found.push({ block, group });
-				}
-			}
-		}
+		const found = this._groupsOf(subject, predicate);
 
 		if (found.length === 0) {
 			throw new EditRejectionError({ kind: 'predicateGone' });

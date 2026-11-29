@@ -12,6 +12,7 @@ import { LiteralAnnotation } from './literal-annotation';
 import { PrefixProposal } from './prefix-proposal';
 import { RowValue } from './row-value';
 import { StatementDraft } from './statement-draft';
+import { PropertyPosition } from './property-position';
 import { StatementRowData } from './statement-row-data';
 import { StatementRowOwner } from './statement-row-owner';
 import { StatementRowState } from './statement-row-state';
@@ -33,7 +34,7 @@ interface QueuedWrites {
 	/**
 	 * Where the property is to be written among the properties of the subject.
 	 */
-	move?: PropertyMove;
+	move?: PropertyPosition;
 }
 
 /**
@@ -55,21 +56,6 @@ interface PickedPredicate {
 	 * The label of the predicate, as the option showed it.
 	 */
 	label: string;
-}
-
-/**
- * A place among the properties of a subject: before or after the statement of another predicate.
- */
-export interface PropertyMove {
-	/**
-	 * The IRI of the predicate the property moves next to.
-	 */
-	target: string;
-
-	/**
-	 * Whether the property moves before or after it.
-	 */
-	placement: 'before' | 'after';
 }
 
 /**
@@ -160,6 +146,13 @@ export class StatementRowEditor implements EditWriter {
 	 */
 	get isOpen(): boolean {
 		return this.isNew && !this._submitted;
+	}
+
+	/**
+	 * Whether the row is open for a new statement and nothing is typed into it.
+	 */
+	get isBlank(): boolean {
+		return this.isOpen && this._state.predicateText.trim() === '' && this._state.draft.predicate === undefined && this._state.draft.values.length === 0;
 	}
 
 	/**
@@ -472,7 +465,7 @@ export class StatementRowEditor implements EditWriter {
 	 * grip of the row or moving it by the keyboard does.
 	 * @param move The place.
 	 */
-	moveProperty(move: PropertyMove): void {
+	moveProperty(move: PropertyPosition): void {
 		if (this.isNew) {
 			return;
 		}
@@ -740,7 +733,7 @@ export class StatementRowEditor implements EditWriter {
 	 * @param move The place the property moves to.
 	 * @returns The operation, or `undefined` while the row has no stored predicate.
 	 */
-	private _moveEdit(move: PropertyMove): EditOperation | undefined {
+	private _moveEdit(move: PropertyPosition): EditOperation | undefined {
 		const predicate = this._state.stored.predicate;
 
 		return predicate ? { op: 'moveProperty', subject: this._data.subject, predicate, ...move } : undefined;
@@ -800,7 +793,9 @@ export class StatementRowEditor implements EditWriter {
 	private _setValues(predicate: string, draft: StatementDraft): EditOperation {
 		this._state = this._state.withDraft(draft.withNodesSent(true));
 
-		return { op: 'setValues', subject: this._data.subject, predicate, values: draft.toStatementValues() };
+		const position = this.isNew ? this._data.position : undefined;
+
+		return { op: 'setValues', subject: this._data.subject, predicate, values: draft.toStatementValues(), ...(position ? { position } : {}) };
 	}
 
 	/**

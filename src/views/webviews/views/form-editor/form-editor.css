@@ -544,45 +544,19 @@ body {
 	}
 }
 
-/* A comment between the cards stands apart by the room above its text. */
+/* A comment between the cards stands apart by the room above its text, and reads with the card under it. */
 .form-block.is-comment {
-	--block-gap: 16px;
+	--block-gap: 10px;
+	padding-top: var(--block-gap);
 }
 
-/*
- * The gap above a card, or above a comment over a resource, offers to add a comment there: the
- * link fills the gap and shows while it is pointed at or has the focus, so the list stays quiet.
- */
-.block-add-comment {
-	position: absolute;
-	inset: 0 0 auto 0;
-	z-index: 1;
-	height: var(--block-gap);
-	padding: 0;
-	border: 0;
-	background: none;
-	color: var(--form-muted);
-	font: inherit;
-	font-size: 11px;
-	line-height: var(--block-gap);
-	text-align: left;
-	opacity: 0;
-	cursor: pointer;
-}
-
-.block-add-comment:hover,
-.block-add-comment:focus-visible {
-	opacity: 1;
-	color: var(--vscode-foreground);
-	outline: none;
-}
-
-/* A comment being added stands where it will be written, above the card or comment after it. */
-.comment-block.is-new {
+/* A comment or a resource being added stands where it will be written, above the block after it. */
+.comment-block.is-new,
+.new-resource-block {
 	padding-bottom: 12px;
 }
 
-/* The end of the list, where a comment is added at the end of the document. */
+/* The end of the list: what is added at the end of the document, then the buttons that add it. */
 .block-list-end {
 	padding-top: 12px;
 }
@@ -722,35 +696,6 @@ body {
 .resource-card-menu {
 	position: relative;
 	display: inline-flex;
-}
-
-.resource-card-menu vscode-context-menu {
-	--vscode-font-size: 12px;
-}
-
-/*
- * A ⋮ menu opens in the top layer of the page, so no card, footer or bar covers it: under its
- * button, aligned to the right edge of the button, or above it where there is no room below; a
- * right-click places it at the pointer instead. The popover draws nothing of its own.
- */
-:is(.resource-card-menu, .nested-card-menu, .row-menu) {
-	anchor-name: --menu-button;
-	anchor-scope: --menu-button;
-}
-
-:is(.resource-card-menu, .nested-card-menu, .row-menu) vscode-context-menu {
-	position: fixed;
-	position-anchor: --menu-button;
-	position-try-fallbacks: flip-block;
-	inset: auto;
-	top: anchor(bottom);
-	right: anchor(right);
-	margin: 0;
-	padding: 0;
-	overflow: visible;
-	border: 0;
-	background: transparent;
-	color: inherit;
 }
 
 /*
@@ -964,8 +909,8 @@ body {
 	border-bottom: 1px dotted var(--form-row-border);
 }
 
-/* The row that ends a card shows no line under it, but keeps its height; the row of Add property has none. */
-.statement-list > .statement-line:last-child > .statement-cells,
+/* The row that ends a card shows no line under it, but keeps its height; one a comment ends the card after keeps it. */
+.statement-list > .statement-line:not(:has(~ .statement-line, ~ .comment-line)) > .statement-cells,
 .resource-card-header:last-child {
 	border-bottom-color: transparent;
 }
@@ -1219,7 +1164,7 @@ body {
 }
 
 /* The header of a collapsed box is all there is of it: no line under it. */
-.statement-list > .statement-line.is-card-header:last-child > .statement-cells {
+.statement-list > .statement-line.is-card-header:not(:has(~ .statement-line)) > .statement-cells {
 	border-bottom: 0;
 }
 
@@ -1373,11 +1318,18 @@ body {
 	color: var(--form-muted);
 	visibility: hidden;
 	cursor: grab;
+	transition: visibility 0s;
 }
 
-.statement-line:hover > .row-gutter > .row-grip,
+/* The controls of a row show after the pointer dwells on the row a moment, and at once on focus. */
+.statement-line:hover > .row-gutter > .row-grip {
+	visibility: visible;
+	transition-delay: 0.25s;
+}
+
 .statement-line:focus-within > .row-gutter > .row-grip {
 	visibility: visible;
+	transition-delay: 0s;
 }
 
 /* The grip shows its focus ring however it took the focus, as a click on it leaves its arrows working. */
@@ -1433,24 +1385,35 @@ body {
 	width: 100%;
 	height: 100%;
 	visibility: hidden;
+	transition: visibility 0s;
 }
 
-.statement-line:hover > .row-gutter > .row-menu > .icon-button,
-.statement-line:focus-within > .row-gutter > .row-menu > .icon-button {
+.statement-line:hover > .row-gutter > .row-menu > .icon-button {
 	visibility: visible;
+	transition-delay: 0.25s;
+}
+
+.statement-line:focus-within > .row-gutter > .row-menu > .icon-button,
+.row-menu > .icon-button[aria-expanded="true"] {
+	visibility: visible;
+	transition-delay: 0s;
 }
 
 .row-menu-pin {
 	color: var(--vscode-descriptionForeground);
+	transition: visibility 0s;
 }
 
-.statement-line:hover > .row-gutter > .row-menu > .row-menu-pin,
-.statement-line:focus-within > .row-gutter > .row-menu > .row-menu-pin {
+/* The pin gives way to the ⋮ button as it shows: after the dwell of the pointer, at once on focus. */
+.statement-line:hover > .row-gutter > .row-menu > .row-menu-pin {
 	visibility: hidden;
+	transition-delay: 0.25s;
 }
 
-.row-menu vscode-context-menu {
-	--vscode-font-size: 12px;
+.statement-line:focus-within > .row-gutter > .row-menu > .row-menu-pin,
+.row-menu:has(> .icon-button[aria-expanded="true"]) > .row-menu-pin {
+	visibility: hidden;
+	transition-delay: 0s;
 }
 
 /*
@@ -1598,13 +1561,6 @@ body {
 .add-link:focus-visible {
 	outline: 2px solid var(--vscode-focusBorder);
 	outline-offset: 1px;
-}
-
-/* The row of Add property: no line under it, its link where the predicates start. */
-.statement-list-add-row {
-	display: flex;
-	align-items: center;
-	padding: var(--row-pad) 0 var(--row-pad) calc(var(--gutter) + var(--gutter-gap));
 }
 
 /* Add value stands under the last value, a row apart as the values of an edited row are. */
@@ -2355,6 +2311,258 @@ body {
 	.resource-card.is-nested .statement-line:not(.is-card-header) > .statement-cells > .statement-values {
 		grid-column: 1;
 	}
+}
+
+/* ---------- Add controls ---------- */
+
+/*
+ * The last line of an expanded card that can be written: a button across the body, its plus in the
+ * gutter where the grips stand, its label where the predicates start and its key at the right edge.
+ * It reads as available but stays quieter than the values, and tints on hover.
+ */
+.add-property-row {
+	display: flex;
+	align-items: center;
+	gap: var(--gutter-gap);
+	box-sizing: border-box;
+	width: 100%;
+	min-height: 32px;
+	padding: 0;
+	border: 0;
+	border-radius: 4px;
+	background: none;
+	color: var(--vscode-descriptionForeground);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.add-property-row:hover {
+	background: var(--form-hover);
+	color: var(--vscode-foreground);
+}
+
+.add-property-row:focus-visible {
+	outline: 2px solid var(--vscode-focusBorder);
+	outline-offset: -2px;
+}
+
+.add-property-icon {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: var(--gutter);
+}
+
+.add-property-label {
+	flex: 1 1 auto;
+}
+
+/* The key keeps its room at rest, so nothing shifts as it shows while the card has the focus. */
+.add-property-key {
+	flex: none;
+	padding-right: calc(var(--gutter) + var(--gutter-gap));
+	color: var(--vscode-descriptionForeground);
+	font-size: var(--meta-size);
+	visibility: hidden;
+}
+
+.resource-card:focus-within .add-property-row > .add-property-key,
+.add-property-row:hover > .add-property-key {
+	visibility: visible;
+}
+
+.add-icon {
+	width: 14px;
+	height: 14px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.5;
+	stroke-linecap: round;
+}
+
+/* Add resource and Add comment after the last card, each as wide as its text, wrapping where narrow. */
+.document-end-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.document-end-action {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 32px;
+	padding: 0 12px 0 8px;
+	border: 0;
+	border-radius: 4px;
+	background: none;
+	color: var(--vscode-descriptionForeground);
+	font: inherit;
+	cursor: pointer;
+}
+
+.document-end-action:hover {
+	background: var(--form-hover);
+	color: var(--vscode-foreground);
+}
+
+.document-end-action:focus-visible {
+	outline: 2px solid var(--vscode-focusBorder);
+	outline-offset: -2px;
+}
+
+/* The banner that tells why nothing is added or moved while a filter narrows the list. */
+.form-editor-banner.is-filter {
+	align-items: center;
+	margin-bottom: 12px;
+	border: var(--mentor-border-panel);
+	border-radius: var(--card-radius, 6px);
+	background: var(--form-card-background);
+	color: var(--vscode-descriptionForeground);
+}
+
+/* ---------- Menus ---------- */
+
+/*
+ * A ⋮ menu in the top layer of the page, under its button and aligned to its right edge, or above it
+ * where there is no room below; a right-click places it at the pointer. Its items name their keys on
+ * the right; an item that cannot be chosen is dimmed.
+ */
+:is(.resource-card-menu, .nested-card-menu, .row-menu, .comment-menu) {
+	anchor-name: --menu-button;
+	anchor-scope: --menu-button;
+}
+
+.form-menu {
+	position: fixed;
+	position-anchor: --menu-button;
+	position-try-fallbacks: flip-block;
+	inset: auto;
+	top: anchor(bottom);
+	right: anchor(right);
+	box-sizing: border-box;
+	min-width: 268px;
+	margin: 0;
+	padding: 4px;
+	border: 1px solid var(--vscode-menu-border, var(--form-field-border));
+	border-radius: 6px;
+	background: var(--vscode-menu-background, var(--vscode-editorWidget-background));
+	box-shadow: 0 8px 24px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.45));
+	color: var(--vscode-menu-foreground, var(--vscode-foreground));
+	font-size: 13px;
+	pointer-events: auto;
+}
+
+.form-menu.is-at-point {
+	right: auto;
+	position-try-fallbacks: none;
+}
+
+.form-menu-group + .form-menu-group {
+	margin-top: 4px;
+	padding-top: 4px;
+	border-top: 1px solid var(--vscode-menu-separatorBackground, var(--form-row-border));
+}
+
+.form-menu-item {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 24px;
+	box-sizing: border-box;
+	width: 100%;
+	min-height: 28px;
+	padding: 0 8px;
+	border: 0;
+	border-radius: 4px;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.form-menu-item:hover,
+.form-menu-item:focus {
+	outline: none;
+	background: var(--vscode-menu-selectionBackground, var(--vscode-list-activeSelectionBackground));
+	color: var(--vscode-menu-selectionForeground, inherit);
+}
+
+.form-menu-item:disabled {
+	background: transparent;
+	color: var(--form-muted);
+	cursor: default;
+}
+
+.form-menu-key {
+	flex: none;
+	color: var(--vscode-descriptionForeground);
+	font-size: 12px;
+}
+
+.form-menu-item:disabled > .form-menu-key {
+	color: inherit;
+}
+
+/*
+ * The ⋮ button of a comment on its right, shown while the pointer or the focus is on the comment,
+ * after the same dwell as the controls of a row. In a card it stands in the gutter on the right of
+ * the rows, so the text keeps the width of the cells; between the cards, over the end of the text.
+ */
+.comment-field.is-rendered {
+	position: relative;
+}
+
+.comment-menu {
+	position: absolute;
+	top: 0;
+	right: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: var(--gutter, 28px);
+	height: var(--text-line, 20px);
+	pointer-events: none;
+}
+
+:is(.statement-property-comment, .statement-end-comment) .comment-menu {
+	right: calc(-1 * (var(--gutter) + var(--gutter-gap)));
+}
+
+/* A comment above a single value is as wide as its text: its button stands after the text. */
+.statement-value-comment .comment-menu {
+	right: auto;
+	left: 100%;
+}
+
+.comment-menu > .icon-button {
+	width: 24px;
+	height: 24px;
+	visibility: hidden;
+	pointer-events: auto;
+	transition: visibility 0s;
+}
+
+.comment-field.is-rendered:hover > .comment-menu > .icon-button {
+	visibility: visible;
+	transition-delay: 0.25s;
+}
+
+.comment-field.is-rendered:focus-within > .comment-menu > .icon-button,
+.comment-menu > .icon-button[aria-expanded="true"] {
+	visibility: visible;
+	transition-delay: 0s;
+}
+
+/* The line under a comment being edited that names the keys that finish it. */
+.comment-key-hint {
+	display: block;
+	margin-top: 2px;
+	color: var(--form-muted);
+	font-size: var(--meta-size);
 }
 
 /* ---------- Comments ---------- */

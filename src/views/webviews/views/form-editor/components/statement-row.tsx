@@ -1,14 +1,15 @@
-import { FocusEvent, KeyboardEvent, ReactNode, useEffect, useRef, useState } from 'react';
+import { FocusEvent, KeyboardEvent, MouseEvent, ReactNode, useEffect, useRef, useState } from 'react';
 import { RDF } from '@faubulous/mentor-rdf/ontologies';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { ScopeKey } from '@src/utilities/config-scope';
 import { NamespaceData, PredicateData, TermData, TermSearchTargetType } from '../form-editor-model';
-import { ContextMenu, useContextMenu } from '../hooks/use-context-menu';
+import { MenuControl, useMenu } from '../hooks/use-menu';
+import { useFormEditorCommand } from '../hooks/use-form-editor-command';
+import { FormEditorCommand } from '../form-editor-command';
 import { RowReorder } from '../hooks/use-row-reorder';
 import { usePredicateRange } from '../hooks/use-predicate-range';
 import { useRowEditorState } from '../hooks/use-row-editor-state';
 import { StatementServices } from '../hooks/use-statement-services';
-import { FormEditorShortcuts } from '../form-editor-shortcuts';
 import { LanguageFilter } from '../state/language-filter';
 import { DefaultValueType, getDefaultAnnotation, getDefaultValueType, startsLiteral } from '../state/new-value-type';
 import { RowValue } from '../state/row-value';
@@ -21,7 +22,8 @@ import { PinnedProperties, usePinnedProperties } from '../state/pinned-propertie
 import { getLiteralAnnotation, getPrefixedNameIn, PrefixedNameOf } from './datatype-labels';
 import { EditedRow } from './edited-row';
 import { RowGrip } from './row-grip';
-import { RowMenu } from './row-menu';
+import { RowMenu, RowMenuActions } from './row-menu';
+import { focusRowField, focusRowNeighbour, focusSiblingRow } from './row-focus';
 import { PredicateField } from './predicate-field';
 import { PredicateAnnotations } from './predicate-annotations';
 import { CommentField } from './comment-field';
@@ -36,6 +38,12 @@ import { getResourceTooltipAttributes } from './resource-tooltip';
 import { getTermLabel } from '@src/services/resource/term-labels';
 import { TermValue } from './term-value';
 import { ValuePill } from './value-pill';
+
+/**
+ * The elements of a row a click acts on itself; a click on anything else puts the focus into the
+ * values of the row.
+ */
+const INTERACTIVE_SELECTOR = 'button, input, textarea, a, [tabindex], vscode-textfield, .comment-field, .resource-card, .value-pills, .resource-values';
 
 /**
  * The header of the nested card of a blank node, which the row of its type leads.
@@ -130,10 +138,33 @@ export interface StatementRowProps extends StatementRowContext {
 	services?: StatementServices;
 
 	/**
-	 * Whether the predicate field takes the focus when the row appears, as in a row Add property
+	 * Whether the predicate field takes the focus when the row appears, as in a row an insert gap
 	 * opened.
 	 */
 	autoFocus?: boolean;
+
+	/**
+	 * Asks for the comment above the property, as an insert gap does: each new number opens it for
+	 * editing, empty where the property has none.
+	 */
+	commentRequest?: number;
+
+	/**
+	 * Turns a row for a new statement into a comment, as `#` typed first into its predicate does.
+	 */
+	onTypeComment?: () => void;
+
+	/**
+	 * Inserts a row for a new property above the row or below it, as its menu and its keys ask for;
+	 * absent where the card takes no new property.
+	 */
+	onInsert?: (placement: 'above' | 'below') => void;
+
+	/**
+	 * Called when a row for a new statement is given up with Escape, so the focus goes back to where
+	 * the row was asked for.
+	 */
+	onInsertCancelled?: () => void;
 
 	/**
 	 * The header the row is, where it leads its card.
@@ -184,7 +215,7 @@ interface ShownValue {
  * @param props The statement, its editor and where the row stands.
  * @returns The row.
  */
-export function StatementRow({ property, editor, inferredValues = [], services, autoFocus = false, header, reorder, ...context }: StatementRowProps): React.JSX.Element {
+export function StatementRow({ property, editor, inferredValues = [], services, autoFocus = false, commentRequest, onTypeComment, onInsert, onInsertCancelled, header, reorder, ...context }: StatementRowProps): React.JSX.Element {
 	const state = useRowEditorState(editor);
 	const rowRef = useRef<HTMLDivElement>(null);
 	const [valueFocus, setValueFocus] = useState<{ index: number; caret?: number }>();
@@ -195,7 +226,7 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 		? { editor, state, services, defaultType, focusNewValue: () => _focusNewValueField(rowRef.current), focusValue: (index, caret) => setValueFocus({ index, caret }) }
 		: undefined;
 	const { languageFilter = LanguageFilter.ALL, pinScopes = [], namespaces } = useFormEditorContext();
-	const { menuRef, openOnContextMenu } = useContextMenu();
+	const menu = useMenu();
 	const cardPins = usePinnedProperties();
 	const values = _shownValues(state?.draft.values ?? property?.values.map(view => ({ kind: 'written' as const, view })) ?? [], services, languageFilter);
 	const literals = [...values.filter(entry => _kindOf(entry.view) === 'literal'), ..._missingLanguageField(edited, languageFilter)];
@@ -236,6 +267,13 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 		}
 	}, [valueFocus, state]);
 
+	// The comment above the property opens as it is asked for.
+	useEffect(() => {
+		if (commentRequest !== undefined) {
+			setDraftComment('property');
+		}
+	}, [commentRequest]);
+
 	// The input of a new value takes the focus once the row has taken its predicate and rendered.
 	useEffect(() => {
 		if (newValueFocus) {
@@ -249,23 +287,58 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 			return;
 		}
 
-		if (FormEditorShortcuts.Comment.matches(event) && header?.kind !== 'type' && editor && !editor.isNew) {
-			const draft = _commentDraftAt(event.target);
-
-			if (draft !== undefined) {
-				event.preventDefault();
-				event.stopPropagation();
-				setDraftComment(draft);
-			}
-		} else if (FormEditorShortcuts.Remove.matches(event) && !header && editor && !editor.isNew) {
+		if (event.key === '#' && onTypeComment && editor?.isBlank && event.target instanceof Element && event.target.closest('.statement-predicate')) {
+			// A comment is typed where a new statement was to be.
 			event.preventDefault();
 			event.stopPropagation();
-			editor.removeProperty();
+			onTypeComment();
 		} else if (event.key === 'Escape') {
 			event.preventDefault();
-			editor?.revert();
-		} else if (event.key === 'Enter' && !event.shiftKey) {
+			_revert(editor, onInsertCancelled);
+		} else if (event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
 			editor?.confirm();
+			_moveOnAfterEnter(rowRef.current, event.target, editor);
+		}
+	};
+
+	const removeProperty = edited && !edited.editor.isNew && !header
+		? (): void => {
+			edited.editor.removeProperty();
+
+			if (rowRef.current?.contains(document.activeElement)) {
+				focusRowNeighbour(rowRef.current);
+			}
+		}
+		: undefined;
+
+	const renameProperty = edited && !header ? (): void => void (rowRef.current && focusRowField(rowRef.current, 'predicate')) : undefined;
+	const askComment = editor && !editor.isNew && header?.kind !== 'type' ? (): void => setDraftComment('property') : undefined;
+	const menuActions: RowMenuActions = {
+		onInsert,
+		onComment: askComment,
+		onRename: renameProperty,
+		onMoveUp: reorder?.grip?.onMoveUp,
+		onMoveDown: reorder?.grip?.onMoveDown,
+		onRemove: removeProperty
+	};
+
+	useFormEditorCommand(rowRef, edited ? (command: FormEditorCommand, target: Element): boolean => {
+		if (target.closest('.statement-line') !== rowRef.current) {
+			return false;
+		}
+
+		return _runRowCommand(command, target, { header, editor, menu, actions: menuActions, setDraftComment });
+	} : undefined);
+
+	const rowMenu = header ? null : _rowMenuOf(predicateView, label, cardPins, pinScopes, edited, menu, menuActions);
+
+	// A click on what is no field of the row puts the focus into its values.
+	const handleClick = (event: MouseEvent<HTMLElement>): void => {
+		const row = event.currentTarget;
+		const hit = event.target instanceof Element ? event.target.closest(INTERACTIVE_SELECTOR) : null;
+
+		if (edited && event.target instanceof Element && event.target.closest('.statement-line') === row && (!hit || hit.contains(row))) {
+			focusRowField(row, 'value');
 		}
 	};
 
@@ -288,7 +361,8 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 			tabIndex={edited ? -1 : undefined}
 			onKeyDown={edited ? handleKeyDown : undefined}
 			onBlur={edited ? handleBlur : undefined}
-			onContextMenu={openOnContextMenu}
+			onClick={handleClick}
+			onContextMenu={rowMenu ? menu.openOnContextMenu : undefined}
 		>
 			{propertyComment && <CommentLine className="statement-property-comment">{propertyComment}</CommentLine>}
 			<span className="row-gutter is-start">
@@ -320,7 +394,7 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 				{error && <RowError message={error} onDismiss={state?.rejection ? () => editor?.dismissRejection() : undefined} />}
 			</div>
 			<span className="row-gutter is-end statement-actions">
-				{!header && _rowMenuOf(predicateView, label, cardPins, pinScopes, edited, menuRef)}
+				{rowMenu}
 			</span>
 		</div>
 	);
@@ -349,18 +423,20 @@ function _collapsedSummaryOf(header: NestedCardHeader): React.JSX.Element | null
 }
 
 /**
- * The ⋮ menu of a row: the pin of its predicate, for a predicate other than the type where the
- * resource of its card, or the blank node of its nested card, can pin, and Remove, which removes
- * the property with all its values, where the row is written. A row for a new statement has none.
+ * The ⋮ menu of a row: what the row does with its property, where it is edited, and the pin of its
+ * predicate, for a predicate other than the type where the resource of its card, or the blank node
+ * of its nested card, can pin. A row for a new statement has none, and neither has a row that only
+ * reads and pins nothing.
  * @param predicateView The predicate of the row, once it names one.
  * @param label The label of the predicate.
  * @param cardPins The pins of the card.
  * @param pinScopes The settings a property can be pinned in.
  * @param edited The row, where it is edited.
- * @param menuRef Holds the menu element, which a right-click on the row opens as well.
+ * @param menu The menu, which a right-click on the row opens as well.
+ * @param actions What the menu does with the row.
  * @returns The menu, or nothing.
  */
-function _rowMenuOf(predicateView: TermData | undefined, label: string, cardPins: PinnedProperties, pinScopes: readonly ScopeKey[], edited: EditedRow | undefined, menuRef: ContextMenu['menuRef']): React.JSX.Element | null {
+function _rowMenuOf(predicateView: TermData | undefined, label: string, cardPins: PinnedProperties, pinScopes: readonly ScopeKey[], edited: EditedRow | undefined, menu: MenuControl, actions: RowMenuActions): React.JSX.Element | null {
 	const predicate = predicateView?.term;
 	const onPin = cardPins.onPin;
 
@@ -371,16 +447,140 @@ function _rowMenuOf(predicateView: TermData | undefined, label: string, cardPins
 	const pinnable = onPin !== undefined && predicate.value !== RDF.type;
 	const scope = cardPins.pins.find(pin => pin.predicate.equals(predicate))?.scope;
 
+	// A row that only reads and pins nothing would have a menu of dimmed items only.
+	if (!edited && !pinnable) {
+		return null;
+	}
+
 	return (
 		<RowMenu
 			label={label}
 			scope={pinnable ? scope : undefined}
 			pinScopes={pinScopes}
 			onPin={pinnable ? next => onPin(predicate, next) : undefined}
-			onRemove={edited ? () => edited.editor.removeProperty() : undefined}
-			menuRef={menuRef}
+			actions={actions}
+			control={menu}
 		/>
 	);
+}
+
+/**
+ * What a row needs to act on a command.
+ */
+interface RowCommandContext {
+	/**
+	 * The header the row is, if it leads its card.
+	 */
+	header: RowHeader | undefined;
+
+	/**
+	 * Edits the row.
+	 */
+	editor: StatementRowEditor | undefined;
+
+	/**
+	 * The ⋮ menu of the row.
+	 */
+	menu: MenuControl;
+
+	/**
+	 * What the row does with its property.
+	 */
+	actions: RowMenuActions;
+
+	/**
+	 * Opens a comment of the row.
+	 */
+	setDraftComment: (draft: CommentDraft) => void;
+}
+
+/**
+ * Act on a command of the form editor run in a row. Moves are kept by every row of a card, so that
+ * the first row moved up does not move the card. The header of a nested card leaves its comment,
+ * removal and menu to the card, and the label row leaves its menu to the card.
+ * @param command The command.
+ * @param target The element that had the focus.
+ * @param context What the row acts with.
+ * @returns Whether the row acted on the command.
+ */
+function _runRowCommand(command: FormEditorCommand, target: Element, context: RowCommandContext): boolean {
+	const { header, editor, menu, actions, setDraftComment } = context;
+
+	switch (command) {
+		case 'insertPropertyAbove':
+		case 'insertPropertyBelow':
+			actions.onInsert?.(command === 'insertPropertyAbove' && header === undefined ? 'above' : 'below');
+			return actions.onInsert !== undefined;
+		case 'insertCommentAbove': {
+			const draft = header?.kind !== 'type' && editor && !editor.isNew ? _commentDraftAt(target) : undefined;
+
+			if (draft !== undefined) {
+				setDraftComment(draft);
+			}
+
+			return draft !== undefined;
+		}
+		case 'remove':
+			actions.onRemove?.();
+			return actions.onRemove !== undefined;
+		case 'renameProperty':
+			actions.onRename?.();
+			return actions.onRename !== undefined;
+		case 'moveUp':
+		case 'moveDown':
+			(command === 'moveUp' ? actions.onMoveUp : actions.onMoveDown)?.();
+			return true;
+		case 'openMenu':
+			if (header === undefined && !editor?.isNew) {
+				menu.openAtButton();
+			}
+
+			return header === undefined;
+		case 'collapseCard':
+		case 'expandCard':
+			if (header?.kind === 'type' && header.collapsed !== (command === 'collapseCard')) {
+				header.onToggle();
+			}
+
+			return header?.kind === 'type';
+		default:
+			return false;
+	}
+}
+
+/**
+ * Give up what was typed into a row, as Escape does; a row for a new statement goes, and the focus
+ * goes back to where it was asked for.
+ * @param editor Edits the row.
+ * @param onInsertCancelled Returns the focus to where the row was asked for.
+ */
+function _revert(editor: StatementRowEditor | undefined, onInsertCancelled: (() => void) | undefined): void {
+	const cancelled = editor?.isOpen === true;
+
+	editor?.revert();
+
+	if (cancelled) {
+		onInsertCancelled?.();
+	}
+}
+
+/**
+ * Move the focus on after Enter wrote a row: from the predicate of a written row to its values, and
+ * from the text of a literal to the values of the next row.
+ * @param row The element of the row.
+ * @param target The element Enter was pressed in.
+ * @param editor Edits the row.
+ */
+function _moveOnAfterEnter(row: HTMLElement | null, target: EventTarget, editor: StatementRowEditor | undefined): void {
+	if (!row || !(target instanceof Element) || !editor || editor.isNew) {
+		return;
+	}
+
+	if (target.closest('.statement-predicate')) {
+		focusRowField(row, 'value');
+	} else if (target.classList.contains('literal-field-input')) {
+		focusSiblingRow(row, 'value', 1);
+	}
 }
 
 /**
@@ -507,13 +707,14 @@ function _headerPredicateOf(header: RowHeader, edited: EditedRow | undefined, la
 }
 
 /**
- * The button that collapses and expands the nested card of a blank node.
+ * The button that collapses and expands the nested card of a blank node, a Tab stop while the card
+ * is collapsed.
  * @param header The header of the card.
  * @returns The button.
  */
 function _chevron(header: NestedCardHeader): React.JSX.Element {
 	return (
-		<button type="button" className="icon-button is-small nested-card-chevron" aria-expanded={!header.collapsed} aria-label={header.collapsed ? 'Expand' : 'Collapse'} title={header.collapsed ? 'Expand' : 'Collapse'} onClick={header.onToggle}>
+		<button type="button" className="icon-button is-small nested-card-chevron" tabIndex={header.collapsed ? 0 : -1} aria-expanded={!header.collapsed} aria-label={header.collapsed ? 'Expand' : 'Collapse'} title={header.collapsed ? 'Expand' : 'Collapse'} onClick={header.onToggle}>
 			<vscode-icon name={header.collapsed ? 'chevron-right' : 'chevron-down'} size={14}></vscode-icon>
 		</button>
 	);

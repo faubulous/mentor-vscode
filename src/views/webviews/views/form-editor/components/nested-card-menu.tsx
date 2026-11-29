@@ -1,8 +1,7 @@
-import { MutableRefObject } from 'react';
-import { VscodeContextMenu } from '@vscode-elements/elements';
-import { useVscodeElementRef } from '@src/views/webviews/hooks';
-import { FormEditorShortcuts } from '../form-editor-shortcuts';
-import { toggleMenuAtButton } from '../hooks/use-context-menu';
+import { FormEditorCommandShortcuts } from '../form-editor-shortcuts';
+import { MenuControl } from '../hooks/use-menu';
+import { Menu } from './menu';
+import { MenuButton } from './menu-button';
 
 /**
  * What the row holding the nested card of a blank node can do with the node.
@@ -34,53 +33,32 @@ export interface NestedCardMenuProps {
 	actions: NestedCardActions;
 
 	/**
-	 * Holds the menu element, which the card opens on a right-click as well.
+	 * The menu, which a right-click on the card and Shift+F10 in its header open as well.
 	 */
-	menuRef: MutableRefObject<VscodeContextMenu | null>;
+	control: MenuControl;
 }
 
 /**
- * The ⋮ button of the nested card of a blank node and its menu: Add Comment, Duplicate and Remove. The menu hides itself when an item is picked or the user clicks away, so its visibility
- * is left to the element.
- * @param props What the menu offers and where its element is kept.
+ * The ⋮ button of the nested card of a blank node and its menu: Add comment above, Duplicate and
+ * Remove, each group under a rule.
+ * @param props What the menu offers and its state.
  * @returns The button and the menu.
  */
-export function NestedCardMenu({ actions, menuRef }: NestedCardMenuProps): React.JSX.Element {
-	const selectRef = useVscodeElementRef<VscodeContextMenu, { value: string }>('vsc-context-menu-select', (_element, event) => {
-		switch (event.detail.value) {
-			case 'comment':
-				actions.onComment?.();
-				break;
-			case 'duplicate':
-				actions.onDuplicate();
-				break;
-			case 'remove':
-				actions.onRemove();
-				break;
-			default:
-				break;
-		}
-	});
-
-	const setMenuRef = (element: VscodeContextMenu | null): void => {
-		menuRef.current = element;
-		selectRef(element);
-	};
+export function NestedCardMenu({ actions, control }: NestedCardMenuProps): React.JSX.Element {
+	const shortcuts = FormEditorCommandShortcuts;
 
 	return (
 		<span className="nested-card-menu">
-			<button type="button" className="nested-card-more" aria-label="More actions" aria-haspopup="menu" title="More actions" onClick={() => toggleMenuAtButton(menuRef.current)}>
-				<vscode-icon name="kebab-vertical" size={14}></vscode-icon>
-			</button>
-			<vscode-context-menu
-				ref={setMenuRef}
-				data={[
-					...(actions.onComment ? [{ label: 'Add Comment', value: 'comment', keybinding: FormEditorShortcuts.Comment.label }, { separator: true }] : []),
-					{ label: 'Duplicate', value: 'duplicate' },
-					{ separator: true },
-					{ label: 'Remove', value: 'remove', keybinding: FormEditorShortcuts.Remove.label }
+			<MenuButton control={control} label="More actions" className="nested-card-more" />
+			<Menu
+				control={control}
+				label="Actions for the node"
+				groups={[
+					actions.onComment ? [{ label: 'Add comment above', shortcut: shortcuts.insertCommentAbove.label, onSelect: actions.onComment }] : [],
+					[{ label: 'Duplicate', onSelect: actions.onDuplicate }],
+					[{ label: 'Remove', shortcut: shortcuts.remove.label, onSelect: actions.onRemove }]
 				]}
-			></vscode-context-menu>
+			/>
 		</span>
 	);
 }

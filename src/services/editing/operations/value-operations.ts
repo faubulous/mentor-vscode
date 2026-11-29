@@ -103,7 +103,7 @@ export class ValueOperations {
 	private _blockDeletions(blocks: readonly SubjectBlock[]): TextEditSpec[] {
 		const { text } = this._context.model;
 		const lines = blocks.map(block => {
-			const range = this._blockRange(block);
+			const range = this.blockRange(block);
 
 			return expandToWholeLines(text, range.start, range.end);
 		});
@@ -121,7 +121,7 @@ export class ValueOperations {
 	 * @param block The block.
 	 * @returns The range.
 	 */
-	private _blockRange(block: SubjectBlock): { start: number; end: number } {
+	blockRange(block: SubjectBlock): { start: number; end: number } {
 		const { text, tokens } = this._context.model;
 		const terminatorEnd = block.terminator ? tokenEnd(block.terminator) : block.end;
 		const trailing = tokens.find(token => isCommentToken(token) && token.startOffset >= terminatorEnd);

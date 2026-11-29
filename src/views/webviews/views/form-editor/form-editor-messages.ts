@@ -10,6 +10,7 @@ import type { ExecuteCommandMessage } from '../../webview-messaging';
 import type { BlankNode, NamedNode } from '@rdfjs/types';
 import type { DocumentPosition, DocumentSnapshot, PredicateRangeData, ResourceCardBodyData, ResourceCardHeaderData, ResourceOptionData, ResourceSource, TermSearch } from './form-editor-model';
 import type { ScopeKey } from '@src/utilities/config-scope';
+import type { FormEditorCommand } from './form-editor-command';
 
 /**
  * Messages sent from the extension host to the webview.
@@ -64,7 +65,12 @@ export type FormEditorHostMessage =
 	 * The answer to a {@link FormEditorWebviewMessage} `PredicateRangeRequest`: what values the
 	 * predicate takes for the resource, where the store tells it.
 	 */
-	| { id: 'PredicateRangeResponse'; requestId: number; range?: PredicateRangeData };
+	| { id: 'PredicateRangeResponse'; requestId: number; range?: PredicateRangeData }
+	/**
+	 * Run a command of the form editor on what has the focus in the form, as its key or the Command
+	 * Palette asked for it.
+	 */
+	| { id: 'RunCommand'; command: FormEditorCommand };
 
 /**
  * Messages sent from the webview to the extension host.
@@ -126,6 +132,10 @@ export type FormEditorWebviewMessage =
 	 * predicate is picked; the host answers with a `PredicateRangeResponse` of the same `requestId`.
 	 */
 	| { id: 'PredicateRangeRequest'; requestId: number; subject: NamedNode | BlankNode; predicate: string }
+	/**
+	 * The form took the focus or lost it, which scopes the keys of the commands of the form editor.
+	 */
+	| { id: 'FocusChanged'; focused: boolean }
 	| ExecuteCommandMessage;
 
 /**

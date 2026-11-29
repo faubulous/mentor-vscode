@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
-import { render, within } from '@testing-library/react';
+import { act, fireEvent, render, within } from '@testing-library/react';
 import { createEditingHostStub } from '@src/utilities/mocks/editing-host-fixtures';
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
 import { createResourceListItem } from '@src/utilities/mocks/resource-list-item-fixtures';
@@ -13,10 +13,6 @@ import { ResourceCard } from '../components/resource-card';
 
 const NAMESPACES = Object.entries(TEST_NAMESPACES).map(([prefix, iri]) => ({ prefix, iri }));
 
-/**
- * A menu element with its visibility.
- */
-type MenuElement = HTMLElement & { show: boolean };
 
 /**
  * Render an expanded, edited card with a label and a blank node, whose nested card is expanded and
@@ -73,8 +69,24 @@ async function clickOn(target: HTMLElement, options: { button?: 'left' | 'right'
  * The menus that are open.
  * @returns The menus.
  */
-function openMenus(): MenuElement[] {
-	return Array.from(document.querySelectorAll<MenuElement>('vscode-context-menu')).filter(menu => menu.show);
+function openMenus(): HTMLElement[] {
+	return Array.from(document.querySelectorAll<HTMLElement>('.form-menu'));
+}
+
+/**
+ * The names of the menus that are open.
+ * @returns The names.
+ */
+function openMenuNames(): (string | null)[] {
+	return openMenus().map(menu => menu.getAttribute('aria-label'));
+}
+
+/**
+ * The name of the item of a menu that has the focus.
+ * @returns The name, or `undefined` where no item has it.
+ */
+function focusedItem(): string | undefined {
+	return document.activeElement?.closest('.form-menu-item')?.querySelector('.form-menu-label')?.textContent ?? undefined;
 }
 
 /**
@@ -87,13 +99,9 @@ function openMenus(): MenuElement[] {
  * @returns The point in the viewport and the box of the open menu.
  */
 async function rightClick(target: HTMLElement, x: number, y: number): Promise<{ pointer: { x: number; y: number }; menu: DOMRect }> {
-	const menus = Array.from(document.querySelectorAll<MenuElement>('vscode-context-menu'));
-
-	for (const menu of menus) {
-		menu.show = false;
+	for (const menu of openMenus()) {
+		await act(async () => fireEvent.keyDown(menu, { key: 'Escape' }));
 	}
-
-	await Promise.all(menus.map(menu => (menu as MenuElement & { updateComplete: Promise<unknown> }).updateComplete));
 
 	let pointer = { x: Number.NaN, y: Number.NaN };
 	const record = (event: MouseEvent) => {
@@ -111,7 +119,7 @@ async function rightClick(target: HTMLElement, x: number, y: number): Promise<{ 
 	await expect.poll(() => openMenus().length).toBe(1);
 	await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 
-	return { pointer, menu: openMenus()[0].shadowRoot!.querySelector('.context-menu')!.getBoundingClientRect() };
+	return { pointer, menu: openMenus()[0].getBoundingClientRect() };
 }
 
 /**
@@ -133,7 +141,7 @@ function _actionsOf(row: HTMLElement): HTMLElement {
 	return row.querySelector<HTMLElement>(':scope > .statement-actions')!;
 }
 
-describe('useContextMenu, in a browser', () => {
+describe('useMenu, in a browser', () => {
 	it('opens the menu of a ⋮ button under the button, over everything laid out after it', async () => {
 		const { card } = await renderCard();
 		const button = card.querySelector<HTMLElement>('.resource-card-menu .icon-button')!;
@@ -145,12 +153,12 @@ describe('useContextMenu, in a browser', () => {
 
 		try {
 			const menu = openMenus()[0];
-			const box = menu.shadowRoot!.querySelector('.context-menu')!.getBoundingClientRect();
+			const box = menu.getBoundingClientRect();
 			const anchor = button.closest('.resource-card-menu')!.getBoundingClientRect();
 
 			expect(Math.abs(box.top - anchor.bottom)).toBeLessThanOrEqual(1);
 			expect(Math.abs(box.right - anchor.right)).toBeLessThanOrEqual(1);
-			expect(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)).toBe(menu);
+			expect(menu.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2))).toBe(true);
 		} finally {
 			cover.remove();
 		}
@@ -171,7 +179,8 @@ describe('useContextMenu, in a browser', () => {
 		for (const y of [2, Math.round(height / 2)]) {
 			const { pointer, menu } = await rightClick(target, x, y);
 
-			expect(Math.abs(menu.left - pointer.x)).toBeLessThanOrEqual(1);
+			// The menu starts at the pointer, or ends there where it would run past the edge of the view.
+			expect(Math.min(Math.abs(menu.left - pointer.x), Math.abs(menu.right - pointer.x))).toBeLessThanOrEqual(1);
 			expect(Math.abs(menu.top - pointer.y)).toBeLessThanOrEqual(1);
 		}
 	});
@@ -192,14 +201,13 @@ describe('useContextMenu, in a browser', () => {
 
 	it('keeps one menu open: a right-click elsewhere closes the menu its ⋮ button opened', async () => {
 		const { card, nested } = await renderCard();
-		const cardMenu = card.querySelector<MenuElement>('.resource-card-menu vscode-context-menu')!;
 
 		await clickOn(card.querySelector<HTMLElement>('.resource-card-menu .icon-button')!);
-		await expect.poll(() => openMenus()).toEqual([cardMenu]);
+		await expect.poll(openMenuNames).toEqual(['Actions for the resource']);
 
 		await clickOn(nested.querySelector<HTMLElement>('.statement-line.is-card-header')!, { button: 'right', position: { x: 60, y: 8 } });
 
-		await expect.poll(() => openMenus()).toEqual([nested.querySelector('.nested-card-menu vscode-context-menu')]);
+		await expect.poll(openMenuNames).toEqual(['Actions for the node']);
 	});
 
 	it('closes the open menu on a right-click in a text field, which keeps the menu of the browser', async () => {
@@ -213,21 +221,73 @@ describe('useContextMenu, in a browser', () => {
 		await expect.poll(() => openMenus().length).toBe(0);
 	});
 
-	it('opens a menu from its ⋮ button at once after a right-click closed it', async () => {
+	it('opens a menu from its ⋮ button at once after a right-click closed it, and closes it by the same button', async () => {
 		const { card, nested } = await renderCard();
-		const cardMenu = card.querySelector<MenuElement>('.resource-card-menu vscode-context-menu')!;
 		const button = card.querySelector<HTMLElement>('.resource-card-menu .icon-button')!;
 
 		await clickOn(button);
-		await expect.poll(() => openMenus()).toEqual([cardMenu]);
+		await expect.poll(openMenuNames).toEqual(['Actions for the resource']);
 
 		await clickOn(nested.querySelector<HTMLElement>('.statement-line.is-card-header')!, { button: 'right', position: { x: 60, y: 8 } });
-		await expect.poll(() => openMenus()).toEqual([nested.querySelector('.nested-card-menu vscode-context-menu')]);
+		await expect.poll(openMenuNames).toEqual(['Actions for the node']);
 
 		await clickOn(button);
+		await expect.poll(openMenuNames).toEqual(['Actions for the resource']);
 
-		await expect.poll(() => openMenus()).toEqual([cardMenu]);
-		await new Promise(resolve => setTimeout(resolve, 200));
-		expect(openMenus()).toEqual([cardMenu]);
+		await clickOn(button);
+		await expect.poll(openMenuNames).toEqual([]);
+	});
+
+	it('puts the focus on the first item that can be chosen, moves it round those with the arrows, Home and End, and returns it on Escape', async () => {
+		const { card } = await renderCard();
+		const field = card.querySelector<HTMLElement>('.literal-field-input')!;
+
+		// The sticky title bar lies over the label row in this layout, so the field is focused directly.
+		await act(async () => field.focus());
+		await clickOn(card.querySelector<HTMLElement>('.resource-card-menu .icon-button')!);
+		await expect.poll(focusedItem).toBe('Add property');
+
+		await userEvent.keyboard('{ArrowUp}');
+		expect(focusedItem()).toBe('Remove resource');
+
+		await userEvent.keyboard('{ArrowDown}');
+		expect(focusedItem()).toBe('Add property');
+
+		await userEvent.keyboard('{End}');
+		expect(focusedItem()).toBe('Remove resource');
+
+		await userEvent.keyboard('{Home}');
+		expect(focusedItem()).toBe('Add property');
+
+		await userEvent.keyboard('{Escape}');
+
+		expect(openMenus()).toEqual([]);
+		expect(document.activeElement).toBe(field);
+	});
+
+	it('skips the items that cannot be chosen, closes on Tab and acts on a click, which returns the focus first', async () => {
+		const { nested } = await renderCard();
+		const row = _ownRowsOf(nested).filter(candidate => !candidate.classList.contains('is-card-header'))[0];
+		const field = within(row).getByLabelText('Value 1');
+
+		await userEvent.click(field);
+		await clickOn(row.querySelector<HTMLElement>('.row-menu .icon-button')!);
+		await expect.poll(focusedItem).toBe('Insert property above');
+
+		await userEvent.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}');
+
+		// Move up is dimmed on the first row.
+		expect(focusedItem()).toBe('Move down');
+
+		await userEvent.keyboard('{Tab}');
+
+		expect(openMenus()).toEqual([]);
+		expect(document.activeElement).toBe(field);
+
+		await clickOn(row.querySelector<HTMLElement>('.row-menu .icon-button')!);
+		await expect.poll(openMenus).toHaveLength(1);
+		await userEvent.click(within(openMenus()[0]).getByRole('menuitem', { name: 'Insert property below' }));
+
+		await expect.poll(() => document.activeElement?.closest('.statement-line')?.getAttribute('aria-label')).toBe('New statement');
 	});
 });

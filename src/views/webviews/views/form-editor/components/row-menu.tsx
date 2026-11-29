@@ -1,9 +1,44 @@
-import { MutableRefObject } from 'react';
-import { VscodeContextMenu } from '@vscode-elements/elements';
-import { useVscodeElementRef } from '@src/views/webviews/hooks';
 import { ScopeKey } from '@src/utilities/config-scope';
-import { FormEditorShortcuts } from '../form-editor-shortcuts';
-import { toggleMenuAtButton } from '../hooks/use-context-menu';
+import { FormEditorCommandShortcuts } from '../form-editor-shortcuts';
+import { MenuControl } from '../hooks/use-menu';
+import { Menu, MenuItemData } from './menu';
+import { MenuButton } from './menu-button';
+
+/**
+ * What the ⋮ menu of a row can do with the row; an action that is absent is shown disabled.
+ */
+export interface RowMenuActions {
+	/**
+	 * Insert a row for a new property above the row, or below it.
+	 * @param placement Where the new row goes.
+	 */
+	onInsert?: (placement: 'above' | 'below') => void;
+
+	/**
+	 * Open the comment above the property, empty where it has none.
+	 */
+	onComment?: () => void;
+
+	/**
+	 * Put the focus into the field of the predicate.
+	 */
+	onRename?: () => void;
+
+	/**
+	 * Move the row one place up.
+	 */
+	onMoveUp?: () => void;
+
+	/**
+	 * Move the row one place down.
+	 */
+	onMoveDown?: () => void;
+
+	/**
+	 * Remove the row: the property with all its values.
+	 */
+	onRemove?: () => void;
+}
 
 /**
  * Properties of the {@link RowMenu} component.
@@ -31,14 +66,14 @@ export interface RowMenuProps {
 	onPin?: (scope: ScopeKey | undefined) => void;
 
 	/**
-	 * Remove the row: the property with all its values; absent where the row cannot be written.
+	 * What the menu does with the row.
 	 */
-	onRemove?: () => void;
+	actions: RowMenuActions;
 
 	/**
-	 * Holds the menu element, which a right-click on the row opens as well.
+	 * The menu, which a right-click on the row and Shift+F10 open as well.
 	 */
-	menuRef: MutableRefObject<VscodeContextMenu | null>;
+	control: MenuControl;
 }
 
 /**
@@ -50,65 +85,54 @@ const PIN_SCOPE_LABELS: Readonly<Record<ScopeKey, string>> = {
 };
 
 /**
- * The ⋮ menu of a row, shown while the pointer or the focus is in the row: what the pin of the
- * property can become, an item for each other scope it can be pinned in and Unpin while it is
- * pinned, then Remove, which removes the property with all its values. A pinned property shows
- * a pin before the button at all times: outline for oneself, filled for everyone. The menu hides
- * itself when an item is picked or the user clicks away; a right-click on the row opens it too.
- * Without an item the menu is left out.
+ * The ⋮ menu of a row, in the gutter on its right, shown while the pointer or the focus is in the
+ * row: Insert property above and below and Add comment above; Rename property and Move up and down;
+ * what the pin of the property can become; and Remove property, each item with its key. What the
+ * row cannot do is dimmed. A pinned property shows a pin before the button at all times: outline
+ * for oneself, filled for everyone.
  * @param props The row and what its menu does.
- * @returns The menu, or nothing.
+ * @returns The button and the menu.
  */
-export function RowMenu({ label, scope, pinScopes, onPin, onRemove, menuRef }: RowMenuProps): React.JSX.Element | null {
-	const selectRef = useVscodeElementRef<VscodeContextMenu, { value: string }>('vsc-context-menu-select', (_element, event) => {
-		const value = event.detail.value;
-
-		if (value === 'remove') {
-			onRemove?.();
-		} else {
-			onPin?.(pinScopes.find(candidate => candidate === value));
-		}
-	});
-
-	const items = _itemsOf(scope, pinScopes, onPin !== undefined, onRemove !== undefined);
-
-	if (items.length === 0) {
-		return null;
-	}
-
-	const setMenuRef = (element: VscodeContextMenu | null): void => {
-		menuRef.current = element;
-		selectRef(element);
-	};
-
+export function RowMenu({ label, scope, pinScopes, onPin, actions, control }: RowMenuProps): React.JSX.Element {
 	return (
 		<span className={`row-menu${scope ? ' is-pinned' : ''}`}>
 			{scope && onPin && <vscode-icon className="row-menu-pin" name={scope === 'workspace' ? 'pinned' : 'pin'} size={13} title={scope === 'workspace' ? 'Pinned for everyone' : 'Pinned for you'}></vscode-icon>}
-			<button type="button" className="icon-button" aria-label={`More actions for ${label}`} aria-haspopup="menu" title="More actions" onClick={() => toggleMenuAtButton(menuRef.current)}>
-				<vscode-icon name="kebab-vertical" size={14}></vscode-icon>
-			</button>
-			<vscode-context-menu ref={setMenuRef} data={items}></vscode-context-menu>
+			<MenuButton control={control} label={`More actions for ${label}`} />
+			<Menu control={control} label={`Actions for ${label}`} groups={_groupsOf(actions, scope, pinScopes, onPin)} />
 		</span>
 	);
 }
 
 /**
- * The items of the menu of a row: the scopes the property is not pinned in and Unpin while it is
- * pinned, where it can be pinned, then Remove, where the row can be written.
+ * The items of the menu of a row, in groups.
+ * @param actions What the menu does with the row.
  * @param scope Who the property is pinned for, if it is pinned.
  * @param pinScopes The settings it can be pinned in.
- * @param canPin Whether the property can be pinned.
- * @param canRemove Whether the row can be removed.
- * @returns The items.
+ * @param onPin Pins the property, where it can be pinned.
+ * @returns The groups of items.
  */
-function _itemsOf(scope: ScopeKey | undefined, pinScopes: readonly ScopeKey[], canPin: boolean, canRemove: boolean): { label?: string; value?: string; keybinding?: string; separator?: boolean }[] {
-	const pins = canPin
+function _groupsOf(actions: RowMenuActions, scope: ScopeKey | undefined, pinScopes: readonly ScopeKey[], onPin: RowMenuProps['onPin']): MenuItemData[][] {
+	const { onInsert, onComment, onRename, onMoveUp, onMoveDown, onRemove } = actions;
+	const shortcuts = FormEditorCommandShortcuts;
+	const pins = onPin
 		? [
-			...pinScopes.filter(candidate => candidate !== scope).map(candidate => ({ label: PIN_SCOPE_LABELS[candidate], value: candidate })),
-			...(scope ? [{ label: 'Unpin', value: 'unpin' }] : [])
+			...pinScopes.filter(candidate => candidate !== scope).map(candidate => ({ label: PIN_SCOPE_LABELS[candidate], onSelect: () => onPin(candidate) })),
+			...(scope ? [{ label: 'Unpin', onSelect: () => onPin(undefined) }] : [])
 		]
 		: [];
-	const removal = canRemove ? [{ label: 'Remove', value: 'remove', keybinding: FormEditorShortcuts.Remove.label }] : [];
 
-	return [...pins, ...(pins.length > 0 && removal.length > 0 ? [{ separator: true }] : []), ...removal];
+	return [
+		[
+			{ label: 'Insert property above', shortcut: shortcuts.insertPropertyAbove.label, disabled: !onInsert, onSelect: () => onInsert?.('above') },
+			{ label: 'Insert property below', shortcut: shortcuts.insertPropertyBelow.label, disabled: !onInsert, onSelect: () => onInsert?.('below') },
+			{ label: 'Add comment above', shortcut: shortcuts.insertCommentAbove.label, disabled: !onComment, onSelect: () => onComment?.() }
+		],
+		[
+			{ label: 'Rename property', shortcut: shortcuts.renameProperty.label, disabled: !onRename, onSelect: () => onRename?.() },
+			{ label: 'Move up', shortcut: shortcuts.moveUp.label, disabled: !onMoveUp, onSelect: () => onMoveUp?.() },
+			{ label: 'Move down', shortcut: shortcuts.moveDown.label, disabled: !onMoveDown, onSelect: () => onMoveDown?.() }
+		],
+		pins,
+		[{ label: 'Remove property', shortcut: shortcuts.remove.label, disabled: !onRemove, onSelect: () => onRemove?.() }]
+	];
 }

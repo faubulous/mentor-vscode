@@ -285,8 +285,18 @@ export const StatusBarAlignment = {
   Right: 2,
 };
 
+/**
+ * The handlers of the commands registered with the mock, by their identifiers.
+ */
+export const registeredCommands = new Map<string, (...args: any[]) => unknown>();
+
 export const commands = {
-  executeCommand: async () => undefined,
+  executeCommand: async (..._args: any[]) => undefined as any,
+  registerCommand: (id: string, handler: (...args: any[]) => unknown) => {
+    registeredCommands.set(id, handler);
+
+    return { dispose: () => registeredCommands.delete(id) };
+  },
 };
 
 export const authentication = {

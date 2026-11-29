@@ -40,3 +40,20 @@ export interface CommentFormBlock {
 	 */
 	subject: NamedNode | BlankNode;
 }
+
+/**
+ * The index of the next or the previous block of a resource.
+ * @param blocks The blocks.
+ * @param index The index to start from, which may stand before the first block or after the last.
+ * @param step `1` for the next, `-1` for the previous.
+ * @returns The index, or `undefined` where there is none.
+ */
+export function getNextResourceIndex(blocks: readonly FormBlock[], index: number, step: 1 | -1): number | undefined {
+	for (let other = index + step; other >= 0 && other < blocks.length; other += step) {
+		if (blocks[other].kind === 'resource') {
+			return other;
+		}
+	}
+
+	return undefined;
+}

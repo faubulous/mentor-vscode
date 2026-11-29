@@ -1,6 +1,5 @@
 import { IToken, RdfSyntax } from '@faubulous/mentor-rdf-parsers';
-import { indentBefore, lineStartOffset } from '@src/utilities/string';
-import { TextEditSpec, absorbBlankLine, expandToWholeLines } from '@src/utilities/text-edits';
+import { TextEditSpec, absorbBlankLine, expandToWholeLines, insertParagraphBefore } from '@src/utilities/text-edits';
 import { splitCommentRuns, tokenEnd } from '@src/utilities/tokens';
 import { getCommentImage, getCommentMarkdown } from '@src/utilities/comment-lines';
 import { CommentRun, CommentRunResolver } from '../comment-run-resolver';
@@ -112,14 +111,9 @@ export class CommentOperations {
 	 * @returns The edit.
 	 */
 	private _insertBefore(offset: number, lines: readonly string[]): TextEditSpec {
-		const { text } = this._context.model;
 		const { eol } = this._context.style;
-		const start = lineStartOffset(text, offset);
-		const indent = indentBefore(text, offset) ?? '';
-		const before = text.slice(lineStartOffset(text, Math.max(0, start - 1)), start);
-		const prefix = start > 0 && before.trim() !== '' ? eol : '';
 
-		return { start, end: start, newText: prefix + _commentLines(lines, indent, eol, []) + eol + eol };
+		return insertParagraphBefore(this._context.model.text, offset, eol, indent => _commentLines(lines, indent, eol, []));
 	}
 
 	/**

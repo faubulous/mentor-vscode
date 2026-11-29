@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('vscode', () => import('@src/utilities/mocks/vscode'));
 
+import { BlankNode } from '@rdfjs/types';
 import { RDF, XSD } from '@faubulous/mentor-rdf';
 import { RdfSyntax } from '@faubulous/mentor-rdf-parsers';
 import { EX, SynthesisFixtureOptions, anchorOf, createSynthesisInput, synthesizeEdit, synthesizePlan } from '@src/utilities/mocks/edit-synthesis-fixtures';
@@ -198,6 +199,52 @@ describe('ValueListOperations.setValues in Turtle', () => {
 		expect(setValues(`ex:s ex:q ex:a .\n`, [{ kind: 'existing', anchor: 0 }])).toBe('rejected:valueMoved');
 	});
 
+	describe('with a position for a predicate the subject does not carry', () => {
+		/**
+		 * Set the values of `ex:p` of `ex:s`, written next to another predicate.
+		 * @param body The statements.
+		 * @param target The predicate `ex:p` is written next to.
+		 * @param placement On which side.
+		 * @returns The edited body, or the rejection.
+		 */
+		function setAt(body: string, target: string, placement: 'before' | 'after'): string {
+			return synthesizeEdit(body, [{ op: 'setValues', subject, predicate: P, values: [literal('x')], position: { target: `${EX}${target}`, placement } }]);
+		}
+
+		it('writes it before a predicate, also the first on the line of the subject', () => {
+			const body = `ex:s ex:a 1 ;\n    ex:b 2 .\n`;
+
+			expect(setAt(body, 'b', 'before')).toBe(`ex:s ex:a 1 ;\n    ex:p "x" ;\n    ex:b 2 .\n`);
+			expect(setAt(body, 'a', 'before')).toBe(`ex:s ex:p "x" ;\n    ex:a 1 ;\n    ex:b 2 .\n`);
+		});
+
+		it('writes it after a predicate, before the next one, or after the last', () => {
+			const body = `ex:s ex:a 1 ;\n    ex:b 2 .\n`;
+
+			expect(setAt(body, 'a', 'after')).toBe(`ex:s ex:a 1 ;\n    ex:p "x" ;\n    ex:b 2 .\n`);
+			expect(setAt(body, 'b', 'after')).toBe(`ex:s ex:a 1 ;\n    ex:b 2 ;\n    ex:p "x" .\n`);
+		});
+
+		it('writes it above the comments of the predicate it goes before, and keeps the comment ending the line before', () => {
+			const body = `ex:s ex:a 1 ; # one\n    # about b\n    ex:b 2 .\n`;
+
+			expect(setAt(body, 'b', 'before')).toBe(`ex:s ex:a 1 ; # one\n    ex:p "x" ;\n    # about b\n    ex:b 2 .\n`);
+			expect(setAt(body, 'a', 'after')).toBe(`ex:s ex:a 1 ; # one\n    ex:p "x" ;\n    # about b\n    ex:b 2 .\n`);
+		});
+
+		it('keeps a nested node written on one line on one line', () => {
+			const body = `ex:s ex:n [ ex:a 1 ; ex:b 2 ] .\n`;
+			const node = createSynthesisInput(body).quadContexts.find(quad => quad.predicate.value === `${EX}a`)!.subject as BlankNode;
+			const edited = synthesizeEdit(body, [{ op: 'setValues', subject: node, predicate: P, values: [literal('x')], position: { target: `${EX}b`, placement: 'before' } }]);
+
+			expect(edited).toBe(`ex:s ex:n [ ex:a 1 ; ex:p "x" ; ex:b 2 ] .\n`);
+		});
+
+		it('writes it after the last predicate where the subject does not carry the one the position names', () => {
+			expect(setAt(`ex:s ex:a 1 .\n`, 'gone', 'before')).toBe(`ex:s ex:a 1 ;\n    ex:p "x" .\n`);
+		});
+	});
+
 	it('removes the predicate when no values are given, as deleteProperty does', () => {
 		expect(setValues(`ex:s ex:p ex:a ;\n    ex:q ex:b .\n`, [])).toBe(`ex:s ex:q ex:b .\n`);
 		expect(setValues(`ex:s ex:p ex:a .\n`, [])).toBe('rejected:lastStatements');
@@ -290,6 +337,14 @@ describe('ValueListOperations.setValues in N-Triples and N-Quads', () => {
 
 		expect(synthesizeEdit(body, [{ op: 'setValues', subject, predicate: RDF.type, values: [iri('C')] }], NTRIPLES))
 			.toBe(`${line('"a"')}\n<${NT}s> <${RDF.type}> <${EX}C> .\n`);
+	});
+
+	it('writes the lines of a new predicate before or after the lines of the predicate a position names', () => {
+		const body = `${line('"a"')}\n<${NT}s> <${EX}q> "b" .\n`;
+		const at = (placement: 'before' | 'after') => synthesizeEdit(body, [{ op: 'setValues', subject, predicate: `${EX}r`, values: [literal('x')], position: { target: P, placement } }], NTRIPLES);
+
+		expect(at('before')).toBe(`<${NT}s> <${EX}r> "x" .\n${body}`);
+		expect(at('after')).toBe(`${line('"a"')}\n<${NT}s> <${EX}r> "x" .\n<${NT}s> <${EX}q> "b" .\n`);
 	});
 
 	it('keeps the graph of the line in N-Quads', () => {

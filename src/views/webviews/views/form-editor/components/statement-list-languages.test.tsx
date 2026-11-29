@@ -144,7 +144,7 @@ describe('StatementList, in one language', () => {
 		const field = within(rowOf('rdfs:comment')).getByLabelText('Value 1');
 
 		fireEvent.focus(field);
-		fireEvent.mouseDown(within(rowOf('rdfs:comment')).getByRole('button', { name: 'Datatype string, change' }));
+		fireEvent.click(within(rowOf('rdfs:comment')).getByRole('button', { name: 'Datatype string, change' }));
 		fireEvent.keyDown(rowOf('rdfs:comment').querySelector('.literal-annotation-picker-filter')!, { key: 'ArrowRight' });
 
 		// jsdom shows no popover, so the list is looked up by its markup.

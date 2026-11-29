@@ -89,6 +89,16 @@ async function renderList(cardBody: ResourceCardBodyData = SAMPLE, others: Resou
 }
 
 /**
+ * The last Add property row on the page, which ends the card.
+ * @returns The button.
+ */
+function lastAddProperty(): HTMLElement {
+	const buttons = document.querySelectorAll<HTMLElement>('.add-property-row');
+
+	return buttons[buttons.length - 1];
+}
+
+/**
  * The codes of the items the annotation picker in an element shows, on its open tab.
  * @param element The element.
  * @returns The codes, in order.
@@ -502,7 +512,7 @@ describe('StatementList, edited in a browser', () => {
 		const termSearch = createTermSearchStub({}, [], { [RDFS.seeAlso]: { type: 'resource', source: 'propertyType' } });
 		const { host } = await renderList(SAMPLE, [], RESOURCES, 1000, false, termSearch);
 
-		await userEvent.click(document.querySelector<HTMLElement>('.statement-list-add')!);
+		await userEvent.click(lastAddProperty());
 
 		const row = rows()[3];
 
@@ -527,7 +537,7 @@ describe('StatementList, edited in a browser', () => {
 		const { searched } = termSearch;
 		const { host } = await renderList(SAMPLE, [], RESOURCES, 1000, false, termSearch);
 
-		await userEvent.click(document.querySelector<HTMLElement>('.statement-list-add')!);
+		await userEvent.click(lastAddProperty());
 
 		const row = rows()[3];
 		const value = within(row).getByLabelText('New value') as unknown as { placeholder: string; readonly: boolean };
@@ -608,24 +618,20 @@ describe('StatementList, edited in a browser', () => {
 		const nodeCardBody = withAnchors({ subject: node, predicates: [createProperty('rdfs:label', [createLiteralView('Leaf')])] });
 		const { host } = await renderList(cardBody, [nodeCardBody]);
 		const card = document.querySelector<HTMLElement>('.resource-card.is-nested')!;
-		const menu = card.querySelector('vscode-context-menu') as HTMLElement & { show: boolean };
+		const menu = () => document.querySelector<HTMLElement>('.form-menu');
 
 		await userEvent.click(within(card).getByRole('button', { name: 'More actions' }));
 
-		expect(menu.show).toBe(true);
+		expect(menu()).not.toBeNull();
+		expect(document.activeElement?.textContent).toMatch(/^Add comment above/);
 
 		await userEvent.keyboard('{Escape}');
 
-		expect(menu.show).toBe(false);
+		expect(menu()).toBeNull();
 
 		await userEvent.click(card.querySelector<HTMLElement>('.statement-line.is-card-header')!, { button: 'right' });
-		const itemOf = (label: string) => Array.from(menu.shadowRoot?.querySelectorAll<HTMLElement>('vscode-context-menu-item') ?? []).find(item => item.getAttribute('label') === label);
-
-		await expect.poll(() => itemOf('Duplicate')).toBeDefined();
-
-		const duplicate = itemOf('Duplicate')!;
-
-		await userEvent.click(duplicate);
+		await expect.poll(() => menu()).not.toBeNull();
+		await userEvent.click(within(menu()!).getByRole('menuitem', { name: 'Duplicate' }));
 
 		expect(host.submitted.map(edit => edit.operations[0])).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.comment, values: [{ kind: 'existing', anchor: 110 }, { kind: 'copy', anchor: 110 }] }]);
 	});
@@ -731,7 +737,7 @@ describe('StatementList, edited in a browser', () => {
 		expect(iriTextOf(card)).toBe(CONTENT_EDGE);
 		expect(xOf(rows()[0].querySelector('.value-pill'))).toBe(CONTENT_EDGE + 160 + 24);
 		expect(textOf(within(rows()[1]).getByLabelText('Value 1'))).toBe(CONTENT_EDGE + 160 + 24);
-		expect(xOf(document.querySelector('.statement-list-add'))).toBe(CONTENT_EDGE);
+		expect(xOf(document.querySelector('.add-property-row > .add-property-label'))).toBe(CONTENT_EDGE);
 	});
 
 	it('moves a pill dragged onto the right half of another to after it, and writes the new order', async () => {
@@ -754,16 +760,18 @@ describe('StatementList, edited in a browser', () => {
 
 		expect(getComputedStyle(grip).visibility).toBe('hidden');
 
-		// Pointing at the place of the grip beside the row, under the grip, shows it.
+		// Pointing at the place of the grip beside the row, under the grip, shows it after a dwell.
 		await userEvent.hover(rows()[0], { position: { x: area.left - rows()[0].getBoundingClientRect().left + area.width / 2, y: area.height - 2 } });
 
-		expect(getComputedStyle(grip).visibility).toBe('visible');
+		expect(getComputedStyle(grip).visibility).toBe('hidden');
+		await expect.poll(() => getComputedStyle(grip).visibility).toBe('visible');
 		// The box of the predicate field reaches out by the inset of its text; its underline starts at the content edge.
 		expect(grip.getBoundingClientRect().right).toBeLessThanOrEqual(rows()[0].querySelector('.statement-cells')!.getBoundingClientRect().left);
 
 		const target = rows()[2].getBoundingClientRect();
 
-		await userEvent.dragAndDrop(grip, rows()[2], { targetPosition: { x: target.width / 2, y: target.height - 3 } });
+		// Low in the lower half of the row.
+		await userEvent.dragAndDrop(grip, rows()[2], { targetPosition: { x: target.width / 2, y: target.height * 0.75 } });
 		await expect.poll(() => host.submitted.length).toBe(1);
 
 		expect(host.submitted[0].operations).toEqual([{ op: 'moveProperty', subject: TEST_SUBJECT, predicate: RDF.type, target: RDFS.subClassOf, placement: 'after' }]);
@@ -794,7 +802,7 @@ describe('StatementList, edited in a browser', () => {
 
 		await userEvent.hover(rowOf('ex:maxCount'));
 
-		await userEvent.dragAndDrop(grip, rowOf('ex:minCount'), { targetPosition: { x: target.width / 2, y: target.height - 3 } });
+		await userEvent.dragAndDrop(grip, rowOf('ex:minCount'), { targetPosition: { x: target.width / 2, y: target.height * 0.75 } });
 		await expect.poll(() => host.submitted.length).toBe(1);
 
 		// Into the gap after the row it is dropped on: before the row that follows that one.
@@ -921,14 +929,49 @@ describe('StatementList, edited in a browser', () => {
 		expect(getComputedStyle(field.parentElement!).borderBottomWidth).toBe('2px');
 	});
 
+	it('ends the card with the Add property row, whose key shows while the card has the focus without moving anything', async () => {
+		await renderList();
+
+		const button = lastAddProperty();
+		const key = button.querySelector<HTMLElement>('.add-property-key')!;
+		const label = button.querySelector<HTMLElement>('.add-property-label')!.getBoundingClientRect();
+
+		expect(button.getBoundingClientRect().height).toBeGreaterThanOrEqual(32);
+		expect(getComputedStyle(key).visibility).toBe('hidden');
+
+		await userEvent.click(within(rows()[1]).getByLabelText('Value 1'));
+
+		expect(getComputedStyle(key).visibility).toBe('visible');
+		expect(button.querySelector<HTMLElement>('.add-property-label')!.getBoundingClientRect()).toEqual(label);
+	});
+
+	it('stops Tab at the values and the Add property row only', async () => {
+		await renderList();
+
+		const stops: Element[] = [];
+
+		for (let step = 0; step < 12 && !stops.some(stop => stop.classList.contains('add-property-row')); step++) {
+			await userEvent.keyboard('{Tab}');
+
+			if (document.activeElement && document.activeElement !== document.body) {
+				stops.push(document.activeElement);
+			}
+		}
+
+		expect(stops.length).toBeGreaterThan(1);
+		expect(stops.filter(stop => !stop.matches('.literal-field-input, .is-adder .input-field, .comment-body, .add-property-row'))).toEqual([]);
+		expect(stops[stops.length - 1].classList.contains('add-property-row')).toBe(true);
+	});
+
 	it('shows no focus ring on the grip of a row while the row is dragged', async () => {
 		await renderList();
 
 		const grip = rows()[2].querySelector<HTMLElement>('.row-grip')!;
 
-		// Reached by the keyboard, from the predicate field after it, the grip shows its ring.
+		// Focused while the focus is in its row, the grip shows its ring, as a click on it leaves its arrows working.
 		await userEvent.click(rows()[2].querySelector('.statement-predicate vscode-textfield')!);
-		await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
+		await expect.poll(() => getComputedStyle(grip).visibility).toBe('visible');
+		await act(async () => grip.focus());
 
 		expect(document.activeElement).toBe(grip);
 		expect(getComputedStyle(grip).outlineStyle).toBe('solid');
@@ -954,7 +997,7 @@ describe('StatementList, edited in a browser', () => {
 		expect(getComputedStyle(grip).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
 	});
 
-	it('moves a row dropped over the label row of the card to the top, and one dropped over the link that adds a property to the bottom', async () => {
+	it('moves a row dropped over the label row of the card to the top, and one dropped under the last row to the bottom', async () => {
 		const { host, unmount } = await renderList(SAMPLE, [], RESOURCES, 1000, true);
 		const gripOf = (row: HTMLElement) => row.querySelector<HTMLElement>('.row-grip')!;
 		const label = rows()[0];
@@ -972,7 +1015,9 @@ describe('StatementList, edited in a browser', () => {
 		const bottom = await renderList(SAMPLE, [], RESOURCES, 1000, true);
 
 		await userEvent.hover(rows()[1]);
-		await userEvent.dragAndDrop(gripOf(rows()[1]), document.querySelector<HTMLElement>('.statement-list-add')!);
+		const list = document.querySelector<HTMLElement>('.statement-list')!;
+
+		await userEvent.dragAndDrop(gripOf(rows()[1]), list, { targetPosition: { x: list.getBoundingClientRect().width / 2, y: list.getBoundingClientRect().height - 2 } });
 		await expect.poll(() => bottom.host.submitted.length).toBe(1);
 
 		expect(bottom.host.submitted[0].operations).toEqual([{ op: 'moveProperty', subject: TEST_SUBJECT, predicate: RDF.type, target: RDFS.subClassOf, placement: 'after' }]);

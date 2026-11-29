@@ -36,4 +36,20 @@ describe('KeyboardShortcut', () => {
 		expect(new KeyboardShortcut('k', { shift: true }, true).label).toBe('⇧⌘K');
 		expect(new KeyboardShortcut('k', { shift: true, alt: true }, true).label).toBe('⌥⇧⌘K');
 	});
+
+	it('takes a key without Ctrl where the shortcut takes none, and no Ctrl then', () => {
+		const shortcut = new KeyboardShortcut('arrowup', { primary: false, alt: true }, false);
+
+		expect(shortcut.matches(keyOf('ArrowUp', { altKey: true }))).toBe(true);
+		expect(shortcut.matches(keyOf('ArrowUp', { altKey: true, ctrlKey: true }))).toBe(false);
+	});
+
+	it('writes the names of keys as VS Code writes them in a menu and in a keybinding', () => {
+		expect(new KeyboardShortcut('arrowup', { primary: false, alt: true }, false).label).toBe('Alt+↑');
+		expect(new KeyboardShortcut('arrowup', { primary: false, alt: true }, true).label).toBe('⌥↑');
+		expect(new KeyboardShortcut('enter', { shift: true }, false).label).toBe('Ctrl+Shift+Enter');
+		expect(new KeyboardShortcut('f2', { primary: false }, false).label).toBe('F2');
+		expect(new KeyboardShortcut('arrowdown', { alt: true }, false).keybinding).toBe('ctrl+alt+down');
+		expect(new KeyboardShortcut('[', { shift: true }, true).keybinding).toBe('cmd+shift+[');
+	});
 });

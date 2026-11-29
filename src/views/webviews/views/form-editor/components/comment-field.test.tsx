@@ -5,7 +5,7 @@ import { RDFS } from '@faubulous/mentor-rdf';
 import { createEditingHostStub } from '@src/utilities/mocks/editing-host-fixtures';
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
 import { TEST_NAMESPACES, TEST_SUBJECT, createIriView, createLiteralView, createProperty, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
-import { renderWebview } from '@src/utilities/mocks/webview-test-utils';
+import { renderWebview, runCommand } from '@src/utilities/mocks/webview-test-utils';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { ResourceCardBodyData } from '../form-editor-model';
 import { EditingController } from '../state/editing-controller';
@@ -181,7 +181,10 @@ describe('CommentField', () => {
 		const { host } = renderList(cardBody);
 		const rendered = screen.getByRole('button', { name: 'Comment at the end' });
 
-		expect(rendered.closest('.statement-end-comment')?.previousElementSibling?.classList.contains('statement-line')).toBe(true);
+		const end = rendered.closest('.statement-end-comment');
+
+		expect(end?.previousElementSibling?.classList.contains('statement-line')).toBe(true);
+		expect(end?.nextElementSibling?.classList.contains('add-property-row')).toBe(true);
 
 		await write(rendered, 'the very end');
 
@@ -212,17 +215,44 @@ describe('CommentField', () => {
 		expect(host.submitted[0].operations).toEqual([{ op: 'setComment', at: { kind: 'node', subject: node }, lines: ['the node, edited'] }]);
 	});
 
+	it('finishes a comment by Shift+Enter and goes on into the values of its row, naming its keys under the text', async () => {
+		const label = { ...createProperty('rdfs:label', [createLiteralView('Tree')]), comments: ['the name'] };
+		const { host } = renderList(withAnchors(createTestCardBody([createProperty('rdfs:comment', [createLiteralView('x')]), label])));
+		const field = await open(screen.getByRole('button', { name: 'Comment on the property' }));
+
+		expect(field.closest('.comment-field')?.querySelector('.comment-key-hint')?.textContent).toBe('Esc or Ctrl+Enter finish · Shift+Enter finish and go on');
+
+		await act(async () => {
+			fireEvent.change(field, { target: { value: 'the common name' } });
+			fireEvent.keyDown(field, { key: 'Enter', shiftKey: true });
+		});
+
+		expect(host.submitted[0].operations).toEqual([{ op: 'setComment', at: { kind: 'property', subject: TEST_SUBJECT, predicate: RDFS.label }, lines: ['the common name'] }]);
+		expect(document.activeElement).toBe(within(screen.getByRole('group', { name: 'rdfs:label' })).getByLabelText('Value 1'));
+	});
+
+	it('removes a rendered comment by the command of removal, and keeps a move of it from its card', async () => {
+		const label = { ...createProperty('rdfs:label', [createLiteralView('Tree')]), comments: ['the name'] };
+		const { host } = renderList(withAnchors(createTestCardBody([createProperty('rdfs:comment', [createLiteralView('x')]), label])));
+		const rendered = screen.getByRole('button', { name: 'Comment on the property' });
+
+		expect(await runCommand('moveUp', rendered)).toBe(true);
+		expect(host.submitted).toEqual([]);
+
+		await runCommand('remove', rendered);
+
+		expect(host.submitted[0].operations).toEqual([{ op: 'setComment', at: { kind: 'property', subject: TEST_SUBJECT, predicate: RDFS.label }, lines: [''] }]);
+	});
+
 	describe('asked for with Ctrl+/', () => {
 		const LABEL = withAnchors(createTestCardBody([createProperty('rdfs:comment', [createLiteralView('x')]), createProperty('rdfs:label', [createLiteralView('Tree'), createLiteralView('Baum', 'de')])]));
 
 		/**
-		 * Press Ctrl+/ in an element.
+		 * Run Add comment above, as Ctrl+/ does, in an element.
 		 * @param element The element.
 		 */
 		async function pressComment(element: Element): Promise<void> {
-			await act(async () => {
-				fireEvent.keyDown(element, { key: '/', ctrlKey: true });
-			});
+			await runCommand('insertCommentAbove', element);
 		}
 
 		it('opens an empty comment above the value whose field has the focus, which writes the comment of that value', async () => {

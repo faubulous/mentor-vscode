@@ -1,6 +1,8 @@
 import { ReactElement } from 'react';
-import { RenderResult, fireEvent, render } from '@testing-library/react';
+import { RenderResult, act, fireEvent, render, within } from '@testing-library/react';
 import { WebviewMessage } from '@src/views/webviews/webview-messaging';
+import { FormEditorCommand } from '@src/views/webviews/views/form-editor/form-editor-command';
+import { runFormEditorCommand } from '@src/views/webviews/views/form-editor/hooks/use-form-editor-command';
 
 /**
  * The tags of the VS Code web components the webviews render. In jsdom they are registered as
@@ -209,4 +211,43 @@ export function typeInto(field: HTMLElement, text: string): void {
 
 	(field as HTMLInputElement).value = text;
 	fireEvent.input(field);
+}
+
+/**
+ * Run a command of the form editor on an element, as VS Code does through the host when its key is
+ * pressed or it is picked in the Command Palette.
+ * @param command The command.
+ * @param target The element the command starts from; the one with the focus by default.
+ * @returns Whether an element acted on the command.
+ */
+export async function runCommand(command: FormEditorCommand, target: Element | null = document.activeElement): Promise<boolean> {
+	let handled = false;
+
+	await act(async () => {
+		handled = runFormEditorCommand(command, target);
+	});
+
+	return handled;
+}
+
+/**
+ * Open a ⋮ menu of the form editor by its button and choose an item of it.
+ * @param button The ⋮ button.
+ * @param item The name of the item.
+ */
+export async function chooseMenuItem(button: HTMLElement, item: string): Promise<void> {
+	await act(async () => {
+		fireEvent.click(button);
+	});
+
+	const menu = document.querySelector<HTMLElement>('.form-menu');
+
+	if (!menu) {
+		throw new Error('No menu opened.');
+	}
+
+	await act(async () => {
+		// jsdom shows no popover, so the item is found among the hidden elements.
+		fireEvent.click(within(menu).getByRole('menuitem', { name: item, hidden: true }));
+	});
 }

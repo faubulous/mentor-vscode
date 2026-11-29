@@ -1,5 +1,5 @@
 import { IToken, RdfToken } from '@faubulous/mentor-rdf-parsers';
-import { isBlank, lineEndOffset, lineStartOffset, nextLineStartOffset } from '@src/utilities/string';
+import { indentBefore, isBlank, lineEndOffset, lineStartOffset, nextLineStartOffset } from '@src/utilities/string';
 import { tokenEnd } from '@src/utilities/tokens';
 
 /**
@@ -195,3 +195,35 @@ export function mergeRanges(ranges: readonly { start: number; end: number }[]): 
 	return merged;
 }
 
+/**
+ * The edit writing a paragraph of its own above the line holding an offset, a blank line apart from
+ * what is written before and after it, and indented like that line.
+ * @param text The text.
+ * @param offset The offset.
+ * @param eol The line break.
+ * @param writeLines Writes the lines of the paragraph, joined by line breaks, with an indentation.
+ * @returns The edit.
+ */
+export function insertParagraphBefore(text: string, offset: number, eol: string, writeLines: (indent: string) => string): TextEditSpec {
+	const start = lineStartOffset(text, offset);
+	const indent = indentBefore(text, offset) ?? '';
+	const before = text.slice(lineStartOffset(text, Math.max(0, start - 1)), start);
+	const prefix = start > 0 && before.trim() !== '' ? eol : '';
+
+	return { start, end: start, newText: prefix + writeLines(indent) + eol + eol };
+}
+
+/**
+ * What goes before a paragraph written at the end of a text: a line break where the text does not
+ * end its last line, and a blank line where it holds anything.
+ * @param text The text.
+ * @param eol The line break.
+ * @returns The prefix.
+ */
+export function getParagraphPrefixAtEnd(text: string, eol: string): string {
+	if (text.trim() === '') {
+		return '';
+	}
+
+	return (text.endsWith('\n') ? '' : eol) + (/\n[ \t]*\r?\n$/.test(text) ? '' : eol);
+}

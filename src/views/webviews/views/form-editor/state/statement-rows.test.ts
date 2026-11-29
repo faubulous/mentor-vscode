@@ -99,6 +99,17 @@ describe('StatementRows', () => {
 		expect(rows.reconcile(dataOf(SAMPLE)).map(entry => entry.editor)).not.toContain(added);
 	});
 
+	it('puts a row for a new statement next to the row of the predicate it is asked for at, and moves it there while nothing is typed into it', () => {
+		const rows = createRows();
+		const entries = rows.reconcile(dataOf(SAMPLE));
+		const [first, second] = entries.map(entry => entry.property!.predicate.term.value);
+		const added = rows.addRow({ target: second, placement: 'before' })!;
+
+		expect(rows.reconcile(dataOf(SAMPLE)).map(entry => entry.editor)).toEqual([entries[0].editor, added, ...entries.slice(1).map(entry => entry.editor)]);
+		expect(rows.addRow({ target: first, placement: 'before' })).toBe(added);
+		expect(rows.reconcile(dataOf(SAMPLE))[0].editor).toBe(added);
+	});
+
 	it('keeps a row opened on request once something is typed into it, and after Escape closes it', () => {
 		const rows = createRows();
 

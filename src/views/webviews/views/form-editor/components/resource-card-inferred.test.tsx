@@ -12,10 +12,16 @@ import { ResourceCardBodyData, TermData } from '../form-editor-model';
 import { EditingController } from '../state/editing-controller';
 import { FormEditorContext, FormEditorContextValue } from '../state/form-editor-context';
 import { ResourceCard } from './resource-card';
+import { MenuControl } from '../hooks/use-menu';
 import { ResourceCardTitleBar } from './resource-card-title-bar';
 import { CompactResourceCard } from './compact-resource-card';
 
 const NAMESPACES = Object.entries(TEST_NAMESPACES).map(([prefix, iri]) => ({ prefix, iri }));
+
+/**
+ * A menu that stays closed, for a title bar whose menu is not opened.
+ */
+const ClosedMenu: MenuControl = { buttonRef: { current: null }, openAtButton: () => undefined, toggleAtButton: () => undefined, openOnContextMenu: () => undefined, close: () => undefined };
 
 const TREE = createResourceListItem('Tree', { subject: TEST_SUBJECT, typeLabels: ['Class'], inferredTypeLabels: ['Named individual'] });
 
@@ -127,7 +133,7 @@ describe('ResourceCardTitleBar, with the types the reasoner infers', () => {
 	function typesOf(showInferred: boolean): HTMLElement {
 		const { container } = renderWebview(
 			<FormEditorContext.Provider value={{ readOnly: true, namespaces: [], languageTags: {}, showInferred }}>
-				<ResourceCardTitleBar cardHeader={TREE} expanded={false} nestedCollapsed={false} onToggle={() => undefined} onToggleNested={() => undefined} menuRef={{ current: null }} />
+				<ResourceCardTitleBar cardHeader={TREE} expanded={false} nestedCollapsed={false} onToggle={() => undefined} onToggleNested={() => undefined} actions={{}} menu={ClosedMenu} />
 			</FormEditorContext.Provider>
 		);
 

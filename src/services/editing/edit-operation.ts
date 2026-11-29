@@ -19,9 +19,11 @@ export type EditOperation =
 	 * it, else in the place of the first value that goes, else as a new predicate of the subject.
 	 * Written values keep their order relative to values written elsewhere, such as in another
 	 * block or graph; within one statement they take the order given. No values removes the
-	 * predicate.
+	 * predicate. A predicate the subject does not carry yet is written next to the predicate the
+	 * position names, before its first statement or after its last, and where the position is
+	 * absent or names a predicate the subject does not carry, after the last predicate.
 	 */
-	| { op: 'setValues'; subject: NamedNode | BlankNode; predicate: string; values: StatementValue[] }
+	| { op: 'setValues'; subject: NamedNode | BlankNode; predicate: string; values: StatementValue[]; position?: { target: string; placement: 'before' | 'after' } }
 	/**
 	 * Write the values of a predicate of the subject under another predicate, which the subject
 	 * must not carry yet.
@@ -60,5 +62,25 @@ export type EditOperation =
 	 * when no run is given, or at the end of the document when no resource is given. The lines are
 	 * given as for `setComment`.
 	 */
-	| { op: 'addComment'; before?: { subject: NamedNode | BlankNode; run?: number }; lines: string[] };
+	| { op: 'addComment'; before?: { subject: NamedNode | BlankNode; run?: number }; lines: string[] }
+	/**
+	 * Describe a new resource by its types, in a block of its own a blank line apart from what is
+	 * around it: above the comments over a resource of its own, else directly above the resource,
+	 * or at the end of the document when no resource is given. The document must not describe the
+	 * resource yet.
+	 */
+	| { op: 'addResource'; subject: NamedNode; types: NamedNode[]; before?: NamedNode | BlankNode }
+	/**
+	 * Move a resource described at the top level of the document one place up or down among the
+	 * resources: its block, with the comments above it, changes places with the block of the
+	 * resource before or after it, with the comments above that one. Both must be described in one
+	 * block each, with nothing but blank lines between them.
+	 */
+	| { op: 'moveResource'; subject: NamedNode | BlankNode; direction: 'up' | 'down' }
+	/**
+	 * Move a run of the comments above a resource of its own, or of those closing the document, one
+	 * place up or down among the runs and the resources of the document: it changes places with the
+	 * run or the block of statements next to it.
+	 */
+	| { op: 'moveComment'; at: Extract<CommentAnchor, { kind: 'resource' | 'document' }>; direction: 'up' | 'down' };
 

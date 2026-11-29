@@ -36,8 +36,8 @@ export interface LiteralAnnotationButtonProps {
 
 /**
  * The annotation after the text of a value: the datatype or language of a literal, the type of a new
- * value, or a suggested datatype. It acts on the press of the mouse, whose default is prevented,
- * so the focus never leaves the text for the annotation; a click by the keyboard acts too. One that
+ * value, or a suggested datatype. It acts on a click; the press of the mouse is kept from moving
+ * the focus, so the focus never leaves the text for the annotation. It is no Tab stop. One that
  * appears because of what the user just did ignores the pointer until it has moved away and a
  * moment has passed, looking the same meanwhile.
  * @param props The annotation and what pressing it does.
@@ -49,13 +49,6 @@ export function LiteralAnnotationButton({ annotation, problem, variant, guarded 
 
 	const handleMouseDown = (event: MouseEvent<HTMLButtonElement>): void => {
 		event.preventDefault();
-		onAct();
-	};
-
-	const handleClick = (event: MouseEvent<HTMLButtonElement>): void => {
-		if (event.detail === 0) {
-			onAct();
-		}
 	};
 
 	return (
@@ -64,8 +57,9 @@ export function LiteralAnnotationButton({ annotation, problem, variant, guarded 
 			className={classes.join(' ')}
 			title={problem ?? annotation.tooltip}
 			aria-label={annotation.accessibleName}
+			tabIndex={-1}
 			onMouseDown={handleMouseDown}
-			onClick={handleClick}
+			onClick={onAct}
 		>
 			{annotation.text}
 		</button>

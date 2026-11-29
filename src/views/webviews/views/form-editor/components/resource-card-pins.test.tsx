@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RDFS, XSD } from '@faubulous/mentor-rdf';
-import { renderWebview } from '@src/utilities/mocks/webview-test-utils';
+import { chooseMenuItem, renderWebview } from '@src/utilities/mocks/webview-test-utils';
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
 import { createResourceListItem } from '@src/utilities/mocks/resource-list-item-fixtures';
 import { TEST_NAMESPACES, createIriView, createLiteralView, createProperty, createTestCardBody } from '@src/utilities/mocks/statement-fixtures';
@@ -144,16 +144,14 @@ describe('ResourceCard, its pins', () => {
 	it('offers to pin the properties of an expanded card but its type in the ⋮ menu of their rows, marks the pinned ones, and pins and unpins them', async () => {
 		const { onSetPin, resource } = renderCard({}, true);
 		const row = screen.getByRole('group', { name: 'ex:p' });
-		const menu = row.querySelector('.row-menu vscode-context-menu')!;
+		const button = row.querySelector<HTMLElement>('.row-menu > .icon-button')!;
 
 		expect(within(row).getByRole('button', { name: 'More actions for ex:p' })).toBeTruthy();
 		expect(within(row).getByTitle('Pinned for everyone')).toBeTruthy();
 		expect(within(screen.getByRole('group', { name: 'ex:count' })).getByTitle('Pinned for you')).toBeTruthy();
 
-		await act(async () => {
-			menu.dispatchEvent(new CustomEvent('vsc-context-menu-select', { detail: { value: 'user' } }));
-			menu.dispatchEvent(new CustomEvent('vsc-context-menu-select', { detail: { value: 'unpin' } }));
-		});
+		await chooseMenuItem(button, 'Pin for me');
+		await chooseMenuItem(button, 'Unpin');
 
 		expect(onSetPin.mock.calls).toEqual([
 			[resource.subject, RdfDataFactory.namedNode(`${EX}p`), 'user'],
@@ -194,9 +192,7 @@ describe('ResourceCard, its pins', () => {
 
 		const row = within(box).getByRole('group', { name: 'ex:r' });
 
-		await act(async () => {
-			row.querySelector('.row-menu vscode-context-menu')!.dispatchEvent(new CustomEvent('vsc-context-menu-select', { detail: { value: 'workspace' } }));
-		});
+		await chooseMenuItem(row.querySelector<HTMLElement>('.row-menu > .icon-button')!, 'Pin for everyone');
 
 		expect(within(within(box).getByRole('group', { name: 'ex:q' })).getByTitle('Pinned for everyone')).toBeTruthy();
 		expect(onSetPin).toHaveBeenCalledWith(node, RdfDataFactory.namedNode(`${EX}r`), 'workspace');

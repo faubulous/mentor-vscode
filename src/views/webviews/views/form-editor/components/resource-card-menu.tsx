@@ -1,12 +1,11 @@
-import { MutableRefObject } from 'react';
-import { VscodeContextMenu } from '@vscode-elements/elements';
-import { useVscodeElementRef } from '@src/views/webviews/hooks';
-import { FormEditorShortcuts } from '../form-editor-shortcuts';
-import { toggleMenuAtButton } from '../hooks/use-context-menu';
+import { FormEditorCommandShortcuts } from '../form-editor-shortcuts';
+import { MenuControl } from '../hooks/use-menu';
+import { Menu, MenuItemData } from './menu';
+import { MenuButton } from './menu-button';
 
 /**
- * The state of the card the ⋮ menu of a card shows and what its items do; an action that is absent
- * is left out of the menu.
+ * The state of the card the ⋮ menu of a card shows and what its items do; an action that changes
+ * the document and is absent is shown disabled, any other absent action is left out.
  */
 export interface ResourceCardMenuState {
 	/**
@@ -23,6 +22,32 @@ export interface ResourceCardMenuState {
 	 * Expand the card, or collapse it again.
 	 */
 	onToggle: () => void;
+
+	/**
+	 * Add a row for a new property at the end of the card.
+	 */
+	onAddProperty?: () => void;
+
+	/**
+	 * Add a resource above the card or below it.
+	 * @param placement Where the new resource goes.
+	 */
+	onInsertResource?: (placement: 'above' | 'below') => void;
+
+	/**
+	 * Add a comment above the card.
+	 */
+	onComment?: () => void;
+
+	/**
+	 * Move the resource one place up among the resources of the document.
+	 */
+	onMoveUp?: () => void;
+
+	/**
+	 * Move the resource one place down among the resources of the document.
+	 */
+	onMoveDown?: () => void;
 
 	/**
 	 * Show the resource in a text editor beside the form.
@@ -55,77 +80,55 @@ export interface ResourceCardMenuProps {
 	state: ResourceCardMenuState;
 
 	/**
-	 * Holds the menu element, which a right-click on the card opens as well.
+	 * The menu, which a right-click on the card and Shift+F10 in it open as well.
 	 */
-	menuRef: MutableRefObject<VscodeContextMenu | null>;
+	control: MenuControl;
 }
 
 /**
- * An item of the menu.
- */
-type MenuItem = { label?: string; value?: string; keybinding?: string; separator?: boolean };
-
-/**
- * The ⋮ button of the title bar of a card and its menu: Collapse or Expand; Reveal in Editor and
- * Copy IRI; Unpin All; and Remove, each group after a separator. The menu hides itself when an
- * item is picked or the user clicks away; a right-click on the card opens it too.
- * @param props The state of the card, what the menu offers and where its element is kept.
+ * The ⋮ button of the title bar of a card and its menu: Add property, Insert resource above and
+ * below and Add comment above; Collapse or Expand and Move up and down; Reveal in Editor, Copy IRI
+ * and Unpin All; and Remove resource, each group under a rule and each item with its key.
+ * @param props The state of the card and what the menu offers.
  * @returns The button and the menu.
  */
-export function ResourceCardMenu({ state, menuRef }: ResourceCardMenuProps): React.JSX.Element {
-	const selectRef = useVscodeElementRef<VscodeContextMenu, { value: string }>('vsc-context-menu-select', (_element, event) => {
-		switch (event.detail.value) {
-			case 'toggle':
-				state.onToggle();
-				break;
-			case 'reveal':
-				state.onReveal?.();
-				break;
-			case 'copy-iri':
-				state.onCopyIri?.();
-				break;
-			case 'unpin-all':
-				state.onUnpinAll?.();
-				break;
-			case 'remove':
-				state.onRemove?.();
-				break;
-			default:
-				break;
-		}
-	});
-
-	const setMenuRef = (element: VscodeContextMenu | null): void => {
-		menuRef.current = element;
-		selectRef(element);
-	};
-
+export function ResourceCardMenu({ state, control }: ResourceCardMenuProps): React.JSX.Element {
 	return (
 		<span className="resource-card-menu">
-			<button type="button" className="icon-button" aria-label="More actions" aria-haspopup="menu" title="More actions" onClick={() => toggleMenuAtButton(menuRef.current)}>
-				<vscode-icon name="kebab-vertical" size={14}></vscode-icon>
-			</button>
-			<vscode-context-menu ref={setMenuRef} data={_itemsOf(state)}></vscode-context-menu>
+			<MenuButton control={control} label="More actions" />
+			<Menu control={control} label="Actions for the resource" groups={_groupsOf(state)} />
 		</span>
 	);
 }
 
 /**
- * The items of the menu of a card, in groups divided by separators, leaving out the absent actions
- * and the empty groups.
+ * The items of the menu of a card, in groups.
  * @param state The state of the card and what the menu offers.
- * @returns The items.
+ * @returns The groups of items.
  */
-function _itemsOf(state: ResourceCardMenuState): MenuItem[] {
-	const groups: MenuItem[][] = [
-		[{ label: state.expanded ? 'Collapse' : 'Expand', value: 'toggle' }],
-		[
-			...(state.onReveal ? [{ label: 'Reveal in Editor', value: 'reveal' }] : []),
-			...(state.onCopyIri ? [{ label: 'Copy IRI', value: 'copy-iri', keybinding: state.prefixedName }] : [])
-		],
-		state.onUnpinAll ? [{ label: 'Unpin All', value: 'unpin-all' }] : [],
-		state.onRemove ? [{ label: 'Remove', value: 'remove', keybinding: FormEditorShortcuts.Remove.label }] : []
-	];
+function _groupsOf(state: ResourceCardMenuState): MenuItemData[][] {
+	const shortcuts = FormEditorCommandShortcuts;
+	const { onAddProperty, onInsertResource, onComment, onMoveUp, onMoveDown, onRemove } = state;
 
-	return groups.filter(group => group.length > 0).flatMap((group, index) => index > 0 ? [{ separator: true }, ...group] : group);
+	return [
+		[
+			{ label: 'Add property', shortcut: shortcuts.insertPropertyBelow.label, disabled: !onAddProperty, onSelect: () => onAddProperty?.() },
+			{ label: 'Insert resource above', disabled: !onInsertResource, onSelect: () => onInsertResource?.('above') },
+			{ label: 'Insert resource below', disabled: !onInsertResource, onSelect: () => onInsertResource?.('below') },
+			{ label: 'Add comment above', shortcut: shortcuts.insertCommentAbove.label, disabled: !onComment, onSelect: () => onComment?.() }
+		],
+		[
+			state.expanded
+				? { label: 'Collapse', shortcut: shortcuts.collapseCard.label, onSelect: state.onToggle }
+				: { label: 'Expand', shortcut: shortcuts.expandCard.label, onSelect: state.onToggle },
+			{ label: 'Move up', shortcut: shortcuts.moveUp.label, disabled: !onMoveUp, onSelect: () => onMoveUp?.() },
+			{ label: 'Move down', shortcut: shortcuts.moveDown.label, disabled: !onMoveDown, onSelect: () => onMoveDown?.() }
+		],
+		[
+			...(state.onReveal ? [{ label: 'Reveal in Editor', onSelect: state.onReveal }] : []),
+			...(state.onCopyIri ? [{ label: 'Copy IRI', shortcut: state.prefixedName, onSelect: state.onCopyIri }] : []),
+			...(state.onUnpinAll ? [{ label: 'Unpin All', onSelect: state.onUnpinAll }] : [])
+		],
+		[{ label: 'Remove resource', shortcut: shortcuts.remove.label, disabled: !onRemove, onSelect: () => onRemove?.() }]
+	];
 }
