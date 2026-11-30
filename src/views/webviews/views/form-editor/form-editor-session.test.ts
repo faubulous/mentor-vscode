@@ -26,6 +26,7 @@ import { StoreIconResolver } from '@src/services/vocabulary/store-icon-resolver'
 import { TermCatalogueService } from '@src/services/vocabulary/term-catalogue-service';
 import { TermFitResolver } from '@src/services/vocabulary/term-fit-resolver';
 import { registerResourceCardService } from '@src/utilities/mocks/resource-card-fixtures';
+import { ALL_RESOURCES_PIN_KEY } from '@src/services/resource/pinned-properties-service';
 
 const EX = 'http://example.org/';
 const PREAMBLE = `@prefix ex: <${EX}> .\n\n`;
@@ -677,7 +678,7 @@ describe('FormEditorSession', () => {
 		]);
 	});
 
-	it('unpins every property of a resource on Unpin All, for everyone and for oneself', async () => {
+	it('unpins every property of a resource on Unpin All, for everyone and for oneself, those of every resource too', async () => {
 		const update = vi.fn(async () => undefined);
 		const layers = { defaultValue: { [`${_OWL}Class`]: [RDFS.subClassOf] }, globalValue: { [`${_OWL}Class`]: [RDFS.comment] } };
 
@@ -689,7 +690,7 @@ describe('FormEditorSession', () => {
 		await receive({ id: 'UnpinAll', resource: RdfDataFactory.namedNode(`${EX}A`) });
 
 		expect(update.mock.calls).toEqual([
-			['pinnedProperties', { [`${_OWL}Class`]: [] }, vscode.ConfigurationTarget.Workspace],
+			['pinnedProperties', { [ALL_RESOURCES_PIN_KEY]: [], [`${_OWL}Class`]: [] }, vscode.ConfigurationTarget.Workspace],
 			['pinnedProperties', { [`${_OWL}Class`]: [] }, vscode.ConfigurationTarget.Global]
 		]);
 	});
@@ -711,14 +712,15 @@ describe('FormEditorSession', () => {
 
 		await requestStatements(testSession, [node]);
 
-		expect(lastResponseOf(testSession).cardHeaders?.map(cardHeader => [cardHeader.subject, cardHeader.pins])).toEqual([[node, [{ predicate: RdfDataFactory.namedNode(`${EX}q`), scope: 'workspace' }]]]);
+		// The label predicate is pinned for every resource, ahead of the pins of the type.
+		expect(lastResponseOf(testSession).cardHeaders?.map(cardHeader => [cardHeader.subject, cardHeader.pins])).toEqual([[node, [RDFS.label, `${EX}q`].map(iri => ({ predicate: RdfDataFactory.namedNode(iri), scope: 'workspace' }))]]);
 
 		await testSession.session.setPin(node, RdfDataFactory.namedNode(`${EX}r`), 'user');
 
 		expect(update).toHaveBeenCalledWith('pinnedProperties', { [`${EX}Shape`]: [`${EX}r`] }, vscode.ConfigurationTarget.Global);
 	});
 
-	it('pins nothing for a resource of no known type', async () => {
+	it('pins a property of a resource of no known type for every resource', async () => {
 		const update = vi.fn(async () => undefined);
 
 		vi.spyOn(vscode.workspace, 'getConfiguration').mockReturnValue({ get: (_key: string, value?: unknown) => value, inspect: () => ({}), update } as unknown as vscode.WorkspaceConfiguration);
@@ -728,7 +730,7 @@ describe('FormEditorSession', () => {
 		await receive({ id: 'Ready' });
 		await session.setPin(RdfDataFactory.namedNode(`${EX}A`), RdfDataFactory.namedNode(`${EX}p`), 'user');
 
-		expect(update).not.toHaveBeenCalled();
+		expect(update).toHaveBeenCalledWith('pinnedProperties', { [ALL_RESOURCES_PIN_KEY]: [`${EX}p`] }, vscode.ConfigurationTarget.Global);
 	});
 
 	it('removes a resource with its statements once the user confirms it, as one edit, and leaves the statements that refer to it', async () => {

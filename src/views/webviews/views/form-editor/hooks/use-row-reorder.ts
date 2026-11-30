@@ -116,7 +116,8 @@ export function useRowReorder(rows: readonly StatementRowEntry[], listRef: RefOb
 	// The place the drop line shows, as of the last drag event, which a render may not have caught up with.
 	const shownDrop = useRef<{ key: string; placement: Placement }>(undefined);
 	const [focusRequest, setFocusRequest] = useState<FocusRequest>();
-	const placed = rows.filter(entry => _predicateOf(entry) !== undefined);
+	// Only rows the document writes have a place a move can take them from or to.
+	const placed = rows.filter(entry => _predicateOf(entry) !== undefined && entry.property?.values.some(value => !value.inferred) === true);
 
 	// The moved row may lose the focus as it is put in its new place; the element that had it takes
 	// it back, else the grip of the row.

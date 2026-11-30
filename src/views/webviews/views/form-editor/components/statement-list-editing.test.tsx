@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
 import { act, createEvent, fireEvent, screen, within } from '@testing-library/react';
-import { RDF, RDFS, XSD } from '@faubulous/mentor-rdf';
+import { RDFS, XSD } from '@faubulous/mentor-rdf';
 import { createEditingHostStub, EditingHostStub } from '@src/utilities/mocks/editing-host-fixtures';
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
 import { EXAMPLE_NAMESPACE, TEST_NAMESPACES, TEST_SUBJECT, createIriView, createLiteralView, createProperty, createSampleCardBody, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
@@ -46,10 +46,17 @@ function renderList(cardBody: ResourceCardBodyData = SAMPLE) {
 }
 
 /**
- * The rows of the list, in order.
+ * The rows of the properties of the list, in order, without the types that lead them.
  */
 function rows(): HTMLElement[] {
-	return Array.from(document.querySelectorAll<HTMLElement>('.statement-line'));
+	return Array.from(document.querySelectorAll<HTMLElement>('.statement-list > .statement-line:not(.is-card-title)'));
+}
+
+/**
+ * The types that lead the rows of the list.
+ */
+function types(): HTMLElement {
+	return document.querySelector<HTMLElement>('.statement-line.is-card-title')!;
 }
 
 /**
@@ -110,19 +117,19 @@ describe('StatementList, edited', () => {
 	it('shows each statement as fields, ended by the Add property row', () => {
 		renderList();
 
-		expect(rowLabels()).toEqual(['rdf:type', 'rdfs:label', 'rdfs:subClassOf']);
+		expect(rowLabels()).toEqual(['rdfs:label', 'rdfs:subClassOf']);
 		expect(screen.getByRole('button', { name: 'Add property' }).classList.contains('property-actions-row')).toBe(true);
-		expect((within(rows()[1]).getByLabelText('Value 1') as HTMLInputElement).value).toBe('Tree');
-		expect(within(rows()[1]).getByText('en', { selector: '.literal-field-annotation' })).toBeTruthy();
-		expect(within(rows()[1]).getByRole('button', { name: 'en' }).classList.contains('statement-predicate-annotation')).toBe(true);
-		expect(within(rows()[0]).getByText('Class').closest('.value-pill')).not.toBeNull();
+		expect((within(rows()[0]).getByLabelText('Value 1') as HTMLInputElement).value).toBe('Tree');
+		expect(within(rows()[0]).getByText('en', { selector: '.literal-field-annotation' })).toBeTruthy();
+		expect(within(rows()[0]).getByRole('button', { name: 'en' }).classList.contains('statement-predicate-annotation')).toBe(true);
+		expect(within(types()).getByText('Class').closest('.value-pill')).not.toBeNull();
 	});
 
 	it('writes an edited literal as a new term among the written values, from the version of the data', async () => {
 		const { host } = renderList();
 
-		typeInto(within(rows()[1]).getByLabelText('Value 1'), 'Oak');
-		await leave(rows()[1]);
+		typeInto(within(rows()[0]).getByLabelText('Value 1'), 'Oak');
+		await leave(rows()[0]);
 
 		expect(host.submitted).toEqual([{
 			operations: [{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.label, values: [{ kind: 'term', term: RdfDataFactory.literal('Oak', 'en') }] }],
@@ -133,9 +140,9 @@ describe('StatementList, edited', () => {
 	it('writes nothing when a row is left as it was', async () => {
 		const { host } = renderList();
 
-		typeInto(within(rows()[1]).getByLabelText('Value 1'), 'Oak');
-		typeInto(within(rows()[1]).getByLabelText('Value 1'), 'Tree');
-		await leave(rows()[1]);
+		typeInto(within(rows()[0]).getByLabelText('Value 1'), 'Oak');
+		typeInto(within(rows()[0]).getByLabelText('Value 1'), 'Tree');
+		await leave(rows()[0]);
 
 		expect(host.submitted).toEqual([]);
 	});
@@ -174,7 +181,7 @@ describe('StatementList, edited', () => {
 
 	it('adds a typed resource and removes a pill', async () => {
 		const { host } = renderList();
-		const row = rows()[2];
+		const row = rows()[1];
 		const field = within(row).getByLabelText('New value');
 
 		typeInto(field, 'ex:Plant');
@@ -187,7 +194,7 @@ describe('StatementList, edited', () => {
 
 	it('shows why a typed value is no term and keeps it', async () => {
 		const { host } = renderList();
-		const row = rows()[2];
+		const row = rows()[1];
 		const field = within(row).getByLabelText('New value') as HTMLInputElement;
 
 		typeInto(field, 'foo:Plant');
@@ -262,7 +269,7 @@ describe('StatementList, edited', () => {
 
 	it('writes a new predicate as soon as its field is left', () => {
 		const { host } = renderList();
-		const row = rows()[1];
+		const row = rows()[0];
 		const predicate = within(row).getByLabelText('Predicate');
 
 		fireEvent.focus(predicate);
@@ -274,7 +281,7 @@ describe('StatementList, edited', () => {
 
 	it('keeps the row of a renamed predicate, and its element, when the property arrives under the new name', async () => {
 		const { host, deliver } = renderList();
-		const row = rows()[1];
+		const row = rows()[0];
 		const predicate = within(row).getByLabelText('Predicate');
 
 		fireEvent.focus(predicate);
@@ -286,21 +293,21 @@ describe('StatementList, edited', () => {
 
 		await deliver({ ...SAMPLE, predicates: [SAMPLE.predicates[0], renamed, SAMPLE.predicates[2]] }, { version: 2 });
 
-		expect(rows()[1]).toBe(row);
+		expect(rows()[0]).toBe(row);
 		expect(row.getAttribute('aria-label')).toBe('rdfs:comment');
 	});
 
 	it('goes on to the field of a new value with Escape in a value, and gives up what was typed with Escape there', async () => {
 		const { host } = renderList();
-		const field = within(rows()[1]).getByLabelText('Value 1') as HTMLInputElement;
+		const field = within(rows()[0]).getByLabelText('Value 1') as HTMLInputElement;
 
 		typeInto(field, 'Oak');
 		fireEvent.keyDown(field, { key: 'Escape' });
 
 		expect(field.value).toBe('Oak');
 
-		fireEvent.keyDown(within(rows()[1]).getByLabelText('New value'), { key: 'Escape' });
-		await leave(rows()[1]);
+		fireEvent.keyDown(within(rows()[0]).getByLabelText('New value'), { key: 'Escape' });
+		await leave(rows()[0]);
 
 		expect(field.value).toBe('Tree');
 		expect(host.submitted).toEqual([]);
@@ -311,23 +318,23 @@ describe('StatementList, edited', () => {
 
 		await addProperty();
 
-		const row = rows()[3];
+		const row = rows()[2];
 
 		expect(row.getAttribute('aria-label')).toBe('New statement');
 
 		await leave(row);
 
-		expect(rowLabels()).toEqual(['rdf:type', 'rdfs:label', 'rdfs:subClassOf']);
+		expect(rowLabels()).toEqual(['rdfs:label', 'rdfs:subClassOf']);
 	});
 
 	it('opens a row for a new statement above a row, and writes it before that predicate', async () => {
 		const { host } = renderList();
 
-		await runCommand('insertPropertyAbove', within(rows()[1]).getByLabelText('Value 1'));
+		await runCommand('insertPropertyAbove', within(rows()[0]).getByLabelText('Value 1'));
 
-		expect(rowLabels()).toEqual(['rdf:type', 'New statement', 'rdfs:label', 'rdfs:subClassOf']);
+		expect(rowLabels()).toEqual(['New statement', 'rdfs:label', 'rdfs:subClassOf']);
 
-		const row = rows()[1];
+		const row = rows()[0];
 
 		typeInto(within(row).getByLabelText('Predicate'), 'rdfs:comment');
 		fireEvent.focusOut(within(row).getByLabelText('Predicate'), { relatedTarget: within(row).getByLabelText('New value') });
@@ -340,9 +347,9 @@ describe('StatementList, edited', () => {
 	it('turns a row for a new statement into the comment of the row under it when # is typed first into its predicate', async () => {
 		renderList();
 
-		await runCommand('insertPropertyAbove', within(rows()[1]).getByLabelText('Value 1'));
+		await runCommand('insertPropertyAbove', within(rows()[0]).getByLabelText('Value 1'));
 		await act(async () => {
-			fireEvent.keyDown(within(rows()[1]).getByLabelText('Predicate'), { key: '#' });
+			fireEvent.keyDown(within(rows()[0]).getByLabelText('Predicate'), { key: '#' });
 		});
 
 		const field = screen.getByLabelText(getCommentEditingLabel('Comment on the property'));
@@ -354,14 +361,14 @@ describe('StatementList, edited', () => {
 	it('opens the comment above a row, and the comment at the end of the card from a new last row turned into a comment', async () => {
 		const { host } = renderList();
 
-		await runCommand('insertCommentAbove', within(rows()[1]).getByLabelText('Predicate'));
+		await runCommand('insertCommentAbove', within(rows()[0]).getByLabelText('Predicate'));
 
 		expect(screen.getByLabelText(getCommentEditingLabel('Comment on the property')).closest('.statement-line')?.getAttribute('aria-label')).toBe('rdfs:label');
 
 		await act(async () => fireEvent.blur(screen.getByLabelText(getCommentEditingLabel('Comment on the property'))));
 		await addProperty();
 		await act(async () => {
-			fireEvent.keyDown(within(rows()[3]).getByLabelText('Predicate'), { key: '#' });
+			fireEvent.keyDown(within(rows()[2]).getByLabelText('Predicate'), { key: '#' });
 		});
 
 		const end = screen.getByLabelText(getCommentEditingLabel('Comment at the end'));
@@ -380,17 +387,17 @@ describe('StatementList, edited', () => {
 		await typeNewStatement('rdfs:comment', 'A tree');
 
 		expect(host.submitted[0].operations).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.comment, values: [{ kind: 'term', term: RdfDataFactory.literal('A tree') }] }]);
-		expect(rowLabels()).toEqual(['rdf:type', 'rdfs:label', 'rdfs:subClassOf', 'New statement']);
+		expect(rowLabels()).toEqual(['rdfs:label', 'rdfs:subClassOf', 'New statement']);
 
-		const submitted = rows()[3];
+		const submitted = rows()[2];
 
 		expect(submitted.classList.contains('is-editable')).toBe(true);
 
 		await settle(host);
 		await deliver({ ...SAMPLE, predicates: [...SAMPLE.predicates, { predicate: { term: RdfDataFactory.namedNode(RDFS.comment), prefixedName: 'rdfs:comment', editable: true }, values: [{ ...createLiteralView('A tree'), anchor: 900 }] }] }, { version: 2 });
 
-		expect(rowLabels()).toEqual(['rdf:type', 'rdfs:label', 'rdfs:subClassOf', 'rdfs:comment']);
-		expect(rows()[3]).toBe(submitted);
+		expect(rowLabels()).toEqual(['rdfs:label', 'rdfs:subClassOf', 'rdfs:comment']);
+		expect(rows()[2]).toBe(submitted);
 	});
 
 	it('adds a new statement of a predicate the card shows to the values of that predicate', async () => {
@@ -404,7 +411,7 @@ describe('StatementList, edited', () => {
 			predicate: RDFS.label,
 			values: [{ kind: 'existing', anchor: SAMPLE.predicates[1].values[0].anchor }, { kind: 'term', term: RdfDataFactory.literal('Baum') }]
 		}]);
-		expect(rowLabels()).toEqual(['rdf:type', 'rdfs:label', 'rdfs:subClassOf']);
+		expect(rowLabels()).toEqual(['rdfs:label', 'rdfs:subClassOf']);
 	});
 
 	it('keeps a refused new statement editable, with the reason shown under it', async () => {
@@ -413,7 +420,7 @@ describe('StatementList, edited', () => {
 		await typeNewStatement('rdfs:comment', 'A tree');
 		await settle(host, { ok: false, problem: { kind: 'invalidIri', iri: 'ex: tree' }, version: 1 });
 
-		const refused = rows()[3];
+		const refused = rows()[2];
 
 		expect(refused.classList.contains('is-editable')).toBe(true);
 		expect(within(refused).getByRole('alert').textContent).toContain("'ex: tree' is not a valid IRI.");
@@ -427,10 +434,10 @@ describe('StatementList, edited', () => {
 	it('holds a second change back until the first one arrives, then writes it against the new anchors', async () => {
 		const { host, deliver } = renderList();
 
-		typeInto(within(rows()[1]).getByLabelText('Value 1'), 'Oak');
-		await leave(rows()[1]);
-		typeInto(within(rows()[1]).getByLabelText('Value 1'), 'Elm');
-		await leave(rows()[1]);
+		typeInto(within(rows()[0]).getByLabelText('Value 1'), 'Oak');
+		await leave(rows()[0]);
+		typeInto(within(rows()[0]).getByLabelText('Value 1'), 'Elm');
+		await leave(rows()[0]);
 
 		expect(host.submitted).toHaveLength(1);
 
@@ -450,10 +457,10 @@ describe('StatementList, edited', () => {
 	it('holds the change of another row back until the first edit arrives, so it is built from the new version', async () => {
 		const { host, deliver } = renderList();
 
-		typeInto(within(rows()[1]).getByLabelText('Value 1'), 'Oak');
+		typeInto(within(rows()[0]).getByLabelText('Value 1'), 'Oak');
+		await leave(rows()[0]);
+		typeInto(within(rows()[1]).getByLabelText('New value'), 'ex:Plant');
 		await leave(rows()[1]);
-		typeInto(within(rows()[2]).getByLabelText('New value'), 'ex:Plant');
-		await leave(rows()[2]);
 
 		expect(host.submitted).toHaveLength(1);
 
@@ -470,21 +477,21 @@ describe('StatementList, edited', () => {
 
 	it('keeps what is typed in a row when a property is inserted before it', async () => {
 		const { deliver } = renderList();
-		const field = within(rows()[1]).getByLabelText('Value 1') as HTMLInputElement;
+		const field = within(rows()[0]).getByLabelText('Value 1') as HTMLInputElement;
 
 		typeInto(field, 'Oak');
 		await deliver({ ...SAMPLE, predicates: [createProperty('ex:first', [{ ...createIriView('ex:A', 'A'), anchor: 5 }]), ...SAMPLE.predicates] }, { version: 2 });
 
-		expect(rowLabels().slice(0, 3)).toEqual(['ex:first', 'rdf:type', 'rdfs:label']);
-		expect((within(rows()[2]).getByLabelText('Value 1') as HTMLInputElement).value).toBe('Oak');
+		expect(rowLabels()).toEqual(['ex:first', 'rdfs:label', 'rdfs:subClassOf']);
+		expect((within(rows()[1]).getByLabelText('Value 1') as HTMLInputElement).value).toBe('Oak');
 	});
 
 	it('writes nothing while the data is stale, and writes once it is current', async () => {
 		const { host, deliver } = renderList();
 
 		await deliver(SAMPLE, { stale: true });
-		typeInto(within(rows()[1]).getByLabelText('Value 1'), 'Oak');
-		await leave(rows()[1]);
+		typeInto(within(rows()[0]).getByLabelText('Value 1'), 'Oak');
+		await leave(rows()[0]);
 
 		expect(host.submitted).toHaveLength(0);
 
@@ -539,7 +546,7 @@ describe('StatementList, moving rows', () => {
 	it('moves a row one place up or down by the arrows on its grip, and nowhere past the ends', async () => {
 		const up = renderList();
 
-		await pressOnGrip(rows()[2], 'ArrowUp');
+		await pressOnGrip(rows()[1], 'ArrowUp');
 
 		expect(up.host.submitted[0].operations).toEqual([{ op: 'moveProperty', subject: TEST_SUBJECT, predicate: RDFS.subClassOf, target: RDFS.label, placement: 'before' }]);
 
@@ -550,19 +557,19 @@ describe('StatementList, moving rows', () => {
 		await pressOnGrip(rows()[0], 'ArrowDown');
 		await pressOnGrip(rows()[0], 'ArrowUp');
 
-		expect(down.host.submitted.map(request => request.operations)).toEqual([[{ op: 'moveProperty', subject: TEST_SUBJECT, predicate: RDF.type, target: RDFS.label, placement: 'after' }]]);
+		expect(down.host.submitted.map(request => request.operations)).toEqual([[{ op: 'moveProperty', subject: TEST_SUBJECT, predicate: RDFS.label, target: RDFS.subClassOf, placement: 'after' }]]);
 	});
 
 	it('gives the focus back to the grip once the moved row stands in its new place', async () => {
 		const { host, deliver } = renderList();
 
-		gripOf(rows()[2]).focus();
-		await pressOnGrip(rows()[2], 'ArrowUp');
+		gripOf(rows()[1]).focus();
+		await pressOnGrip(rows()[1], 'ArrowUp');
 		await settle(host);
 		await deliver({ ...SAMPLE, predicates: [SAMPLE.predicates[0], SAMPLE.predicates[2], SAMPLE.predicates[1]] }, { version: 2 });
 
-		expect(rowLabels()).toEqual(['rdf:type', 'rdfs:subClassOf', 'rdfs:label']);
-		expect(document.activeElement).toBe(gripOf(rows()[1]));
+		expect(rowLabels()).toEqual(['rdfs:subClassOf', 'rdfs:label']);
+		expect(document.activeElement).toBe(gripOf(rows()[0]));
 	});
 
 	it('drops a dragged row into the gap nearest the pointer, marks the place, and writes nothing for a drop where it stands', async () => {
@@ -577,13 +584,13 @@ describe('StatementList, moving rows', () => {
 		expect((setDragImage.mock.calls[0][0] as HTMLElement).childNodes.length).toBe(0);
 
 		// Without a layout in jsdom, every height falls into the gap before the first row, where the first row stands.
-		fireEvent.dragOver(rows()[2], { dataTransfer });
+		fireEvent.dragOver(rows()[1], { dataTransfer });
 
 		expect(document.querySelector('.is-drop-before, .is-drop-after')).toBeNull();
 
 		fireEvent.dragEnd(gripOf(rows()[0]), { dataTransfer });
-		fireEvent.dragStart(gripOf(rows()[2]), { dataTransfer });
-		fireEvent.dragOver(rows()[1], { dataTransfer });
+		fireEvent.dragStart(gripOf(rows()[1]), { dataTransfer });
+		fireEvent.dragOver(rows()[0], { dataTransfer });
 
 		expect(rows()[0].classList.contains('is-drop-before')).toBe(true);
 
@@ -591,12 +598,12 @@ describe('StatementList, moving rows', () => {
 
 		expect(rows()[0].classList.contains('is-drop-before')).toBe(false);
 
-		fireEvent.dragOver(rows()[1], { dataTransfer });
+		fireEvent.dragOver(rows()[0], { dataTransfer });
 		await act(async () => {
-			fireEvent.drop(rows()[1], { dataTransfer });
+			fireEvent.drop(rows()[0], { dataTransfer });
 		});
 
-		expect(host.submitted[0].operations).toEqual([{ op: 'moveProperty', subject: TEST_SUBJECT, predicate: RDFS.subClassOf, target: RDF.type, placement: 'before' }]);
+		expect(host.submitted[0].operations).toEqual([{ op: 'moveProperty', subject: TEST_SUBJECT, predicate: RDFS.subClassOf, target: RDFS.label, placement: 'before' }]);
 		expect(document.querySelector('.is-drop-before, .is-drop-after')).toBeNull();
 	});
 
@@ -610,7 +617,7 @@ describe('StatementList, moving rows', () => {
 
 		const at = (event: Event, clientY: number): Event => Object.defineProperty(event, 'clientY', { value: clientY });
 
-		fireEvent.dragStart(gripOf(rows()[2]), { dataTransfer });
+		fireEvent.dragStart(gripOf(rows()[1]), { dataTransfer });
 		fireEvent(rows()[0], at(createEvent.dragOver(rows()[0], { dataTransfer }), 5));
 
 		expect(rows()[0].classList.contains('is-drop-before')).toBe(true);
@@ -620,16 +627,16 @@ describe('StatementList, moving rows', () => {
 			fireEvent(rows()[0], at(createEvent.drop(rows()[0], { dataTransfer }), 1000));
 		});
 
-		expect(host.submitted[0].operations).toEqual([{ op: 'moveProperty', subject: TEST_SUBJECT, predicate: RDFS.subClassOf, target: RDF.type, placement: 'before' }]);
+		expect(host.submitted[0].operations).toEqual([{ op: 'moveProperty', subject: TEST_SUBJECT, predicate: RDFS.subClassOf, target: RDFS.label, placement: 'before' }]);
 	});
 
 	it('shows why the host did not move a row', async () => {
 		const { host } = renderList();
 
-		await pressOnGrip(rows()[2], 'ArrowUp');
+		await pressOnGrip(rows()[1], 'ArrowUp');
 		await settle(host, { ok: false, problem: { kind: 'separateBlocks' }, version: 1 });
 
-		expect(within(rows()[2]).getByRole('alert').textContent).toMatch(/separate blocks/);
+		expect(within(rows()[1]).getByRole('alert').textContent).toMatch(/separate blocks/);
 	});
 
 	it('has no grip in a row of a new statement', async () => {
@@ -637,8 +644,9 @@ describe('StatementList, moving rows', () => {
 
 		await addProperty();
 
-		expect(within(rows()[3]).queryByRole('button', { name: /^Move / })).toBeNull();
-		expect(rows().slice(0, 3).every(row => within(row).queryByRole('button', { name: /^Move / }) !== null)).toBe(true);
+		expect(within(rows()[2]).queryByRole('button', { name: /^Move / })).toBeNull();
+		expect(rows().slice(0, 2).every(row => within(row).queryByRole('button', { name: /^Move / }) !== null)).toBe(true);
+		expect(within(types()).queryByRole('button', { name: /^Move / })).toBeNull();
 	});
 });
 
@@ -664,13 +672,13 @@ describe('StatementList, by its commands', () => {
 	it('inserts a row below and above a row, written next to it, with the focus in its predicate', async () => {
 		const { host } = renderList();
 
-		await runCommand('insertPropertyBelow', await focusLiteral(rows()[1]));
+		await runCommand('insertPropertyBelow', await focusLiteral(rows()[0]));
 
-		expect(rowLabels()).toEqual(['rdf:type', 'rdfs:label', 'New statement', 'rdfs:subClassOf']);
-		expect(document.activeElement?.closest('.statement-line')).toBe(rows()[2]);
+		expect(rowLabels()).toEqual(['rdfs:label', 'New statement', 'rdfs:subClassOf']);
+		expect(document.activeElement?.closest('.statement-line')).toBe(rows()[1]);
 		expect(document.activeElement?.closest('.statement-predicate')).not.toBeNull();
 
-		const row = rows()[2];
+		const row = rows()[1];
 
 		typeInto(within(row).getByLabelText('Predicate'), 'rdfs:comment');
 		fireEvent.focusOut(within(row).getByLabelText('Predicate'), { relatedTarget: within(row).getByLabelText('New value') });
@@ -682,17 +690,17 @@ describe('StatementList, by its commands', () => {
 
 	it('gives up a row just inserted on Escape and returns the focus to where it was asked for', async () => {
 		const { host } = renderList();
-		const field = await focusLiteral(rows()[1]);
+		const field = await focusLiteral(rows()[0]);
 
 		await runCommand('insertPropertyAbove', field);
 
-		expect(rowLabels()).toEqual(['rdf:type', 'New statement', 'rdfs:label', 'rdfs:subClassOf']);
+		expect(rowLabels()).toEqual(['New statement', 'rdfs:label', 'rdfs:subClassOf']);
 
 		await act(async () => {
-			fireEvent.keyDown(within(rows()[1]).getByLabelText('Predicate'), { key: 'Escape' });
+			fireEvent.keyDown(within(rows()[0]).getByLabelText('Predicate'), { key: 'Escape' });
 		});
 
-		expect(rowLabels()).toEqual(['rdf:type', 'rdfs:label', 'rdfs:subClassOf']);
+		expect(rowLabels()).toEqual(['rdfs:label', 'rdfs:subClassOf']);
 		expect(document.activeElement).toBe(field);
 		expect(host.submitted).toEqual([]);
 	});
@@ -726,7 +734,7 @@ describe('StatementList, by its commands', () => {
 		await act(async () => screen.getByRole('button', { name: 'Add property' }).focus());
 		await runCommand('insertPropertyBelow');
 
-		expect(rowLabels()).toEqual(['rdf:type', 'rdfs:label', 'rdfs:subClassOf', 'New statement']);
+		expect(rowLabels()).toEqual(['rdfs:label', 'rdfs:subClassOf', 'New statement']);
 	});
 
 	it('removes the row the focus is in and moves the focus to the row after it, else to the one before it', async () => {
@@ -746,18 +754,18 @@ describe('StatementList, by its commands', () => {
 	it('opens the predicate of the row for renaming, and keeps a move of the first row up from its card', async () => {
 		renderList();
 
-		const field = await focusLiteral(rows()[1]);
+		const field = await focusLiteral(rows()[0]);
 
 		await runCommand('renameProperty', field);
 
-		expect(document.activeElement).toBe(within(rows()[1]).getByLabelText('Predicate'));
+		expect(document.activeElement).toBe(within(rows()[0]).getByLabelText('Predicate'));
 		expect(await runCommand('moveUp', within(rows()[0]).getByLabelText('Predicate'))).toBe(true);
 	});
 
 	it('lists the insert, rename, move and removal of a row in its ⋮ menu, with their keys', async () => {
 		renderList();
 
-		await act(async () => fireEvent.click(within(rows()[1]).getByRole('button', { name: 'More actions for rdfs:label' })));
+		await act(async () => fireEvent.click(within(rows()[0]).getByRole('button', { name: 'More actions for rdfs:label' })));
 
 		const items = Array.from(document.querySelectorAll('.form-menu-item')).map(item => `${item.querySelector('.form-menu-label')?.textContent} ${item.querySelector('.form-menu-key')?.textContent ?? ''}`.trim());
 

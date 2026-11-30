@@ -4,13 +4,13 @@ import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { chooseMenuItem, renderWebview } from '@src/utilities/mocks/webview-test-utils';
-import { createResourceListItem } from '@src/utilities/mocks/resource-list-item-fixtures';
+import { createResourceListItem, createTypePills } from '@src/utilities/mocks/resource-list-item-fixtures';
 import { ResourceListItemData } from '../form-editor-model';
 import { FormEditorContext, FormEditorContextValue } from '../state/form-editor-context';
 import { useMenu } from '../hooks/use-menu';
 import { ResourceCardTitleBar, ResourceCardTitleBarProps } from './resource-card-title-bar';
 
-const TREE = createResourceListItem('Tree', { usageCount: 2, position: { line: 3, character: 0 }, typeIri: 'http://x/Tree', typeLabel: 'Tree', typeLabels: ['Tree', 'Plant'] });
+const TREE = createResourceListItem('Tree', { usageCount: 2, position: { line: 3, character: 0 }, typeIri: 'http://x/Tree', typeLabel: 'Tree', types: createTypePills('Tree', 'Plant') });
 
 /**
  * Render the title bar of a card, with the callbacks of the form recorded.
@@ -18,7 +18,7 @@ const TREE = createResourceListItem('Tree', { usageCount: 2, position: { line: 3
  * @param context What the form provides besides.
  * @param expanded Whether the card is expanded.
  */
-function renderTitleBar(listItem: ResourceListItemData = TREE, context: Partial<FormEditorContextValue> = {}, expanded = true) {
+function renderTitleBar(listItem: ResourceListItemData = TREE, context: Partial<FormEditorContextValue> = {}, expanded = true, typesElement?: (element: HTMLElement | null) => void) {
 	const onRevealInTextEditor = vi.fn();
 	const onRemoveResource = vi.fn();
 	const onUnpinAll = vi.fn();
@@ -27,7 +27,7 @@ function renderTitleBar(listItem: ResourceListItemData = TREE, context: Partial<
 
 	const { container } = renderWebview(
 		<FormEditorContext.Provider value={{ readOnly: false, namespaces: [], languageTags: {}, pinScopes: ['user', 'workspace'], onRevealInTextEditor, onRemoveResource, onUnpinAll, ...context }}>
-			<TitleBar cardHeader={listItem} expanded={expanded} nestedCollapsed={false} onToggle={onToggle} onToggleNested={onToggleNested} />
+			<TitleBar cardHeader={listItem} expanded={expanded} nestedCollapsed={false} onToggle={onToggle} onToggleNested={onToggleNested} typesElement={typesElement} />
 		</FormEditorContext.Provider>
 	);
 
@@ -91,22 +91,32 @@ describe('ResourceCardTitleBar', () => {
 		expect(screen.getByTitle('2 usages').textContent).toBe('2 usages');
 	});
 
-	it('leads a collapsed card with the kind chip, whose tooltip names every type, the label and the types', () => {
+	it('leads a collapsed card with the types as pills, and leaves the label to the content of the card', () => {
 		const { container } = renderTitleBar(TREE, {}, false);
 		const bar = container.querySelector<HTMLElement>('.resource-card-title-bar')!;
+		const types = within(bar).getByRole('group', { name: 'Types' });
 
-		expect(Array.from(bar.children).map(child => child.className.split(' ')[0])).toEqual(['icon-button', 'value-pill', 'resource-card-label', 'resource-card-types', 'card-usage', 'resource-card-tools']);
-		expect(bar.querySelector('.resource-card-kind-chip')?.getAttribute('title')).toBe('Tree, Plant');
-		expect(bar.querySelector('.resource-card-types')?.textContent).toBe('Tree, Plant');
+		expect(Array.from(bar.children).map(child => child.className.split(' ')[0])).toEqual(['icon-button', 'resource-card-types', 'card-usage', 'resource-card-tools']);
+		expect(Array.from(types.querySelectorAll('.value-pill')).map(pill => pill.textContent)).toEqual(['Tree', 'Plant']);
+		expect(bar.querySelector('.resource-card-kind-chip')).toBeNull();
 		expect(screen.queryByRole('button', { name: /all nested/ })).toBeNull();
 	});
 
-	it('leads an expanded card with its label alone, without the kind chip and the types', () => {
-		const { container } = renderTitleBar();
+	it('shows the kind of a resource without a type as a chip alone in the place of the types', () => {
+		const { container } = renderTitleBar({ ...TREE, types: undefined }, {}, false);
 
-		expect(container.querySelector('.resource-card-kind-chip')).toBeNull();
-		expect(container.querySelector('.resource-card-label')?.textContent).toBe(TREE.label);
-		expect(container.querySelector('.resource-card-types')?.textContent).toBe('');
+		expect(container.querySelector('.resource-card-types > .resource-card-kind-chip .value-ring')?.getAttribute('data-icon')).toBe(TREE.iconName);
+	});
+
+	it('gives an expanded card whose statements edit the types the element they show them in, after the chevron', () => {
+		const typesElement = vi.fn();
+		const { container } = renderTitleBar(TREE, {}, true, typesElement);
+		const element = container.querySelector<HTMLElement>('.resource-card-types')!;
+
+		expect(typesElement).toHaveBeenCalledWith(element);
+		expect(element.childElementCount).toBe(0);
+		expect(element.previousElementSibling?.classList.contains('resource-card-chevron')).toBe(true);
+		expect(container.querySelector('.resource-card-label')).toBeNull();
 	});
 
 	it('expands a collapsed card on a click anywhere on its header but its buttons', async () => {

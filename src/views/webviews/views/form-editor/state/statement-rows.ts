@@ -10,6 +10,12 @@ import { StatementRowEditor } from './statement-row-editor';
 import { StatementRowOwner } from './statement-row-owner';
 
 /**
+ * The properties of no asserted values made for the properties with nothing but inferred values,
+ * so that a row receives the same property as long as the card does.
+ */
+const EMPTY_PROPERTIES = new WeakMap<PredicateData, PredicateData>();
+
+/**
  * One row of a card: a property, edited when the card can write it, or a row a new statement is
  * typed into.
  */
@@ -166,7 +172,7 @@ export class StatementRows implements StatementRowOwner {
 	 * goes to the row that claims its predicate, else to the row that holds it, else to a new row.
 	 * A row whose property went goes too, and rows for new statements stay. A row edits the values
 	 * its property asserts only; those inferred it shows besides, and a property with nothing but
-	 * inferred values only reads, though a new statement may still write its predicate.
+	 * inferred values is a row of no values that asserted ones can be added to.
 	 * @param data The data of the card.
 	 * @returns The rows in the order they are shown.
 	 */
@@ -184,18 +190,16 @@ export class StatementRows implements StatementRowOwner {
 
 		for (const property of data.properties) {
 			const predicate = property.predicate.term.termType === 'NamedNode' ? property.predicate.term.value : '';
-			const { asserted, inferred } = splitInferredValues(property);
+			const split = splitInferredValues(property);
+			const inferred = split.inferred;
 
-			if (!asserted) {
-				// The row that stands in for a missing leading property shows what is inferred of it.
-				if (!leadingPredicate && predicate === this._options.leadingRow?.predicates[0]) {
-					leadingInferred = inferred;
-				} else {
-					entries.push({ key: `inferred-${predicate}`, property });
-				}
-
+			// The row that stands in for a missing leading property shows what is inferred of it.
+			if (!split.asserted && !leadingPredicate && predicate === this._options.leadingRow?.predicates[0]) {
+				leadingInferred = inferred;
 				continue;
 			}
+
+			const asserted = split.asserted ?? _withoutValues(property);
 
 			if (!StatementDraft.canEdit(asserted)) {
 				this._notEditable.add(predicate);
@@ -387,4 +391,22 @@ function _insertAt(entries: StatementRowEntry[], entry: StatementRowEntry, posit
 	} else {
 		entries.splice(position!.placement === 'after' ? index + 1 : index, 0, entry);
 	}
+}
+
+/**
+ * A property of no asserted values, as the row of a property with nothing but inferred values
+ * edits it: the values asserted for it are added to none. The document does not write its
+ * predicate, which the first value asserted writes, so it is taken as editable.
+ * @param property The property.
+ * @returns The property without its values, the same object for the same property.
+ */
+function _withoutValues(property: PredicateData): PredicateData {
+	let empty = EMPTY_PROPERTIES.get(property);
+
+	if (!empty) {
+		empty = { ...property, predicate: { ...property.predicate, editable: true }, values: [] };
+		EMPTY_PROPERTIES.set(property, empty);
+	}
+
+	return empty;
 }

@@ -921,7 +921,7 @@ export class FormEditorSession implements vscode.Disposable {
 	 * The types a resource is pinned by: all it has, asserted ones first, and the one new pins are
 	 * stored under.
 	 * @param resource The resource.
-	 * @returns The types, or `undefined` for a resource that is unknown or of no known type.
+	 * @returns The types, or `undefined` for a resource that is unknown.
 	 */
 	private _pinTypesOf(resource: NamedNode | BlankNode): { typeIris: string[]; pinType: string } | undefined {
 		const entry = this._index ? getEntry(this._index, resource) : undefined;
@@ -935,7 +935,7 @@ export class FormEditorSession implements vscode.Disposable {
 		const inferred = this._cards.getInferredTypes(context.graphs, resource);
 		const pinType = PinnedPropertiesService.pinTypeOf(asserted, inferred);
 
-		return pinType ? { typeIris: Array.from(new Set([...asserted, ...inferred])), pinType } : undefined;
+		return { typeIris: Array.from(new Set([...asserted, ...inferred])), pinType };
 	}
 
 	/**

@@ -46,12 +46,13 @@ function createService(references: Record<string, number> = {}) {
 }
 
 describe('ResourceCardService', () => {
-	it('builds the card of a resource of the store with its usage count and the pins of its types', () => {
+	it('builds the card of a resource of the store with its usage count, the pins of every resource and those of its types', () => {
 		const { service, context } = createService({ [`${EX}Oak`]: 4 });
 		const card = service.getStoreCard(RdfDataFactory.namedNode(`${EX}Oak`), context)!;
 
 		expect(card.cardHeader).toMatchObject({ label: 'Oak', typeIri: `${EX}Tree`, description: 'A tree of the genus Quercus.', usageCount: 3 });
-		expect(card.cardHeader.pins).toEqual([{ predicate: RdfDataFactory.namedNode(RDFS.comment), scope: 'workspace' }]);
+		// The label and description predicates are pinned for every resource; the comment once.
+		expect(card.cardHeader.pins).toEqual([RDFS.label, RDFS.comment].map(iri => ({ predicate: RdfDataFactory.namedNode(iri), scope: 'workspace' })));
 		expect(card.cardBody.predicates.map(property => property.predicate.term.value)).toEqual([RDF.type, RDFS.label, RDFS.comment, `${EX}leaf`]);
 	});
 
@@ -125,7 +126,7 @@ describe('ResourceCardService', () => {
 			[`${EX}Tree`, false, false],
 			[OWL.NamedIndividual, true, false]
 		]);
-		expect(card.cardHeader.inferredTypeLabels).toEqual(['NamedIndividual']);
+		expect(card.cardHeader.inferredTypes?.map(type => type.label)).toEqual(['NamedIndividual']);
 	});
 
 	it('names the types of a resource without those that are superclasses of its other types', () => {

@@ -14,24 +14,23 @@ const DATE_RANGE: PredicateRangeData = { type: 'literal', datatype: XSD.date, so
 const OBJECT_PROPERTY: PredicateRangeData = { type: 'resource', source: 'propertyType' };
 
 describe('getDefaultValueType', () => {
-	it('gives the type of a resource resources and its label text', () => {
-		expect(getDefaultValueType('type', [LITERAL], DATE_RANGE)).toEqual({ type: 'resource' });
-		expect(getDefaultValueType('label', [RESOURCE], OBJECT_PROPERTY)).toEqual({ type: 'literal' });
+	it('gives the type of a resource resources', () => {
+		expect(getDefaultValueType(true, [LITERAL], DATE_RANGE)).toEqual({ type: 'resource' });
 	});
 
 	it('follows a range before the values, with the datatype it names', () => {
-		expect(getDefaultValueType(undefined, [RESOURCE], DATE_RANGE)).toEqual({ type: 'literal', datatype: XSD.date });
-		expect(getDefaultValueType(undefined, [LITERAL], { type: 'resource', source: 'range' })).toEqual({ type: 'resource' });
+		expect(getDefaultValueType(false, [RESOURCE], DATE_RANGE)).toEqual({ type: 'literal', datatype: XSD.date });
+		expect(getDefaultValueType(false, [LITERAL], { type: 'resource', source: 'range' })).toEqual({ type: 'resource' });
 	});
 
 	it('follows the last value where no range tells, before the type of the property', () => {
-		expect(getDefaultValueType(undefined, [RESOURCE, LITERAL], OBJECT_PROPERTY)).toEqual({ type: 'literal' });
-		expect(getDefaultValueType(undefined, [LITERAL, RESOURCE], undefined)).toEqual({ type: 'resource' });
+		expect(getDefaultValueType(false, [RESOURCE, LITERAL], OBJECT_PROPERTY)).toEqual({ type: 'literal' });
+		expect(getDefaultValueType(false, [LITERAL, RESOURCE], undefined)).toEqual({ type: 'resource' });
 	});
 
 	it('follows the type of the property where the row has no value, else starts text', () => {
-		expect(getDefaultValueType(undefined, [], OBJECT_PROPERTY)).toEqual({ type: 'resource' });
-		expect(getDefaultValueType(undefined, [], undefined)).toEqual({ type: 'literal' });
+		expect(getDefaultValueType(false, [], OBJECT_PROPERTY)).toEqual({ type: 'resource' });
+		expect(getDefaultValueType(false, [], undefined)).toEqual({ type: 'literal' });
 	});
 });
 

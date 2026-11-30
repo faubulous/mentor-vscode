@@ -154,16 +154,16 @@ export class EditorSnapshotService {
 	}
 
 	/**
-	 * The pins of a resource, from its asserted types and those the store infers.
+	 * The pins of a resource: those of every resource, then those of its asserted types and of those
+	 * the store infers.
 	 * @param listItem The resource.
 	 * @param entry The entry of the resource.
-	 * @returns The pins, or none for a resource of no known type, which cannot pin.
+	 * @returns The pins.
 	 */
 	private _pinsOf(listItem: ResourceListItemData, entry: ResourceIndexEntry): Pick<ResourceListItemData, 'pins'> {
 		const inferred = this._input.inferredTypesOf?.(listItem.subject) ?? [];
-		const pins = (this._input.pins ?? new PinnedPropertiesService()).resolve(typeIrisOf(entry), inferred);
 
-		return pins ? { pins } : {};
+		return { pins: (this._input.pins ?? new PinnedPropertiesService()).resolve(typeIrisOf(entry), inferred) };
 	}
 
 	/**

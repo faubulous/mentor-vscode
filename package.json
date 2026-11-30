@@ -2687,7 +2687,7 @@
               }
             },
             "title": "Pinned Properties",
-            "markdownDescription": "The properties the form editor shows on the collapsed cards of every resource of a type, by type IRI, in the order they are pinned. The workspace value holds the pins for everyone, the user value the pins for oneself. While the workspace value names nothing for a type, the default value stands in for it (e.g. `rdfs:subClassOf` for classes). The pin menus of the form editor change this setting.",
+            "markdownDescription": "The properties the form editor shows on the collapsed cards of every resource of a type, by type IRI, in the order they are pinned, and first on its expanded cards. The key `*` pins properties of every resource, typed or not, ahead of those of its types; while no value names it, it holds the label and description predicates (`#mentor.predicates.label#`, `#mentor.predicates.description#`). The workspace value holds the pins for everyone, the user value the pins for oneself. While the workspace value names nothing for a type, the default value stands in for it (e.g. `rdfs:subClassOf` for classes). The pin menus of the form editor change this setting.",
             "experimental": true
           }
         }

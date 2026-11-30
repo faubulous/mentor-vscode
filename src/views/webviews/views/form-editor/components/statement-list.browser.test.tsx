@@ -53,19 +53,18 @@ const RESOURCES = [createResourceListItem('Plant', { label: 'Plant' }), createRe
  * @param others The statements about the blank nodes it shows.
  * @param resources The resources of the document.
  * @param width The width of the card.
- * @param labelRow Whether the card shows a label row.
  * @param termSearch Searches the terms of the workspace the pickers offer.
  */
-async function renderList(cardBody: ResourceCardBodyData = SAMPLE, others: ResourceCardBodyData[] = [], resources = RESOURCES, width = 1000, labelRow = false, termSearch?: ITermSearchService) {
+async function renderList(cardBody: ResourceCardBodyData = SAMPLE, others: ResourceCardBodyData[] = [], resources = RESOURCES, width = 1000, termSearch?: ITermSearchService) {
 	const host = createEditingHostStub();
 	const editing = new EditingController(host);
 	const dataService = createResourceDataServiceStub([cardBody, ...others]);
 	const ui = (current: ResourceCardBodyData) => (
 		<div className="form-editor" style={NO_BARS}>
-			<FormEditorContext.Provider value={{ readOnly: false, editing, termSearch, namespaces: NAMESPACES, languageTags: {}, resources, labelPredicates: labelRow ? [RdfDataFactory.namedNode(RDFS.label)] : undefined }}>
+			<FormEditorContext.Provider value={{ readOnly: false, editing, termSearch, namespaces: NAMESPACES, languageTags: {}, resources }}>
 				<article className="resource-card is-expanded" style={{ width }}>
 					<div className="resource-card-body">
-						<StatementList cardBody={current} dataService={dataService} depth={0} visited={[current.subject]} labelRow={labelRow} />
+						<StatementList cardBody={current} dataService={dataService} depth={0} visited={[current.subject]} />
 					</div>
 					<ResourceCardFooter cardHeader={createResourceListItem('Tree', { subject: current.subject })} />
 				</article>
@@ -159,7 +158,7 @@ async function pressFreshAnnotation(annotation: HTMLElement): Promise<void> {
  * The rows of the list, in order.
  */
 function rows(): HTMLElement[] {
-	return Array.from(document.querySelectorAll<HTMLElement>('.statement-line'));
+	return Array.from(document.querySelectorAll<HTMLElement>('.statement-line:not(.is-card-title)'));
 }
 
 /**
@@ -173,7 +172,7 @@ describe('StatementList, edited in a browser', () => {
 	it('writes an edited literal when the focus is tabbed out of its row', async () => {
 		const { host } = await renderList();
 
-		await userEvent.click(within(rows()[1]).getByLabelText('Value 1'));
+		await userEvent.click(within(rows()[0]).getByLabelText('Value 1'));
 		await userEvent.keyboard('{End}s');
 		await leaveList();
 
@@ -184,9 +183,9 @@ describe('StatementList, edited in a browser', () => {
 		const resources = [createTermOption(`${EXAMPLE_NAMESPACE}Shrub`, 'Shrub'), createTermOption(`${EXAMPLE_NAMESPACE}Shrubbery`, 'Shrubbery', { source: 'workspace' })];
 		const termSearch = createTermSearchStub({ resource: resources });
 
-		await renderList(SAMPLE, [], RESOURCES, 1000, false, termSearch);
+		await renderList(SAMPLE, [], RESOURCES, 1000, termSearch);
 
-		const row = rows()[2];
+		const row = rows()[1];
 
 		await userEvent.click(within(row).getByLabelText('New value'));
 		await userEvent.keyboard('shr');
@@ -206,7 +205,7 @@ describe('StatementList, edited in a browser', () => {
 	it('walks and removes the pills with the keys, and types on a pill into the input', async () => {
 		await renderList();
 
-		const row = rows()[2];
+		const row = rows()[1];
 		const input = within(row).getByLabelText('New value');
 
 		await userEvent.click(input);
@@ -227,15 +226,15 @@ describe('StatementList, edited in a browser', () => {
 
 	it('changes the language of a literal with the annotation picker, which opens on its Language tab under the value with the language highlighted', async () => {
 		const { host } = await renderList();
-		const field = within(rows()[1]).getByLabelText('Value 1');
+		const field = within(rows()[0]).getByLabelText('Value 1');
 
 		await userEvent.click(field);
-		await userEvent.click(within(rows()[1]).getByRole('button', { name: 'Language en, change' }));
+		await userEvent.click(within(rows()[0]).getByRole('button', { name: 'Language en, change' }));
 
-		const picker = rows()[1].querySelector<HTMLElement>('.literal-annotation-picker')!;
+		const picker = rows()[0].querySelector<HTMLElement>('.literal-annotation-picker')!;
 
 		expect(within(picker).getByRole('tab', { name: 'Language' }).getAttribute('aria-selected')).toBe('true');
-		expect(activeCodeOf(rows()[1])).toBe('en');
+		expect(activeCodeOf(rows()[0])).toBe('en');
 		expect(document.activeElement).toBe(within(picker).getByRole('combobox', { name: 'Search languages' }));
 		expect(document.activeElement?.getAttribute('aria-activedescendant')).toBe(within(picker).getByRole('option', { selected: true }).id);
 		// Under the value, from its start.
@@ -244,7 +243,7 @@ describe('StatementList, edited in a browser', () => {
 
 		await userEvent.click(within(picker).getByRole('option', { name: /^de,/ }));
 
-		expect(within(rows()[1]).getByRole('button', { name: 'Language de, change' })).toBeTruthy();
+		expect(within(rows()[0]).getByRole('button', { name: 'Language de, change' })).toBeTruthy();
 		expect(document.activeElement).toBe(field);
 
 		await leaveList();
@@ -284,48 +283,48 @@ describe('StatementList, edited in a browser', () => {
 	it('closes the annotation picker with Escape, keeping the text and the focus, and with a second press of the annotation', async () => {
 		await renderList();
 
-		const field = within(rows()[1]).getByLabelText('Value 1');
-		const annotation = within(rows()[1]).getByRole('button', { name: 'Language en, change' });
+		const field = within(rows()[0]).getByLabelText('Value 1');
+		const annotation = within(rows()[0]).getByRole('button', { name: 'Language en, change' });
 
 		await userEvent.click(field);
 		await userEvent.click(annotation);
 		await userEvent.keyboard('{Escape}');
 
-		expect(rows()[1].querySelector('.literal-annotation-picker')).toBeNull();
+		expect(rows()[0].querySelector('.literal-annotation-picker')).toBeNull();
 		expect(document.activeElement).toBe(field);
 
 		await userEvent.click(annotation);
 		await userEvent.click(annotation);
 
-		expect(rows()[1].querySelector('.literal-annotation-picker')).toBeNull();
+		expect(rows()[0].querySelector('.literal-annotation-picker')).toBeNull();
 		expect(document.activeElement).toBe(field);
 	});
 
 	it('narrows the items of the annotation picker to those matching its search, offers a language tag it does not list in standard form, and switches tabs with the arrows only while the search is empty', async () => {
 		await renderList();
 
-		await userEvent.click(within(rows()[1]).getByLabelText('Value 1'));
-		await userEvent.click(within(rows()[1]).getByRole('button', { name: 'Language en, change' }));
+		await userEvent.click(within(rows()[0]).getByLabelText('Value 1'));
+		await userEvent.click(within(rows()[0]).getByRole('button', { name: 'Language en, change' }));
 		await userEvent.keyboard('germ');
 
-		expect(codesOf(rows()[1])).toEqual(['de']);
+		expect(codesOf(rows()[0])).toEqual(['de']);
 
 		await userEvent.keyboard('{ArrowLeft}');
 
-		expect(within(rows()[1]).getByRole('tab', { name: 'Language' }).getAttribute('aria-selected')).toBe('true');
+		expect(within(rows()[0]).getByRole('tab', { name: 'Language' }).getAttribute('aria-selected')).toBe('true');
 
 		await userEvent.keyboard('{Control>}a{/Control}gmail');
 
-		expect(within(rows()[1]).getByText('No matching languages')).toBeTruthy();
+		expect(within(rows()[0]).getByText('No matching languages')).toBeTruthy();
 
 		await userEvent.keyboard('{Control>}a{/Control}de-ch');
 
-		expect(within(rows()[1]).getByRole('option', { name: 'de-CH, Use this tag' })).toBeTruthy();
+		expect(within(rows()[0]).getByRole('option', { name: 'de-CH, Use this tag' })).toBeTruthy();
 
 		await userEvent.keyboard('{Enter}');
 
-		expect(within(rows()[1]).getByRole('button', { name: 'Language de-CH, change' })).toBeTruthy();
-		expect(document.activeElement).toBe(within(rows()[1]).getByLabelText('Value 1'));
+		expect(within(rows()[0]).getByRole('button', { name: 'Language de-CH, change' })).toBeTruthy();
+		expect(document.activeElement).toBe(within(rows()[0]).getByLabelText('Value 1'));
 	});
 
 	it('searches the datatypes, those of the workspace by their names too', async () => {
@@ -333,7 +332,7 @@ describe('StatementList, edited in a browser', () => {
 		const termSearch = createTermSearchStub({ datatype: [createTermOption(`${geo}wktLiteral`, 'wkt literal', { prefixedName: 'geo:wktLiteral', source: 'workspace' })] });
 		const cardBody = withAnchors(createTestCardBody([createProperty('ex:count', [{ term: RdfDataFactory.literal('42', RdfDataFactory.namedNode(XSD.integer)), editable: true }])]));
 
-		await renderList(cardBody, [], RESOURCES, 1000, false, termSearch);
+		await renderList(cardBody, [], RESOURCES, 1000, termSearch);
 		await userEvent.click(within(rows()[0]).getByLabelText('Value 1'));
 		await userEvent.click(within(rows()[0]).getByRole('button', { name: 'Datatype integer, change' }));
 		await userEvent.keyboard('d');
@@ -352,7 +351,7 @@ describe('StatementList, edited in a browser', () => {
 			createProperty('rdfs:label', [createLiteralView('Baum', 'de-de')]),
 			createProperty('ex:location', [{ term: RdfDataFactory.literal('POINT(1 2)'), editable: true }])
 		]));
-		const { host } = await renderList(cardBody, [], RESOURCES, 1000, false, termSearch);
+		const { host } = await renderList(cardBody, [], RESOURCES, 1000, termSearch);
 
 		await userEvent.click(within(rows()[1]).getByLabelText('Value 1'));
 		await pressFreshAnnotation(within(rows()[1]).getByRole('button', { name: 'Datatype string, change' }));
@@ -433,7 +432,7 @@ describe('StatementList, edited in a browser', () => {
 
 	it('goes on to the field of a new value with Enter, breaks the line with Shift+Enter, and removes an emptied value with Backspace', async () => {
 		const { host } = await renderList();
-		const field = within(rows()[1]).getByLabelText('Value 1') as HTMLTextAreaElement;
+		const field = within(rows()[0]).getByLabelText('Value 1') as HTMLTextAreaElement;
 
 		await userEvent.click(field);
 		await userEvent.keyboard('{End}{Shift>}{Enter}{/Shift}top');
@@ -442,20 +441,20 @@ describe('StatementList, edited in a browser', () => {
 
 		await userEvent.keyboard('{Enter}');
 
-		expect(document.activeElement).toBe(within(rows()[1]).getByLabelText('New value'));
+		expect(document.activeElement).toBe(within(rows()[0]).getByLabelText('New value'));
 		expect(host.submitted[0].operations[0]).toEqual({ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.label, values: [{ kind: 'term', term: RdfDataFactory.literal('Tree\ntop', 'en') }] });
 
 		await userEvent.click(field);
 		await userEvent.keyboard('{Control>}a{/Control}{Backspace}{Backspace}');
 
-		expect(within(rows()[1]).queryByLabelText('Value 1')).toBeNull();
-		expect(document.activeElement).toBe(within(rows()[1]).getByLabelText('New value'));
+		expect(within(rows()[0]).queryByLabelText('Value 1')).toBeNull();
+		expect(document.activeElement).toBe(within(rows()[0]).getByLabelText('New value'));
 	});
 
 	it('draws no box around a field, but an underline on the line of its row on intent, quiet when pointed at and in the accent with the focus, moving nothing', async () => {
 		await renderList();
 
-		const row = rows()[1];
+		const row = rows()[0];
 		const input = within(row).getByLabelText('Value 1');
 		const field = input.closest<HTMLElement>('.literal-field-box')!;
 		const underline = (): string => getComputedStyle(field).getPropertyValue('--underline-accent').trim() || getComputedStyle(field).getPropertyValue('--underline-color').trim();
@@ -501,25 +500,25 @@ describe('StatementList, edited in a browser', () => {
 	it('leaves the focus where the user put it when the edit of the row left is applied', async () => {
 		const { host, deliver } = await renderList();
 
-		await userEvent.click(within(rows()[1]).getByLabelText('Value 1'));
+		await userEvent.click(within(rows()[0]).getByLabelText('Value 1'));
 		await userEvent.keyboard('{End}s');
-		await userEvent.click(within(rows()[2]).getByLabelText('New value'));
+		await userEvent.click(within(rows()[1]).getByLabelText('New value'));
 		await act(async () => host.settle());
 		await deliver({ ...SAMPLE, predicates: SAMPLE.predicates.map((property, index) => index === 1 ? { ...property, values: [{ ...property.values[0], term: RdfDataFactory.literal('Trees', 'en'), anchor: 900 }] } : property) });
 
 		expect(host.submitted).toHaveLength(1);
-		expect(rows()[2].contains(document.activeElement)).toBe(true);
-		expect((within(rows()[1]).getByLabelText('Value 1') as HTMLInputElement).value).toBe('Trees');
+		expect(rows()[1].contains(document.activeElement)).toBe(true);
+		expect((within(rows()[0]).getByLabelText('Value 1') as HTMLInputElement).value).toBe('Trees');
 	});
 
 	it('adds a new statement typed into the row Add property opens, with the focus in its predicate', async () => {
 		// The host tells that rdfs:seeAlso takes resources, as it knows it to.
 		const termSearch = createTermSearchStub({}, [], { [RDFS.seeAlso]: { type: 'resource', source: 'propertyType' } });
-		const { host } = await renderList(SAMPLE, [], RESOURCES, 1000, false, termSearch);
+		const { host } = await renderList(SAMPLE, [], RESOURCES, 1000, termSearch);
 
 		await userEvent.click(lastAddProperty());
 
-		const row = rows()[3];
+		const row = rows()[2];
 
 		await expect.poll(() => document.activeElement).toBe(within(row).getByLabelText('Predicate'));
 		await userEvent.keyboard('rdfs:seeAlso{Enter}');
@@ -540,11 +539,11 @@ describe('StatementList, edited in a browser', () => {
 		const prefLabel = createTermOption(`${skos}prefLabel`, 'preferred label', { prefixedName: 'skos:prefLabel', source: 'workspace', missingPrefix: { prefix: 'skos', namespace: skos } });
 		const termSearch = createTermSearchStub({ predicate: [prefLabel] });
 		const { searched } = termSearch;
-		const { host } = await renderList(SAMPLE, [], RESOURCES, 1000, false, termSearch);
+		const { host } = await renderList(SAMPLE, [], RESOURCES, 1000, termSearch);
 
 		await userEvent.click(lastAddProperty());
 
-		const row = rows()[3];
+		const row = rows()[2];
 		const value = within(row).getByLabelText('New value') as unknown as { placeholder: string; readonly: boolean };
 
 		await expect.poll(() => within(row).queryByRole('option', { name: /preferred label/ })).not.toBeNull();
@@ -580,7 +579,7 @@ describe('StatementList, edited in a browser', () => {
 			resource: [plant, createTermOption(`${EXAMPLE_NAMESPACE}Plank`, 'Plank')]
 		});
 
-		await renderList(cardBody, [nodeCardBody], RESOURCES, 1000, false, termSearch);
+		await renderList(cardBody, [nodeCardBody], RESOURCES, 1000, termSearch);
 
 		const header = within(document.querySelector<HTMLElement>('.resource-card.is-nested')!).getByRole('group', { name: 'Type' });
 
@@ -594,7 +593,7 @@ describe('StatementList, edited in a browser', () => {
 
 	it('starts a new blank node with [, puts the focus into the input of its type, and writes it with the type', async () => {
 		const { host } = await renderList();
-		const row = rows()[2];
+		const row = rows()[1];
 
 		await userEvent.click(within(row).getByLabelText('New value'));
 		await userEvent.keyboard('[[');
@@ -681,7 +680,7 @@ describe('StatementList, edited in a browser', () => {
 	it('gives every row of one line the height of the row token of a wide card, whether it holds a field or pills', async () => {
 		await renderList();
 
-		expect(rows().map(row => Math.round(row.getBoundingClientRect().height))).toEqual([33, 33, 33]);
+		expect(rows().map(row => Math.round(row.getBoundingClientRect().height))).toEqual([33, 33]);
 	});
 
 	it('stacks the predicate of a row of a narrow card above its values, both at the content edge, where the text of its IRI starts', async () => {
@@ -690,12 +689,12 @@ describe('StatementList, edited in a browser', () => {
 		const card = document.querySelector<HTMLElement>('.resource-card')!;
 		const left = card.getBoundingClientRect().left + card.clientLeft;
 		const xOf = (element: Element | null): number => Math.round(element!.getBoundingClientRect().left - left);
-		const label = rows()[1];
+		const label = rows()[0];
 
 		expect(xOf(rows()[0].querySelector('.statement-cells'))).toBe(CONTENT_EDGE);
 		expect(iriTextOf(card)).toBe(CONTENT_EDGE);
-		expect(xOf(rows()[2].querySelector('.statement-values'))).toBe(CONTENT_EDGE);
-		expect(rows()[2].querySelector('.statement-values')!.getBoundingClientRect().top).toBeGreaterThanOrEqual(rows()[2].querySelector('.statement-predicate')!.getBoundingClientRect().bottom - 1);
+		expect(xOf(rows()[1].querySelector('.statement-values'))).toBe(CONTENT_EDGE);
+		expect(rows()[1].querySelector('.statement-values')!.getBoundingClientRect().top).toBeGreaterThanOrEqual(rows()[1].querySelector('.statement-predicate')!.getBoundingClientRect().bottom - 1);
 		expect(getComputedStyle(within(label).getByText('en', { selector: '.literal-field-annotation' })).display).not.toBe('none');
 	});
 
@@ -738,10 +737,10 @@ describe('StatementList, edited in a browser', () => {
 		};
 
 		// The values past the predicate column and the gap after it.
-		expect(rows().map(row => textOf(row.querySelector('.statement-predicate vscode-textfield')))).toEqual([CONTENT_EDGE, CONTENT_EDGE, CONTENT_EDGE]);
+		expect(rows().map(row => textOf(row.querySelector('.statement-predicate vscode-textfield')))).toEqual([CONTENT_EDGE, CONTENT_EDGE]);
 		expect(iriTextOf(card)).toBe(CONTENT_EDGE);
-		expect(xOf(rows()[0].querySelector('.value-pill'))).toBe(CONTENT_EDGE + 160 + 24);
-		expect(textOf(within(rows()[1]).getByLabelText('Value 1'))).toBe(CONTENT_EDGE + 160 + 24);
+		expect(xOf(rows()[1].querySelector('.value-pill'))).toBe(CONTENT_EDGE + 160 + 24);
+		expect(textOf(within(rows()[0]).getByLabelText('Value 1'))).toBe(CONTENT_EDGE + 160 + 24);
 		expect(xOf(document.querySelector('.property-actions-row > .property-actions-label'))).toBe(CONTENT_EDGE);
 	});
 
@@ -836,13 +835,13 @@ describe('StatementList, edited in a browser', () => {
 		// The box of the predicate field reaches out by the inset of its text; its underline starts at the content edge.
 		expect(grip.getBoundingClientRect().right).toBeLessThanOrEqual(rows()[0].querySelector('.statement-cells')!.getBoundingClientRect().left);
 
-		const target = rows()[2].getBoundingClientRect();
+		const target = rows()[1].getBoundingClientRect();
 
 		// Low in the lower half of the row.
-		await userEvent.dragAndDrop(grip, rows()[2], { targetPosition: { x: target.width / 2, y: target.height * 0.75 } });
+		await userEvent.dragAndDrop(grip, rows()[1], { targetPosition: { x: target.width / 2, y: target.height * 0.75 } });
 		await expect.poll(() => host.submitted.length).toBe(1);
 
-		expect(host.submitted[0].operations).toEqual([{ op: 'moveProperty', subject: TEST_SUBJECT, predicate: RDF.type, target: RDFS.subClassOf, placement: 'after' }]);
+		expect(host.submitted[0].operations).toEqual([{ op: 'moveProperty', subject: TEST_SUBJECT, predicate: RDFS.label, target: RDFS.subClassOf, placement: 'after' }]);
 	});
 
 	it('moves a row of a nested card, whose type is only inferred, dragged by its grip onto the lower half of another', async () => {
@@ -891,19 +890,19 @@ describe('StatementList, edited in a browser', () => {
 
 	it('keeps the focus on the grip of a row moved down by its arrows, which is put in its new place and loses the focus on the way', async () => {
 		const { host, deliver } = await renderList();
-		const grip = rows()[1].querySelector<HTMLElement>('.row-grip')!;
+		const grip = rows()[0].querySelector<HTMLElement>('.row-grip')!;
 
-		await userEvent.hover(rows()[1]);
+		await userEvent.hover(rows()[0]);
 		await userEvent.click(grip);
 		await userEvent.keyboard('{ArrowDown}');
 		await expect.poll(() => host.submitted.length).toBe(1);
 		await act(async () => host.settle({ ok: true, version: 2 }));
 		// The pointer leaves the row, whose grip is then hidden unless it holds the focus.
-		await userEvent.unhover(rows()[1]);
+		await userEvent.unhover(rows()[0]);
 		await deliver({ ...SAMPLE, predicates: [SAMPLE.predicates[0], SAMPLE.predicates[2], SAMPLE.predicates[1]] });
 
-		expect(rows().map(row => row.getAttribute('aria-label'))).toEqual(['rdf:type', 'rdfs:subClassOf', 'rdfs:label']);
-		await expect.poll(() => document.activeElement).toBe(rows()[2].querySelector('.row-grip'));
+		expect(rows().map(row => row.getAttribute('aria-label'))).toEqual(['rdfs:subClassOf', 'rdfs:label']);
+		await expect.poll(() => document.activeElement).toBe(rows()[1].querySelector('.row-grip'));
 	});
 
 	it('shows the focus ring of a grip clicked with the mouse, whose arrows then move its row', async () => {
@@ -920,9 +919,9 @@ describe('StatementList, edited in a browser', () => {
 
 	it('keeps the focus on the grip of a row moved by its arrows, once the row stands in its new place', async () => {
 		const { host, deliver } = await renderList();
-		const grip = rows()[2].querySelector<HTMLElement>('.row-grip')!;
+		const grip = rows()[1].querySelector<HTMLElement>('.row-grip')!;
 
-		await userEvent.hover(rows()[2]);
+		await userEvent.hover(rows()[1]);
 		await userEvent.click(grip);
 		await userEvent.keyboard('{ArrowUp}');
 		await expect.poll(() => host.submitted.length).toBe(1);
@@ -930,8 +929,8 @@ describe('StatementList, edited in a browser', () => {
 		await deliver({ ...SAMPLE, predicates: [SAMPLE.predicates[0], SAMPLE.predicates[2], SAMPLE.predicates[1]] });
 		await new Promise(resolve => setTimeout(resolve, 50));
 
-		expect(rows().map(row => row.getAttribute('aria-label'))).toEqual(['rdf:type', 'rdfs:subClassOf', 'rdfs:label']);
-		expect(document.activeElement).toBe(rows()[1].querySelector('.row-grip'));
+		expect(rows().map(row => row.getAttribute('aria-label'))).toEqual(['rdfs:subClassOf', 'rdfs:label']);
+		expect(document.activeElement).toBe(rows()[0].querySelector('.row-grip'));
 	});
 
 	it('puts a pill with a comment on a line of its own, under its comment, which grows with its lines', async () => {
@@ -1007,7 +1006,7 @@ describe('StatementList, edited in a browser', () => {
 		expect(button.getBoundingClientRect().height).toBeGreaterThanOrEqual(32);
 		expect(getComputedStyle(key).visibility).toBe('hidden');
 
-		await userEvent.click(within(rows()[1]).getByLabelText('Value 1'));
+		await userEvent.click(within(rows()[0]).getByLabelText('Value 1'));
 
 		expect(getComputedStyle(key).visibility).toBe('visible');
 		expect(button.querySelector<HTMLElement>('.property-actions-label')!.getBoundingClientRect()).toEqual(label);
@@ -1034,10 +1033,10 @@ describe('StatementList, edited in a browser', () => {
 	it('shows no focus ring on the grip of a row while the row is dragged', async () => {
 		await renderList();
 
-		const grip = rows()[2].querySelector<HTMLElement>('.row-grip')!;
+		const grip = rows()[1].querySelector<HTMLElement>('.row-grip')!;
 
 		// Focused while the focus is in its row, the grip shows its ring, as a click on it leaves its arrows working.
-		await userEvent.click(rows()[2].querySelector('.statement-predicate vscode-textfield')!);
+		await userEvent.click(rows()[1].querySelector('.statement-predicate vscode-textfield')!);
 		await expect.poll(() => getComputedStyle(grip).visibility).toBe('visible');
 		await act(async () => grip.focus());
 
@@ -1065,48 +1064,28 @@ describe('StatementList, edited in a browser', () => {
 		expect(getComputedStyle(grip).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
 	});
 
-	it('moves a row dropped over the label row of the card to the top, and one dropped under the last row to the bottom', async () => {
-		const { host, unmount } = await renderList(SAMPLE, [], RESOURCES, 1000, true);
+	it('moves a row dropped over the first row of the card to the top, and one dropped under the last row to the bottom', async () => {
+		const { host, unmount } = await renderList();
 		const gripOf = (row: HTMLElement) => row.querySelector<HTMLElement>('.row-grip')!;
-		const label = rows()[0];
+		const first = rows()[0];
 
-		expect(label.getAttribute('aria-label')).toBe('Label');
-
-		await userEvent.hover(rows()[2]);
-		await userEvent.dragAndDrop(gripOf(rows()[2]), label, { targetPosition: { x: label.getBoundingClientRect().width / 2, y: 3 } });
+		await userEvent.hover(rows()[1]);
+		await userEvent.dragAndDrop(gripOf(rows()[1]), first, { targetPosition: { x: first.getBoundingClientRect().width / 2, y: 3 } });
 		await expect.poll(() => host.submitted.length).toBe(1);
 
-		expect(host.submitted[0].operations).toEqual([{ op: 'moveProperty', subject: TEST_SUBJECT, predicate: RDFS.subClassOf, target: RDF.type, placement: 'before' }]);
+		expect(host.submitted[0].operations).toEqual([{ op: 'moveProperty', subject: TEST_SUBJECT, predicate: RDFS.subClassOf, target: RDFS.label, placement: 'before' }]);
 
 		unmount();
 
-		const bottom = await renderList(SAMPLE, [], RESOURCES, 1000, true);
+		const bottom = await renderList();
 
-		await userEvent.hover(rows()[1]);
+		await userEvent.hover(rows()[0]);
 		const list = document.querySelector<HTMLElement>('.statement-list')!;
 
-		await userEvent.dragAndDrop(gripOf(rows()[1]), list, { targetPosition: { x: list.getBoundingClientRect().width / 2, y: list.getBoundingClientRect().height - 2 } });
+		await userEvent.dragAndDrop(gripOf(rows()[0]), list, { targetPosition: { x: list.getBoundingClientRect().width / 2, y: list.getBoundingClientRect().height - 2 } });
 		await expect.poll(() => bottom.host.submitted.length).toBe(1);
 
-		expect(bottom.host.submitted[0].operations).toEqual([{ op: 'moveProperty', subject: TEST_SUBJECT, predicate: RDF.type, target: RDFS.subClassOf, placement: 'after' }]);
-	});
-
-	it('gives the label row the height of every row, its fields reaching down to its line, the label in the title size beside the predicate', async () => {
-		await renderList(SAMPLE, [], RESOURCES, 1000, true);
-
-		const row = rows()[0];
-		const cells = row.querySelector('.statement-cells')!.getBoundingClientRect();
-		const fields = [row.querySelector<HTMLElement>('vscode-textfield')!, row.querySelector<HTMLElement>('.literal-field-box')!];
-		const centreOf = (field: HTMLElement): number => {
-			const input = (field.shadowRoot?.querySelector('input') ?? field.querySelector('textarea')!).getBoundingClientRect();
-
-			return Math.round(input.top + input.height / 2);
-		};
-
-		expect(Math.round(row.getBoundingClientRect().height)).toBe(33);
-		expect(fields.map(field => Math.round(field.getBoundingClientRect().bottom))).toEqual([Math.round(cells.bottom), Math.round(cells.bottom)]);
-		expect(getComputedStyle(row.querySelector('textarea')!).fontSize).toBe('17px');
-		expect(centreOf(fields[1])).toBe(centreOf(fields[0]));
+		expect(bottom.host.submitted[0].operations).toEqual([{ op: 'moveProperty', subject: TEST_SUBJECT, predicate: RDFS.label, target: RDFS.subClassOf, placement: 'after' }]);
 	});
 
 	it('turns Add value under the nested card of a blank node into the input of the next value, which takes the focus', async () => {

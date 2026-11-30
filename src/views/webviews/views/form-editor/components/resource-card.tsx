@@ -85,12 +85,13 @@ type CardFocusRequest = 'chevron' | 'body';
 /**
  * One resource of the document as a card of the list, led by its header, which stays in view while
  * the card scrolls, and while it is expanded ended by its footer with the IRI, which stays in view at
- * the bottom. Collapsed, the header is the clickable area: the icon of the kind of
- * the resource, the label and the names of its types; the properties
- * pinned for the types of the resource, or its description, follow as fields in the order the
- * document writes them, which open the card at their property. Expanded, the card is its
- * statements, led by the label row, whose rows pin their properties, and ended by the Add property
- * row and the footer with the IRI. The header asks the nested cards of the card to collapse or
+ * the bottom. The header shows the types of the resource as pills. Collapsed, the header and the
+ * label under it in the size of a title expand the card on a click, and the pinned properties of
+ * the resource, its description among them by default, follow as fields in the order the document
+ * writes them, which open the card at their property. Expanded, the types in the header are edited
+ * in place, and the card is its statements, the pinned ones first, the label among them in the
+ * size of a title, whose rows pin their properties, ended by the property actions row and the
+ * footer with the IRI. The header asks the nested cards of the card to collapse or
  * expand all at once. A right-click on the card opens its ⋮ menu, unless a row or a nested card
  * under the pointer opens its own.
  * @param props The resource and its state.
@@ -114,7 +115,11 @@ export function ResourceCard({ cardHeader, dataService, expanded, writing = fals
 	const menu = useMenu();
 	const [addPending, setAddPending] = useState(false);
 	const [focusRequest, setFocusRequest] = useState<CardFocusRequest>();
+	const [titleTypes, setTitleTypes] = useState<HTMLElement | null>(null);
 	const writable = !readOnly && editing !== undefined;
+	// The statements show the types in the header while the card is expanded; before they are
+	// there, and while the card is collapsed, the header shows them as the list knows them.
+	const typesInBody = expanded && cardBody !== undefined;
 
 	// A card showing its statements, or the pinned ones while collapsed, holds them current,
 	// wherever the list is scrolled to.
@@ -202,15 +207,19 @@ export function ResourceCard({ cardHeader, dataService, expanded, writing = fals
 
 	return (
 		<article ref={cardRef} onContextMenu={menu.openOnContextMenu} className={`resource-card${expanded ? ' is-expanded' : ''}${marked ? ' is-current' : ''}`} data-resource-id={termToString(cardHeader.subject)}>
-			<ResourceCardTitleBar cardHeader={cardHeader} expanded={expanded} nestedCollapsed={nestedCollapse.collapsed} onToggle={toggle} onToggleNested={toggleNested} actions={{ ...placeActions, onAddProperty: addProperty }} menu={menu} />
+			<ResourceCardTitleBar cardHeader={cardHeader} expanded={expanded} nestedCollapsed={nestedCollapse.collapsed} onToggle={toggle} onToggleNested={toggleNested} actions={{ ...placeActions, onAddProperty: addProperty }} menu={menu} typesElement={typesInBody ? setTitleTypes : undefined} />
+			{!expanded && (
+				<div className="resource-card-heading" onClick={toggle}>
+					<span className={`resource-card-label${cardHeader.hasLabel ? '' : ' is-unnamed'}`}><HighlightedText text={cardHeader.label} query={filterText} /></span>
+				</div>
+			)}
 			{showsPins && cardBody && <PinnedPropertiesList cardBody={cardBody} pins={pins.pins} onOpen={openAt} />}
-			{!expanded && cardHeader.description && !(showsPins && cardBody) && <div className="resource-card-description"><HighlightedText text={cardHeader.description} query={filterText} /></div>}
 			{showsStatements && (
 				<PinnedPropertiesContext.Provider value={pins}>
 					<NestedCardsCollapseContext.Provider value={nestedCollapse}>
 						<div className="resource-card-body" hidden={!expanded}>
 							{cardBody
-								? <StatementList cardBody={cardBody} stale={stale} dataService={dataService} depth={0} visited={[cardHeader.subject]} labelRow />
+								? <StatementList cardBody={cardBody} stale={stale} dataService={dataService} depth={0} visited={[cardHeader.subject]} titleTypes={typesInBody ? titleTypes : null} />
 								: <div className="resource-form-loading">Loading…</div>}
 						</div>
 					</NestedCardsCollapseContext.Provider>
@@ -247,8 +256,8 @@ interface CardCommandContext {
 }
 
 /**
- * Act on a command run in a card where no row, nested card or comment took it: in its title bar,
- * its label row or its footer. Moves are kept by the card wherever it cannot move.
+ * Act on a command run in a card where no row, nested card or comment took it: in its title bar
+ * or its footer. Moves are kept by the card wherever it cannot move.
  * @param command The command.
  * @param context What the card acts with.
  * @returns Whether the card acted on the command.

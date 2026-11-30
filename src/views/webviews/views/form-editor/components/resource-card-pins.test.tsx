@@ -83,7 +83,7 @@ describe('ResourceCard, its pins', () => {
 		expect(container.querySelector('.resource-card-description')).toBeNull();
 	});
 
-	it('shows the pinned properties and the description of a collapsed card in the order the document writes them, the description unpinned without a caption', () => {
+	it('shows the pinned properties of a collapsed card in the order the document writes them, and no description unless it is pinned', () => {
 		const cardBody = createTestCardBody([
 			createProperty('rdfs:comment', [createLiteralView('A tree bearing apples')]),
 			createProperty('ex:count', [{ term: RdfDataFactory.literal('42', RdfDataFactory.namedNode(XSD.integer)), editable: true }]),
@@ -97,8 +97,7 @@ describe('ResourceCard, its pins', () => {
 		);
 		const fields = Array.from(container.querySelectorAll<HTMLElement>('.pinned-property'));
 
-		expect(fields.map(field => field.querySelector('.pinned-property-caption')?.textContent ?? field.textContent)).toEqual(['A tree bearing apples', 'ex:count', 'ex:p']);
-		expect(fields[0].classList.contains('is-unpinned')).toBe(true);
+		expect(fields.map(field => field.querySelector('.pinned-property-caption')?.textContent)).toEqual(['ex:count', 'ex:p']);
 		expect(container.querySelector('.resource-card-description')).toBeNull();
 	});
 
@@ -123,12 +122,12 @@ describe('ResourceCard, its pins', () => {
 		expect(Array.from(container.querySelectorAll('.pinned-property-caption')).map(caption => caption.textContent)).toEqual(['ex:p', 'ex:count', 'rdfs:comment']);
 	});
 
-	it('asks for nothing and keeps the description of a collapsed card without pins', () => {
+	it('asks for nothing and shows no fields on a collapsed card without pins, not even its description', () => {
 		const { container, dataService } = renderCard({ pins: undefined }, false, false);
 
 		expect(dataService.requested).toEqual([]);
 		expect(container.querySelector('.pinned-properties-list')).toBeNull();
-		expect(container.querySelector('.resource-card-description')?.textContent).toBe('A tree bearing apples');
+		expect(container.querySelector('.resource-card-description')).toBeNull();
 	});
 
 	it('expands the card from a pinned field, with the pointer and the keyboard', async () => {

@@ -100,20 +100,20 @@ interface PinnedSummaryItem {
 }
 
 /**
- * The label row of an expanded card of the list, which leads its rows.
+ * The types of an expanded card of the list, which its title bar shows in place of a row.
  */
-interface CardLabelHeader {
+interface CardTitleHeader {
 	/**
-	 * Tells the label row of a card apart.
+	 * Tells the types of a card of the list apart.
 	 */
-	kind: 'label';
+	kind: 'title';
 }
 
 /**
- * The header a row is, if it leads its card: the type of a nested card or the label of a card of
- * the list.
+ * The header a row is, if it leads its card with the types of its resource: the header of a nested
+ * card, or the types in the title bar of a card of the list.
  */
-export type RowHeader = NestedCardHeader | CardLabelHeader;
+export type RowHeader = NestedCardHeader | CardTitleHeader;
 
 /**
  * Properties of the {@link StatementRow} component.
@@ -175,6 +175,11 @@ export interface StatementRowProps extends StatementRowContext {
 	header?: RowHeader;
 
 	/**
+	 * Whether the row holds the label its card is titled by, which it shows in the size of a title.
+	 */
+	titled?: boolean;
+
+	/**
 	 * How the row moves among the rows of its card, where it takes part.
 	 */
 	reorder?: RowReorder;
@@ -218,13 +223,13 @@ interface ShownValue {
  * @param props The statement, its editor and where the row stands.
  * @returns The row.
  */
-export function StatementRow({ property, editor, inferredValues = [], services, autoFocus = false, commentRequest, onTypeComment, onInsert, onInsertCancelled, header, reorder, ...context }: StatementRowProps): React.JSX.Element {
+export function StatementRow({ property, editor, inferredValues = [], services, autoFocus = false, commentRequest, onTypeComment, onInsert, onInsertCancelled, header, titled = false, reorder, ...context }: StatementRowProps): React.JSX.Element {
 	const state = useRowEditorState(editor);
 	const rowRef = useRef<HTMLDivElement>(null);
 	const [valueFocus, setValueFocus] = useState<{ index: number; caret?: number }>();
 	const [newValueFocus, setNewValueFocus] = useState(false);
 	const range = usePredicateRange(editor?.subject, state?.draft.predicate, property);
-	const defaultType = getDefaultValueType(header?.kind, state?.draft.values ?? [], range);
+	const defaultType = getDefaultValueType(header !== undefined, state?.draft.values ?? [], range);
 	const edited: EditedRow | undefined = editor && state && services
 		? { editor, state, services, defaultType, focusNewValue: () => _focusNewValueField(rowRef.current), focusValue: (index, caret) => setValueFocus({ index, caret }) }
 		: undefined;
@@ -246,8 +251,6 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 	// room from the summary, and does not ask for a missing type.
 	const folded = header?.kind === 'type' && header.collapsed;
 	const addLink = edited && !addingValue && !folded ? _addLinkOf(edited, header, literals.length, resources.length, wholes.length) : undefined;
-	// The label row is the title of its card: it offers the input of a new value only while the
-	// resource has no label, and the label of another language comes through the language picker.
 	const commentMoving = useValueCommentMoves(rowRef, {
 		subject: context.visited[context.visited.length - 1],
 		predicate: _predicateIriOf(predicateView),
@@ -264,9 +267,8 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 		onDraftDone: () => setDraftComment(undefined),
 		commentMoves: commentMoving.movesOf
 	};
-	const titled = header?.kind === 'label' && literals.length > 0;
 	// The inferred resources of an edited row stand in its box, after the resources it edits.
-	const boxed = edited !== undefined && !(folded && resources.length === 0) && !addLink && !titled;
+	const boxed = edited !== undefined && !(folded && resources.length === 0) && !addLink;
 	const inferredResources = inferred.filter(entry => _kindOf(entry.view) === 'resource');
 	const propertyComment = property && _propertyCommentOf(property, scope);
 	const { reorderOf: valueReorder, rowDrop: valueDrop } = useValueReorder(wholes.map(entry => entry.index), edited && !header ? editor : undefined, rowRef);
@@ -312,7 +314,9 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 		}
 	};
 
-	const removeProperty = edited && !edited.editor.isNew && !header
+	// A row of nothing but inferred values has no statement to rename or remove.
+	const written = property !== undefined && property.values.length > 0;
+	const removeProperty = edited && !edited.editor.isNew && !header && written
 		? (): void => {
 			edited.editor.removeProperty();
 
@@ -322,8 +326,8 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 		}
 		: undefined;
 
-	const renameProperty = edited && !header ? (): void => void (rowRef.current && focusRowField(rowRef.current, 'predicate')) : undefined;
-	const askComment = editor && !editor.isNew && header?.kind !== 'type' ? (): void => setDraftComment('property') : undefined;
+	const renameProperty = edited && !header && (written || edited.editor.isNew) ? (): void => void (rowRef.current && focusRowField(rowRef.current, 'predicate')) : undefined;
+	const askComment = editor && !editor.isNew && !header ? (): void => setDraftComment('property') : undefined;
 	const menuActions: RowMenuActions = {
 		onInsert,
 		onComment: askComment,
@@ -363,12 +367,27 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 		}
 	};
 
+	// The types of a card of the list stand in its title bar: their pills, the input of the next
+	// type and the inferred types, without the grid of a row.
+	if (header?.kind === 'title') {
+		return (
+			<div ref={rowRef} className={`statement-line is-card-title${edited ? ' is-editable' : ''}`} role="group" aria-label="Types" data-predicate={RDF.type} tabIndex={edited ? -1 : undefined} onKeyDown={edited ? handleKeyDown : undefined} onBlur={edited ? handleBlur : undefined}>
+				<span className="statement-values">
+					{boxed && edited ? _resourceBox(edited, resources, { header: header.kind, autoFocus: addingValue, label, inferred: inferredResources.map(entry => entry.view), scope }) : !edited ? _resourcePills(resources, context, scope) : undefined}
+					{!boxed && inferredResources.length > 0 && _inferredValuesOf(inferredResources, context, scope)}
+					{addLink && <button type="button" className="add-link statement-value-add" onClick={() => setAddingValue(true)}>{addLink}</button>}
+				</span>
+				{error && <RowError message={error} onDismiss={state?.rejection ? () => editor?.dismissRejection() : undefined} />}
+			</div>
+		);
+	}
+
 	return (
 		<div
 			ref={rowRef}
-			className={`statement-line is-${rowKind}-row${edited ? ' is-editable' : ''}${editor?.isNew && !header ? ' is-draft' : ''}${_headerClassOf(header)}${folded ? ' is-folded' : ''}${reorder?.dragged ? ' is-dragged' : ''}${reorder?.dropPlacement ? ` is-drop-${reorder.dropPlacement}` : ''}${propertyComment ? ' has-comment' : ''}`}
+			className={`statement-line is-${rowKind}-row${edited ? ' is-editable' : ''}${editor?.isNew && !header ? ' is-draft' : ''}${header ? ' is-card-header' : ''}${titled ? ' is-card-label' : ''}${folded ? ' is-folded' : ''}${reorder?.dragged ? ' is-dragged' : ''}${reorder?.dropPlacement ? ` is-drop-${reorder.dropPlacement}` : ''}${propertyComment ? ' has-comment' : ''}`}
 			role="group"
-			aria-label={header ? _headerLabelOf(header) : editor?.isNew ? 'New statement' : label}
+			aria-label={header ? 'Type' : editor?.isNew ? 'New statement' : label}
 			data-predicate={_predicateIriOf(predicateView)}
 			tabIndex={edited ? -1 : undefined}
 			onKeyDown={edited ? handleKeyDown : undefined}
@@ -384,18 +403,16 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 				{header?.kind === 'type' && _chevron(header)}
 			</span>
 			<div className="statement-cells">
-				{header
-					? !folded && _headerPredicateOf(header, edited, label)
-					: (
-						<span className={`statement-predicate${_isIriLabel(predicateView, label) ? ' is-iri' : ''}`} {...getResourceTooltipAttributes(edited ? undefined : predicateView?.term)}>
-							{edited ? <PredicateField editor={edited.editor} state={edited.state} label={label} autoFocus={autoFocus} onPredicateTaken={() => setNewValueFocus(true)} /> : <span className="statement-predicate-text">{label}</span>}
-							{wholes.length > 0 && <span className="statement-predicate-count">{wholes.length}</span>}
-							<PredicateAnnotations
-								annotations={_annotationsOf(literals, edited, namespaces)}
-								onOpen={edited ? index => rowRef.current?.querySelector<HTMLElement>(`[data-value-index="${index}"] .literal-field-annotation`)?.click() : undefined}
-							/>
-						</span>
-					)}
+				{!header && (
+					<span className={`statement-predicate${_isIriLabel(predicateView, label) ? ' is-iri' : ''}`} {...getResourceTooltipAttributes(renameProperty ? undefined : predicateView?.term)}>
+						{edited && renameProperty ? <PredicateField editor={edited.editor} state={edited.state} label={label} autoFocus={autoFocus} onPredicateTaken={() => setNewValueFocus(true)} /> : <span className="statement-predicate-text">{label}</span>}
+						{wholes.length > 0 && <span className="statement-predicate-count">{wholes.length}</span>}
+						<PredicateAnnotations
+							annotations={_annotationsOf(literals, edited, namespaces)}
+							onOpen={edited ? index => rowRef.current?.querySelector<HTMLElement>(`[data-value-index="${index}"] .literal-field-annotation`)?.click() : undefined}
+						/>
+					</span>
+				)}
 				<span className="statement-values">
 					{literals.map(entry => <StatementValueCell key={entry.index} {...entry} edited={edited} comment={_commentOf(entry.value, entry.view, entry.index, scope)} scope={scope} {...context} />)}
 					{boxed && edited ? _resourceBox(edited, resources, { header: header?.kind, autoFocus: addingValue, label, inferred: inferredResources.map(entry => entry.view), scope }) : !edited || (folded && resources.length === 0) ? _resourcePills(resources, context, scope) : undefined}
@@ -537,8 +554,9 @@ interface RowCommandContext {
 
 /**
  * Act on a command of the form editor run in a row. Moves are kept by every row of a card, so that
- * the first row moved up does not move the card. The header of a nested card leaves its comment,
- * removal and menu to the card, and the label row leaves its menu to the card.
+ * the first row moved up does not move the card. The types a card leads with, in the header of a
+ * nested card or the title bar of a card of the list, leave their comment, removal, moves and menu
+ * to the card.
  * @param command The command.
  * @param target The element that had the focus.
  * @param context What the row acts with.
@@ -553,7 +571,7 @@ function _runRowCommand(command: FormEditorCommand, target: Element, context: Ro
 			actions.onInsert?.(command === 'insertPropertyAbove' && header === undefined ? 'above' : 'below');
 			return actions.onInsert !== undefined;
 		case 'insertCommentAbove': {
-			const draft = header?.kind !== 'type' && editor && !editor.isNew ? _commentDraftAt(target) : undefined;
+			const draft = !header && editor && !editor.isNew ? _commentDraftAt(target) : undefined;
 
 			if (draft !== undefined) {
 				setDraftComment(draft);
@@ -569,8 +587,9 @@ function _runRowCommand(command: FormEditorCommand, target: Element, context: Ro
 			return actions.onRename !== undefined;
 		case 'moveUp':
 		case 'moveDown':
-			// The header of a nested card leaves the move to the card, which moves among the values.
-			if (header?.kind === 'type') {
+			// The header of a card leaves the move to the card, which moves among the values or the
+			// cards of the list.
+			if (header) {
 				return false;
 			}
 
@@ -710,49 +729,6 @@ function _focusNewValueField(row: HTMLElement | null): void {
 }
 
 /**
- * The class a header row is styled by.
- * @param header The header, if the row is one.
- * @returns The class, with its leading space, or nothing.
- */
-function _headerClassOf(header: RowHeader | undefined): string {
-	if (!header) {
-		return '';
-	}
-
-	return header.kind === 'type' ? ' is-card-header' : ' is-card-label';
-}
-
-/**
- * What a header row is called for assistive technology.
- * @param header The header.
- * @returns The name.
- */
-function _headerLabelOf(header: RowHeader): string {
-	return header.kind === 'type' ? 'Type' : 'Label';
-}
-
-/**
- * The predicate of a header row: "type" for a nested card, and the label predicate of a card of
- * the list by its own label, so that it is not mistaken for another, in the predicate field of any
- * row where the row is edited.
- * @param header The header.
- * @param edited The row, where it is edited.
- * @param label The label of the predicate of the row.
- * @returns The predicate cell.
- */
-function _headerPredicateOf(header: RowHeader, edited: EditedRow | undefined, label: string): React.JSX.Element {
-	if (header.kind === 'type') {
-		return <span className="statement-predicate" {...getResourceTooltipAttributes(RdfDataFactory.namedNode(RDF.type))}>type</span>;
-	}
-
-	return (
-		<span className="statement-predicate">
-			{edited ? <PredicateField editor={edited.editor} state={edited.state} label={label} /> : label}
-		</span>
-	);
-}
-
-/**
  * The button that collapses and expands the nested card of a blank node, a Tab stop while the card
  * is collapsed.
  * @param header The header of the card.
@@ -806,7 +782,7 @@ function _addLinkOf(edited: EditedRow, header: RowHeader | undefined, literals: 
  */
 function _resourceBox(edited: EditedRow, resources: readonly ShownValue[], options: { header?: RowHeader['kind']; autoFocus: boolean; label: string; inferred: readonly TermData[]; scope: CommentScope }): React.JSX.Element {
 	const { header, autoFocus, label, inferred, scope } = options;
-	const isType = header === 'type';
+	const isType = header !== undefined;
 	const { editor, state, defaultType } = edited;
 	const awaitsPredicate = editor.isNew && state.draft.predicate === undefined;
 	// The input Add value opens shows at once: hidden until the row has the focus, it could not take it.
@@ -883,7 +859,9 @@ function _targetTypeOf(isType: boolean, defaultType: DefaultValueType): TermSear
 
 /**
  * The placeholder of the input of the next value, which a row with values leaves empty: an empty
- * row asks to add a value for its predicate, by its label.
+ * row asks to add a value for its predicate, by its label, and a header to choose the type. The
+ * types a card leads with ask for another type after theirs, which shows only while the types are
+ * pointed at or have the focus.
  * @param valueCount The number of values of the row.
  * @param header The kind of header the row is, if it is one.
  * @param label The label of the predicate of the row, empty while it has none.
@@ -891,17 +869,14 @@ function _targetTypeOf(isType: boolean, defaultType: DefaultValueType): TermSear
  */
 function _placeholderOf(valueCount: number, header: RowHeader['kind'] | undefined, label: string): string {
 	if (valueCount > 0) {
-		return '';
+		return header ? 'Add type' : '';
 	}
 
-	switch (header) {
-		case 'type':
-			return 'Choose type';
-		case 'label':
-			return 'Add label';
-		default:
-			return label ? `Add ${label}` : 'value';
+	if (header) {
+		return 'Choose type';
 	}
+
+	return label ? `Add ${label}` : 'value';
 }
 
 /**

@@ -45,7 +45,7 @@ describe('EditorSnapshotService', () => {
 		expect(snapshotOf('ex:A a owl:Class .').activeLanguage).toBeUndefined();
 	});
 
-	it('names the properties pinned for the asserted types of a resource, leaving out the type, and none for an untyped one, which cannot pin', () => {
+	it('names the properties pinned for the asserted types of a resource, leaving out the type, and those of every resource for an untyped one', () => {
 		const pins = PinnedPropertiesService.fromSetting({ workspaceValue: { [_OWL + 'Class']: [RDF.type, `${_RDFS}subClassOf`, `${_RDFS}comment`] } });
 		const snapshot = snapshotOf('ex:A a owl:Class ; rdfs:label "A" ; rdfs:comment "a class" .\nex:B ex:p "x" .', undefined, { pins });
 		const [classA, untyped] = snapshot.resources;
@@ -54,7 +54,7 @@ describe('EditorSnapshotService', () => {
 			{ predicate: RdfDataFactory.namedNode(`${_RDFS}subClassOf`), scope: 'workspace' },
 			{ predicate: RdfDataFactory.namedNode(`${_RDFS}comment`), scope: 'workspace' }
 		]);
-		expect(untyped.pins).toBeUndefined();
+		expect(untyped.pins).toEqual([]);
 	});
 
 	it('keeps a label predicate among the pins, as sh:path, which names a property shape, is one', () => {
@@ -125,7 +125,7 @@ describe('EditorSnapshotService', () => {
 		`);
 
 		expect(snapshot.resources.map(resource => resource.typeLabel)).toEqual(['owl:Class', 'owl:Class']);
-		expect(snapshot.resources.map(resource => resource.typeLabels)).toEqual([['owl:Class'], ['owl:Class', 'rdfs:Class']]);
+		expect(snapshot.resources.map(resource => resource.types?.map(type => type.label))).toEqual([['owl:Class'], ['owl:Class', 'rdfs:Class']]);
 		expect(snapshot.resources.map(resource => resource.usageCount)).toEqual([3, 3]);
 		expect(snapshot.resources[0].description).toBe('About A');
 	});

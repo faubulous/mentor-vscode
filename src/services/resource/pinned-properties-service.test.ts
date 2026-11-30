@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { OWL, RDF, RDFS, SKOS } from '@faubulous/mentor-rdf';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import * as packageJson from '../../../package.json';
-import { PinnedPropertiesService } from './pinned-properties-service';
+import { ALL_RESOURCES_PIN_KEY, PinnedPropertiesService } from './pinned-properties-service';
 
 const SH = 'http://www.w3.org/ns/shacl#';
 
@@ -61,7 +61,7 @@ describe('PinnedPropertiesService', () => {
 		expect(PinnedPropertiesService.pinTypeOf([OWL.NamedIndividual, SKOS.Concept], [SKOS.Collection])).toBe(SKOS.Concept);
 		expect(PinnedPropertiesService.pinTypeOf([], [OWL.NamedIndividual, `${SH}PropertyShape`])).toBe(`${SH}PropertyShape`);
 		expect(PinnedPropertiesService.pinTypeOf([OWL.NamedIndividual], [])).toBe(OWL.NamedIndividual);
-		expect(PinnedPropertiesService.pinTypeOf([], [])).toBeUndefined();
+		expect(PinnedPropertiesService.pinTypeOf([], [])).toBe(ALL_RESOURCES_PIN_KEY);
 	});
 
 	it('pins a property for oneself under the pin type, leaving the workspace alone', () => {
@@ -91,14 +91,14 @@ describe('PinnedPropertiesService', () => {
 		expect(change).toEqual({ workspace: { [OWL.Class]: [], [RDFS.Class]: [] } });
 	});
 
-	it('resolves the pins of a resource by its asserted and inferred types, never pins the type, and gives none to a resource of no known type', () => {
+	it('resolves the pins of a resource by its asserted and inferred types, never pins the type, and gives a resource of no known type those of every resource', () => {
 		const pins = pinsFrom({ [`${SH}PropertyShape`]: [`${SH}path`, `${SH}name`, RDF.type] }, {});
 
 		expect(pins.resolve([], [`${SH}PropertyShape`])).toEqual([
 			{ predicate: RdfDataFactory.namedNode(`${SH}path`), scope: 'workspace' },
 			{ predicate: RdfDataFactory.namedNode(`${SH}name`), scope: 'workspace' }
 		]);
-		expect(pins.resolve([], [])).toBeUndefined();
+		expect(pins.resolve([], [])).toEqual([]);
 	});
 
 	it('unpins several properties at once in the scopes given, writing the defaults of a type without them', () => {
@@ -118,5 +118,24 @@ describe('PinnedPropertiesService', () => {
 
 	it('writes nothing to unpin a property that is not pinned', () => {
 		expect(pinsFrom({}, {}).withPin([OWL.Class], OWL.Class, RDFS.comment, undefined)).toEqual({});
+	});
+
+	it('pins the properties of every resource ahead of those of its types, by default the predicates given for it', () => {
+		const pins = PinnedPropertiesService.fromSetting({ defaultValue: DEFAULT_PINS }, [RDFS.label, RDFS.comment]);
+
+		expect(pins.pinsOf([OWL.Class]).map(pin => pin.predicate)).toEqual([RDFS.label, RDFS.comment, RDFS.subClassOf]);
+		expect(pins.resolve([], []).map(pin => pin.predicate.value)).toEqual([RDFS.label, RDFS.comment]);
+	});
+
+	it('lets the workspace list of every resource replace its default', () => {
+		const pins = PinnedPropertiesService.fromSetting({ defaultValue: DEFAULT_PINS, workspaceValue: { [ALL_RESOURCES_PIN_KEY]: [SKOS.prefLabel] } }, [RDFS.label]);
+
+		expect(pins.pinsOf([]).map(pin => pin.predicate)).toEqual([SKOS.prefLabel]);
+	});
+
+	it('unpins a property of every resource from the card of any resource, writing the default without it', () => {
+		const pins = PinnedPropertiesService.fromSetting({ defaultValue: DEFAULT_PINS }, [RDFS.label, RDFS.comment]);
+
+		expect(pins.withPin([OWL.Class], OWL.Class, RDFS.comment, undefined)).toEqual({ workspace: { [ALL_RESOURCES_PIN_KEY]: [RDFS.label] } });
 	});
 });
