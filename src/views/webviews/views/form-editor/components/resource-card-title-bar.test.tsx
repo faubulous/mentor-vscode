@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import { act, screen } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
-import { renderWebview } from '@src/utilities/mocks/webview-test-utils';
+import { chooseMenuItem, renderWebview } from '@src/utilities/mocks/webview-test-utils';
 import { createResourceListItem } from '@src/utilities/mocks/resource-list-item-fixtures';
 import { ResourceListItemData } from '../form-editor-model';
 import { FormEditorContext, FormEditorContextValue } from '../state/form-editor-context';
-import { ResourceCardTitleBar } from './resource-card-title-bar';
+import { useMenu } from '../hooks/use-menu';
+import { ResourceCardTitleBar, ResourceCardTitleBarProps } from './resource-card-title-bar';
 
 const TREE = createResourceListItem('Tree', { usageCount: 2, position: { line: 3, character: 0 }, typeIri: 'http://x/Tree', typeLabel: 'Tree', typeLabels: ['Tree', 'Plant'] });
 
@@ -26,7 +27,7 @@ function renderTitleBar(listItem: ResourceListItemData = TREE, context: Partial<
 
 	const { container } = renderWebview(
 		<FormEditorContext.Provider value={{ readOnly: false, namespaces: [], languageTags: {}, pinScopes: ['user', 'workspace'], onRevealInTextEditor, onRemoveResource, onUnpinAll, ...context }}>
-			<ResourceCardTitleBar cardHeader={listItem} expanded={expanded} nestedCollapsed={false} onToggle={onToggle} onToggleNested={onToggleNested} menuRef={{ current: null }} />
+			<TitleBar cardHeader={listItem} expanded={expanded} nestedCollapsed={false} onToggle={onToggle} onToggleNested={onToggleNested} />
 		</FormEditorContext.Provider>
 	);
 
@@ -34,19 +35,48 @@ function renderTitleBar(listItem: ResourceListItemData = TREE, context: Partial<
 }
 
 /**
- * Pick an item of the ⋯ menu, as the menu reports a pick.
+ * The title bar with a menu of its own, as the card gives it one.
+ * @param props The title bar but its menu and the actions of the card.
+ * @returns The title bar.
  */
-async function pick(container: HTMLElement, value: string): Promise<void> {
-	await act(async () => {
-		container.querySelector('.resource-card-menu vscode-context-menu')!.dispatchEvent(new CustomEvent('vsc-context-menu-select', { detail: { value } }));
-	});
+function TitleBar(props: Omit<ResourceCardTitleBarProps, 'menu' | 'actions'>): React.JSX.Element {
+	const menu = useMenu();
+
+	return <ResourceCardTitleBar {...props} actions={{}} menu={menu} />;
 }
 
 /**
- * The items of the ⋯ menu, as the menu is given them.
+ * Choose an item of the ⋯ menu.
+ * @param container The element the title bar is rendered in.
+ * @param item The name of the item.
  */
-function itemsOf(container: HTMLElement): unknown {
-	return (container.querySelector('.resource-card-menu vscode-context-menu') as HTMLElement & { data?: unknown }).data;
+async function pick(container: HTMLElement, item: string): Promise<void> {
+	await chooseMenuItem(container.querySelector<HTMLElement>('.resource-card-menu > .icon-button')!, item);
+}
+
+/**
+ * The items of the ⋯ menu by group, each by its name, its key after it and `(disabled)` where it
+ * cannot be chosen; the menu is opened to read them and closed again.
+ * @param container The element the title bar is rendered in.
+ * @returns The groups of items.
+ */
+async function itemsOf(container: HTMLElement): Promise<string[][]> {
+	await act(async () => {
+		fireEvent.click(container.querySelector<HTMLElement>('.resource-card-menu > .icon-button')!);
+	});
+
+	const menu = document.querySelector<HTMLElement>('.form-menu')!;
+	const groups = Array.from(menu.querySelectorAll('.form-menu-group')).map(group => within(group as HTMLElement).getAllByRole('menuitem', { hidden: true }).map(item => {
+		const key = item.querySelector('.form-menu-key')?.textContent;
+
+		return `${item.querySelector('.form-menu-label')?.textContent}${key ? ` ${key}` : ''}${(item as HTMLButtonElement).disabled ? ' (disabled)' : ''}`;
+	}));
+
+	await act(async () => {
+		fireEvent.keyDown(menu, { key: 'Escape' });
+	});
+
+	return groups;
 }
 
 describe('ResourceCardTitleBar', () => {
@@ -79,8 +109,8 @@ describe('ResourceCardTitleBar', () => {
 
 		expect(screen.getByRole('button', { name: 'More actions' })).toBeTruthy();
 
-		await pick(container, 'reveal');
-		await pick(container, 'remove');
+		await pick(container, 'Reveal in Editor');
+		await pick(container, 'Remove resource');
 
 		expect(onRevealInTextEditor).toHaveBeenCalledWith({ line: 3, character: 0 });
 		expect(onRemoveResource).toHaveBeenCalledWith(TREE.subject);
@@ -97,32 +127,31 @@ describe('ResourceCardTitleBar', () => {
 	it('removes nothing from a document that cannot be written, and still reveals the resource', async () => {
 		const { container, onRevealInTextEditor, onRemoveResource } = renderTitleBar(TREE, { readOnly: true });
 
-		await pick(container, 'remove');
-		await pick(container, 'reveal');
+		expect((await itemsOf(container)).flat()).toContain('Remove resource Ctrl+Shift+K (disabled)');
+
+		await pick(container, 'Reveal in Editor');
 
 		expect(onRemoveResource).not.toHaveBeenCalled();
 		expect(onRevealInTextEditor).toHaveBeenCalledTimes(1);
 	});
 
-	it('offers to collapse the card, reveal it, copy its IRI by its prefixed name and remove it, in groups', () => {
+	it('offers what the card does with its place, collapsing it, revealing it, copying its IRI by its prefixed name and removing it, in groups', async () => {
 		const { container } = renderTitleBar();
 
-		expect(itemsOf(container)).toEqual([
-			{ label: 'Collapse', value: 'toggle' },
-			{ separator: true },
-			{ label: 'Reveal in Editor', value: 'reveal' },
-			{ label: 'Copy IRI', value: 'copy-iri', keybinding: 'ex:Tree' },
-			{ separator: true },
-			{ label: 'Remove', value: 'remove', keybinding: expect.stringMatching(/K$/) }
+		expect(await itemsOf(container)).toEqual([
+			['Add property Ctrl+Enter (disabled)', 'Insert resource above (disabled)', 'Insert resource below (disabled)', 'Add comment above Ctrl+/ (disabled)'],
+			['Collapse Ctrl+Shift+[', 'Move up Alt+↑ (disabled)', 'Move down Alt+↓ (disabled)'],
+			['Reveal in Editor', 'Copy IRI ex:Tree'],
+			['Remove resource Ctrl+Shift+K']
 		]);
 	});
 
 	it('offers only to expand a collapsed blank node that is neither revealed nor written, and expands it from the menu', async () => {
 		const { container, onToggle } = renderTitleBar({ ...TREE, subject: RdfDataFactory.blankNode('b1'), position: undefined }, { readOnly: true }, false);
 
-		expect(itemsOf(container)).toEqual([{ label: 'Expand', value: 'toggle' }]);
+		expect((await itemsOf(container)).flat().filter(item => !item.endsWith('(disabled)'))).toEqual(['Expand Ctrl+Shift+]']);
 
-		await pick(container, 'toggle');
+		await pick(container, 'Expand');
 
 		expect(onToggle).toHaveBeenCalledTimes(1);
 	});
@@ -135,7 +164,7 @@ describe('ResourceCardTitleBar', () => {
 		try {
 			const { container } = renderTitleBar();
 
-			await pick(container, 'copy-iri');
+			await pick(container, 'Copy IRI');
 
 			expect(writeText).toHaveBeenCalledWith(TREE.subject.value);
 		} finally {
@@ -147,16 +176,16 @@ describe('ResourceCardTitleBar', () => {
 		const pins = [{ predicate: RdfDataFactory.namedNode('http://x/p'), scope: 'workspace' as const }];
 		const { container, onUnpinAll } = renderTitleBar({ ...TREE, pins });
 
-		await pick(container, 'unpin-all');
+		await pick(container, 'Unpin All');
 
-		expect(itemsOf(container)).toContainEqual({ label: 'Unpin All', value: 'unpin-all' });
+		expect((await itemsOf(container)).flat()).toContain('Unpin All');
 		expect(onUnpinAll).toHaveBeenCalledWith(TREE.subject);
 	});
 
-	it('offers no Unpin All while the pins are only in a scope that cannot be written', () => {
+	it('offers no Unpin All while the pins are only in a scope that cannot be written', async () => {
 		const pins = [{ predicate: RdfDataFactory.namedNode('http://x/p'), scope: 'workspace' as const }];
 		const { container } = renderTitleBar({ ...TREE, pins }, { pinScopes: ['user'] });
 
-		expect(itemsOf(container)).not.toContainEqual({ label: 'Unpin All', value: 'unpin-all' });
+		expect((await itemsOf(container)).flat()).not.toContain('Unpin All');
 	});
 });

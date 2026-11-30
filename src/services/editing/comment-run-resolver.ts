@@ -3,6 +3,7 @@ import { BlankNode, NamedNode } from '@rdfjs/types';
 import { CommentAttribution } from '@src/services/resource/comment-attribution';
 import { indentBefore, lineStartOffset, nextLineStartOffset } from '@src/utilities/string';
 import { previousNonCommentTokenIndex, splitCommentRuns, tokenEnd } from '@src/utilities/tokens';
+import { getParagraphPrefixAtEnd } from '@src/utilities/text-edits';
 import { CommentAnchor } from './comment-anchor';
 import { EditRejectionError } from './edit-rejection';
 import { StatementLocator } from './statement-locator';
@@ -155,7 +156,7 @@ export class CommentRunResolver {
 		const { eol } = this._context.style;
 		const end = text.length;
 
-		return { tokens: [], start: end, end, indent: '', prefix: _endOfTextPrefix(text, eol), suffix: '' };
+		return { tokens: [], start: end, end, indent: '', prefix: getParagraphPrefixAtEnd(text, eol), suffix: '' };
 	}
 
 	/**
@@ -281,19 +282,4 @@ function _lineIndentOf(text: string, offset: number): string {
 	const start = lineStartOffset(text, offset);
 
 	return /^[ \t]*/.exec(text.slice(start, offset))![0];
-}
-
-/**
- * What goes before a run written at the end of a text: a line break where the text does not end
- * its last line, and a blank line where it holds anything.
- * @param text The text.
- * @param eol The line break.
- * @returns The prefix.
- */
-function _endOfTextPrefix(text: string, eol: string): string {
-	if (text.trim() === '') {
-		return '';
-	}
-
-	return (text.endsWith('\n') ? '' : eol) + (/\n[ \t]*\r?\n$/.test(text) ? '' : eol);
 }

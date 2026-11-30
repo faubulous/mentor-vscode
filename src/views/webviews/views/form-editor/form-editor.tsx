@@ -12,13 +12,15 @@ import { DocumentHeader } from './components/document-header';
 import { FormErrorBoundary } from './components/form-error-boundary';
 import { FormToolbar } from './components/form-toolbar';
 import { ResourceTooltip } from './components/resource-tooltip';
-import { EmptyState, LoadingState, ProblemState, ReadOnlyBanner } from './components/resource-list-states';
+import { EmptyState, FilterBanner, LoadingState, ProblemState, ReadOnlyBanner } from './components/resource-list-states';
 import { DocumentPosition, DocumentProblem, DocumentSnapshot } from './form-editor-model';
 import { ScopeKey } from '@src/utilities/config-scope';
 import { FormEditorMessages, FormEditorWebviewMessage } from './form-editor-messages';
 import { FormEditorShortcuts } from './form-editor-shortcuts';
 import { useBusyResources } from './hooks/use-busy-resources';
 import { useFocusedBlock } from './hooks/use-focused-block';
+import { useFocusReport } from './hooks/use-focus-report';
+import { runFormEditorCommand } from './hooks/use-form-editor-command';
 import { useFormBlocks } from './hooks/use-form-blocks';
 import { useLanguagePicker } from './hooks/use-language-picker';
 import { useScrolledPast } from './hooks/use-scrolled-past';
@@ -109,6 +111,9 @@ function FormEditor(): React.JSX.Element {
 			case 'LanguagePicked':
 				updateViewState({ allLanguages: message.allLanguages || undefined });
 				break;
+			case 'RunCommand':
+				runFormEditorCommand(message.command);
+				break;
 			default:
 				break;
 		}
@@ -122,6 +127,9 @@ function FormEditor(): React.JSX.Element {
 	}, [messaging]);
 
 	const post = useCallback((message: FormEditorWebviewMessage) => messagingRef.current?.postMessage(message), []);
+	const reportFocus = useCallback((focused: boolean) => messaging?.postMessage({ id: 'FocusChanged', focused }), [messaging]);
+
+	useFocusReport(messaging ? reportFocus : undefined);
 
 	// The open cards belong to a document: when the webview is reused for another, they are dropped.
 	const documentUri = snapshot?.uri;
@@ -229,6 +237,11 @@ function FormEditor(): React.JSX.Element {
 		setMatchIndex(next);
 		handleRevealResource(listed[next].subject);
 	}, [listed, matchIndex, handleRevealResource]);
+
+	const handleClearFilter = useCallback(() => {
+		setFilterText('');
+		setTypeFilter(undefined);
+	}, []);
 
 	const handleCloseFind = useCallback(() => {
 		setFindOpen(false);
@@ -338,6 +351,7 @@ function FormEditor(): React.JSX.Element {
 											onToggleInferred={handleToggleInferred}
 											stuck={titleScrolledPast}
 										/>
+										{filtering && editable && <FilterBanner filter={filterText || typeFilter?.label || ''} onClear={handleClearFilter} />}
 										{snapshot.resources.length === 0
 											? <EmptyState onOpenTextEditor={handleOpenTextEditor} />
 											: (

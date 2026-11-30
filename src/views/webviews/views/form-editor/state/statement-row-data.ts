@@ -1,6 +1,7 @@
 import { BlankNode, NamedNode } from '@rdfjs/types';
 import { PredicateData } from '../form-editor-model';
 import { TypedTermReader } from '../services/statement/typed-term-reader';
+import { PropertyPosition } from './property-position';
 
 /**
  * What a card hands a statement row each time it renders: the property the row shows and the
@@ -33,6 +34,12 @@ export interface StatementRowData {
 	 * row that stands in for the type of a blank node.
 	 */
 	predicate?: string;
+
+	/**
+	 * Where a row for a new statement stands among the properties, and where the statement is
+	 * written: next to the statement of another predicate; after the others when absent.
+	 */
+	position?: PropertyPosition;
 
 	/**
 	 * The document version the property belongs to.

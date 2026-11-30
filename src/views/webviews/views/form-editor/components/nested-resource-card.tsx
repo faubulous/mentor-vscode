@@ -1,11 +1,11 @@
 import { BlankNode, NamedNode } from '@rdfjs/types';
-import { KeyboardEvent, ReactNode, useEffect } from 'react';
+import { ReactNode, useEffect, useRef } from 'react';
 import { termToString } from 'rdf-string';
 import { NestedResourceData } from '../form-editor-model';
-import { useContextMenu } from '../hooks/use-context-menu';
+import { useMenu } from '../hooks/use-menu';
+import { useFormEditorCommand } from '../hooks/use-form-editor-command';
 import { useResourceCardBody } from '../hooks/use-resource-card-body';
 import { IResourceDataService } from '../services/resource-data-service.interface';
-import { FormEditorShortcuts } from '../form-editor-shortcuts';
 import { NestedCardActions, NestedCardMenu } from './nested-card-menu';
 import { NestedResourcePlaceholder } from './nested-resource-placeholder';
 import { PinnedPropertiesContext } from '../state/pinned-properties-context';
@@ -65,7 +65,34 @@ export function NestedResourceCard({ nested, dataService, depth, visited, action
 	const { cardBody, stale } = useResourceCardBody(dataService, nested.term);
 	const pins = dataService.getCardHeader?.(nested.term)?.pins;
 	const { onSetPin } = useFormEditorContext();
-	const { menuRef, openOnContextMenu } = useContextMenu();
+	const menu = useMenu();
+	const cardRef = useRef<HTMLDivElement>(null);
+
+	// Remove removes the node, Add comment above opens the comment above it, and Open menu opens its
+	// menu, while the focus is in the header of its card or in no row of it; a row acts on itself.
+	useFormEditorCommand(cardRef, actions ? (command, target) => {
+		if (!_isOwnHeader(target, cardRef.current)) {
+			return false;
+		}
+
+		switch (command) {
+			case 'remove':
+				actions.onRemove();
+				return true;
+			case 'insertCommentAbove':
+				if (!actions.onComment || target.closest('.comment-field')) {
+					return false;
+				}
+
+				actions.onComment();
+				return true;
+			case 'openMenu':
+				menu.openAtButton();
+				return true;
+			default:
+				return false;
+		}
+	} : undefined);
 
 	// The node is asked for when nothing is known of it, and again after the document changed.
 	useEffect(() => {
@@ -86,30 +113,12 @@ export function NestedResourceCard({ nested, dataService, depth, visited, action
 		return <div className="resource-card is-nested" data-resource-id={termToString(nested.term)}><div className="resource-form-loading">Loading…</div></div>;
 	}
 
-	// The shortcut of Remove removes the node, and the one of Comment opens the comment above it,
-	// while the focus is in the header of its card or in no row of it; a row acts on itself by them.
-	const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
-		if (!actions || !_isOwnHeader(event.target, event.currentTarget)) {
-			return;
-		}
-
-		if (FormEditorShortcuts.Remove.matches(event)) {
-			event.preventDefault();
-			event.stopPropagation();
-			actions.onRemove();
-		} else if (FormEditorShortcuts.Comment.matches(event) && actions.onComment && !(event.target instanceof Element && event.target.closest('.comment-field'))) {
-			event.preventDefault();
-			event.stopPropagation();
-			actions.onComment();
-		}
-	};
-
 	return (
-		<div className="resource-card is-nested" data-resource-id={termToString(nested.term)} onContextMenu={actions ? openOnContextMenu : undefined} onKeyDown={actions ? handleKeyDown : undefined}>
+		<div ref={cardRef} className="resource-card is-nested" data-resource-id={termToString(nested.term)} onContextMenu={actions ? menu.openOnContextMenu : undefined}>
 			<PinnedPropertiesContext.Provider value={{ pins: pins ?? [], onPin: pins && onSetPin ? (predicate, scope) => onSetPin(nested.term, predicate, scope) : undefined }}>
 				<StatementList cardBody={cardBody} dataService={dataService} depth={depth} visited={[...visited, nested.term]} caption={_captionOf(cardBody.leadingComments, { nested, visited, version: dataService.version })} />
 			</PinnedPropertiesContext.Provider>
-			{actions && <NestedCardMenu actions={actions} menuRef={menuRef} />}
+			{actions && <NestedCardMenu actions={actions} control={menu} />}
 		</div>
 	);
 }
@@ -138,8 +147,8 @@ function _captionOf(nodeComments: string[] | undefined, where: { nested: NestedR
  * @param card The nested card.
  * @returns `true` when the card itself is meant.
  */
-function _isOwnHeader(target: EventTarget, card: Element): boolean {
-	if (!(target instanceof Element) || target.closest('.resource-card.is-nested') !== card) {
+function _isOwnHeader(target: Element, card: Element | null): boolean {
+	if (!card || target.closest('.resource-card.is-nested') !== card) {
 		return false;
 	}
 

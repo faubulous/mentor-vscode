@@ -7,11 +7,12 @@ import 'reflect-metadata';
 import * as vscode from 'vscode';
 import { container } from 'tsyringe';
 import { ServiceToken } from '@src/services/tokens';
-import { createMockWebviewPanel } from '@src/utilities/mocks/vscode';
+import { createMockWebviewPanel, registeredCommands } from '@src/utilities/mocks/vscode';
 import { createMockDocumentContextService, createMockTextDocument } from '@src/utilities/mocks/factories';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { FormEditorProvider } from './form-editor-provider';
 import { FormEditorSession } from './form-editor-session';
+import { FORM_EDITOR_COMMANDS, FORM_EDITOR_FOCUSED_CONTEXT, getFormEditorCommandId } from './form-editor-command';
 import { registerResourceCardService } from '@src/utilities/mocks/resource-card-fixtures';
 
 const URI = 'file:///workspace/test.ttl';
@@ -68,10 +69,39 @@ describe('FormEditorProvider', () => {
 		vi.restoreAllMocks();
 	});
 
-	it('registers itself with VS Code and disposes with the extension', () => {
+	it('registers itself and its commands with VS Code and disposes with the extension', () => {
 		const { subscriptions } = createProvider();
 
-		expect(subscriptions).toHaveLength(2);
+		expect(subscriptions).toHaveLength(2 + FORM_EDITOR_COMMANDS.length);
+		expect(FORM_EDITOR_COMMANDS.every(command => registeredCommands.has(getFormEditorCommandId(command)))).toBe(true);
+	});
+
+	it('runs a command in the form that has the focus, else in the form of the active tab, and tells VS Code while a form has the focus', async () => {
+		const setContext = vi.spyOn(vscode.commands, 'executeCommand');
+		const { provider } = createProvider();
+		const first = await open(provider);
+		const second = await open(provider);
+		const commandsOf = (editor: OpenedEditor) => editor.posted.filter(message => message.id === 'RunCommand');
+
+		first.panel.active = false;
+		(second.panel.webview as unknown as { __receive: (message: unknown) => void }).__receive({ id: 'FocusChanged', focused: true });
+		await Promise.resolve();
+
+		expect(setContext).toHaveBeenLastCalledWith('setContext', FORM_EDITOR_FOCUSED_CONTEXT, true);
+
+		registeredCommands.get(getFormEditorCommandId('insertPropertyBelow'))!();
+
+		expect(commandsOf(second)).toEqual([{ id: 'RunCommand', command: 'insertPropertyBelow' }]);
+		expect(commandsOf(first)).toEqual([]);
+
+		(second.panel.webview as unknown as { __receive: (message: unknown) => void }).__receive({ id: 'FocusChanged', focused: false });
+		await Promise.resolve();
+		first.panel.active = true;
+		second.panel.active = false;
+		registeredCommands.get(getFormEditorCommandId('remove'))!();
+
+		expect(setContext).toHaveBeenLastCalledWith('setContext', FORM_EDITOR_FOCUSED_CONTEXT, false);
+		expect(commandsOf(first)).toEqual([{ id: 'RunCommand', command: 'remove' }]);
 	});
 
 	it('tracks the documents open in a form editor', async () => {

@@ -239,4 +239,37 @@ suite('form editor values', () => {
 		assert.ok(rewritten.ok, `the comment must be rewritten, got ${JSON.stringify(rewritten)}`);
 		assert.strictEqual(document.getText(), '@prefix ex: <http://example.org/values#> .\n\nex:s ex:p "a", ex:b\n    # the **very** end\n.\n');
 	});
+
+	test('writes a new property before another, as Insert property above a row asks for', async () => {
+		const document = await openInFormEditor('data/form-values.ttl');
+		const outcome = await vscode.commands.executeCommand<EditOutcomeView>('mentor.e2e.applyFormEditorEdit', document.uri.toString(), [{
+			op: 'setValues',
+			subject: factory.namedNode(`${NS}s`),
+			predicate: `${NS}q`,
+			values: [{ kind: 'term', term: factory.literal('new') }],
+			position: { target: `${NS}p`, placement: 'before' }
+		}]);
+
+		assert.ok(outcome.ok, `the property must be written, got ${JSON.stringify(outcome)}`);
+		assert.strictEqual(document.getText(), '@prefix ex: <http://example.org/values#> .\n\nex:s ex:q "new" ;\n    ex:p "a", ex:b .\n');
+	});
+
+	test('describes a new resource by its type above another, as Insert resource above a card asks for', async () => {
+		const document = await openInFormEditor('data/form-values.ttl');
+		const outcome = await vscode.commands.executeCommand<EditOutcomeView>('mentor.e2e.applyFormEditorEdit', document.uri.toString(), [{
+			op: 'addResource',
+			subject: factory.namedNode(`${NS}NewResource`),
+			types: [factory.namedNode(`${NS}Thing`)],
+			before: factory.namedNode(`${NS}s`)
+		}]);
+
+		assert.ok(outcome.ok, `the resource must be written, got ${JSON.stringify(outcome)}`);
+		assert.strictEqual(document.getText(), '@prefix ex: <http://example.org/values#> .\n\nex:NewResource a ex:Thing .\n\nex:s ex:p "a", ex:b .\n');
+
+		await waitForFormEditorVersion(document);
+
+		const snapshot = await vscode.commands.executeCommand<{ resources: { prefixedName?: string }[] }>('mentor.e2e.getFormEditorSnapshot', document.uri.toString());
+
+		assert.deepStrictEqual(snapshot.resources.map(resource => resource.prefixedName), ['ex:NewResource', 'ex:s']);
+	});
 });

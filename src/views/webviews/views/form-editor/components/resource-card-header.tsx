@@ -39,7 +39,7 @@ export function ResourceCardHeader({ cardHeader, expanded, onToggle }: ResourceC
 	};
 
 	return (
-		<div className="resource-card-header" role="button" tabIndex={0} aria-expanded={expanded} onClick={onToggle} onKeyDown={handleKeyDown}>
+		<div className="resource-card-header" role="button" tabIndex={-1} aria-expanded={expanded} onClick={onToggle} onKeyDown={handleKeyDown}>
 			<ResourceCardTitle cardHeader={cardHeader} />
 		</div>
 	);

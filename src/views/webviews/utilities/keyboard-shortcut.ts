@@ -4,9 +4,14 @@
 export type ShortcutKeyEvent = Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey'>;
 
 /**
- * The modifiers a shortcut takes besides Ctrl, or Cmd on macOS.
+ * The modifiers a shortcut takes.
  */
 export interface KeyboardShortcutModifiers {
+	/**
+	 * Whether Ctrl, or Cmd on macOS, is held; it is unless the shortcut says otherwise.
+	 */
+	primary?: boolean;
+
 	/**
 	 * Whether Shift is held.
 	 */
@@ -24,9 +29,28 @@ export interface KeyboardShortcutModifiers {
 const IS_MAC = typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform);
 
 /**
- * A keyboard shortcut of a webview, held as VS Code holds its own: Ctrl with a key, or Cmd on
- * macOS, and Shift or Alt where the shortcut asks for them. It tells a key event that is the
- * shortcut, and writes the shortcut as a menu shows it.
+ * How a menu shows the keys whose name is not their character, by the key of the event.
+ */
+const KEY_LABELS: Readonly<Record<string, string>> = {
+	arrowup: '↑',
+	arrowdown: '↓',
+	enter: 'Enter'
+};
+
+/**
+ * How a keybinding of VS Code writes the keys whose name is not their character, by the key of the
+ * event.
+ */
+const KEYBINDING_KEYS: Readonly<Record<string, string>> = {
+	arrowup: 'up',
+	arrowdown: 'down'
+};
+
+/**
+ * A keyboard shortcut of a webview, held as VS Code holds its own: a key with Ctrl, or Cmd on
+ * macOS, unless it takes none, and Shift or Alt where the shortcut asks for them. It tells a key
+ * event that is the shortcut, writes the shortcut as a menu shows it, and as a keybinding of VS
+ * Code writes it.
  */
 export class KeyboardShortcut {
 	/**
@@ -35,10 +59,16 @@ export class KeyboardShortcut {
 	readonly label: string;
 
 	/**
+	 * The shortcut as a keybinding of VS Code writes it, such as `ctrl+shift+k`, or `cmd+shift+k` on
+	 * macOS.
+	 */
+	readonly keybinding: string;
+
+	/**
 	 * Create a shortcut.
-	 * @param key The key, in lower case.
-	 * @param modifiers The modifiers it takes besides Ctrl, or Cmd on macOS.
-	 * @param onMac Whether the shortcut is held as on macOS; the platform of the webview by default.
+	 * @param _key The key, as the key of a key event names it, in lower case.
+	 * @param _modifiers The modifiers it takes.
+	 * @param _onMac Whether the shortcut is held as on macOS; the platform of the webview by default.
 	 */
 	constructor(
 		private readonly _key: string,
@@ -46,6 +76,7 @@ export class KeyboardShortcut {
 		private readonly _onMac: boolean = IS_MAC
 	) {
 		this.label = this._labelOf();
+		this.keybinding = this.keybindingOn(this._onMac);
 	}
 
 	/**
@@ -54,12 +85,15 @@ export class KeyboardShortcut {
 	 * @returns `true` when the key and exactly the modifiers of the shortcut are pressed.
 	 */
 	matches(event: ShortcutKeyEvent): boolean {
-		const primary = this._onMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+		const { primary = true, shift = false, alt = false } = this._modifiers;
+		const primaryHeld = this._onMac ? event.metaKey : event.ctrlKey;
+		const otherHeld = this._onMac ? event.ctrlKey : event.metaKey;
 
-		return primary
+		return primaryHeld === primary
+			&& !otherHeld
 			&& event.key.toLowerCase() === this._key
-			&& event.shiftKey === (this._modifiers.shift ?? false)
-			&& event.altKey === (this._modifiers.alt ?? false);
+			&& event.shiftKey === shift
+			&& event.altKey === alt;
 	}
 
 	/**
@@ -67,13 +101,30 @@ export class KeyboardShortcut {
 	 * @returns The label.
 	 */
 	private _labelOf(): string {
-		const key = this._key.toUpperCase();
-		const { shift = false, alt = false } = this._modifiers;
+		const key = KEY_LABELS[this._key] ?? this._key.toUpperCase();
+		const { primary = true, shift = false, alt = false } = this._modifiers;
 
 		if (this._onMac) {
-			return `${alt ? '⌥' : ''}${shift ? '⇧' : ''}⌘${key}`;
+			return `${alt ? '⌥' : ''}${shift ? '⇧' : ''}${primary ? '⌘' : ''}${key}`;
 		}
 
-		return ['Ctrl', ...(shift ? ['Shift'] : []), ...(alt ? ['Alt'] : []), key].join('+');
+		return [...(primary ? ['Ctrl'] : []), ...(shift ? ['Shift'] : []), ...(alt ? ['Alt'] : []), key].join('+');
+	}
+
+	/**
+	 * Write the shortcut as a keybinding of VS Code on macOS or off it.
+	 * @param onMac Whether the keybinding is written for macOS.
+	 * @returns The keybinding.
+	 */
+	keybindingOn(onMac: boolean): string {
+		const { primary = true, shift = false, alt = false } = this._modifiers;
+		const parts = [
+			...(primary ? [onMac ? 'cmd' : 'ctrl'] : []),
+			...(shift ? ['shift'] : []),
+			...(alt ? ['alt'] : []),
+			KEYBINDING_KEYS[this._key] ?? this._key
+		];
+
+		return parts.join('+');
 	}
 }

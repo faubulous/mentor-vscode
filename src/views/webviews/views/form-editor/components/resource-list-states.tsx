@@ -133,3 +133,36 @@ export function ReadOnlyBanner({ readOnly, onOpenTextEditor }: ReadOnlyBannerPro
 		</div>
 	);
 }
+
+/**
+ * Properties of the {@link FilterBanner} component.
+ */
+export interface FilterBannerProps {
+	/**
+	 * What the filter narrows the list by: the text typed, or the name of the node of the definition
+	 * tree.
+	 */
+	filter: string;
+
+	/**
+	 * Clears the filter.
+	 */
+	onClear: () => void;
+}
+
+/**
+ * Shown above the first card while a filter narrows a form that can be edited: it tells why no
+ * resource or comment can be added or moved, as their places among the hidden ones count, and
+ * clears the filter.
+ * @param props The filter and how it is cleared.
+ * @returns The banner.
+ */
+export function FilterBanner({ filter, onClear }: FilterBannerProps): React.JSX.Element {
+	return (
+		<div className="form-editor-banner is-filter" role="status">
+			<vscode-icon name="filter"></vscode-icon>
+			<div className="form-editor-banner-text">Filter “{filter}” is active. Resources that do not match are hidden, so adding and moving resources and comments is off.</div>
+			<button type="button" className="add-link" onClick={onClear}>Clear filter</button>
+		</div>
+	);
+}

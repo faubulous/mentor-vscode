@@ -91,13 +91,19 @@ interface FocusRequest {
 	 * The index the row had among the rows when it was moved.
 	 */
 	index: number;
+
+	/**
+	 * The element of the row that had the focus when it was moved: a field, or its grip.
+	 */
+	focused: HTMLElement | null;
 }
 
 /**
  * Move the rows of a card by their grips. A dragged row drops into the gap between the rows nearest
  * to the pointer anywhere over the list, so over the row that leads the card it goes first and over
- * the link that adds a property it goes last, and a line marks the place; ↑ and ↓ on a grip move
- * its row one place, and the grip keeps the focus once the row stands in its new place. The rows
+ * the Add property row it goes last, and a line marks the place; ↑ and ↓ on a grip, and Alt+↑ and
+ * Alt+↓ in a row, move the row one place, and the element that had the focus keeps it once the row
+ * stands in its new place. The rows
  * that only read can be moved next to, but not moved; a row for a new statement is neither. A move
  * that leaves the row where it is writes nothing. The rows of a nested card move among themselves.
  * @param rows The rows of the card, in the order shown, without the row that leads them.
@@ -112,7 +118,8 @@ export function useRowReorder(rows: readonly StatementRowEntry[], listRef: RefOb
 	const [focusRequest, setFocusRequest] = useState<FocusRequest>();
 	const placed = rows.filter(entry => _predicateOf(entry) !== undefined);
 
-	// The moved row may lose the focus as it is put in its new place; its grip takes it back.
+	// The moved row may lose the focus as it is put in its new place; the element that had it takes
+	// it back, else the grip of the row.
 	useEffect(() => {
 		if (!focusRequest || rows.filter(entry => _predicateOf(entry) !== undefined).findIndex(entry => _predicateOf(entry) === focusRequest.predicate) === focusRequest.index) {
 			return;
@@ -120,7 +127,15 @@ export function useRowReorder(rows: readonly StatementRowEntry[], listRef: RefOb
 
 		setFocusRequest(undefined);
 
-		if (!document.activeElement || document.activeElement === document.body) {
+		if (document.activeElement && document.activeElement !== document.body) {
+			return;
+		}
+
+		const focused = focusRequest.focused;
+
+		if (focused?.isConnected && !focused.classList.contains('row-grip')) {
+			focused.focus();
+		} else {
 			_focusGrip(_gripOf(listRef.current, focusRequest.predicate));
 		}
 	}, [rows, focusRequest, listRef]);
@@ -137,7 +152,7 @@ export function useRowReorder(rows: readonly StatementRowEntry[], listRef: RefOb
 		entry.editor?.moveProperty({ target: targetPredicate, placement });
 
 		if (byKeyboard) {
-			setFocusRequest({ predicate, index: from });
+			setFocusRequest({ predicate, index: from, focused: document.activeElement instanceof HTMLElement ? document.activeElement : null });
 		}
 	};
 

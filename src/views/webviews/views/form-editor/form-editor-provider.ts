@@ -3,6 +3,7 @@ import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { EditOperation } from '@src/services/editing/edit-operation';
 import { IDefinitionRevealTarget } from '@src/commands/definition-tree/reveal-definition.interface';
 import { FormEditorSession } from './form-editor-session';
+import { FORM_EDITOR_COMMANDS, FORM_EDITOR_FOCUSED_CONTEXT, FormEditorCommand, getFormEditorCommandId } from './form-editor-command';
 import { reviveTerms } from '@src/utilities/rdf-terms';
 
 /**
@@ -29,6 +30,7 @@ export class FormEditorProvider implements vscode.CustomTextEditorProvider, IDef
 				webviewOptions: { retainContextWhenHidden: true, enableFindWidget: false },
 				supportsMultipleEditorsPerDocument: true
 			}),
+			...FORM_EDITOR_COMMANDS.map(command => vscode.commands.registerCommand(getFormEditorCommandId(command), () => this._runCommand(command))),
 			this
 		);
 
@@ -54,6 +56,7 @@ export class FormEditorProvider implements vscode.CustomTextEditorProvider, IDef
 
 		sessions.add(session);
 		this._sessions.set(key, sessions);
+		session.onDidChangeFocus(() => this._updateFocusedContext());
 
 		webviewPanel.onDidDispose(() => {
 			session.dispose();
@@ -144,6 +147,39 @@ export class FormEditorProvider implements vscode.CustomTextEditorProvider, IDef
 		}
 
 		this._sessions.clear();
+	}
+
+	/**
+	 * Run a command of the form editor in the form that has the focus, or, as the Command Palette
+	 * takes the focus while it runs one, in the form of the active tab.
+	 * @param command The command.
+	 */
+	private _runCommand(command: FormEditorCommand): void {
+		(this._focusedSession() ?? this._allSessions().find(session => session.active))?.runCommand(command);
+	}
+
+	/**
+	 * Tell VS Code whether a form has the focus, which the keys of the commands are scoped to, so
+	 * that they reach no other part of the workbench.
+	 */
+	private _updateFocusedContext(): void {
+		void vscode.commands.executeCommand('setContext', FORM_EDITOR_FOCUSED_CONTEXT, this._focusedSession() !== undefined);
+	}
+
+	/**
+	 * The session whose form has the focus.
+	 * @returns The session, or `undefined` while no form has it.
+	 */
+	private _focusedSession(): FormEditorSession | undefined {
+		return this._allSessions().find(session => session.focused);
+	}
+
+	/**
+	 * The sessions of every document.
+	 * @returns The sessions.
+	 */
+	private _allSessions(): FormEditorSession[] {
+		return Array.from(this._sessions.values()).flatMap(sessions => Array.from(sessions));
 	}
 
 	/**

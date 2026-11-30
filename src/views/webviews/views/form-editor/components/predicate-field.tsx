@@ -92,6 +92,7 @@ export function PredicateField({ editor, state, label, autoFocus = false, onPred
 			title={state.predicateText}
 			className="is-predicate"
 			fieldRef={fieldRef}
+			tabIndex={-1}
 		/>
 	);
 }

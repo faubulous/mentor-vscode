@@ -93,7 +93,7 @@ export function PinnedPropertiesList({ cardBody, pins, onOpen }: PinnedPropertie
 						key={predicate.value}
 						className={`pinned-property${description ? ' is-description' : ''}${pin ? '' : ' is-unpinned'}`}
 						role={onOpen ? 'button' : undefined}
-						tabIndex={onOpen ? 0 : undefined}
+						tabIndex={onOpen ? -1 : undefined}
 						aria-label={onOpen ? `${label}: open the property` : undefined}
 						onClick={onOpen ? () => onOpen(predicate) : undefined}
 						onKeyDown={onOpen ? handleKeyDown : undefined}

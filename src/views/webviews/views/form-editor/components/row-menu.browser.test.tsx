@@ -45,17 +45,19 @@ describe('RowMenu, in a browser', () => {
 		const row = within(box).getByRole('group', { name: 'ex:q' });
 
 		await userEvent.hover(row);
+		// The button shows after the pointer dwells on the row a moment.
+		await expect.poll(() => within(row).queryByRole('button', { name: 'More actions for ex:q' })).not.toBeNull();
 		await userEvent.click(within(row).getByRole('button', { name: 'More actions for ex:q' }));
 
-		const menu = row.querySelector<HTMLElement & { show: boolean }>('.row-menu vscode-context-menu')!;
+		await expect.poll(() => document.querySelector('.form-menu')).not.toBeNull();
 
-		await expect.poll(() => menu.show).toBe(true);
-
-		const labels = Array.from(menu.shadowRoot?.querySelectorAll('vscode-context-menu-item') ?? []).map(item => item.getAttribute('label'));
-		const items = Array.from(menu.shadowRoot!.querySelectorAll('vscode-context-menu-item'));
+		const menu = document.querySelector<HTMLElement>('.form-menu')!;
+		const items = within(menu).getAllByRole('menuitem');
+		const labels = items.filter(item => !(item as HTMLButtonElement).disabled).map(item => item.querySelector('.form-menu-label')?.textContent);
 		const rect = items[items.length - 1].getBoundingClientRect();
 		const top = document.elementFromPoint(rect.left + rect.width / 2, rect.bottom - 2);
 
+		// The document only reads: what changes it is dimmed, and the pin switches.
 		expect(labels).toEqual(['Pin for me', 'Pin for everyone']);
 		expect(top === menu || menu.contains(top)).toBe(true);
 	});
@@ -76,8 +78,9 @@ describe('RowMenu, in a browser', () => {
 
 		await userEvent.hover(row);
 
+		// Both change places after the pointer dwells on the row a moment.
+		await expect.poll(() => getComputedStyle(button).visibility).toBe('visible');
 		expect(getComputedStyle(pin).visibility).toBe('hidden');
-		expect(getComputedStyle(button).visibility).toBe('visible');
 	});
 
 	it('keeps the chevron and the ⋮ of the card as far from its sides as from its top, with the ⋮ of a row under the ⋮ of the card', async () => {

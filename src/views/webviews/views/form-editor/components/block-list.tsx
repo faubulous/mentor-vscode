@@ -4,14 +4,18 @@ import { createPortal } from 'react-dom';
 import { useBlockListVirtualizer } from '../hooks/use-block-list-virtualizer';
 import { useStickyHeight } from '../hooks/use-sticky-height';
 import { IResourceDataService } from '../services/resource-data-service.interface';
-import { FormBlock } from '../state/form-block';
+import { FormBlock, getNextResourceIndex } from '../state/form-block';
 import { ResourceCardStates } from '../state/resource-card-states';
-import { useFormEditorContext } from '../state/form-editor-context';
 import { getNewCommentTarget, NewCommentPosition } from '../state/comment-editor';
 import { DocumentSubject } from '../hooks/use-form-blocks';
+import { BlockPlaces, END_OF_DOCUMENT, useBlockPlaces } from '../hooks/use-block-places';
+import { useFormEditorCommand } from '../hooks/use-form-editor-command';
+import { FormEditorCommand } from '../form-editor-command';
 import { CommentBlock } from './comment-block';
 import { CommentField } from './comment-field';
 import { CommentLine } from './comment-line';
+import { DocumentEndActions } from './document-end-actions';
+import { NewResourceCard } from './new-resource-card';
 import { OverviewRuler, RulerMark } from './overview-ruler';
 import { ResourceCard } from './resource-card';
 
@@ -19,11 +23,6 @@ import { ResourceCard } from './resource-card';
  * How many rows beyond the viewport are loaded, so that scrolling does not reveal empty rows.
  */
 const PREFETCH_MARGIN = 15;
-
-/**
- * The key of the comment being added at the end of the document.
- */
-const END_OF_DOCUMENT = 'end';
 
 /**
  * A resource to scroll to; a new request object scrolls again, even to the same resource.
@@ -100,13 +99,16 @@ export interface BlockListProps {
  * The virtualized list of the blocks of the form: resource cards and the comments between
  * them. Only the visible rows are rendered, and only the statements of the cards around the
  * viewport are requested, so a document with thousands of resources costs no more than one with
- * a screenful. Where the form can write the document, the gap above a card or a comment above a
- * resource offers to add a comment there, as the end of the list does at the end of the document.
+ * a screenful. Where the form can write the document and no filter hides blocks, Add resource and
+ * Add comment end the list, and the menus and the keys of the cards and the comments insert
+ * resources and comments above and below them and move them. Ctrl+Alt+↑ and Ctrl+Alt+↓ move the
+ * focus to the previous or the next card, scrolled into view first.
  * @param props The blocks, the scroll container and the state of the entries.
  * @returns The list.
  */
 export function BlockList({ blocks, dataService, scrollElement, cardStates, pinnedIds, busyIds, onToggle, revealRequest, rulerElement, filtering, onCurrentChange }: BlockListProps): React.JSX.Element {
 	const listRef = useRef<HTMLDivElement>(null);
+	const endRef = useRef<HTMLDivElement>(null);
 	const scrollMargin = useListPlacement(listRef, scrollElement);
 	const stickyHeight = useStickyHeight(scrollElement);
 	const window = useBlockListVirtualizer({ scrollElement, blocks, cardStates, pinnedIds, scrollMargin, scrollPaddingStart: stickyHeight });
@@ -118,11 +120,26 @@ export function BlockList({ blocks, dataService, scrollElement, cardStates, pinn
 	const currentId = useCurrentEntry(scrollElement, blocks, window.indexAt, scrollMargin, stickyHeight, onCurrentChange);
 	const marks = useRulerMarks(blocks, window.offsetOf, window.totalSize, scrollMargin, filtering === true);
 	const measureRow = useCallback((element: HTMLElement | null) => window.measureRow(element), [window]);
-	const { editing, readOnly } = useFormEditorContext();
-	const [newComment, setNewComment] = useState<string>();
-	// A comment belongs to its place among all resources, which a filtered list does not show.
-	const adding = editing !== undefined && !readOnly && filtering !== true;
-	const closeNewComment = useCallback(() => setNewComment(undefined), []);
+	const places = useBlockPlaces(blocks, dataService.version, filtering === true);
+	const cardFocus = useCardFocus(blocks, window.scrollToIndex);
+	const focusCard = cardFocus.focusCard;
+
+	const handleCommand = (command: FormEditorCommand, target: Element): boolean => {
+		if (command !== 'focusPreviousCard' && command !== 'focusNextCard') {
+			return false;
+		}
+
+		const step = command === 'focusNextCard' ? 1 : -1;
+		const blockId = target.closest('[data-block-id]')?.getAttribute('data-block-id');
+		const from = blockId ? blocks.findIndex(block => block.id === blockId) : endRef.current?.contains(target) ? blocks.length : -1;
+
+		focusCard(getNextResourceIndex(blocks, from, step));
+
+		return true;
+	};
+
+	useFormEditorCommand(listRef, handleCommand);
+	useFormEditorCommand(endRef, handleCommand);
 
 	return (
 		<>
@@ -143,27 +160,87 @@ export function BlockList({ blocks, dataService, scrollElement, cardStates, pinn
 							data-block-id={block.id}
 							style={{ position: 'absolute', top: item.offset, left: 0, width: '100%' }}
 						>
-							{adding && _newCommentPositionOf(block) && (
-								<button type="button" className="block-add-comment" onClick={() => setNewComment(block.id)}>Add comment</button>
-							)}
-							{newComment === block.id && _newCommentOf(_newCommentPositionOf(block), dataService.version, closeNewComment)}
+							{_insertedAt(places, block.id, _newCommentPositionOf(block), dataService.version)}
 							{block.kind === 'resource'
-								? <ResourceCard cardHeader={block.resource} dataService={dataService} expanded={cardStates.stateOf(block.id).open !== 'collapsed'} writing={busyIds?.has(block.id) === true} current={block.id === currentId} onToggle={onToggle} />
-								: <CommentBlock block={block} version={dataService.version} />}
+								? <ResourceCard cardHeader={block.resource} dataService={dataService} expanded={cardStates.stateOf(block.id).open !== 'collapsed'} writing={busyIds?.has(block.id) === true} current={block.id === currentId} onToggle={onToggle} placeActions={places.cardActionsOf(item.index)} focusRequested={cardFocus.blockId === block.id} onFocusTaken={cardFocus.onFocusTaken} />
+								: <CommentBlock block={block} version={dataService.version} {...places.commentMovesOf(item.index)} onGoOn={() => focusCard(getNextResourceIndex(blocks, item.index, 1))} />}
 						</div>
 					);
 				})}
 			</div>
-			{adding && blocks.length > 0 && (
-				<div className="block-list-end">
-					{newComment === END_OF_DOCUMENT
-						? _newCommentOf(undefined, dataService.version, closeNewComment)
-						: <button type="button" className="add-link block-list-add-comment" onClick={() => setNewComment(END_OF_DOCUMENT)}>Add comment</button>}
-				</div>
-			)}
+			<div ref={endRef} className="block-list-end">
+				{_insertedAt(places, END_OF_DOCUMENT, undefined, dataService.version)}
+				{places.writable && blocks.length > 0 && <DocumentEndActions onAddResource={places.addResourceAtEnd} onAddComment={places.addCommentAtEnd} />}
+			</div>
 			{rulerElement && createPortal(<OverviewRuler scrollElement={scrollElement} marks={marks} contentHeight={window.totalSize + scrollMargin} />, rulerElement)}
 		</>
 	);
+}
+
+/**
+ * What is being inserted at the place above a block, or at the end of the list.
+ * @param places What the blocks do with their places.
+ * @param key The key of the block, or {@link END_OF_DOCUMENT}.
+ * @param position Where a comment goes there.
+ * @param version The document version the list belongs to.
+ * @returns The new comment or the new resource, or nothing.
+ */
+function _insertedAt(places: BlockPlaces, key: string, position: NewCommentPosition, version: number): React.JSX.Element | null {
+	const insert = places.insert;
+
+	if (insert?.key !== key) {
+		return null;
+	}
+
+	if (insert.kind === 'comment') {
+		return _newCommentOf(position, version, places.closeInsert);
+	}
+
+	return <div className="new-resource-block"><NewResourceCard subject={insert.subject} position={insert.position} version={version} onDone={places.closeInsert} /></div>;
+}
+
+/**
+ * The card asked to take the focus at its start, by moving between the cards.
+ */
+interface CardFocus {
+	/**
+	 * The block of the card, while one is asked.
+	 */
+	blockId?: string;
+
+	/**
+	 * Scrolls the block of the card into view, as the list draws only the blocks in view, and asks
+	 * its card to take the focus once it is drawn.
+	 * @param index The index of the block; nothing happens for none.
+	 */
+	focusCard: (index: number | undefined) => void;
+
+	/**
+	 * Called once the card took the focus.
+	 */
+	onFocusTaken: () => void;
+}
+
+/**
+ * Keep the card asked to take the focus at its start, by moving between the cards.
+ * @param blocks The blocks.
+ * @param scrollToIndex Scrolls a block into view.
+ * @returns The card and what asks for it.
+ */
+function useCardFocus(blocks: readonly FormBlock[], scrollToIndex: (index: number) => void): CardFocus {
+	const [blockId, setBlockId] = useState<string>();
+	const onFocusTaken = useCallback(() => setBlockId(undefined), []);
+
+	const focusCard = useCallback((index: number | undefined) => {
+		const block = index !== undefined ? blocks[index] : undefined;
+
+		if (index !== undefined && block) {
+			scrollToIndex(index);
+			setBlockId(block.id);
+		}
+	}, [blocks, scrollToIndex]);
+
+	return { blockId, focusCard, onFocusTaken };
 }
 
 /**

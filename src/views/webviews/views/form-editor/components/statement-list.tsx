@@ -5,14 +5,19 @@ import { PinnedProperty, ResourceCardBodyData, TermData } from '../form-editor-m
 import { useNestedCollapse } from '../hooks/use-nested-collapse';
 import { useRowReorder } from '../hooks/use-row-reorder';
 import { useStatementRows } from '../hooks/use-statement-rows';
+import { useFormEditorCommand } from '../hooks/use-form-editor-command';
+import { FormEditorCommand } from '../form-editor-command';
 import { StatementServices, useStatementServices } from '../hooks/use-statement-services';
 import { IResourceDataService } from '../services/resource-data-service.interface';
 import { usePinnedProperties } from '../state/pinned-properties-context';
 import { useFormEditorContext } from '../state/form-editor-context';
 import { LeadingRow, StatementRowEntry } from '../state/statement-rows';
+import { PropertyPosition } from '../state/property-position';
 import { getCommentTarget } from '../state/comment-editor';
 import { CommentField } from './comment-field';
 import { CommentLine } from './comment-line';
+import { PropertyActionsRow } from './property-actions-row';
+import { focusRowField, focusSiblingRow, getAddPropertyButtonOf, getRowColumnOf, getRowsOf } from './row-focus';
 import { RowHeader, StatementRow } from './statement-row';
 import { getTermLabel } from '@src/services/resource/term-labels';
 
@@ -63,16 +68,19 @@ const TYPE_ROW: LeadingRow = { predicates: [RDF.type], predicateText: 'a' };
 
 /**
  * The statements of a card as rows, in document order, each with the comment lines written above
- * it, and the comment lines written after the last of them. Where the document can be written, the rows are edited in place, except those whose values
- * cannot all be kept by their place, which only read, and the link that adds a property ends them:
- * it opens a row for a new statement with the focus in its predicate, and the row closes again
- * when it is left with nothing typed. The label row leads the rows of a card of the list where the
- * card asks for it: the label predicate and the label as the title of the card. The nested card of
- * a blank node is led by a header: a chevron that collapses the card to the header, which then
- * names the other properties, the type of the node, which asks to choose one while there is none,
- * and the comments of the node. The ⋮ menu of a row pins its property and removes it, and its grip
- * moves it among the other rows, while the leading row stays first. The title bar of the card
- * collapses and expands the nested cards all at once.
+ * it, and the comment lines written after the last of them. Where the document can be written, the
+ * rows are edited in place, except those whose values cannot all be kept by their place, which only
+ * read, and the Add property row ends the card. It and the menu and the keys of a row insert a row
+ * for a new statement, at the end or above or below the row, with the focus in its predicate; the
+ * row closes again when it is left with nothing typed, and Escape gives it up and returns the focus
+ * to where it was asked for. The label row leads the rows of a card of the list where the card asks
+ * for it: the label predicate and the label as the title of the card. The nested card of a blank
+ * node is led by a header: a chevron that collapses the card to the header, which then names the
+ * other properties, the type of the node, which asks to choose one while there is none, and the
+ * comments of the node. The ⋮ menu of a row pins its property and removes it, and its grip moves it
+ * among the other rows, while the leading row stays first. The title bar of the card collapses and
+ * expands the nested cards all at once. Ctrl+↑ and Ctrl+↓ move the focus between the rows, in the
+ * same column, and past the last row to the Add property row.
  * @param props The resource and where the list stands.
  * @returns The rows.
  */
@@ -99,17 +107,70 @@ export function StatementList({ cardBody, stale = false, dataService, depth, vis
 	const header: RowHeader | undefined = nested
 		? { kind: 'type', collapsed: collapsed.value, summary: _summaryOf(rows), pinned: _pinnedOf(rows, pins), caption, onToggle: collapsed.toggle }
 		: labelRow ? { kind: 'label' } : undefined;
-	const adding = rows.some(entry => entry.editor?.isOpen === true);
 	const listRef = useRef<HTMLDivElement>(null);
 	const { reorderOf, listDrop } = useRowReorder(rows, listRef);
+	const [commentRequest, setCommentRequest] = useState<{ key: string; count: number }>();
+	const [endCommentAsked, setEndCommentAsked] = useState(false);
+	const insertOrigin = useRef<HTMLElement | null>(null);
 
-	const handleAddProperty = (): void => {
-		setFocusedRowId(addRow?.()?.id);
+	const insertProperty = (position: PropertyPosition | undefined): void => {
+		insertOrigin.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+		setFocusedRowId(addRow?.(position)?.id);
 	};
+
+	// A row given up with Escape returns the focus to where it was asked for, else to Add property.
+	const cancelInsert = (): void => {
+		const origin = insertOrigin.current;
+
+		insertOrigin.current = null;
+
+		if (origin?.isConnected) {
+			origin.focus();
+		} else if (listRef.current) {
+			getAddPropertyButtonOf(listRef.current)?.focus();
+		}
+	};
+
+	const askComment = (entry: StatementRowEntry): void => {
+		setCommentRequest(current => ({ key: entry.key, count: (current?.count ?? 0) + 1 }));
+	};
+
+	// A row for a new statement turned into a comment gives way to the comment of the row below it,
+	// or to the comment at the end of the card.
+	const askCommentBelow = (entry: StatementRowEntry): void => {
+		const below = rows.slice(rows.indexOf(entry) + 1).find(candidate => _writtenPredicateOf(candidate) !== undefined);
+
+		if (below) {
+			askComment(below);
+		} else {
+			setEndCommentAsked(true);
+		}
+	};
+
+	/**
+	 * Insert a row for a new property above or below a row; below the leading row, it goes first.
+	 * @param entry The row, or `undefined` for the leading row where it has no entry yet.
+	 * @param placement Where the new row goes.
+	 */
+	const insertBeside = (entry: StatementRowEntry | undefined, placement: 'above' | 'below'): void => {
+		const index = entry ? rows.indexOf(entry) : -1;
+
+		insertProperty(_positionAt(rows, placement === 'above' && index >= 0 ? index : index + 1));
+	};
+
+	useFormEditorCommand(listRef, (command: FormEditorCommand, target: Element): boolean => {
+		const list = listRef.current;
+
+		return list !== null && _runListCommand(command, target, list, addRow ? () => insertProperty(undefined) : undefined);
+	});
 
 	const rowOf = (entry: StatementRowEntry | undefined, rowHeader?: RowHeader): React.JSX.Element => (
 		<StatementRow
 			key={entry?.key ?? 'leading'}
+			commentRequest={entry && commentRequest?.key === entry.key ? commentRequest.count : undefined}
+			onTypeComment={entry?.editor?.isNew && !rowHeader ? () => askCommentBelow(entry) : undefined}
+			onInsert={addRow && !entry?.editor?.isNew ? placement => insertBeside(entry === leadingEntry ? undefined : entry, placement) : undefined}
+			onInsertCancelled={cancelInsert}
 			property={entry?.property}
 			editor={entry?.editor}
 			inferredValues={entry?.inferredValues}
@@ -127,26 +188,94 @@ export function StatementList({ cardBody, stale = false, dataService, depth, vis
 		<div ref={listRef} className={`statement-list${editable ? ' is-editable' : ''}${collapsed.value ? ' is-collapsed' : ''}`} {...listDrop}>
 			{header && rowOf(leadingEntry, header)}
 			{!collapsed.value && rows.map(entry => rowOf(entry))}
-			{!collapsed.value && cardBody.endComments && (
+			{!collapsed.value && (cardBody.endComments || endCommentAsked) && (
 				<CommentLine className="statement-end-comment">
 					<CommentField
 						className="statement-comment"
 						label="Comment at the end"
-						lines={cardBody.endComments}
+						lines={cardBody.endComments ?? []}
 						target={getCommentTarget({ kind: 'end', subject: cardBody.subject })}
 						subject={cardBody.subject}
 						card={visited[0] ?? cardBody.subject}
 						version={dataService.version}
+						autoFocus={endCommentAsked}
+						onLeave={endCommentAsked ? () => setEndCommentAsked(false) : undefined}
 					/>
 				</CommentLine>
 			)}
-			{!collapsed.value && addRow && !adding && (
-				<div className="statement-list-add-row">
-					<button type="button" className="add-link statement-list-add" onClick={handleAddProperty}>Add property</button>
-				</div>
-			)}
+			{!collapsed.value && addRow && <PropertyActionsRow onAddProperty={() => insertProperty(undefined)} />}
 		</div>
 	);
+}
+
+/**
+ * Act on a command of the form editor run in a list of statements where none of its rows took it:
+ * Ctrl+↑ and Ctrl+↓ move between the rows of the list, in the same column, and between the last
+ * row and the Add property row; the keys of an insert add a property from the Add property row.
+ * @param command The command.
+ * @param target The element that had the focus.
+ * @param list The element of the list.
+ * @param append Adds a row for a new property at the end, where the list takes one.
+ * @returns Whether the list acted on the command.
+ */
+function _runListCommand(command: FormEditorCommand, target: Element, list: HTMLElement, append: (() => void) | undefined): boolean {
+	const button = getAddPropertyButtonOf(list);
+
+	if (button && target === button) {
+		if (command === 'insertPropertyBelow' || command === 'insertPropertyAbove') {
+			append?.();
+			return append !== undefined;
+		}
+
+		if (command === 'focusPreviousRow') {
+			getRowsOf(list).reverse().some(row => focusRowField(row, 'value'));
+			return true;
+		}
+
+		return command === 'focusNextRow';
+	}
+
+	const row = target.closest('.statement-line');
+
+	if (!(row instanceof HTMLElement) || row.parentElement !== list || (command !== 'focusPreviousRow' && command !== 'focusNextRow')) {
+		return false;
+	}
+
+	focusSiblingRow(row, getRowColumnOf(target), command === 'focusNextRow' ? 1 : -1);
+
+	return true;
+}
+
+/**
+ * Where a property inserted above a row is written: before the first row from there on that the
+ * document writes, else after the last one before it, else after the others.
+ * @param rows The rows.
+ * @param index The index of the row the property is inserted above; the end of the rows for an
+ * index past them.
+ * @returns The position, or `undefined` where no row is written.
+ */
+function _positionAt(rows: readonly StatementRowEntry[], index: number): PropertyPosition | undefined {
+	const next = rows.slice(index).map(_writtenPredicateOf).find(predicate => predicate !== undefined);
+
+	if (next) {
+		return { target: next, placement: 'before' };
+	}
+
+	const previous = rows.slice(0, index).map(_writtenPredicateOf).filter(predicate => predicate !== undefined).pop();
+
+	return previous ? { target: previous, placement: 'after' } : undefined;
+}
+
+/**
+ * The predicate of a row whose statement the document writes.
+ * @param entry The row.
+ * @returns The IRI of the predicate, or `undefined` for a row of a new statement or of values the
+ * reasoner infers only.
+ */
+function _writtenPredicateOf(entry: StatementRowEntry): string | undefined {
+	const property = entry.property;
+
+	return property && property.predicate.term.termType === 'NamedNode' && property.values.some(value => !value.inferred) ? property.predicate.term.value : undefined;
 }
 
 /**

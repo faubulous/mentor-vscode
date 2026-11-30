@@ -28,6 +28,7 @@ import { PinChange, PinnedPropertiesService } from '@src/services/resource/pinne
 import { PINNED_PROPERTIES_SETTING, ResourceCardService } from '@src/services/resource/resource-card-service';
 import { EditorSnapshotService } from '../../services/editing/editor-snapshot-service';
 import { PredicateRangeResolver } from '@src/services/vocabulary/predicate-range-resolver';
+import { FormEditorCommand } from './form-editor-command';
 import { TermCatalogueService } from '@src/services/vocabulary/term-catalogue-service';
 import { EditOutcome, FormEditorEditHandler } from './form-editor-edit-handler';
 import { FormEditorHostMessage, FormEditorWebviewMessage } from './form-editor-messages';
@@ -143,6 +144,18 @@ export class FormEditorSession implements vscode.Disposable {
 	private _disposed = false;
 
 	/**
+	 * Whether the form has the focus.
+	 */
+	private _focused = false;
+
+	private readonly _onDidChangeFocus = new vscode.EventEmitter<boolean>();
+
+	/**
+	 * Fired when the form takes the focus or loses it, and when the session goes with the focus.
+	 */
+	readonly onDidChangeFocus = this._onDidChangeFocus.event;
+
+	/**
 	 * Create the session of a tab.
 	 * @param _context The extension context, used to resolve webview assets.
 	 * @param _document The document being edited.
@@ -163,6 +176,30 @@ export class FormEditorSession implements vscode.Disposable {
 	 */
 	get snapshot(): DocumentSnapshot | undefined {
 		return this._snapshot;
+	}
+
+	/**
+	 * Whether the form has the focus.
+	 * @returns `true` while it has.
+	 */
+	get focused(): boolean {
+		return this._focused;
+	}
+
+	/**
+	 * Whether the tab of the form is the active one of its group.
+	 * @returns `true` while it is.
+	 */
+	get active(): boolean {
+		return this._panel.active;
+	}
+
+	/**
+	 * Run a command of the form editor on what has the focus in the form.
+	 * @param command The command.
+	 */
+	runCommand(command: FormEditorCommand): void {
+		this._postMessage({ id: 'RunCommand', command });
 	}
 
 	/**
@@ -400,12 +437,25 @@ export class FormEditorSession implements vscode.Disposable {
 		}
 
 		this._disposed = true;
+		this._setFocused(false);
+		this._onDidChangeFocus.dispose();
 
 		for (const subscription of this._subscriptions) {
 			subscription.dispose();
 		}
 
 		this._subscriptions.length = 0;
+	}
+
+	/**
+	 * Take note that the form took the focus or lost it.
+	 * @param focused Whether it has the focus.
+	 */
+	private _setFocused(focused: boolean): void {
+		if (this._focused !== focused) {
+			this._focused = focused;
+			this._onDidChangeFocus.fire(focused);
+		}
 	}
 
 	/**
@@ -498,6 +548,9 @@ export class FormEditorSession implements vscode.Disposable {
 				break;
 			case 'PredicateRangeRequest':
 				this._answerPredicateRange(message);
+				break;
+			case 'FocusChanged':
+				this._setFocused(message.focused);
 				break;
 			case 'ExecuteCommand': {
 				const command = message as ExecuteCommandMessage;

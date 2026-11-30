@@ -86,6 +86,20 @@ export type EditProblem =
 	 */
 	| { kind: 'commentsNotSupported' }
 	/**
+	 * A resource to describe anew is described in the document already.
+	 */
+	| { kind: 'resourceTaken' }
+	/**
+	 * A resource to describe anew has no type, which it is described by.
+	 */
+	| { kind: 'resourceWithoutTypes' }
+	/**
+	 * A resource or a comment cannot move one place: nothing it can change places with stands next
+	 * to it, the resource is described in more than one block, or more than blank lines stand
+	 * between it and its neighbour.
+	 */
+	| { kind: 'notMovable' }
+	/**
 	 * An IRI is empty.
 	 */
 	| { kind: 'emptyIri' }

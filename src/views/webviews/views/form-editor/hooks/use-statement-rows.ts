@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { PredicateData, ResourceCardBodyData } from '../form-editor-model';
 import { IEditingController } from '../state/editing-controller.interface';
 import { StatementRowEditor } from '../state/statement-row-editor';
+import { PropertyPosition } from '../state/property-position';
 import { LeadingRow, StatementRowEntry, StatementRows } from '../state/statement-rows';
 import { StatementServices } from './use-statement-services';
 
@@ -57,9 +58,10 @@ export interface StatementRowsResult {
 	entries: readonly StatementRowEntry[];
 
 	/**
-	 * Open a row for a new statement, or find the open one; absent where the card only reads.
+	 * Open a row for a new statement next to the row of another predicate, or after the others, or
+	 * find the open one; absent where the card only reads.
 	 */
-	addRow?: () => StatementRowEditor | undefined;
+	addRow?: (position?: PropertyPosition) => StatementRowEditor | undefined;
 }
 
 /**
@@ -94,7 +96,7 @@ export function useStatementRows({ cardBody, card, leadingRow, version, stale, e
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [rows, cardBody, card, version, stale, services, revision]);
 
-	const addRow = useMemo(() => rows ? () => rows.addRow() : undefined, [rows]);
+	const addRow = useMemo(() => rows ? (position?: PropertyPosition) => rows.addRow(position) : undefined, [rows]);
 
 	useEffect(() => editing?.flush());
 

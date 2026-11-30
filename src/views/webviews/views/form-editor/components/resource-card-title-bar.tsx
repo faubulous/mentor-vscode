@@ -1,9 +1,8 @@
-import { MutableRefObject } from 'react';
-import { VscodeContextMenu } from '@vscode-elements/elements';
 import { ResourceCardHeaderData } from '../form-editor-model';
+import { MenuControl } from '../hooks/use-menu';
 import { useFormEditorContext } from '../state/form-editor-context';
 import { CardUsage } from './card-usage';
-import { ResourceCardMenu } from './resource-card-menu';
+import { ResourceCardMenu, ResourceCardMenuState } from './resource-card-menu';
 import { ResourceCardTypes } from './resource-card-types';
 
 /**
@@ -36,22 +35,26 @@ export interface ResourceCardTitleBarProps {
 	onToggleNested: () => void;
 
 	/**
-	 * Holds the element of the ⋮ menu, which a right-click on the card opens as well.
+	 * What the ⋮ menu does with the place of the card and its properties, besides what the title bar
+	 * gives it.
 	 */
-	menuRef: MutableRefObject<VscodeContextMenu | null>;
+	actions: Pick<ResourceCardMenuState, 'onAddProperty' | 'onInsertResource' | 'onComment' | 'onMoveUp' | 'onMoveDown'>;
+
+	/**
+	 * The ⋮ menu, which a right-click on the card opens as well.
+	 */
+	menu: MenuControl;
 }
 
 /**
  * The title bar of a card, which stays in view while the card scrolls: the chevron that collapses
- * and expands the card, every type of the resource while the card is collapsed, the usage count,
- * the button that collapses or expands every nested card at once while the card is expanded, and
- * the ⋮ menu: Collapse or Expand, Reveal in Editor, Copy IRI for an IRI, Unpin All while a
- * property is pinned in a scope that can be written, and, where the document can be written,
- * Remove.
+ * and expands the card, a Tab stop while the card is collapsed, every type of the resource while
+ * the card is collapsed, the usage count, the button that collapses or expands every nested card at
+ * once while the card is expanded, and the ⋮ menu of the card.
  * @param props The resource, the state of the card and what its buttons do.
  * @returns The title bar.
  */
-export function ResourceCardTitleBar({ cardHeader, expanded, nestedCollapsed, onToggle, onToggleNested, menuRef }: ResourceCardTitleBarProps): React.JSX.Element {
+export function ResourceCardTitleBar({ cardHeader, expanded, nestedCollapsed, onToggle, onToggleNested, actions, menu }: ResourceCardTitleBarProps): React.JSX.Element {
 	const { readOnly, pinScopes = [], onRevealInTextEditor, onUnpinAll, onRemoveResource } = useFormEditorContext();
 	const position = cardHeader.position;
 	const term = cardHeader.subject;
@@ -59,12 +62,12 @@ export function ResourceCardTitleBar({ cardHeader, expanded, nestedCollapsed, on
 
 	return (
 		<div className="resource-card-title-bar">
-			<button type="button" className="icon-button resource-card-chevron" aria-expanded={expanded} aria-label={expanded ? 'Collapse' : 'Expand'} title={expanded ? 'Collapse' : 'Expand'} onClick={onToggle}>
+			<button type="button" className="icon-button resource-card-chevron" tabIndex={expanded ? -1 : 0} aria-expanded={expanded} aria-label={expanded ? 'Collapse' : 'Expand'} title={expanded ? 'Collapse' : 'Expand'} onClick={onToggle}>
 				<vscode-icon name={expanded ? 'chevron-down' : 'chevron-right'} size={16}></vscode-icon>
 			</button>
 			{expanded ? <span className="resource-card-types" /> : <ResourceCardTypes cardHeader={cardHeader} className="resource-card-types" />}
 			{expanded && (
-				<button type="button" className="icon-button" aria-label={nestedCollapsed ? 'Expand all nested' : 'Collapse all nested'} title={nestedCollapsed ? 'Expand all nested' : 'Collapse all nested'} onClick={onToggleNested}>
+				<button type="button" className="icon-button" tabIndex={-1} aria-label={nestedCollapsed ? 'Expand all nested' : 'Collapse all nested'} title={nestedCollapsed ? 'Expand all nested' : 'Collapse all nested'} onClick={onToggleNested}>
 					<vscode-icon name={nestedCollapsed ? 'expand-all' : 'collapse-all'} size={15}></vscode-icon>
 				</button>
 			)}
@@ -72,6 +75,7 @@ export function ResourceCardTitleBar({ cardHeader, expanded, nestedCollapsed, on
 			<span className="resource-card-tools">
 				<ResourceCardMenu
 					state={{
+						...actions,
 						expanded,
 						prefixedName: cardHeader.prefixedName,
 						onToggle,
@@ -80,7 +84,7 @@ export function ResourceCardTitleBar({ cardHeader, expanded, nestedCollapsed, on
 						onUnpinAll: unpinnable && onUnpinAll ? () => onUnpinAll(term) : undefined,
 						onRemove: !readOnly && onRemoveResource ? () => onRemoveResource(term) : undefined
 					}}
-					menuRef={menuRef}
+					control={menu}
 				/>
 			</span>
 		</div>

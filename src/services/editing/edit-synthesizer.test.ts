@@ -63,6 +63,27 @@ describe('EditSynthesizer', () => {
 		});
 	});
 
+	describe('addResource', () => {
+		const resource = iri('new');
+
+		it('describes a resource by its types at the end of the document, a blank line after what is there', () => {
+			expect(edit(`ex:a ex:p ex:b .\n`, [{ op: 'addResource', subject: resource, types: [iri('C'), iri('D')] }])).toBe(`ex:a ex:p ex:b .\n\nex:new a ex:C, ex:D .\n`);
+		});
+
+		it('describes a resource above another, above the comments over it', () => {
+			const body = `ex:a ex:p ex:b .\n\n# about s\nex:s ex:p ex:c .\n`;
+
+			expect(edit(body, [{ op: 'addResource', subject: resource, types: [iri('C')], before: subject }])).toBe(`ex:a ex:p ex:b .\n\nex:new a ex:C .\n\n# about s\nex:s ex:p ex:c .\n`);
+			expect(edit(`ex:s ex:p ex:c .\n`, [{ op: 'addResource', subject: resource, types: [iri('C')], before: subject }])).toBe(`ex:new a ex:C .\n\nex:s ex:p ex:c .\n`);
+		});
+
+		it('refuses a resource the document describes, one without types, and a place that is gone', () => {
+			expect(edit(`ex:new ex:p ex:c .\n`, [{ op: 'addResource', subject: resource, types: [iri('C')] }])).toBe('rejected:resourceTaken');
+			expect(edit(`ex:a ex:p ex:c .\n`, [{ op: 'addResource', subject: resource, types: [] }])).toBe('rejected:resourceWithoutTypes');
+			expect(edit(`ex:a ex:p ex:c .\n`, [{ op: 'addResource', subject: resource, types: [iri('C')], before: subject }])).toBe('rejected:resourceGone');
+		});
+	});
+
 	describe('several operations', () => {
 		it('applies independent operations in one plan', () => {
 			const body = `ex:s ex:p ex:a ;\n    ex:q ex:b .\n`;

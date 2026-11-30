@@ -123,6 +123,12 @@ export interface ComboboxProps<T> {
 	fieldRef?: Ref<VscodeTextfield>;
 
 	/**
+	 * Where the field stands in the order of Tab: `-1` keeps it out, so only a click or a key that
+	 * asks for it puts the focus in it.
+	 */
+	tabIndex?: number;
+
+	/**
 	 * What follows the text of the field, as the kind of a new value does: it stands right after the
 	 * typed text, or after the placeholder while the field is empty.
 	 */
@@ -141,7 +147,7 @@ export interface ComboboxProps<T> {
  * @returns The combobox.
  */
 export function Combobox<T>(props: ComboboxProps<T>): React.JSX.Element {
-	const { text, onTextChange, options, openOnFocus = false, readOnly = false, onPick, onCreate, onCancel, onKeyDown, onFocus, onBlur, label, placeholder, title, className, fieldRef, suffix } = props;
+	const { text, onTextChange, options, openOnFocus = false, readOnly = false, onPick, onCreate, onCancel, onKeyDown, onFocus, onBlur, label, placeholder, title, className, fieldRef, tabIndex, suffix } = props;
 	const listId = useId();
 	const [open, setOpen] = useState(false);
 	const [active, setActive] = useState(0);
@@ -245,6 +251,7 @@ export function Combobox<T>(props: ComboboxProps<T>): React.JSX.Element {
 				placeholder={placeholder}
 				title={title}
 				readonly={readOnly}
+				tabIndex={tabIndex}
 				aria-label={label}
 				role="combobox"
 				aria-expanded={shown}

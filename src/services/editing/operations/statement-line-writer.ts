@@ -7,6 +7,7 @@ import { SubjectBlock } from '../statement-model';
 import { StatementValueWriter } from '../statement-value-writer';
 import { SynthesisContext } from '../synthesis-context';
 import { NewValue, ValueList, ValueListEntry, ValueListGroup } from '../value-list';
+import { PropertyInsertPosition } from './property-insert-position';
 
 /**
  * Writes an edit of the values of a predicate into a document that writes one statement per line,
@@ -40,14 +41,18 @@ export class StatementLineWriter {
 	}
 
 	/**
-	 * Write the lines of a predicate the subject does not carry yet, after the last line of the
-	 * subject, in its graph.
-	 * @param block The last block of the subject.
+	 * Write the lines of a predicate the subject does not carry yet, in the graph of the line of the
+	 * insert position: before that line where the position names a statement to write before, else
+	 * after it.
+	 * @param insertPosition The line the new lines are written next to.
 	 * @returns The edits.
 	 * @throws {EditRejectionError} If a value cannot be written in the syntax.
 	 */
-	writeNewPredicate(block: SubjectBlock): TextEditSpec[] {
-		return [this._insertAfter(block, this._lines(block, this._list.added))];
+	writeNewPredicate(insertPosition: PropertyInsertPosition): TextEditSpec[] {
+		const { block, before } = insertPosition;
+		const lines = this._lines(block, this._list.added);
+
+		return [before ? this._insertBefore(block, lines) : this._insertAfter(block, lines)];
 	}
 
 	/**

@@ -7,7 +7,7 @@ import { createEditingHostStub } from '@src/utilities/mocks/editing-host-fixture
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
 import { TEST_NAMESPACES, TEST_SUBJECT, createIriView, createLiteralView, createProperty, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
 import { createTermSearchStub } from '@src/utilities/mocks/term-search-fixtures';
-import { renderWebview, typeInto } from '@src/utilities/mocks/webview-test-utils';
+import { chooseMenuItem, renderWebview, runCommand, typeInto } from '@src/utilities/mocks/webview-test-utils';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { ResourceCardBodyData, TermData } from '../form-editor-model';
 import { EditingController } from '../state/editing-controller';
@@ -70,24 +70,27 @@ async function renderCard(nodeCardBody: ResourceCardBodyData = NODE_CARD_BODY, e
 }
 
 /**
- * Pick an item of the ⋯ menu of the nested card, as the menu reports a pick.
- * @param value The value of the item.
+ * Choose an item of the ⋮ menu of the nested card.
+ * @param item The name of the item.
  */
-async function pick(value: string): Promise<void> {
-	await act(async () => {
-		nestedCard().querySelector('.nested-card-menu vscode-context-menu')!.dispatchEvent(new CustomEvent('vsc-context-menu-select', { detail: { value } }));
-	});
+async function pick(item: string): Promise<void> {
+	await chooseMenuItem(nestedCard().querySelector<HTMLElement>('.nested-card-menu > .nested-card-more')!, item);
 }
 
 /**
- * Pick an item of the ⋮ menu of a row, as the menu reports a pick.
+ * Choose an item of the ⋮ menu of a row.
  * @param row The row.
- * @param value The value of the item.
+ * @param item The name of the item.
  */
-async function pickRowItem(row: HTMLElement, value: string): Promise<void> {
-	await act(async () => {
-		row.querySelector('.row-menu vscode-context-menu')!.dispatchEvent(new CustomEvent('vsc-context-menu-select', { detail: { value } }));
-	});
+async function pickRowItem(row: HTMLElement, item: string): Promise<void> {
+	await chooseMenuItem(row.querySelector<HTMLElement>('.row-menu > .icon-button')!, item);
+}
+
+/**
+ * Press the Add property row that ends the nested card.
+ */
+async function addNestedProperty(): Promise<void> {
+	await userEvent.click(within(nestedCard()).getByRole('button', { name: 'Add property' }));
 }
 
 /**
@@ -154,27 +157,23 @@ describe('StatementList, with a blank node', () => {
 
 		expect(within(nestedRowOf('rdfs:label')).getByRole('button', { name: 'More actions for rdfs:label' })).toBeTruthy();
 
-		await pickRowItem(nestedRowOf('rdfs:label'), 'remove');
+		await pickRowItem(nestedRowOf('rdfs:label'), 'Remove property');
 
 		expect(host.submitted.map(record => record.operations)).toEqual([[{ op: 'setValues', subject: NODE, predicate: RDFS.label, values: [] }]]);
 	});
 
-	it('removes the row the focus is in by Ctrl+Shift+K', async () => {
+	it('removes the row the focus is in by its command', async () => {
 		const { host } = await renderCard();
 
-		await act(async () => {
-			fireEvent.keyDown(within(nestedRowOf('rdfs:comment')).getByLabelText('Value 1'), { key: 'K', ctrlKey: true, shiftKey: true });
-		});
+		await runCommand('remove', within(nestedRowOf('rdfs:comment')).getByLabelText('Value 1'));
 
 		expect(host.submitted.map(record => record.operations)).toEqual([[{ op: 'setValues', subject: NODE, predicate: RDFS.comment, values: [] }]]);
 	});
 
-	it('removes the blank node by Ctrl+Shift+K in the header of its card', async () => {
+	it('removes the blank node by the command of removal in the header of its card', async () => {
 		const { host } = await renderCard();
 
-		await act(async () => {
-			fireEvent.keyDown(within(nestedCard()).getByRole('group', { name: 'Type' }), { key: 'K', ctrlKey: true, shiftKey: true });
-		});
+		await runCommand('remove', within(nestedCard()).getByRole('group', { name: 'Type' }));
 
 		expect(host.submitted.map(record => record.operations)).toEqual([[{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.comment, values: [{ kind: 'existing', anchor: 120 }] }]]);
 	});
@@ -182,33 +181,30 @@ describe('StatementList, with a blank node', () => {
 	it('removes a row of the card itself with Remove of the ⋮ menu of the row', async () => {
 		const { host } = await renderCard();
 
-		await pickRowItem(cardRowOf('rdfs:label'), 'remove');
+		await pickRowItem(cardRowOf('rdfs:label'), 'Remove property');
 
 		expect(host.submitted.map(record => record.operations)).toEqual([[{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.label, values: [] }]]);
 	});
 
-	it('opens a row for a new property of the blank node with Add property, and closes it when it is left empty', async () => {
+	it('opens a row for a new property of the blank node with the Add property row of its card, and closes it when it is left empty', async () => {
 		await renderCard();
 
 		expect(within(nestedCard()).queryByRole('group', { name: 'New statement' })).toBeNull();
 
-		await userEvent.click(within(nestedCard()).getByRole('button', { name: 'Add property' }));
+		await addNestedProperty();
 
 		const row = within(nestedCard()).getByRole('group', { name: 'New statement' });
-
-		expect(within(nestedCard()).queryByRole('button', { name: 'Add property' })).toBeNull();
 
 		await leave(within(row).getByLabelText('Predicate'));
 
 		expect(within(nestedCard()).queryByRole('group', { name: 'New statement' })).toBeNull();
 		expect(screen.queryByRole('group', { name: 'New statement' })).toBeNull();
-		expect(within(nestedCard()).getByRole('button', { name: 'Add property' })).toBeTruthy();
 	});
 
 	it('writes a new property of the blank node typed into the row Add property opened', async () => {
 		const { host } = await renderCard();
 
-		await userEvent.click(within(nestedCard()).getByRole('button', { name: 'Add property' }));
+		await addNestedProperty();
 
 		const row = within(nestedCard()).getByRole('group', { name: 'New statement' });
 
@@ -280,7 +276,7 @@ describe('StatementList, with a blank node', () => {
 
 		expect(within(nestedCard()).getByRole('button', { name: 'More actions' })).toBeTruthy();
 
-		await pick('duplicate');
+		await pick('Duplicate');
 
 		expect(host.submitted.map(record => record.operations)).toEqual([[{
 			op: 'setValues',
@@ -293,7 +289,7 @@ describe('StatementList, with a blank node', () => {
 	it('removes the blank node from the ⋯ menu of its card, writing the row at once', async () => {
 		const { host } = await renderCard();
 
-		await pick('remove');
+		await pick('Remove');
 
 		expect(host.submitted.map(record => record.operations)).toEqual([[{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.comment, values: [{ kind: 'existing', anchor: 120 }] }]]);
 	});
@@ -301,21 +297,18 @@ describe('StatementList, with a blank node', () => {
 	it('opens the ⋯ menu on a right-click on the header of the card, the menu of a row on a right-click on it, and leaves a right-click in a text field to the browser', async () => {
 		await renderCard();
 
-		const menu = nestedCard().querySelector('.nested-card-menu vscode-context-menu') as HTMLElement & { show?: boolean };
-		const rowMenu = nestedRowOf('rdfs:label').querySelector('.row-menu vscode-context-menu') as HTMLElement & { show?: boolean };
+		const openMenus = (): (string | null)[] => Array.from(document.querySelectorAll('.form-menu')).map(menu => menu.getAttribute('aria-label'));
 
-		fireEvent.contextMenu(within(nestedRowOf('rdfs:label')).getByLabelText('Value 1'));
+		await act(async () => fireEvent.contextMenu(within(nestedRowOf('rdfs:label')).getByLabelText('Value 1')));
 
-		expect(menu.show).not.toBe(true);
-		expect(rowMenu.show).not.toBe(true);
+		expect(openMenus()).toEqual([]);
 
-		fireEvent.contextMenu(nestedRowOf('rdfs:label'));
+		await act(async () => fireEvent.contextMenu(nestedRowOf('rdfs:label')));
 
-		expect(rowMenu.show).toBe(true);
-		expect(menu.show).not.toBe(true);
+		expect(openMenus()).toEqual(['Actions for rdfs:label']);
 
-		fireEvent.contextMenu(within(nestedCard()).getByRole('group', { name: 'Type' }));
+		await act(async () => fireEvent.contextMenu(within(nestedCard()).getByRole('group', { name: 'Type' })));
 
-		expect(menu.show).toBe(true);
+		expect(openMenus()).toEqual(['Actions for the node']);
 	});
 });

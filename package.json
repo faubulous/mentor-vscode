@@ -232,6 +232,86 @@
         "command": "mentor.command.describeResourceFromPosition",
         "key": "alt+f12",
         "when": "editorTextFocus && mentor.editor.cursorOnResource && mentor.editor.isMentorLanguage"
+      },
+      {
+        "command": "mentor.command.formEditor.insertPropertyBelow",
+        "key": "ctrl+enter",
+        "mac": "cmd+enter",
+        "when": "mentor.formEditor.focused"
+      },
+      {
+        "command": "mentor.command.formEditor.insertPropertyAbove",
+        "key": "ctrl+shift+enter",
+        "mac": "cmd+shift+enter",
+        "when": "mentor.formEditor.focused"
+      },
+      {
+        "command": "mentor.command.formEditor.insertCommentAbove",
+        "key": "ctrl+/",
+        "mac": "cmd+/",
+        "when": "mentor.formEditor.focused"
+      },
+      {
+        "command": "mentor.command.formEditor.moveUp",
+        "key": "alt+up",
+        "when": "mentor.formEditor.focused"
+      },
+      {
+        "command": "mentor.command.formEditor.moveDown",
+        "key": "alt+down",
+        "when": "mentor.formEditor.focused"
+      },
+      {
+        "command": "mentor.command.formEditor.focusPreviousRow",
+        "key": "ctrl+up",
+        "mac": "cmd+up",
+        "when": "mentor.formEditor.focused"
+      },
+      {
+        "command": "mentor.command.formEditor.focusNextRow",
+        "key": "ctrl+down",
+        "mac": "cmd+down",
+        "when": "mentor.formEditor.focused"
+      },
+      {
+        "command": "mentor.command.formEditor.focusPreviousCard",
+        "key": "ctrl+alt+up",
+        "mac": "cmd+alt+up",
+        "when": "mentor.formEditor.focused"
+      },
+      {
+        "command": "mentor.command.formEditor.focusNextCard",
+        "key": "ctrl+alt+down",
+        "mac": "cmd+alt+down",
+        "when": "mentor.formEditor.focused"
+      },
+      {
+        "command": "mentor.command.formEditor.collapseCard",
+        "key": "ctrl+shift+[",
+        "mac": "cmd+shift+[",
+        "when": "mentor.formEditor.focused"
+      },
+      {
+        "command": "mentor.command.formEditor.expandCard",
+        "key": "ctrl+shift+]",
+        "mac": "cmd+shift+]",
+        "when": "mentor.formEditor.focused"
+      },
+      {
+        "command": "mentor.command.formEditor.remove",
+        "key": "ctrl+shift+k",
+        "mac": "cmd+shift+k",
+        "when": "mentor.formEditor.focused"
+      },
+      {
+        "command": "mentor.command.formEditor.renameProperty",
+        "key": "f2",
+        "when": "mentor.formEditor.focused"
+      },
+      {
+        "command": "mentor.command.formEditor.openMenu",
+        "key": "shift+f10",
+        "when": "mentor.formEditor.focused"
       }
     ],
     "notebooks": [
@@ -1080,6 +1160,76 @@
         "title": "Show SPARQL Panel",
         "icon": "$(mentor-database-connection)",
         "category": "Mentor"
+      },
+      {
+        "command": "mentor.command.formEditor.insertPropertyBelow",
+        "title": "Insert Property Below",
+        "category": "Mentor Form Editor"
+      },
+      {
+        "command": "mentor.command.formEditor.insertPropertyAbove",
+        "title": "Insert Property Above",
+        "category": "Mentor Form Editor"
+      },
+      {
+        "command": "mentor.command.formEditor.insertCommentAbove",
+        "title": "Add Comment Above",
+        "category": "Mentor Form Editor"
+      },
+      {
+        "command": "mentor.command.formEditor.moveUp",
+        "title": "Move Up",
+        "category": "Mentor Form Editor"
+      },
+      {
+        "command": "mentor.command.formEditor.moveDown",
+        "title": "Move Down",
+        "category": "Mentor Form Editor"
+      },
+      {
+        "command": "mentor.command.formEditor.focusPreviousRow",
+        "title": "Focus Previous Row",
+        "category": "Mentor Form Editor"
+      },
+      {
+        "command": "mentor.command.formEditor.focusNextRow",
+        "title": "Focus Next Row",
+        "category": "Mentor Form Editor"
+      },
+      {
+        "command": "mentor.command.formEditor.focusPreviousCard",
+        "title": "Focus Previous Card",
+        "category": "Mentor Form Editor"
+      },
+      {
+        "command": "mentor.command.formEditor.focusNextCard",
+        "title": "Focus Next Card",
+        "category": "Mentor Form Editor"
+      },
+      {
+        "command": "mentor.command.formEditor.collapseCard",
+        "title": "Collapse Card",
+        "category": "Mentor Form Editor"
+      },
+      {
+        "command": "mentor.command.formEditor.expandCard",
+        "title": "Expand Card",
+        "category": "Mentor Form Editor"
+      },
+      {
+        "command": "mentor.command.formEditor.remove",
+        "title": "Remove",
+        "category": "Mentor Form Editor"
+      },
+      {
+        "command": "mentor.command.formEditor.renameProperty",
+        "title": "Rename Property",
+        "category": "Mentor Form Editor"
+      },
+      {
+        "command": "mentor.command.formEditor.openMenu",
+        "title": "Open Menu",
+        "category": "Mentor Form Editor"
       }
     ],
     "submenus": [
@@ -1391,6 +1541,62 @@
         },
         {
           "command": "mentor.command.openTextEditor",
+          "when": "activeCustomEditorId == 'mentor.formEditor'"
+        },
+        {
+          "command": "mentor.command.formEditor.insertPropertyBelow",
+          "when": "activeCustomEditorId == 'mentor.formEditor'"
+        },
+        {
+          "command": "mentor.command.formEditor.insertPropertyAbove",
+          "when": "activeCustomEditorId == 'mentor.formEditor'"
+        },
+        {
+          "command": "mentor.command.formEditor.insertCommentAbove",
+          "when": "activeCustomEditorId == 'mentor.formEditor'"
+        },
+        {
+          "command": "mentor.command.formEditor.moveUp",
+          "when": "activeCustomEditorId == 'mentor.formEditor'"
+        },
+        {
+          "command": "mentor.command.formEditor.moveDown",
+          "when": "activeCustomEditorId == 'mentor.formEditor'"
+        },
+        {
+          "command": "mentor.command.formEditor.focusPreviousRow",
+          "when": "activeCustomEditorId == 'mentor.formEditor'"
+        },
+        {
+          "command": "mentor.command.formEditor.focusNextRow",
+          "when": "activeCustomEditorId == 'mentor.formEditor'"
+        },
+        {
+          "command": "mentor.command.formEditor.focusPreviousCard",
+          "when": "activeCustomEditorId == 'mentor.formEditor'"
+        },
+        {
+          "command": "mentor.command.formEditor.focusNextCard",
+          "when": "activeCustomEditorId == 'mentor.formEditor'"
+        },
+        {
+          "command": "mentor.command.formEditor.collapseCard",
+          "when": "activeCustomEditorId == 'mentor.formEditor'"
+        },
+        {
+          "command": "mentor.command.formEditor.expandCard",
+          "when": "activeCustomEditorId == 'mentor.formEditor'"
+        },
+        {
+          "command": "mentor.command.formEditor.remove",
+          "when": "activeCustomEditorId == 'mentor.formEditor'"
+        },
+        {
+          "command": "mentor.command.formEditor.renameProperty",
+          "when": "activeCustomEditorId == 'mentor.formEditor'"
+        },
+        {
+          "command": "mentor.command.formEditor.openMenu",
           "when": "activeCustomEditorId == 'mentor.formEditor'"
         }
       ],
