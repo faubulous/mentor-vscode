@@ -149,6 +149,21 @@ export interface ResourceValuesProps {
 	 * Whether the input takes no value yet, as in a row whose predicate is not picked.
 	 */
 	readOnly?: boolean;
+
+	/**
+	 * Renders a value that does not stand as a pill, as the nested card of a blank node item of a
+	 * list, which then takes a line of its own; a pill where it gives nothing.
+	 * @param view The value.
+	 * @param position The place of the value among the values of the box.
+	 * @returns The value, or `undefined` for a pill.
+	 */
+	renderBlock?: (view: TermData, position: number) => ReactNode | undefined;
+
+	/**
+	 * Whether the box holds the items of a list rather than the values of a statement, which its
+	 * values tell by `data-list-item-index` instead of `data-value-index`.
+	 */
+	listItems?: boolean;
 }
 
 /**
@@ -162,12 +177,13 @@ export interface ResourceValuesProps {
  * pill is dragged to another place among the pills, an accent bar showing where it is dropped.
  * Moving changes the order of the values only. Once text is typed into the input, the type of
  * value it makes stands after the text, and opens the annotation picker; `"` in the empty input starts
- * text.
+ * text. A value that stands as a block, as a blank node does among the items of a list, takes a
+ * line of its own and the same keys as a pill while it holds the focus itself.
  * @param props The resources and their callbacks.
  * @returns The box.
  */
 export function ResourceValues(props: ResourceValuesProps): React.JSX.Element {
-	const { resources, inferred = [], targetType, statement, pendingText, placeholder, onPendingInput, onPick, onCreate, onRemove, onMove, onStartNode, onStartText, newValueType, autoFocus = false, readOnly = false } = props;
+	const { resources, inferred = [], targetType, statement, pendingText, placeholder, onPendingInput, onPick, onCreate, onRemove, onMove, onStartNode, onStartText, newValueType, autoFocus = false, readOnly = false, renderBlock, listItems = false } = props;
 	const pills = useRef<(HTMLElement | null)[]>([]);
 	const fieldRef = useRef<VscodeTextfield>(null);
 	const [focusRequest, setFocusRequest] = useState<number>();
@@ -336,8 +352,20 @@ export function ResourceValues(props: ResourceValuesProps): React.JSX.Element {
 	return (
 		<span className="resource-values" onMouseDown={focusFieldOnFreeSpace} onFocus={trackFocus} onBlur={loseFocus}>
 			{resources.map(({ view, index, comment }, position) => {
+				const indexAttribute = { [listItems ? 'data-list-item-index' : 'data-value-index']: index };
+				const block = renderBlock?.(view, position);
+
+				if (block) {
+					// Keys pressed within the block, as in a nested card, are its own.
+					return (
+						<span key={index} {...indexAttribute} className="resource-values-block" tabIndex={-1} ref={element => { pills.current[position] = element; }} onKeyDown={event => event.target === event.currentTarget && handlePillKeyDown(position)(event)}>
+							{block}
+						</span>
+					);
+				}
+
 				const pill = (
-					<span key={index} data-value-index={index} className={_dropClassOf(drag, position, resources.length)} {...dragHandlersOf(position)}>
+					<span key={index} {...indexAttribute} className={_dropClassOf(drag, position, resources.length)} {...dragHandlersOf(position)}>
 						<ValuePill view={view} pillRef={element => { pills.current[position] = element; }} onKeyDown={handlePillKeyDown(position)} onRemove={() => onRemove(index)} />
 					</span>
 				);

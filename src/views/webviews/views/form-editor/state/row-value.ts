@@ -1,4 +1,4 @@
-import { NamedNode } from '@rdfjs/types';
+import { Literal, NamedNode } from '@rdfjs/types';
 import { TermData } from '../form-editor-model';
 
 /**
@@ -9,8 +9,17 @@ import { TermData } from '../form-editor-model';
  * its type, once one is chosen; it is written with its type, and not at all without one. A copy of
  * a written value, as Duplicate makes, is a new blank node too, written as a copy of the value's
  * text. Once an edit writing a new node is sent, it is found among the blank nodes the document
- * then writes.
+ * then writes. A list the document writes whose items are edited keeps its place and carries the
+ * items it is to be written with.
  */
 export type RowValue =
-	| { kind: 'written'; view: TermData }
+	| { kind: 'written'; view: TermData; items?: readonly ListItemValue[] }
 	| { kind: 'term'; term: TermData['term']; replaces?: TermData; node?: { type?: NamedNode; copyOf?: TermData; sent?: boolean } };
+
+/**
+ * An item of a list whose items are edited: an item as the document writes it, kept by its
+ * anchor with its text, nested statements and comments, or a new term.
+ */
+export type ListItemValue =
+	| { kind: 'written'; view: TermData }
+	| { kind: 'term'; term: NamedNode | Literal };

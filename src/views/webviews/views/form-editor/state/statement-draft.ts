@@ -4,7 +4,7 @@ import { RDF } from '@faubulous/mentor-rdf/ontologies';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { PredicateData, TermData } from '../form-editor-model';
 import { LiteralAnnotation } from './literal-annotation';
-import { RowValue } from './row-value';
+import { ListItemValue, RowValue } from './row-value';
 
 /**
  * A statement as a row edits it: the IRI of its predicate and its values, written ones kept by
@@ -173,6 +173,22 @@ export class StatementDraft {
 	}
 
 	/**
+	 * Give a list the document writes the items it is to be written with, in their order.
+	 * @param index The index of the list among the values.
+	 * @param items The items.
+	 * @returns The draft with the items, the draft itself where the value is no written list.
+	 */
+	withListItems(index: number, items: readonly ListItemValue[]): StatementDraft {
+		const value = this.values[index];
+
+		if (value?.kind !== 'written' || !value.view.collection) {
+			return this;
+		}
+
+		return new StatementDraft(this.predicate, this.values.map((current, position) => position === index ? { kind: 'written', view: value.view, items } : current));
+	}
+
+	/**
 	 * Remove a value.
 	 * @param index The index of the value.
 	 * @returns The draft without the value.
@@ -257,7 +273,8 @@ export class StatementDraft {
 	 * applied: a value the document writes now is kept by its new anchor, found by its term, or for
 	 * a blank node, whose identifier the document gives anew, by its place among the blank nodes. A
 	 * value the document no longer writes becomes a term to be written again. A new blank node stays
-	 * as it is until an edit writing it was sent, and then counts among the blank nodes.
+	 * as it is until an edit writing it was sent, and then counts among the blank nodes. The items of
+	 * a list are written as soon as they are edited, so a list takes the items the document writes.
 	 * @param stored The statement as the document writes it now.
 	 * @returns The draft against that statement.
 	 */
@@ -302,8 +319,9 @@ export class StatementDraft {
 
 	/**
 	 * The values as the edit contract states them: written ones by their anchor, typed ones as terms,
-	 * new blank nodes with their type, and copies by the anchor of the value they copy; a new blank
-	 * node without a type is left out.
+	 * new blank nodes with their type, copies by the anchor of the value they copy, and a list whose
+	 * items are edited as a new list of them, its written items by their anchor; a new blank node
+	 * without a type is left out.
 	 * @returns The values.
 	 * @throws {Error} If a written value has no anchor, which a row that can be edited never has.
 	 */
@@ -321,11 +339,11 @@ export class StatementDraft {
 				return { kind: 'term', term: value.term };
 			}
 
-			if (value.view.anchor === undefined) {
-				throw new Error('A written value without an anchor cannot be kept.');
+			if (value.items) {
+				return { kind: 'list', items: value.items.map(_listItemValueOf) };
 			}
 
-			return { kind: 'existing', anchor: value.view.anchor };
+			return { kind: 'existing', anchor: _anchorOf(value.view) };
 		});
 	}
 }
@@ -383,8 +401,51 @@ function _sameValue(first: RowValue, second: RowValue | undefined): boolean {
 	}
 
 	if (first.kind === 'written' && second.kind === 'written') {
-		return first.view.anchor === second.view.anchor;
+		return first.view.anchor === second.view.anchor && _sameItems(first.items, second.items);
 	}
 
 	return _termOf(first).equals(_termOf(second));
+}
+
+/**
+ * Indicate whether two lists are to be written with the same items: none edited in either, or the
+ * same items in the same order.
+ * @param first The items of the first list, if they are edited.
+ * @param second The items of the second list, if they are edited.
+ * @returns `true` for the same items.
+ */
+function _sameItems(first: readonly ListItemValue[] | undefined, second: readonly ListItemValue[] | undefined): boolean {
+	if (!first || !second) {
+		return first === second;
+	}
+
+	return first.length === second.length && first.every((item, index) => {
+		const other = second[index];
+
+		return item.kind === 'written' ? other.kind === 'written' && other.view.anchor === item.view.anchor : other.kind === 'term' && other.term.equals(item.term);
+	});
+}
+
+/**
+ * An item of a list as the edit contract states it: a written item by its anchor, a new one as a
+ * term.
+ * @param item The item.
+ * @returns The value.
+ */
+function _listItemValueOf(item: ListItemValue): StatementValue {
+	return item.kind === 'written' ? { kind: 'existing', anchor: _anchorOf(item.view) } : { kind: 'term', term: item.term };
+}
+
+/**
+ * The anchor a written value or item is kept by.
+ * @param view The value or item.
+ * @returns The anchor.
+ * @throws {Error} If it has no anchor, which a value of a row that can be edited never lacks.
+ */
+function _anchorOf(view: TermData): number {
+	if (view.anchor === undefined) {
+		throw new Error('A written value without an anchor cannot be kept.');
+	}
+
+	return view.anchor;
 }

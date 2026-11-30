@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { RDF, RDFS, XSD } from '@faubulous/mentor-rdf';
-import { EXAMPLE_NAMESPACE as EX, createIriView, createLiteralView, createProperty, withAnchors, createTestCardBody } from '@src/utilities/mocks/statement-fixtures';
+import { EXAMPLE_NAMESPACE as EX, createIriView, createListView, createLiteralView, createProperty, withAnchors, createTestCardBody } from '@src/utilities/mocks/statement-fixtures';
 import { PredicateData, TermData } from '../form-editor-model';
 import { StatementDraft } from './statement-draft';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
@@ -68,6 +68,25 @@ describe('StatementDraft', () => {
 		expect(StatementDraft.EMPTY.isComplete).toBe(false);
 		expect(draft.isComplete).toBe(true);
 		expect(draft.withoutValue(0).isComplete).toBe(false);
+	});
+
+	it('writes a list whose items are edited anew, its written items by their anchor, and keeps an unchanged list as it is written', () => {
+		const list = createListView(500, [createIriView('ex:Agreement'), createIriView('ex:Balance')]);
+		const draft = StatementDraft.fromProperty(createProperty('owl:intersectionOf', [list]));
+		const [agreement, balance] = list.collection!.items;
+		const edited = draft.withListItems(0, [{ kind: 'written', view: balance }, { kind: 'term', term: RdfDataFactory.namedNode(`${EX}Account`) }]);
+
+		expect(draft.toStatementValues()).toEqual([{ kind: 'existing', anchor: 500 }]);
+		expect(edited.toStatementValues()).toEqual([{ kind: 'list', items: [{ kind: 'existing', anchor: 520 }, { kind: 'term', term: RdfDataFactory.namedNode(`${EX}Account`) }] }]);
+		expect(edited.hasSameValues(draft)).toBe(false);
+		// The items are written at once, so a list delivered after the edit takes the items the document writes.
+		expect(edited.rebasedOnto(draft).hasSameValues(draft)).toBe(true);
+		expect(edited.withListItems(0, [{ kind: 'written', view: agreement }]).toStatementValues()).toEqual([{ kind: 'list', items: [{ kind: 'existing', anchor: 510 }] }]);
+
+		const label = StatementDraft.fromProperty(createProperty('rdfs:label', [createLiteralView('x')]));
+
+		// A value that is no list takes no items.
+		expect(label.withListItems(0, [])).toBe(label);
 	});
 
 	it('compares values as terms, whatever object holds them', () => {

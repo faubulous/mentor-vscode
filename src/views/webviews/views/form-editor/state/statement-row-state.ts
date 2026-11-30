@@ -2,6 +2,7 @@ import { Literal, NamedNode } from '@rdfjs/types';
 import { TermData } from '../form-editor-model';
 import { TermProblem } from '../services/statement/term-problem';
 import { LiteralAnnotation } from './literal-annotation';
+import { ListItemValue } from './row-value';
 import { RowRejection } from './row-rejection';
 import { StatementDraft } from './statement-draft';
 
@@ -127,6 +128,16 @@ export class StatementRowState {
 	 */
 	withoutValue(index: number): StatementRowState {
 		return this.withDraft(this.draft.withoutValue(index));
+	}
+
+	/**
+	 * Give a list the document writes the items it is to be written with.
+	 * @param index The index of the list among the values.
+	 * @param items The items.
+	 * @returns The next state.
+	 */
+	withListItems(index: number, items: readonly ListItemValue[]): StatementRowState {
+		return this.withDraft(this.draft.withListItems(index, items));
 	}
 
 	/**
