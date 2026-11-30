@@ -3,7 +3,7 @@ import { BlankNode, NamedNode } from '@rdfjs/types';
 import { EditPlan, createPlan, netExpectedChanges } from '../edit-plan';
 import { EditRejectionError } from '../edit-rejection';
 import { PredicateGroup, SubjectBlock } from '../statement-model';
-import { NewPropertyPlace } from './new-property-place';
+import { PropertyInsertPosition } from './property-insert-position';
 import { PropertyOrderWriter } from './property-order-writer';
 import { ValueOperations } from './value-operations';
 import { ValueListOperations } from './value-list-operations';
@@ -57,10 +57,10 @@ export class PropertyOperations {
 	 * last predicate of the block {@link newPropertyBlock} names.
 	 * @param subject The subject.
 	 * @param position The predicate the new one is written next to, and on which side.
-	 * @returns The place.
+	 * @returns The insert position.
 	 * @throws {EditRejectionError} If the subject has no block in the document.
 	 */
-	newPropertyPlace(subject: NamedNode | BlankNode, position?: { target: string; placement: 'before' | 'after' }): NewPropertyPlace {
+	getPropertyInsertPosition(subject: NamedNode | BlankNode, position?: { target: string; placement: 'before' | 'after' }): PropertyInsertPosition {
 		const found = position ? this._groupsOf(subject, position.target) : [];
 
 		if (!position || found.length === 0) {
@@ -82,14 +82,14 @@ export class PropertyOperations {
 	 * written on one line stays on one line; anything else puts the predicate on a line of its own,
 	 * indented like its neighbours. A predicate the subject already carries is handled by the value
 	 * operations, which append to its list instead.
-	 * @param place Where the statement is written.
+	 * @param insertPosition Where the statement is written.
 	 * @param predicateIri The IRI of the predicate.
 	 * @param written The values as they are to appear in the text.
 	 * @returns The edit inserting the statement.
 	 */
-	newProperty(place: NewPropertyPlace, predicateIri: string, written: string): TextEditSpec {
+	newProperty(insertPosition: PropertyInsertPosition, predicateIri: string, written: string): TextEditSpec {
 		const predicate = this._context.writer.writePredicate(predicateIri);
-		const { block, before } = place;
+		const { block, before } = insertPosition;
 
 		if (!before) {
 			return { start: block.end, end: block.end, newText: `${this._separator(block)}${predicate} ${written}` };

@@ -6,7 +6,7 @@ import { NewValue, ValueList } from '../value-list';
 import { TextEditSpec } from '@src/utilities/text-edits';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { ValueListResolver } from '../value-list-resolver';
-import { NewPropertyPlace } from './new-property-place';
+import { PropertyInsertPosition } from './property-insert-position';
 import { ObjectListWriter } from './object-list-writer';
 import { PropertyOperations } from './property-operations';
 import { StatementLineWriter } from './statement-line-writer';
@@ -45,7 +45,7 @@ export class ValueListOperations {
 
 		const list = new ValueListResolver(context.model).resolve(operation.subject, operation.predicate, operation.values);
 		const writer = new StatementValueWriter(context, list.items, list.written);
-		const target = list.groups.length === 0 ? new PropertyOperations(context).newPropertyPlace(operation.subject, operation.position) : undefined;
+		const target = list.groups.length === 0 ? new PropertyOperations(context).getPropertyInsertPosition(operation.subject, operation.position) : undefined;
 		const written = target ? this._writeNewPredicate(operation, list, writer, target) : this._writeValues(operation, list, writer);
 		const removed = list.groups.flatMap(group => group.removed);
 		const added = target
@@ -77,16 +77,16 @@ export class ValueListOperations {
 	 * @param operation The operation.
 	 * @param list The resolved edit.
 	 * @param writer Writes the new values.
-	 * @param place Where in a block the values are written; the block also decides their graph.
+	 * @param insertPosition Where in a block the values are written; the block also decides their graph.
 	 * @returns The edits.
 	 */
-	private _writeNewPredicate(operation: SetValuesOperation, list: ValueList, writer: StatementValueWriter, place: NewPropertyPlace): TextEditSpec[] {
+	private _writeNewPredicate(operation: SetValuesOperation, list: ValueList, writer: StatementValueWriter, insertPosition: PropertyInsertPosition): TextEditSpec[] {
 		const context = this._context;
 
 		if (!context.writer.abbreviates) {
-			return new StatementLineWriter(context, operation.predicate, list, writer).writeNewPredicate(place);
+			return new StatementLineWriter(context, operation.predicate, list, writer).writeNewPredicate(insertPosition);
 		}
 
-		return [new PropertyOperations(context).newProperty(place, operation.predicate, list.added.map((value: NewValue) => writer.write(value)).join(', '))];
+		return [new PropertyOperations(context).newProperty(insertPosition, operation.predicate, list.added.map((value: NewValue) => writer.write(value)).join(', '))];
 	}
 }

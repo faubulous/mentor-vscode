@@ -111,7 +111,7 @@ describe('StatementList, edited', () => {
 		renderList();
 
 		expect(rowLabels()).toEqual(['rdf:type', 'rdfs:label', 'rdfs:subClassOf']);
-		expect(screen.getByRole('button', { name: 'Add property' }).classList.contains('add-property-row')).toBe(true);
+		expect(screen.getByRole('button', { name: 'Add property' }).classList.contains('property-actions-row')).toBe(true);
 		expect((within(rows()[1]).getByLabelText('Value 1') as HTMLInputElement).value).toBe('Tree');
 		expect(within(rows()[1]).getByText('en', { selector: '.literal-field-annotation' })).toBeTruthy();
 		expect(within(rows()[1]).getByRole('button', { name: 'en' }).classList.contains('statement-predicate-annotation')).toBe(true);

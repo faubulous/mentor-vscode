@@ -25,7 +25,7 @@ export function getRowsOf(list: Element): HTMLElement[] {
  * @returns The button, or `null` where the list has none.
  */
 export function getAddPropertyButtonOf(list: Element): HTMLElement | null {
-	return list.querySelector<HTMLElement>(':scope > .add-property-row');
+	return list.querySelector<HTMLElement>(':scope > .property-actions-row');
 }
 
 /**
