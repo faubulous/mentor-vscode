@@ -88,15 +88,13 @@ const PIN_SCOPE_LABELS: Readonly<Record<ScopeKey, string>> = {
  * The ⋮ menu of a row, in the gutter on its right, shown while the pointer or the focus is in the
  * row: Insert property above and below and Add comment above; Rename property and Move up and down;
  * what the pin of the property can become; and Remove property, each item with its key. What the
- * row cannot do is dimmed. A pinned property shows a pin before the button at all times: outline
- * for oneself, filled for everyone.
+ * row cannot do is dimmed. The pin of a pinned property stands at the start of the row.
  * @param props The row and what its menu does.
  * @returns The button and the menu.
  */
 export function RowMenu({ label, scope, pinScopes, onPin, actions, control }: RowMenuProps): React.JSX.Element {
 	return (
-		<span className={`row-menu${scope ? ' is-pinned' : ''}`}>
-			{scope && onPin && <vscode-icon className="row-menu-pin" name={scope === 'workspace' ? 'pinned' : 'pin'} size={13} title={scope === 'workspace' ? 'Pinned for everyone' : 'Pinned for you'}></vscode-icon>}
+		<span className="row-menu">
 			<MenuButton control={control} label={`More actions for ${label}`} />
 			<Menu control={control} label={`Actions for ${label}`} groups={_groupsOf(actions, scope, pinScopes, onPin)} />
 		</span>

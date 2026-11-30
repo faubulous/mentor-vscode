@@ -2,9 +2,11 @@ import { ReactNode } from 'react';
 import { TermData } from '../form-editor-model';
 import { CommentScope } from '../state/comment-scope';
 import { RowValue } from '../state/row-value';
+import { ValueReorder } from '../hooks/use-value-reorder';
 import { DraftResourceCard } from './draft-resource-card';
 import { LiteralValueField } from './literal-value-field';
 import { NestedCardActions } from './nested-card-menu';
+import { RowGrip } from './row-grip';
 import { EditedRow } from './edited-row';
 import { StatementRowContext } from './statement-row-context';
 import { TermValue } from './term-value';
@@ -43,23 +45,39 @@ export interface StatementValueCellProps extends StatementRowContext {
 	 * asks for.
 	 */
 	scope: CommentScope;
+
+	/**
+	 * How the value moves among the values of its row that stand whole, where it takes part.
+	 */
+	reorder?: ValueReorder;
 }
 
 /**
  * A literal, a blank node or a list of a statement on a line of its own, with the comment lines
  * written above it, which the nested card of a blank node shows in its header. Where its row is
  * edited, a literal is its field, a blank node has the ⋯ menu of its nested card, and a list has a
- * button that removes it; otherwise the value is shown as it is read.
+ * button that removes it; otherwise the value is shown as it is read. A value that moves among the
+ * values of its row that stand whole has a grip before it, in the gap before the values, shown
+ * while the pointer or the focus is on it, and a line marks where a dragged value drops.
  * @param props The value, its row and where the row stands.
  * @returns The value.
  */
-export function StatementValueCell({ value, view, index, edited, comment, scope, ...context }: StatementValueCellProps): React.JSX.Element {
+export function StatementValueCell({ value, view, index, edited, comment, scope, reorder, ...context }: StatementValueCellProps): React.JSX.Element {
 	const isNode = view.nested !== undefined || (value.kind === 'term' && value.node !== undefined);
+	const classes = ['statement-value', ...(isNode ? ['is-node'] : []), ...(view.inferred ? ['is-inferred'] : []), ...(reorder?.dragged ? ['is-dragged'] : []), ...(reorder?.dropPlacement ? [`is-drop-${reorder.dropPlacement}`] : [])];
+	const shown = edited ? _editedValue(value, view, index, edited, context, scope, reorder) : <TermValue view={view} {...context} />;
 
 	return (
-		<span className={`statement-value${isNode ? ' is-node' : ''}${view.inferred ? ' is-inferred' : ''}`}>
+		<span className={classes.join(' ')} data-value-index={index} data-whole-index={reorder ? index : undefined}>
 			{comment}
-			{edited ? _editedValue(value, view, index, edited, context, scope) : <TermValue view={view} {...context} />}
+			{reorder
+				? (
+					<span className="statement-value-movable">
+						<span className="value-grip"><RowGrip label={`value ${index + 1}`} {...reorder.grip} /></span>
+						{shown}
+					</span>
+				)
+				: shown}
 		</span>
 	);
 }
@@ -74,9 +92,10 @@ export function StatementValueCell({ value, view, index, edited, comment, scope,
  * @param edited The row.
  * @param context Where the row stands.
  * @param scope Where the comments of the values of the row are written.
+ * @param reorder How the value moves among the whole values of its row, where it does.
  * @returns The value.
  */
-function _editedValue(value: RowValue, view: TermData, index: number, edited: EditedRow, context: StatementRowContext, scope: CommentScope): React.JSX.Element {
+function _editedValue(value: RowValue, view: TermData, index: number, edited: EditedRow, context: StatementRowContext, scope: CommentScope, reorder: ValueReorder | undefined): React.JSX.Element {
 	if (value.kind === 'term' && value.node?.copyOf) {
 		return <TermValue view={view} {...context} />;
 	}
@@ -90,7 +109,7 @@ function _editedValue(value: RowValue, view: TermData, index: number, edited: Ed
 	}
 
 	if (view.nested) {
-		return <TermValue view={view} {...context} nestedActions={_nestedActionsOf(index, edited, scope)} />;
+		return <TermValue view={view} {...context} nestedActions={_nestedActionsOf(index, edited, scope, reorder)} />;
 	}
 
 	return (
@@ -108,13 +127,16 @@ function _editedValue(value: RowValue, view: TermData, index: number, edited: Ed
  * @param index The index of the node among the values of the row.
  * @param edited The row.
  * @param scope Where the comments of the values of the row are written.
+ * @param reorder How the node moves among the whole values of its row, where it does.
  * @returns The actions.
  */
-function _nestedActionsOf(index: number, edited: EditedRow, scope: CommentScope): NestedCardActions {
+function _nestedActionsOf(index: number, edited: EditedRow, scope: CommentScope, reorder: ValueReorder | undefined): NestedCardActions {
 	const onDraft = scope.onDraft;
 
 	return {
 		onComment: onDraft ? () => onDraft(index) : undefined,
+		onMoveUp: reorder?.grip.onMoveUp,
+		onMoveDown: reorder?.grip.onMoveDown,
 		onDuplicate: () => edited.editor.duplicateValue(index),
 		onRemove: () => {
 			edited.editor.removeValue(index);

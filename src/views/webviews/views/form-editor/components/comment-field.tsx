@@ -4,6 +4,8 @@ import { useMenu } from '../hooks/use-menu';
 import { useFormEditorCommand } from '../hooks/use-form-editor-command';
 import { FormEditorCommand } from '../form-editor-command';
 import { CommentMenu } from './comment-menu';
+import { RowGrip } from './row-grip';
+import type { ValueCommentMoves } from '../hooks/use-value-comment-moves';
 import { focusRowField, getAddPropertyButtonOf } from './row-focus';
 import { CommentEditorData, CommentTarget } from '../state/comment-editor';
 import { getEditProblemMessage } from './edit-problem-message';
@@ -69,6 +71,12 @@ export interface CommentFieldProps extends CommentEditorData {
 	onMoveDown?: () => void;
 
 	/**
+	 * The grip that drags the comment onto another value, where it moves so; ↑ and ↓ on the grip
+	 * move it as Move up and Move down do.
+	 */
+	grip?: ValueCommentMoves['grip'];
+
+	/**
 	 * Move the focus on from a comment that was removed, or that Shift+Enter finished, where the
 	 * comment stands in no row or card that gives it a place to go.
 	 */
@@ -89,7 +97,7 @@ const KEY_HINT = 'Esc or Ctrl+Enter finish · Shift+Enter finish and go on';
  * @param props The comment and where it stands.
  * @returns The comment.
  */
-export function CommentField({ target, className, label, autoFocus = false, onLeave, onMoveUp, onMoveDown, onGoOn, ...data }: CommentFieldProps): React.JSX.Element {
+export function CommentField({ target, className, label, autoFocus = false, onLeave, onMoveUp, onMoveDown, grip, onGoOn, ...data }: CommentFieldProps): React.JSX.Element {
 	const { editor, state } = useCommentEditor(target, data);
 	const [editing, setEditing] = useState(autoFocus);
 	const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -152,7 +160,8 @@ export function CommentField({ target, className, label, autoFocus = false, onLe
 		};
 
 		return (
-			<div ref={fieldRef} className={`${className} comment-field is-rendered`} onContextMenu={menu.openOnContextMenu}>
+			<div ref={fieldRef} className={`${className} comment-field is-rendered${grip ? ' has-grip' : ''}`} onContextMenu={menu.openOnContextMenu}>
+				{grip && <span className="comment-grip"><RowGrip label="comment" onMoveUp={onMoveUp} onMoveDown={onMoveDown} {...grip} /></span>}
 				<RenderedComment text={text} bodyRef={renderedRef} label={label} onOpen={() => setEditing(true)} onKeyDown={handleKeyDown} />
 				<CommentMenu control={menu} actions={{ onEdit: () => setEditing(true), onMoveUp, onMoveDown, onRemove: removeComment }} />
 				{rejection}

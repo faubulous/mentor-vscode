@@ -1,31 +1,34 @@
 import { describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render, within } from '@testing-library/react';
+import { createEditingHostStub } from '@src/utilities/mocks/editing-host-fixtures';
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
 import { createResourceListItem } from '@src/utilities/mocks/resource-list-item-fixtures';
-import { EXAMPLE_NAMESPACE, createLiteralView, createProperty, createTestCardBody } from '@src/utilities/mocks/statement-fixtures';
+import { EXAMPLE_NAMESPACE, createLiteralView, createProperty, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { PinnedProperty } from '../form-editor-model';
+import { EditingController } from '../state/editing-controller';
 import { FormEditorContext } from '../state/form-editor-context';
 import { ResourceCard } from './resource-card';
 
 /**
  * Render an expanded card whose blank node has several rows, each with a pin.
  * @param pins The pins of the blank node.
+ * @param edited Whether the form edits the document, so the rows have grips, or only reads it.
  */
-function renderCard(pins: PinnedProperty[] = []) {
+function renderCard(pins: PinnedProperty[] = [], edited = false) {
 	const node = RdfDataFactory.blankNode('b1');
-	const nodeStatements = {
+	const nodeStatements = withAnchors({
 		subject: node,
 		predicates: ['ex:q', 'ex:r', 'ex:s'].map(predicate => createProperty(predicate, [createLiteralView(`value of ${predicate}`)]))
-	};
+	});
 	const nodeSummary = createResourceListItem('b1', { subject: node, pins });
-	const cardBody = createTestCardBody([createProperty('ex:p', [{ term: node, editable: false, nested: { term: node, propertyCount: 3 } }])]);
+	const cardBody = withAnchors(createTestCardBody([createProperty('ex:p', [{ term: node, editable: edited, nested: { term: node, propertyCount: 3 } }])]));
 	const listItem = createResourceListItem('Tree', { subject: cardBody.subject, pins: [] });
 
 	render(
 		<div className="form-editor" style={{ height: 'auto', overflow: 'visible', '--form-context-bar-height': '0px', '--form-toolbar-height': '0px' } as React.CSSProperties}>
-			<FormEditorContext.Provider value={{ readOnly: true, namespaces: [], languageTags: {}, labelPredicates: [], pinScopes: ['user', 'workspace'], onSetPin: vi.fn() }}>
+			<FormEditorContext.Provider value={{ readOnly: !edited, editing: edited ? new EditingController(createEditingHostStub()) : undefined, namespaces: [], languageTags: {}, labelPredicates: [], pinScopes: ['user', 'workspace'], onSetPin: vi.fn() }}>
 				<div className="form-block is-resource" style={{ width: 1000 }}>
 					<ResourceCard cardHeader={listItem} dataService={createResourceDataServiceStub([cardBody, nodeStatements], [nodeSummary])} expanded onToggle={() => undefined} />
 				</div>
@@ -62,24 +65,45 @@ describe('RowMenu, in a browser', () => {
 		expect(top === menu || menu.contains(top)).toBe(true);
 	});
 
-	it('shows the pin of a pinned property in the gutter of its row at rest, and the ⋮ button in its place while the pointer is in the row', async () => {
+	it('shows the pin of a pinned property at the start of its row, before the predicate, also while the pointer is in a row that only reads', async () => {
 		const box = renderCard([{ predicate: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}q`), scope: 'workspace' }]);
 
 		await userEvent.click(within(box).getByRole('button', { name: 'Expand' }));
 
 		const row = within(box).getByRole('group', { name: 'ex:q' });
-		const pin = row.querySelector<HTMLElement>('.row-menu-pin')!;
+		const pin = row.querySelector<HTMLElement>('.row-gutter.is-start > .row-pin')!;
 		const button = row.querySelector<HTMLElement>('.row-menu > .icon-button')!;
-		const centreOf = (element: Element): number => Math.round(element.getBoundingClientRect().left + element.getBoundingClientRect().width / 2);
 
 		expect(getComputedStyle(pin).visibility).toBe('visible');
-		expect(getComputedStyle(button).visibility).toBe('hidden');
-		expect(centreOf(pin)).toBe(centreOf(button));
+		expect(pin.getBoundingClientRect().right).toBeLessThanOrEqual(row.querySelector('.statement-predicate')!.getBoundingClientRect().left);
+
+		await userEvent.hover(row);
+
+		// The ⋮ button shows at the end after the pointer dwells on the row a moment; a row without a grip keeps its pin.
+		await expect.poll(() => getComputedStyle(button).visibility).toBe('visible');
+		expect(getComputedStyle(pin).visibility).toBe('visible');
+	});
+
+	it('gives the place of the pin to the grip of an edited row while the pointer is in the row', async () => {
+		const box = renderCard([{ predicate: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}q`), scope: 'user' }], true);
+
+		await userEvent.click(within(box).getByRole('button', { name: 'Expand' }));
+
+		const row = within(box).getByRole('group', { name: 'ex:q' });
+		const pin = row.querySelector<HTMLElement>('.row-gutter.is-start > .row-pin')!;
+		const grip = row.querySelector<HTMLElement>('.row-gutter.is-start > .row-grip')!;
+		const centreOf = (element: Element): number => Math.round(element.getBoundingClientRect().left + element.getBoundingClientRect().width / 2);
+		const middleOf = (element: Element): number => Math.round(element.getBoundingClientRect().top + element.getBoundingClientRect().height / 2);
+
+		expect(getComputedStyle(pin).visibility).toBe('visible');
+		expect(getComputedStyle(grip).visibility).toBe('hidden');
+		expect(centreOf(pin)).toBe(centreOf(grip));
+		expect(middleOf(pin)).toBe(middleOf(grip));
 
 		await userEvent.hover(row);
 
 		// Both change places after the pointer dwells on the row a moment.
-		await expect.poll(() => getComputedStyle(button).visibility).toBe('visible');
+		await expect.poll(() => getComputedStyle(grip).visibility).toBe('visible');
 		expect(getComputedStyle(pin).visibility).toBe('hidden');
 	});
 

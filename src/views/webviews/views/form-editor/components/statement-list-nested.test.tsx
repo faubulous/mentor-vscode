@@ -312,3 +312,59 @@ describe('StatementList, with a blank node', () => {
 		expect(openMenus()).toEqual(['Actions for the node']);
 	});
 });
+
+describe('StatementList, with several blank nodes in a row', () => {
+	const FIRST = RdfDataFactory.blankNode('n1');
+	const SECOND = RdfDataFactory.blankNode('n2');
+
+	/**
+	 * Render a card whose row holds two blank nodes, edited.
+	 * @returns The recording host and the anchors of the two nodes.
+	 */
+	function renderTwoNodes() {
+		const host = createEditingHostStub();
+		const cardBody = withAnchors(createTestCardBody([
+			createProperty('rdfs:seeAlso', [FIRST, SECOND].map(node => ({ term: node, editable: true, nested: { term: node, propertyCount: 1 } })))
+		]));
+		const nodes = [FIRST, SECOND].map(node => withAnchors({ subject: node, predicates: [createProperty('rdfs:label', [createLiteralView(node.value)])] }));
+
+		renderWebview(
+			<FormEditorContext.Provider value={{ readOnly: false, editing: new EditingController(host), namespaces: NAMESPACES, languageTags: {}, resources: [] }}>
+				<StatementList cardBody={cardBody} stale={false} dataService={createResourceDataServiceStub([cardBody, ...nodes])} depth={0} visited={[cardBody.subject]} />
+			</FormEditorContext.Provider>
+		);
+
+		return { host, anchors: cardBody.predicates[0].values.map(value => value.anchor!) };
+	}
+
+	/**
+	 * The header of the nested card of a node.
+	 * @param index The index of the node.
+	 * @returns The header.
+	 */
+	function headerOf(index: number): HTMLElement {
+		return within(document.querySelectorAll<HTMLElement>('.resource-card.is-nested')[index]).getByRole('group', { name: 'Type' });
+	}
+
+	it('gives each nested card a grip that moves it among the values of the row', () => {
+		renderTwoNodes();
+
+		expect(screen.getAllByRole('button', { name: /^Move value / }).map(grip => grip.getAttribute('aria-label'))).toEqual(['Move value 1', 'Move value 2']);
+	});
+
+	it('moves a nested card down by its command in its header, as a move of its value in the document', async () => {
+		const { host, anchors } = renderTwoNodes();
+
+		await runCommand('moveDown', headerOf(0));
+
+		expect(host.submitted[0].operations).toEqual([{ op: 'moveValue', subject: TEST_SUBJECT, predicate: RDFS.seeAlso, anchor: anchors[0], target: anchors[1], placement: 'after' }]);
+	});
+
+	it('moves a nested card up from its menu', async () => {
+		const { host, anchors } = renderTwoNodes();
+
+		await chooseMenuItem(document.querySelectorAll<HTMLElement>('.nested-card-menu > .nested-card-more')[1], 'Move up');
+
+		expect(host.submitted[0].operations[0]).toEqual({ op: 'moveValue', subject: TEST_SUBJECT, predicate: RDFS.seeAlso, anchor: anchors[1], target: anchors[0], placement: 'before' });
+	});
+});

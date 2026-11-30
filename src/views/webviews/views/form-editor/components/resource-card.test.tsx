@@ -29,7 +29,7 @@ function renderCard(context: Partial<FormEditorContextValue> = {}, expanded = fa
 }
 
 describe('ResourceCard', () => {
-	it('is a collapsed card of one header line, with the kind chip, the label, the summary and the usage count, then the description, and no IRI', () => {
+	it('is a collapsed card of one header line, with the kind chip, the label, the types and the usage count, then the description, and no IRI', () => {
 		const { container } = renderCard();
 		const titleBar = container.querySelector<HTMLElement>('.resource-card-title-bar')!;
 
@@ -37,7 +37,7 @@ describe('ResourceCard', () => {
 		expect(container.querySelector('.resource-card-footer')).toBeNull();
 		expect(titleBar.querySelector('.resource-card-kind-chip .value-ring')?.getAttribute('data-icon')).toBe('mentor-rdf-class');
 		expect(within(titleBar).getByText('Apple tree').classList.contains('resource-card-label')).toBe(true);
-		expect(titleBar.querySelector('.resource-card-summary')?.textContent).toBe('Class · ex:p A');
+		expect(titleBar.querySelector('.resource-card-types')?.textContent).toBe('Class');
 		expect(within(titleBar).getByTitle('1 usage').classList.contains('card-usage')).toBe(true);
 		expect(within(titleBar).getByRole('button', { name: 'Expand' }).getAttribute('aria-expanded')).toBe('false');
 		expect(within(titleBar).queryByRole('button', { name: /all nested/ })).toBeNull();

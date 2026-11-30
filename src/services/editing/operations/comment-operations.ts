@@ -12,6 +12,8 @@ type SetCommentOperation = Extract<EditOperation, { op: 'setComment' }>;
 
 type AddCommentOperation = Extract<EditOperation, { op: 'addComment' }>;
 
+type MoveCommentToOperation = Extract<EditOperation, { op: 'moveCommentTo' }>;
+
 /**
  * Writes, rewrites and removes the runs of comment lines of a Turtle document. The lines are given
  * as their Markdown text, each written after `# `, an empty one as `#` alone; a line the run has
@@ -77,6 +79,34 @@ export class CommentOperations {
 	}
 
 	/**
+	 * Move the comment at an anchor to another anchor: its lines go from where they are written to
+	 * where the other anchor names, after the comment written there where that place comes first in
+	 * the document, else before it, each line keeping how it is written.
+	 * @param operation The two anchors.
+	 * @returns The plan.
+	 * @throws {EditRejectionError} If the comment is not written, or an anchor names nothing written
+	 * in the document.
+	 */
+	moveCommentTo(operation: MoveCommentToOperation): EditPlan {
+		const source = this._runs.resolve(operation.at);
+		const target = this._runs.resolve(operation.to);
+
+		if (source.tokens.length === 0) {
+			throw new EditRejectionError({ kind: 'commentGone' });
+		}
+
+		if (target.start === source.start) {
+			return createPlan({});
+		}
+
+		const moving = source.tokens.map(getCommentMarkdown);
+		const existing = target.tokens.map(getCommentMarkdown);
+		const lines = target.start < source.start ? [...existing, ...moving] : [...moving, ...existing];
+
+		return createPlan({ edits: [...this._deleteRun(source), this._writeRun(target, lines, [...target.tokens, ...source.tokens])] });
+	}
+
+	/**
 	 * Where a comment of its own goes before a run above a resource, or directly above it.
 	 * @param before The resource, and the run.
 	 * @returns The offset of the line the comment is written above.
@@ -120,12 +150,14 @@ export class CommentOperations {
 	 * The edit writing lines into a run, replacing what is written there.
 	 * @param run The run.
 	 * @param lines The lines of the comment.
+	 * @param written The comment tokens whose lines keep how they are written; those of the run by
+	 * default.
 	 * @returns The edit.
 	 */
-	private _writeRun(run: CommentRun, lines: readonly string[]): TextEditSpec {
+	private _writeRun(run: CommentRun, lines: readonly string[], written: readonly IToken[] = run.tokens): TextEditSpec {
 		const { eol } = this._context.style;
 
-		return { start: run.start, end: run.end, newText: run.prefix + _commentLines(lines, run.indent, eol, run.tokens) + eol + run.suffix };
+		return { start: run.start, end: run.end, newText: run.prefix + _commentLines(lines, run.indent, eol, written) + eol + run.suffix };
 	}
 
 	/**

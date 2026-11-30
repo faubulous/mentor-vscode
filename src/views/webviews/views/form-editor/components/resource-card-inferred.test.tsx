@@ -128,7 +128,7 @@ describe('ResourceCardTitleBar, with the types the reasoner infers', () => {
 	/**
 	 * Render the title bar of the collapsed card of the tree.
 	 * @param showInferred Whether the view shows what is inferred.
-	 * @returns The summary of the header, which names the types first.
+	 * @returns The types the header names.
 	 */
 	function typesOf(showInferred: boolean): HTMLElement {
 		const { container } = renderWebview(
@@ -137,11 +137,14 @@ describe('ResourceCardTitleBar, with the types the reasoner infers', () => {
 			</FormEditorContext.Provider>
 		);
 
-		return container.querySelector<HTMLElement>('.resource-card-summary')!;
+		return container.querySelector<HTMLElement>('.resource-card-types')!;
 	}
 
-	it('names the inferred types after the asserted ones', () => {
-		expect(typesOf(true).textContent).toBe('Class, Named individual');
+	it('names the inferred types after the asserted ones, in italics', () => {
+		const types = typesOf(true);
+
+		expect(types.textContent).toBe('Class, Named individual');
+		expect(types.querySelector('.is-inferred')?.textContent).toBe('Named individual');
 	});
 
 	it('names the asserted types only where the view hides what is inferred', () => {

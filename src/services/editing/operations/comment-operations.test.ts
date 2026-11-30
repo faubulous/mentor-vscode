@@ -153,3 +153,36 @@ describe('CommentOperations.addComment', () => {
 		expect(synthesizeEdit(BODY, [{ op: 'addComment', before: { subject, run: 7 }, lines: ['free'] }])).toBe('rejected:commentGone');
 	});
 });
+
+describe('CommentOperations.moveCommentTo', () => {
+	/**
+	 * The anchor of the comment above a value of `ex:p`, written where a text starts.
+	 * @param body The statements of the document.
+	 * @param text Text the value starts with.
+	 * @returns The anchor.
+	 */
+	function valueOf(body: string, text: string): CommentAnchor {
+		return { kind: 'value', subject, predicate: `${EX}p`, anchor: createSynthesisInput(body).text.indexOf(text) };
+	}
+
+	const values = `ex:s ex:p\n        # about x\n        ex:x,\n        ex:y,\n        # about z\n        ex:z .\n`;
+
+	it('moves the comment above a value to above another value without one', () => {
+		expect(synthesizeEdit(values, [{ op: 'moveCommentTo', at: valueOf(values, 'ex:x'), to: valueOf(values, 'ex:y') }])).toBe(`ex:s ex:p\n        ex:x,\n        # about x\n        ex:y,\n        # about z\n        ex:z .\n`);
+	});
+
+	it('puts the moved lines next to the comment of the other value, on the side the comment comes from', () => {
+		expect(synthesizeEdit(values, [{ op: 'moveCommentTo', at: valueOf(values, 'ex:z'), to: valueOf(values, 'ex:x') }])).toBe(`ex:s ex:p\n        # about x\n        # about z\n        ex:x,\n        ex:y,\n        ex:z .\n`);
+		expect(synthesizeEdit(values, [{ op: 'moveCommentTo', at: valueOf(values, 'ex:x'), to: valueOf(values, 'ex:z') }])).toBe(`ex:s ex:p\n        ex:x,\n        ex:y,\n        # about x\n        # about z\n        ex:z .\n`);
+	});
+
+	it('moves the comment above a value written in a statement of its own to above another', () => {
+		const statements = `ex:s ex:a 1 ;\n\n    # first\n    ex:p [ ex:n 1 ] ;\n\n    ex:p [ ex:n 2 ] .\n`;
+
+		expect(synthesizeEdit(statements, [{ op: 'moveCommentTo', at: valueOf(statements, '[ ex:n 1'), to: valueOf(statements, '[ ex:n 2') }])).toBe(`ex:s ex:a 1 ;\n\n    ex:p [ ex:n 1 ] ;\n\n    # first\n    ex:p [ ex:n 2 ] .\n`);
+	});
+
+	it('refuses to move a comment that is not written', () => {
+		expect(synthesizeEdit(values, [{ op: 'moveCommentTo', at: valueOf(values, 'ex:y'), to: valueOf(values, 'ex:x') }])).toBe('rejected:commentGone');
+	});
+});

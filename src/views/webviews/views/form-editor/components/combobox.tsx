@@ -184,6 +184,12 @@ export function Combobox<T>(props: ComboboxProps<T>): React.JSX.Element {
 	};
 
 	const handleKeyDown = (event: KeyboardEvent<VscodeTextfield>): void => {
+		// An arrow with a modifier is a command of the form, such as Ctrl+↓ to the next row.
+		if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey)) {
+			onKeyDown?.(event);
+			return;
+		}
+
 		switch (event.key) {
 			case 'ArrowDown':
 			case 'ArrowUp':

@@ -492,10 +492,11 @@ body {
 	--title-size: 17px;
 	--tag-size: 0.84em;
 	--meta-size: 0.84em;
-	--chip-h: 24px;
-	--chip-pad-start: 8px;
-	--chip-pad-end: 10px;
-	--chip-gap: 6px;
+	--chip-h: 20px;
+	--chip-pad-start: 6px;
+	--chip-pad-end: 7px;
+	--chip-gap: 4px;
+	--chip-radius: 3px;
 	--ring-size: 8px;
 	/*
 	 * A collapsed box of a blank node, with as much room above and under its chevron as beside it,
@@ -569,7 +570,7 @@ body {
 
 /*
  * The header stays in view under the toolbar while the card scrolls: the chevron in the gutter on
- * the left, then the kind chip of a collapsed card, the label and its summary, and before the menu
+ * the left, then the kind chip of a collapsed card, the label and its types, and before the menu
  * in the gutter on the right the toggle of the nested cards and the usages. Its rule spans the card.
  */
 .resource-card-title-bar {
@@ -662,15 +663,15 @@ body {
 }
 
 /*
- * The label of the resource, then the muted summary of a collapsed card, which takes the room left
- * and is cut off where it runs out of it. A collapsed header is the clickable area of its card.
+ * The label of the resource, then the muted types of a collapsed card, which take the room left and
+ * are cut off where they run out of it. A collapsed header is the clickable area of its card.
  */
 .resource-card-title-bar > .resource-card-label {
 	flex: 0 1 auto;
 	font-size: 15px;
 }
 
-.resource-card-summary {
+.resource-card-types {
 	flex: 1 1 0;
 	min-width: 0;
 	color: var(--vscode-descriptionForeground);
@@ -687,7 +688,7 @@ body {
 /* The kind of the resource as the ring of a chip alone, before the label. */
 .value-pill.resource-card-kind-chip {
 	flex: none;
-	padding: 0 8px;
+	padding: 0 var(--chip-pad-start);
 }
 
 /* The ⋮ button of a card and its menu, which opens under it at the right edge of the card. */
@@ -974,6 +975,75 @@ body {
 	margin-top: 8px;
 }
 
+/*
+ * A value that moves among the values of its row that stand whole has its grip in the gap before
+ * the values, beside the header of its card, shown after the pointer dwells on the value a moment
+ * and at once while the focus is in it. A dragged value is dimmed, and a line in the accent colour
+ * marks where it drops.
+ */
+.statement-value-movable {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	min-width: 0;
+}
+
+.value-grip {
+	position: absolute;
+	top: calc((var(--nested-box-h) - var(--line-box)) / 2);
+	right: 100%;
+	display: flex;
+}
+
+.value-grip > .row-grip {
+	width: 24px;
+	height: var(--line-box);
+	color: var(--form-muted);
+	visibility: hidden;
+	cursor: grab;
+	transition: visibility 0s;
+}
+
+.statement-value-movable:hover > .value-grip > .row-grip {
+	visibility: visible;
+	transition-delay: var(--control-dwell);
+}
+
+.statement-value-movable:focus-within > .value-grip > .row-grip {
+	visibility: visible;
+	transition-delay: 0s;
+}
+
+.statement-value.is-dragged {
+	opacity: 0.5;
+}
+
+.statement-value:is(.is-drop-before, .is-drop-after) {
+	position: relative;
+}
+
+.statement-value.is-drop-before::before,
+.statement-value.is-drop-after::after {
+	content: '';
+	position: absolute;
+	z-index: 2;
+	left: 0;
+	right: 0;
+	height: 2px;
+	border-radius: 1px;
+	background: var(--vscode-focusBorder);
+	pointer-events: none;
+}
+
+.statement-value.is-drop-before::before {
+	top: -5px;
+}
+
+.statement-value.is-drop-after::after {
+	bottom: -5px;
+}
+
 .statement-list-items {
 	display: flex;
 	flex-direction: column;
@@ -1033,6 +1103,8 @@ body {
  * colour of the theme.
  */
 .form-editor {
+	/* How long the pointer rests on a row, a value or a comment before its grip and its ⋮ button show. */
+	--control-dwell: 0;
 	--link-chip-text: var(--vscode-textLink-foreground, #7db5f0);
 	--link-chip-bg: color-mix(in srgb, var(--link-chip-text) 12%, var(--form-card-background));
 	--link-chip-bg-hover: color-mix(in srgb, var(--link-chip-text) 18%, var(--form-card-background));
@@ -1050,10 +1122,9 @@ body {
 	height: var(--chip-h);
 	padding: 0 var(--chip-pad-end) 0 var(--chip-pad-start);
 	border: 1px solid transparent;
-	border-radius: 8px;
+	border-radius: var(--chip-radius);
 	background: var(--link-chip-bg);
 	color: var(--link-chip-text);
-	font-weight: 500;
 	line-height: var(--chip-h);
 	outline: none;
 	white-space: nowrap;
@@ -1308,7 +1379,7 @@ body {
 /* The controls of a row show after the pointer dwells on the row a moment, and at once on focus. */
 .statement-line:hover > .row-gutter > .row-grip {
 	visibility: visible;
-	transition-delay: 0.25s;
+	transition-delay: var(--control-dwell);
 }
 
 .statement-line:focus-within > .row-gutter > .row-grip {
@@ -1350,9 +1421,41 @@ body {
 }
 
 /*
- * The ⋮ menu of a row, in the gutter on its right: at rest the gutter shows the pin of a pinned
- * property, and while the pointer or the focus is in the row the ⋮ button takes its place. Its
- * menu opens under it, at the right edge of the row.
+ * The pin of a pinned property, in the gutter at the start of its row: at rest the gutter shows
+ * the pin, and in a row that can be moved the grip takes its place while the pointer or the focus
+ * is in the row, as the grip shows. Both share one place on the first line of the row.
+ */
+.row-gutter:has(> .row-pin) {
+	display: grid;
+	justify-items: center;
+}
+
+.row-gutter > .row-pin {
+	grid-area: 1 / 1;
+	display: flex;
+	align-items: center;
+	height: var(--line-box);
+	color: var(--vscode-descriptionForeground);
+	transition: visibility 0s;
+}
+
+.row-gutter:has(> .row-pin) > .row-grip {
+	grid-area: 1 / 1;
+}
+
+.statement-line:hover > .row-gutter:has(> .row-grip) > .row-pin {
+	visibility: hidden;
+	transition-delay: var(--control-dwell);
+}
+
+.statement-line:focus-within > .row-gutter:has(> .row-grip) > .row-pin {
+	visibility: hidden;
+	transition-delay: 0s;
+}
+
+/*
+ * The ⋮ menu of a row, in the gutter on its right, shown while the pointer or the focus is in the
+ * row. Its menu opens under it, at the right edge of the row.
  */
 .row-menu {
 	position: relative;
@@ -1374,29 +1477,12 @@ body {
 
 .statement-line:hover > .row-gutter > .row-menu > .icon-button {
 	visibility: visible;
-	transition-delay: 0.25s;
+	transition-delay: var(--control-dwell);
 }
 
 .statement-line:focus-within > .row-gutter > .row-menu > .icon-button,
 .row-menu > .icon-button[aria-expanded="true"] {
 	visibility: visible;
-	transition-delay: 0s;
-}
-
-.row-menu-pin {
-	color: var(--vscode-descriptionForeground);
-	transition: visibility 0s;
-}
-
-/* The pin gives way to the ⋮ button as it shows: after the dwell of the pointer, at once on focus. */
-.statement-line:hover > .row-gutter > .row-menu > .row-menu-pin {
-	visibility: hidden;
-	transition-delay: 0.25s;
-}
-
-.statement-line:focus-within > .row-gutter > .row-menu > .row-menu-pin,
-.row-menu:has(> .icon-button[aria-expanded="true"]) > .row-menu-pin {
-	visibility: hidden;
 	transition-delay: 0s;
 }
 
@@ -1410,15 +1496,17 @@ body {
 }
 
 /*
- * The pinned properties of a collapsed card, under its label row: fields that flow from left to
- * right, the predicate as a caption above the values, a description the full width of the card.
+ * The pinned properties of a collapsed card, under its header: fields that flow from left to right,
+ * the predicate as a caption above the values, a description the full width of the card. The room
+ * under the chips is as wide as the room above the text of the captions, which their line box adds
+ * to above the text.
  */
 .pinned-properties-list {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 12px var(--col-gap);
 	margin: 0 var(--content-edge);
-	padding: var(--row-pad) 0;
+	padding: var(--row-pad) 0 calc(var(--row-pad) + 5px);
 	border-bottom: 1px solid var(--form-row-border);
 }
 
@@ -2045,10 +2133,9 @@ body {
 	justify-content: center;
 	width: 24px;
 	height: 100%;
-	min-height: 24px;
 	padding: 0;
 	border: 0;
-	border-radius: 0 8px 8px 0;
+	border-radius: 0 var(--chip-radius) var(--chip-radius) 0;
 	background: var(--link-chip-bg-hover);
 	box-shadow: -6px 0 6px var(--link-chip-bg-hover);
 	color: var(--link-chip-text);
@@ -2307,8 +2394,8 @@ body {
 /*
  * The row of the actions on the properties, which ends an expanded card that can be written: Add
  * property as a button across the body, its plus in the gutter where the grips stand, its label
- * where the predicates start and its key at the right edge. It reads as available but stays
- * quieter than the values, and tints on hover.
+ * where the predicates start and its key at the right edge. It reads as available but stays as
+ * quiet as the other links that add something, and tints on hover.
  */
 .property-actions-row {
 	display: flex;
@@ -2321,7 +2408,7 @@ body {
 	border: 0;
 	border-radius: 4px;
 	background: none;
-	color: var(--vscode-descriptionForeground);
+	color: var(--form-muted);
 	font: inherit;
 	text-align: left;
 	cursor: pointer;
@@ -2388,7 +2475,7 @@ body {
 	border: 0;
 	border-radius: 4px;
 	background: none;
-	color: var(--vscode-descriptionForeground);
+	color: var(--form-muted);
 	font: inherit;
 	cursor: pointer;
 }
@@ -2522,10 +2609,67 @@ body {
 	right: calc(-1 * (var(--gutter) + var(--gutter-gap)));
 }
 
-/* A comment above a single value is as wide as its text: its button stands after the text. */
-.statement-value-comment .comment-menu {
-	right: auto;
-	left: 100%;
+/* A comment above a single value takes the width of the values, its button at their end. */
+.comment-field.statement-value-comment {
+	position: relative;
+	align-self: stretch;
+	box-sizing: border-box;
+	width: 100%;
+}
+
+/* Its muted `#` stands in the gap before the values, as the `#` of a comment above a row stands in the gutter. */
+.comment-field.statement-value-comment::before {
+	content: '#';
+	position: absolute;
+	top: 0;
+	right: calc(100% + 8px);
+	color: var(--form-muted);
+	font-family: var(--form-mono);
+	line-height: var(--text-line, 20px);
+	user-select: none;
+}
+
+/*
+ * Where the comment moves to another value, its grip takes the place of the `#` after the pointer
+ * dwells on the comment a moment, and at once while the focus is on it. A line above a value marks
+ * where a dragged comment drops.
+ */
+.comment-grip {
+	position: absolute;
+	top: calc((var(--text-line, 20px) - var(--line-box, 26px)) / 2);
+	right: calc(100% + 2px);
+	display: flex;
+}
+
+.comment-grip > .row-grip {
+	width: 24px;
+	height: var(--line-box, 26px);
+	color: var(--form-muted);
+	visibility: hidden;
+	cursor: grab;
+	transition: visibility 0s;
+}
+
+.comment-field.has-grip:hover > .comment-grip > .row-grip {
+	visibility: visible;
+	transition-delay: var(--control-dwell);
+}
+
+.comment-field.has-grip:focus-within > .comment-grip > .row-grip {
+	visibility: visible;
+	transition-delay: 0s;
+}
+
+.comment-field.has-grip:is(:hover, :focus-within)::before {
+	visibility: hidden;
+}
+
+.comment-field.has-grip:hover::before {
+	transition: visibility 0s var(--control-dwell);
+}
+
+.is-comment-drop {
+	box-shadow: 0 -2px 0 var(--vscode-focusBorder);
 }
 
 .comment-menu > .icon-button {
@@ -2538,7 +2682,7 @@ body {
 
 .comment-field.is-rendered:hover > .comment-menu > .icon-button {
 	visibility: visible;
-	transition-delay: 0.25s;
+	transition-delay: var(--control-dwell);
 }
 
 .comment-field.is-rendered:focus-within > .comment-menu > .icon-button,

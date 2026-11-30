@@ -37,6 +37,13 @@ export type EditOperation =
 	 */
 	| { op: 'moveProperty'; subject: NamedNode | BlankNode; predicate: string; target: string; placement: 'before' | 'after' }
 	/**
+	 * Move a written value of a predicate of the subject before or after another written value of
+	 * the same predicate. Values of one statement change their order there; a value written in a
+	 * statement of its own moves with that statement, with the comments written above it, next to
+	 * the statement of the other value in the same block.
+	 */
+	| { op: 'moveValue'; subject: NamedNode | BlankNode; predicate: string; anchor: number; target: number; placement: 'before' | 'after' }
+	/**
 	 * Remove a resource described at the top level of the document: every block of statements about
 	 * it goes as a whole, with the blank nodes written in it and the comments directly above it.
 	 * Statements of other resources that refer to it stay.
@@ -82,5 +89,11 @@ export type EditOperation =
 	 * place up or down among the runs and the resources of the document: it changes places with the
 	 * run or the block of statements next to it.
 	 */
-	| { op: 'moveComment'; at: Extract<CommentAnchor, { kind: 'resource' | 'document' }>; direction: 'up' | 'down' };
+	| { op: 'moveComment'; at: Extract<CommentAnchor, { kind: 'resource' | 'document' }>; direction: 'up' | 'down' }
+	/**
+	 * Move the comment at an anchor to another anchor, such as from above a value to above another
+	 * value of the same predicate: its lines are cut out and written where the other anchor names,
+	 * after the comment written there where that place comes first in the document, else before it.
+	 */
+	| { op: 'moveCommentTo'; at: CommentAnchor; to: CommentAnchor };
 

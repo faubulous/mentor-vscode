@@ -13,6 +13,16 @@ export interface NestedCardActions {
 	onComment?: () => void;
 
 	/**
+	 * Move the node one place up among the values of its row that stand whole.
+	 */
+	onMoveUp?: () => void;
+
+	/**
+	 * Move the node one place down among the values of its row that stand whole.
+	 */
+	onMoveDown?: () => void;
+
+	/**
 	 * Write a copy of the node after it.
 	 */
 	onDuplicate: () => void;
@@ -39,8 +49,8 @@ export interface NestedCardMenuProps {
 }
 
 /**
- * The ⋮ button of the nested card of a blank node and its menu: Add comment above, Duplicate and
- * Remove, each group under a rule.
+ * The ⋮ button of the nested card of a blank node and its menu: Add comment above; Move up, Move
+ * down and Duplicate; and Remove, each group under a rule.
  * @param props What the menu offers and its state.
  * @returns The button and the menu.
  */
@@ -55,7 +65,11 @@ export function NestedCardMenu({ actions, control }: NestedCardMenuProps): React
 				label="Actions for the node"
 				groups={[
 					actions.onComment ? [{ label: 'Add comment above', shortcut: shortcuts.insertCommentAbove.label, onSelect: actions.onComment }] : [],
-					[{ label: 'Duplicate', onSelect: actions.onDuplicate }],
+					[
+						{ label: 'Move up', shortcut: shortcuts.moveUp.label, disabled: !actions.onMoveUp, onSelect: () => actions.onMoveUp?.() },
+						{ label: 'Move down', shortcut: shortcuts.moveDown.label, disabled: !actions.onMoveDown, onSelect: () => actions.onMoveDown?.() },
+						{ label: 'Duplicate', onSelect: actions.onDuplicate }
+					],
 					[{ label: 'Remove', shortcut: shortcuts.remove.label, onSelect: actions.onRemove }]
 				]}
 			/>

@@ -310,3 +310,22 @@ describe('CommentField', () => {
 		});
 	});
 });
+
+describe('CommentField, above a value', () => {
+	const VALUES = withAnchors(createTestCardBody([createProperty('rdfs:seeAlso', [{ ...createIriView('ex:A', 'A'), comments: ['about A'] }, createIriView('ex:B', 'B'), createIriView('ex:C', 'C')])]));
+
+	it('moves the comment to the value after its own by its command, and has a grip that drags it', async () => {
+		const { host } = renderList(VALUES);
+		const anchors = VALUES.predicates[0].values.map(value => value.anchor!);
+		const rendered = screen.getByRole('button', { name: 'Comment on the value' });
+
+		await runCommand('moveDown', rendered);
+
+		expect(host.submitted[0].operations).toEqual([{
+			op: 'moveCommentTo',
+			at: { kind: 'value', subject: TEST_SUBJECT, predicate: RDFS.seeAlso, anchor: anchors[0] },
+			to: { kind: 'value', subject: TEST_SUBJECT, predicate: RDFS.seeAlso, anchor: anchors[1] }
+		}]);
+		expect(rendered.closest('.comment-field')?.querySelector('.comment-grip [aria-label="Move comment"]')).not.toBeNull();
+	});
+});

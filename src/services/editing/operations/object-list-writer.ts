@@ -50,25 +50,39 @@ export class ObjectListWriter {
 
 	/**
 	 * Write the objects of a statement anew, in their new order, as an edit changing their order
-	 * needs.
+	 * needs. Each object takes the comment lines written above it along, on lines of their own at
+	 * the indentation of the objects, which are then written one per line.
 	 * @param entry The statement.
 	 * @returns The insertion replacing its objects.
-	 * @throws {EditRejectionError} If comments are written between the objects.
+	 * @throws {EditRejectionError} If a comment is written between the objects other than above one
+	 * of them, as at the end of the line of an object that is not the last.
 	 */
 	private _rewrite(entry: ValueListGroup): TextEditSpec {
-		const { model } = this._context;
+		const { model, style, styleDetector } = this._context;
 		const objects = entry.group.objects;
-		const start = objects[0].start;
+		const first = objects[0];
+		const start = first.leadingComments[0]?.startOffset ?? first.start;
 		const end = objects[objects.length - 1].end;
+		const leading = new Set(objects.flatMap(object => object.leadingComments));
 
-		if (model.tokens.some(token => isCommentToken(token) && token.startOffset > start && token.startOffset < end)) {
+		if (model.tokens.some(token => isCommentToken(token) && token.startOffset >= start && token.startOffset < end && !leading.has(token))) {
 			throw new EditRejectionError({ kind: 'commentsBetweenValues' });
 		}
 
-		const separator = this._separator(entry.block, entry.group);
-		const texts = entry.entries.map(item => item.kind === 'kept' ? model.text.slice(item.span.start, item.span.end) : this._values.write(item.value));
+		const commented = leading.size > 0;
+		const indent = styleDetector.objectIndentFor(entry.block, entry.group);
+		const separator = commented ? `,${style.eol}${indent}` : this._separator(entry.block, entry.group);
+		const texts = entry.entries.map(item => item.kind === 'kept'
+			? item.span.leadingComments.map(comment => comment.image + style.eol + indent).join('') + model.text.slice(item.span.start, item.span.end)
+			: this._values.write(item.value));
+		const lineStart = model.text.lastIndexOf('\n', start - 1) + 1;
+		// The comments of the object that comes first start a line of their own.
+		const breaks = entry.entries[0]?.kind === 'kept' && entry.entries[0].span.leadingComments.length > 0 && model.text.slice(lineStart, start).trim() !== '';
 
-		return { start, end, newText: texts.join(separator) };
+		// A line broken after the predicate keeps no spaces at its end.
+		const from = breaks ? start - (model.text.slice(lineStart, start).length - model.text.slice(lineStart, start).trimEnd().length) : start;
+
+		return { start: from, end, newText: (breaks ? style.eol + indent : '') + texts.join(separator) };
 	}
 
 	/**
