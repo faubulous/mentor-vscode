@@ -16,7 +16,7 @@ import { PropertyPosition } from '../state/property-position';
 import { getCommentTarget } from '../state/comment-editor';
 import { CommentField } from './comment-field';
 import { CommentLine } from './comment-line';
-import { AddPropertyRow } from './add-property-row';
+import { PropertyActionsRow } from './property-actions-row';
 import { focusRowField, focusSiblingRow, getAddPropertyButtonOf, getRowColumnOf, getRowsOf } from './row-focus';
 import { RowHeader, StatementRow } from './statement-row';
 import { getTermLabel } from '@src/services/resource/term-labels';
@@ -203,7 +203,7 @@ export function StatementList({ cardBody, stale = false, dataService, depth, vis
 					/>
 				</CommentLine>
 			)}
-			{!collapsed.value && addRow && <AddPropertyRow onAdd={() => insertProperty(undefined)} />}
+			{!collapsed.value && addRow && <PropertyActionsRow onAddProperty={() => insertProperty(undefined)} />}
 		</div>
 	);
 }

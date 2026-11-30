@@ -93,7 +93,7 @@ async function renderList(cardBody: ResourceCardBodyData = SAMPLE, others: Resou
  * @returns The button.
  */
 function lastAddProperty(): HTMLElement {
-	const buttons = document.querySelectorAll<HTMLElement>('.add-property-row');
+	const buttons = document.querySelectorAll<HTMLElement>('.property-actions-row');
 
 	return buttons[buttons.length - 1];
 }
@@ -737,7 +737,7 @@ describe('StatementList, edited in a browser', () => {
 		expect(iriTextOf(card)).toBe(CONTENT_EDGE);
 		expect(xOf(rows()[0].querySelector('.value-pill'))).toBe(CONTENT_EDGE + 160 + 24);
 		expect(textOf(within(rows()[1]).getByLabelText('Value 1'))).toBe(CONTENT_EDGE + 160 + 24);
-		expect(xOf(document.querySelector('.add-property-row > .add-property-label'))).toBe(CONTENT_EDGE);
+		expect(xOf(document.querySelector('.property-actions-row > .property-actions-label'))).toBe(CONTENT_EDGE);
 	});
 
 	it('moves a pill dragged onto the right half of another to after it, and writes the new order', async () => {
@@ -933,8 +933,8 @@ describe('StatementList, edited in a browser', () => {
 		await renderList();
 
 		const button = lastAddProperty();
-		const key = button.querySelector<HTMLElement>('.add-property-key')!;
-		const label = button.querySelector<HTMLElement>('.add-property-label')!.getBoundingClientRect();
+		const key = button.querySelector<HTMLElement>('.property-actions-key')!;
+		const label = button.querySelector<HTMLElement>('.property-actions-label')!.getBoundingClientRect();
 
 		expect(button.getBoundingClientRect().height).toBeGreaterThanOrEqual(32);
 		expect(getComputedStyle(key).visibility).toBe('hidden');
@@ -942,7 +942,7 @@ describe('StatementList, edited in a browser', () => {
 		await userEvent.click(within(rows()[1]).getByLabelText('Value 1'));
 
 		expect(getComputedStyle(key).visibility).toBe('visible');
-		expect(button.querySelector<HTMLElement>('.add-property-label')!.getBoundingClientRect()).toEqual(label);
+		expect(button.querySelector<HTMLElement>('.property-actions-label')!.getBoundingClientRect()).toEqual(label);
 	});
 
 	it('stops Tab at the values and the Add property row only', async () => {
@@ -950,7 +950,7 @@ describe('StatementList, edited in a browser', () => {
 
 		const stops: Element[] = [];
 
-		for (let step = 0; step < 12 && !stops.some(stop => stop.classList.contains('add-property-row')); step++) {
+		for (let step = 0; step < 12 && !stops.some(stop => stop.classList.contains('property-actions-row')); step++) {
 			await userEvent.keyboard('{Tab}');
 
 			if (document.activeElement && document.activeElement !== document.body) {
@@ -959,8 +959,8 @@ describe('StatementList, edited in a browser', () => {
 		}
 
 		expect(stops.length).toBeGreaterThan(1);
-		expect(stops.filter(stop => !stop.matches('.literal-field-input, .is-adder .input-field, .comment-body, .add-property-row'))).toEqual([]);
-		expect(stops[stops.length - 1].classList.contains('add-property-row')).toBe(true);
+		expect(stops.filter(stop => !stop.matches('.literal-field-input, .is-adder .input-field, .comment-body, .property-actions-row'))).toEqual([]);
+		expect(stops[stops.length - 1].classList.contains('property-actions-row')).toBe(true);
 	});
 
 	it('shows no focus ring on the grip of a row while the row is dragged', async () => {

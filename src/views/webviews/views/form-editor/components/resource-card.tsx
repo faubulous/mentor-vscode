@@ -137,7 +137,7 @@ export function ResourceCard({ cardHeader, dataService, expanded, writing = fals
 
 	// A property asked for while the card was collapsed is added once its Add property row is there.
 	useEffect(() => {
-		const button = addPending && expanded ? cardRef.current?.querySelector<HTMLElement>('.resource-card-body > .statement-list > .add-property-row') : undefined;
+		const button = addPending && expanded ? cardRef.current?.querySelector<HTMLElement>('.resource-card-body > .statement-list > .property-actions-row') : undefined;
 
 		if (button) {
 			setAddPending(false);

@@ -2316,11 +2316,12 @@ body {
 /* ---------- Add controls ---------- */
 
 /*
- * The last line of an expanded card that can be written: a button across the body, its plus in the
- * gutter where the grips stand, its label where the predicates start and its key at the right edge.
- * It reads as available but stays quieter than the values, and tints on hover.
+ * The row of the actions on the properties, which ends an expanded card that can be written: Add
+ * property as a button across the body, its plus in the gutter where the grips stand, its label
+ * where the predicates start and its key at the right edge. It reads as available but stays
+ * quieter than the values, and tints on hover.
  */
-.add-property-row {
+.property-actions-row {
 	display: flex;
 	align-items: center;
 	gap: var(--gutter-gap);
@@ -2337,17 +2338,17 @@ body {
 	cursor: pointer;
 }
 
-.add-property-row:hover {
+.property-actions-row:hover {
 	background: var(--form-hover);
 	color: var(--vscode-foreground);
 }
 
-.add-property-row:focus-visible {
+.property-actions-row:focus-visible {
 	outline: 2px solid var(--vscode-focusBorder);
 	outline-offset: -2px;
 }
 
-.add-property-icon {
+.property-actions-icon {
 	display: inline-flex;
 	flex: none;
 	align-items: center;
@@ -2355,12 +2356,12 @@ body {
 	width: var(--gutter);
 }
 
-.add-property-label {
+.property-actions-label {
 	flex: 1 1 auto;
 }
 
 /* The key keeps its room at rest, so nothing shifts as it shows while the card has the focus. */
-.add-property-key {
+.property-actions-key {
 	flex: none;
 	padding-right: calc(var(--gutter) + var(--gutter-gap));
 	color: var(--vscode-descriptionForeground);
@@ -2368,8 +2369,8 @@ body {
 	visibility: hidden;
 }
 
-.resource-card:focus-within .add-property-row > .add-property-key,
-.add-property-row:hover > .add-property-key {
+.resource-card:focus-within .property-actions-row > .property-actions-key,
+.property-actions-row:hover > .property-actions-key {
 	visibility: visible;
 }
 
