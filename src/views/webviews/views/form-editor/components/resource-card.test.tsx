@@ -29,35 +29,29 @@ function renderCard(context: Partial<FormEditorContextValue> = {}, expanded = fa
 }
 
 describe('ResourceCard', () => {
-	it('leads a collapsed card with its title bar, holding the types and the usage count, then the label row with the kind icon and the label, and the description, and ends it with the IRI as a link', () => {
-		const { container } = renderCard({ onOpenExternal: vi.fn() });
+	it('is a collapsed card of one header line, with the kind chip, the label, the summary and the usage count, then the description, and no IRI', () => {
+		const { container } = renderCard();
 		const titleBar = container.querySelector<HTMLElement>('.resource-card-title-bar')!;
-		const footer = container.querySelector<HTMLElement>('.resource-card-footer')!;
 
 		expect(container.querySelector('.resource-card')?.firstElementChild).toBe(titleBar);
-		expect(container.querySelector('.resource-card')?.lastElementChild).toBe(footer);
-		expect(within(titleBar).getByText('Class').classList.contains('resource-card-types')).toBe(true);
+		expect(container.querySelector('.resource-card-footer')).toBeNull();
+		expect(titleBar.querySelector('.resource-card-kind-chip .value-ring')?.getAttribute('data-icon')).toBe('mentor-rdf-class');
+		expect(within(titleBar).getByText('Apple tree').classList.contains('resource-card-label')).toBe(true);
+		expect(titleBar.querySelector('.resource-card-summary')?.textContent).toBe('Class · ex:p A');
 		expect(within(titleBar).getByTitle('1 usage').classList.contains('card-usage')).toBe(true);
 		expect(within(titleBar).getByRole('button', { name: 'Expand' }).getAttribute('aria-expanded')).toBe('false');
 		expect(within(titleBar).queryByRole('button', { name: /all nested/ })).toBeNull();
-		expect(within(footer).getByRole('button', { name: TREE.subject.value }).classList.contains('resource-card-iri-link')).toBe(true);
-		expect(screen.getByText('Apple tree').closest('.resource-card-header')).not.toBeNull();
-		expect(container.querySelector('.resource-card-header .statement-predicate')).toBeNull();
-		expect(container.querySelector('.resource-card-header .resource-card-kind vscode-icon')?.getAttribute('data-icon')).toBe('mentor-rdf-class');
 		expect(screen.getByText('A tree bearing apples').classList.contains('resource-card-description')).toBe(true);
 	});
 
-	it('names every type of a collapsed card, opens its IRI from the footer and reveals it in the editor from the ⋯ menu', async () => {
-		const onOpenExternal = vi.fn();
+	it('names every type of a collapsed card in the tooltip of its kind chip, and reveals it in the editor from the ⋯ menu', async () => {
 		const onRevealInTextEditor = vi.fn();
-		const { container } = renderCard({ onOpenExternal, onRevealInTextEditor }, false, { ...TREE, typeLabels: ['Class', 'Named individual'] });
+		const { container } = renderCard({ onRevealInTextEditor }, false, { ...TREE, typeLabels: ['Class', 'Named individual'] });
 
-		expect(container.querySelector('.resource-card-types')?.textContent).toBe('Class, Named individual');
+		expect(container.querySelector('.resource-card-kind-chip')?.getAttribute('title')).toBe('Class, Named individual');
 
-		await userEvent.click(screen.getByRole('button', { name: TREE.subject.value }));
 		await chooseMenuItem(container.querySelector<HTMLElement>('.resource-card-menu > .icon-button')!, 'Reveal in Editor');
 
-		expect(onOpenExternal).toHaveBeenCalledWith(TREE.subject.value);
 		expect(onRevealInTextEditor).toHaveBeenCalledWith({ line: 4, character: 0 });
 	});
 
@@ -68,14 +62,14 @@ describe('ResourceCard', () => {
 		expect(screen.getByText('apple', { selector: 'mark' })).toBeTruthy();
 	});
 
-	it('expands from the label row, with the pointer and the keyboard, and from the chevron of the title bar', async () => {
+	it('expands from its header, with the pointer, and from its chevron, with the keyboard too', async () => {
 		const { container, onToggle } = renderCard();
-		const header = container.querySelector<HTMLElement>('.resource-card-header')!;
+		const chevron = screen.getByRole('button', { name: 'Expand' });
 
-		await userEvent.click(header);
-		header.focus();
+		await userEvent.click(container.querySelector<HTMLElement>('.resource-card-label')!);
+		chevron.focus();
 		await userEvent.keyboard('{Enter}');
-		await userEvent.click(screen.getByRole('button', { name: 'Expand' }));
+		await userEvent.click(chevron);
 
 		expect(onToggle).toHaveBeenCalledTimes(3);
 		expect(onToggle).toHaveBeenCalledWith(TREE.subject);
@@ -85,7 +79,7 @@ describe('ResourceCard', () => {
 		const { container, onToggle } = renderCard({}, true);
 		const labelRow = screen.getByRole('group', { name: 'Label' });
 
-		expect(container.querySelector('.resource-card-header')).toBeNull();
+		expect(container.querySelector('.resource-card-kind-chip')).toBeNull();
 		expect(container.querySelector('.statement-line')).toBe(labelRow);
 		expect(labelRow.querySelector('.statement-predicate')?.textContent).toBe('rdfs:label');
 		expect(labelRow.textContent).toContain('Apple tree');
@@ -195,10 +189,10 @@ describe('ResourceCard', () => {
 		expect(document.activeElement).toBe(container.querySelector('.resource-card-chevron'));
 	});
 
-	it('keeps the collapsed label row and the pinned fields out of the order of Tab, which stops at the chevron', () => {
+	it('stops Tab of a collapsed card at its chevron only', () => {
 		const { container } = renderCard();
+		const stops = Array.from(container.querySelectorAll<HTMLElement>('button, [tabindex]')).filter(element => element.tabIndex >= 0);
 
-		expect(container.querySelector<HTMLElement>('.resource-card-header')!.tabIndex).toBe(-1);
-		expect(container.querySelector<HTMLElement>('.resource-card-chevron')!.tabIndex).toBe(0);
+		expect(stops).toEqual([container.querySelector('.resource-card-chevron')]);
 	});
 });

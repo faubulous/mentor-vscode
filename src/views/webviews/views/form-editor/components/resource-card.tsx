@@ -13,7 +13,6 @@ import { useFormEditorContext } from '../state/form-editor-context';
 import { HighlightedText } from './highlighted-text';
 import { PinnedPropertiesList } from './pinned-properties-list';
 import { ResourceCardFooter } from './resource-card-footer';
-import { ResourceCardHeader } from './resource-card-header';
 import { ResourceCardMenuState } from './resource-card-menu';
 import { focusCardStart } from './row-focus';
 import { ResourceCardTitleBar } from './resource-card-title-bar';
@@ -84,15 +83,16 @@ export type ResourceCardPlaceActions = Pick<ResourceCardMenuState, 'onInsertReso
 type CardFocusRequest = 'chevron' | 'body';
 
 /**
- * One resource of the document as a card of the list, led by its title bar, which stays in view
- * while the card scrolls, and ended by its footer with the IRI, which stays in view at the bottom
- * while the card is expanded. Collapsed, the label row is the clickable area: the icon of the kind
- * of the resource and the label; the properties pinned for the types of the resource and its
- * description follow as fields in the order the document writes them, which open the card at their
- * property. Expanded, the card is its statements, led by the label row, whose rows pin their
- * properties, and ends with the link that adds a property. The title bar asks the nested cards of
- * the card to collapse or expand all at once. A right-click on the card opens its ⋮ menu, unless a
- * row or a nested card under the pointer opens its own.
+ * One resource of the document as a card of the list, led by its header, which stays in view while
+ * the card scrolls, and while it is expanded ended by its footer with the IRI, which stays in view at
+ * the bottom. Collapsed, the header is the clickable area: the icon of the kind of
+ * the resource, the label and a summary of its types and properties of resources; the properties
+ * pinned for the types of the resource, or its description, follow as fields in the order the
+ * document writes them, which open the card at their property. Expanded, the card is its
+ * statements, led by the label row, whose rows pin their properties, and ended by the Add property
+ * row and the footer with the IRI. The header asks the nested cards of the card to collapse or
+ * expand all at once. A right-click on the card opens its ⋮ menu, unless a row or a nested card
+ * under the pointer opens its own.
  * @param props The resource and its state.
  * @returns The card.
  */
@@ -202,8 +202,7 @@ export function ResourceCard({ cardHeader, dataService, expanded, writing = fals
 
 	return (
 		<article ref={cardRef} onContextMenu={menu.openOnContextMenu} className={`resource-card${expanded ? ' is-expanded' : ''}${marked ? ' is-current' : ''}`} data-resource-id={termToString(cardHeader.subject)}>
-			<ResourceCardTitleBar cardHeader={cardHeader} expanded={expanded} nestedCollapsed={nestedCollapse.collapsed} onToggle={toggle} onToggleNested={toggleNested} actions={{ ...placeActions, onAddProperty: addProperty }} menu={menu} />
-			{(!expanded || !cardBody) && <ResourceCardHeader cardHeader={cardHeader} expanded={expanded} onToggle={toggle} />}
+			<ResourceCardTitleBar cardHeader={cardHeader} cardBody={cardBody} expanded={expanded} nestedCollapsed={nestedCollapse.collapsed} onToggle={toggle} onToggleNested={toggleNested} actions={{ ...placeActions, onAddProperty: addProperty }} menu={menu} />
 			{showsPins && cardBody && <PinnedPropertiesList cardBody={cardBody} pins={pins.pins} onOpen={openAt} />}
 			{!expanded && cardHeader.description && !(showsPins && cardBody) && <div className="resource-card-description"><HighlightedText text={cardHeader.description} query={filterText} /></div>}
 			{showsStatements && (
@@ -217,7 +216,7 @@ export function ResourceCard({ cardHeader, dataService, expanded, writing = fals
 					</NestedCardsCollapseContext.Provider>
 				</PinnedPropertiesContext.Provider>
 			)}
-			<ResourceCardFooter cardHeader={cardHeader} expanded={expanded} />
+			{expanded && <ResourceCardFooter cardHeader={cardHeader} />}
 		</article>
 	);
 }

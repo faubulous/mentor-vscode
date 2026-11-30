@@ -67,7 +67,7 @@ async function renderList(cardBody: ResourceCardBodyData = SAMPLE, others: Resou
 					<div className="resource-card-body">
 						<StatementList cardBody={current} dataService={dataService} depth={0} visited={[current.subject]} labelRow={labelRow} />
 					</div>
-					<ResourceCardFooter cardHeader={createResourceListItem('Tree', { subject: current.subject })} expanded />
+					<ResourceCardFooter cardHeader={createResourceListItem('Tree', { subject: current.subject })} />
 				</article>
 			</FormEditorContext.Provider>
 			<button type="button" className="outside">Outside</button>
@@ -740,14 +740,34 @@ describe('StatementList, edited in a browser', () => {
 		expect(xOf(document.querySelector('.property-actions-row > .property-actions-label'))).toBe(CONTENT_EDGE);
 	});
 
+	it('draws a resource as a link-style chip at most so wide, whose remove button lies over its end on hover without changing its width', async () => {
+		await renderList(withAnchors(createTestCardBody([createProperty('rdfs:seeAlso', [createIriView('ex:A', 'A resource with a label far too long to be shown whole in its chip')])])));
+
+		const pill = document.querySelector<HTMLElement>('.value-pill')!;
+		const remove = pill.querySelector<HTMLElement>('.value-pill-remove')!;
+		const width = pill.getBoundingClientRect().width;
+
+		expect(width).toBeLessThanOrEqual(260);
+		expect(getComputedStyle(pill).color).toBe('rgb(125, 181, 240)');
+		expect(getComputedStyle(remove).opacity).toBe('0');
+
+		await userEvent.hover(pill);
+
+		expect(getComputedStyle(remove).opacity).toBe('1');
+		expect(pill.getBoundingClientRect().width).toBe(width);
+		// The button ends inside the border of the chip.
+		expect(pill.getBoundingClientRect().right - remove.getBoundingClientRect().right).toBeLessThanOrEqual(1);
+		expect(remove.getBoundingClientRect().width).toBeGreaterThanOrEqual(24);
+	});
+
 	it('moves a pill dragged onto the right half of another to after it, and writes the new order', async () => {
 		const { host } = await renderList(withAnchors(createTestCardBody([createProperty('rdfs:subClassOf', [createIriView('ex:A', 'A'), createIriView('ex:B', 'B'), createIriView('ex:C', 'C')])])));
 		const wrapperOf = (label: string) => within(document.body).getByText(label).closest<HTMLElement>('[data-value-index]')!;
 		const source = wrapperOf('A').getBoundingClientRect();
 		const target = wrapperOf('C').getBoundingClientRect();
 
-		// The pill is grabbed by its label: its ring turns into the remove button under the pointer.
-		await userEvent.dragAndDrop(wrapperOf('A'), wrapperOf('C'), { sourcePosition: { x: source.width - 3, y: source.height / 2 }, targetPosition: { x: target.width - 2, y: target.height / 2 } });
+		// The pill is grabbed by its left end: the remove button lies over its right end under the pointer.
+		await userEvent.dragAndDrop(wrapperOf('A'), wrapperOf('C'), { sourcePosition: { x: 4, y: source.height / 2 }, targetPosition: { x: target.width - 2, y: target.height / 2 } });
 		await expect.poll(() => host.submitted.length).toBe(1);
 
 		expect(host.submitted[0].operations).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.subClassOf, values: [{ kind: 'existing', anchor: 120 }, { kind: 'existing', anchor: 130 }, { kind: 'existing', anchor: 110 }] }]);

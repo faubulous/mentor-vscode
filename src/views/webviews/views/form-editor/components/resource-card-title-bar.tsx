@@ -1,9 +1,12 @@
-import { ResourceCardHeaderData } from '../form-editor-model';
+import { MouseEvent } from 'react';
+import { ResourceCardBodyData, ResourceCardHeaderData } from '../form-editor-model';
 import { MenuControl } from '../hooks/use-menu';
 import { useFormEditorContext } from '../state/form-editor-context';
+import { getCollapsedCardSummary } from '../state/collapsed-card-summary';
 import { CardUsage } from './card-usage';
+import { HighlightedText } from './highlighted-text';
 import { ResourceCardMenu, ResourceCardMenuState } from './resource-card-menu';
-import { ResourceCardTypes } from './resource-card-types';
+import { getShownTypeLabels } from './resource-card-types';
 
 /**
  * Properties of the {@link ResourceCardTitleBar} component.
@@ -13,6 +16,12 @@ export interface ResourceCardTitleBarProps {
 	 * The resource.
 	 */
 	cardHeader: ResourceCardHeaderData;
+
+	/**
+	 * The statements of the resource, once they are known, which the summary of a collapsed card
+	 * names.
+	 */
+	cardBody?: ResourceCardBodyData;
 
 	/**
 	 * Whether the card is expanded.
@@ -47,25 +56,43 @@ export interface ResourceCardTitleBarProps {
 }
 
 /**
- * The title bar of a card, which stays in view while the card scrolls: the chevron that collapses
- * and expands the card, a Tab stop while the card is collapsed, every type of the resource while
- * the card is collapsed, the usage count, the button that collapses or expands every nested card at
- * once while the card is expanded, and the ⋮ menu of the card.
+ * The header of a card, which stays in view while the card scrolls. Collapsed, it is all of the card
+ * but its pinned fields or its description, and a click on it expands the card: the chevron, a Tab
+ * stop then, the icon of the kind of the resource alone in a chip, whose tooltip names the types,
+ * the label, and a muted line that names the types and the properties of resources, cut off where
+ * it runs out of room. Expanded, it holds the chevron, the label, the button that collapses or
+ * expands every nested card at once, the usage count and the ⋮ menu of the card.
  * @param props The resource, the state of the card and what its buttons do.
- * @returns The title bar.
+ * @returns The header.
  */
-export function ResourceCardTitleBar({ cardHeader, expanded, nestedCollapsed, onToggle, onToggleNested, actions, menu }: ResourceCardTitleBarProps): React.JSX.Element {
-	const { readOnly, pinScopes = [], onRevealInTextEditor, onUnpinAll, onRemoveResource } = useFormEditorContext();
+export function ResourceCardTitleBar({ cardHeader, cardBody, expanded, nestedCollapsed, onToggle, onToggleNested, actions, menu }: ResourceCardTitleBarProps): React.JSX.Element {
+	const { readOnly, pinScopes = [], showInferred = true, labelPredicates = [], filterText, onRevealInTextEditor, onUnpinAll, onRemoveResource } = useFormEditorContext();
 	const position = cardHeader.position;
 	const term = cardHeader.subject;
 	const unpinnable = cardHeader.pins?.some(pin => pinScopes.includes(pin.scope)) === true;
+	const { asserted, inferred } = getShownTypeLabels(cardHeader, showInferred);
+	const types = [...asserted, ...inferred];
+	const summary = expanded ? '' : getCollapsedCardSummary(types, cardBody, labelPredicates.map(predicate => predicate.value));
+
+	// A click on what is no button of a collapsed header expands the card.
+	const handleClick = (event: MouseEvent<HTMLDivElement>): void => {
+		if (!expanded && event.target instanceof Element && !event.target.closest('button, .form-menu')) {
+			onToggle();
+		}
+	};
 
 	return (
-		<div className="resource-card-title-bar">
+		<div className={`resource-card-title-bar${expanded ? '' : ' is-collapsed'}`} onClick={handleClick}>
 			<button type="button" className="icon-button resource-card-chevron" tabIndex={expanded ? -1 : 0} aria-expanded={expanded} aria-label={expanded ? 'Collapse' : 'Expand'} title={expanded ? 'Collapse' : 'Expand'} onClick={onToggle}>
 				<vscode-icon name={expanded ? 'chevron-down' : 'chevron-right'} size={16}></vscode-icon>
 			</button>
-			{expanded ? <span className="resource-card-types" /> : <ResourceCardTypes cardHeader={cardHeader} className="resource-card-types" />}
+			{!expanded && (
+				<span className="value-pill resource-card-kind-chip" title={types.join(', ') || undefined} aria-label={types.join(', ') || undefined} role={types.length > 0 ? 'img' : undefined}>
+					<span className={`value-ring${cardHeader.iconName ? '' : ' is-new'}`} data-icon={cardHeader.iconName} aria-hidden="true"></span>
+				</span>
+			)}
+			<span className={`resource-card-label${cardHeader.hasLabel ? '' : ' is-unnamed'}`}><HighlightedText text={cardHeader.label} query={filterText} /></span>
+			<span className="resource-card-summary" title={summary || undefined}>{summary}</span>
 			{expanded && (
 				<button type="button" className="icon-button" tabIndex={-1} aria-label={nestedCollapsed ? 'Expand all nested' : 'Collapse all nested'} title={nestedCollapsed ? 'Expand all nested' : 'Collapse all nested'} onClick={onToggleNested}>
 					<vscode-icon name={nestedCollapsed ? 'expand-all' : 'collapse-all'} size={15}></vscode-icon>

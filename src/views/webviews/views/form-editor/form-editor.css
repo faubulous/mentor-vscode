@@ -492,9 +492,9 @@ body {
 	--title-size: 17px;
 	--tag-size: 0.84em;
 	--meta-size: 0.84em;
-	--chip-h: 22px;
+	--chip-h: 24px;
 	--chip-pad-start: 8px;
-	--chip-pad-end: 8px;
+	--chip-pad-end: 10px;
 	--chip-gap: 6px;
 	--ring-size: 8px;
 	/*
@@ -568,9 +568,9 @@ body {
 }
 
 /*
- * The title bar stays in view under the toolbar while the card scrolls: the chevron in the gutter
- * on the left, the types of a collapsed card from the content edge, and before the menu in the
- * gutter on the right the toggle of the nested cards and the usages. Its rule spans the card.
+ * The header stays in view under the toolbar while the card scrolls: the chevron in the gutter on
+ * the left, then the kind chip of a collapsed card, the label and its summary, and before the menu
+ * in the gutter on the right the toggle of the nested cards and the usages. Its rule spans the card.
  */
 .resource-card-title-bar {
 	position: sticky;
@@ -649,26 +649,6 @@ body {
 	text-align: left;
 }
 
-/* The IRI of a collapsed card is a quiet link that opens it, shown as one on hover. */
-.resource-card-iri-link {
-	border: 0;
-	background: none;
-	color: inherit;
-	font: inherit;
-	text-align: left;
-	cursor: pointer;
-}
-
-.resource-card-iri-link:hover {
-	color: var(--vscode-textLink-foreground);
-	text-decoration: underline;
-}
-
-.resource-card-iri-link:focus-visible {
-	outline: 1px solid var(--vscode-focusBorder);
-	outline-offset: 1px;
-}
-
 /* The IRI as a mono field, muted until it has the focus, its text where the text of the IRI stands. */
 .input-field.resource-card-iri-field {
 	margin-left: calc(-1 * var(--form-field-text-inset));
@@ -681,15 +661,33 @@ body {
 	--vscode-settings-textInputForeground: var(--vscode-foreground);
 }
 
-/* The types of a collapsed card, muted, from the content edge. */
-.resource-card-types {
-	flex: 1 1 auto;
+/*
+ * The label of the resource, then the muted summary of a collapsed card, which takes the room left
+ * and is cut off where it runs out of it. A collapsed header is the clickable area of its card.
+ */
+.resource-card-title-bar > .resource-card-label {
+	flex: 0 1 auto;
+	font-size: 15px;
+}
+
+.resource-card-summary {
+	flex: 1 1 0;
 	min-width: 0;
-	color: var(--form-muted);
-	font-size: 0.93em;
+	color: var(--vscode-descriptionForeground);
+	font-size: 13px;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+.resource-card-title-bar.is-collapsed {
+	cursor: pointer;
+}
+
+/* The kind of the resource as the ring of a chip alone, before the label. */
+.value-pill.resource-card-kind-chip {
+	flex: none;
+	padding: 0 8px;
 }
 
 /* The ⋮ button of a card and its menu, which opens under it at the right edge of the card. */
@@ -706,12 +704,8 @@ body {
 .resource-card-footer {
 	display: flex;
 	align-items: center;
-	min-height: 28px;
 	padding: 0 var(--content-edge);
 	border-top: 1px solid var(--form-row-border);
-}
-
-.resource-card-footer.is-expanded {
 	position: sticky;
 	bottom: 0;
 	z-index: 6;
@@ -720,11 +714,6 @@ body {
 	background: var(--form-card-title-background);
 }
 
-/* The line above the footer is the only one between the last row and the IRI. */
-.resource-card-header:has(+ .resource-card-footer),
-.pinned-properties-list:has(+ .resource-card-footer) {
-	border-bottom: 0;
-}
 
 /* How often the resource is used, before the menu; a narrow card leaves out the word. */
 .card-usage {
@@ -740,28 +729,7 @@ body {
 	align-items: center;
 }
 
-/*
- * The label row of a collapsed card is its clickable area: the icon of the kind of the resource,
- * centred in the gutter under the chevron of the title bar, then the title from the content edge.
- * Its line under it runs between the content edges, as the lines of the rows do.
- */
-.resource-card-header {
-	display: flex;
-	align-items: center;
-	min-height: calc(var(--line-box) + 2 * var(--row-pad));
-	margin: 0 var(--content-edge);
-	box-sizing: border-box;
-	border-bottom: 1px solid var(--form-row-border);
-	cursor: pointer;
-	outline: none;
-}
-
-.resource-card-header:focus-visible {
-	outline: 1px solid var(--vscode-focusBorder);
-	outline-offset: -1px;
-}
-
-/* The kind icon stands in the gutter, before the content edge the title starts at. */
+/* The kind icon of a compact card stands in the gutter, before the content edge the title starts at. */
 .resource-card-kind {
 	display: inline-flex;
 	flex: none;
@@ -910,8 +878,7 @@ body {
 }
 
 /* The row that ends a card shows no line under it, but keeps its height; one a comment ends the card after keeps it. */
-.statement-list > .statement-line:not(:has(~ .statement-line, ~ .comment-line)) > .statement-cells,
-.resource-card-header:last-child {
+.statement-list > .statement-line:not(:has(~ .statement-line, ~ .comment-line)) > .statement-cells {
 	border-bottom-color: transparent;
 }
 
@@ -1060,23 +1027,40 @@ body {
 	white-space: nowrap;
 }
 
-/* A resource: a ring in the colour of its kind and its label as a chip, which leads to its card. */
+/*
+ * A resource as a link-style chip: the ring in the colour of its kind and its label in the colour of
+ * links, on a tint of that colour, cut off where it runs out of room. The colours follow the link
+ * colour of the theme.
+ */
+.form-editor {
+	--link-chip-text: var(--vscode-textLink-foreground, #7db5f0);
+	--link-chip-bg: color-mix(in srgb, var(--link-chip-text) 12%, var(--form-card-background));
+	--link-chip-bg-hover: color-mix(in srgb, var(--link-chip-text) 18%, var(--form-card-background));
+	--link-chip-remove-hover: color-mix(in srgb, var(--link-chip-text) 28%, var(--form-card-background));
+}
+
 .value-pill {
 	position: relative;
 	display: inline-flex;
 	align-items: center;
 	gap: var(--chip-gap);
 	min-width: 0;
-	max-width: 100%;
 	box-sizing: border-box;
+	max-width: min(100%, 260px);
 	height: var(--chip-h);
 	padding: 0 var(--chip-pad-end) 0 var(--chip-pad-start);
 	border: 1px solid transparent;
-	border-radius: var(--form-radius-field);
-	background: var(--form-pill-background);
+	border-radius: 8px;
+	background: var(--link-chip-bg);
+	color: var(--link-chip-text);
+	font-weight: 500;
 	line-height: var(--chip-h);
 	outline: none;
 	white-space: nowrap;
+}
+
+.value-pill:hover {
+	background: var(--link-chip-bg-hover);
 }
 
 .value-pill[role="link"] {
@@ -2048,34 +2032,39 @@ body {
 	border-color: var(--vscode-focusBorder);
 }
 
-/* The remove button takes the place of the ring of a chip while the pointer or the focus is on it. */
+/*
+ * The remove button lies over the right end of a chip while the pointer or the focus is on it, on a
+ * fade of the hover colour, so the chip keeps its padding and never changes its width.
+ */
 .value-pill-remove {
 	position: absolute;
-	top: 50%;
-	left: calc(var(--chip-pad-start) + var(--ring-size) / 2 - 8px);
+	top: 0;
+	right: 0;
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	width: 16px;
-	height: 16px;
+	width: 24px;
+	height: 100%;
+	min-height: 24px;
 	padding: 0;
 	border: 0;
-	border-radius: var(--mentor-radius-md);
-	background: var(--form-tint);
-	color: var(--vscode-foreground);
+	border-radius: 0 8px 8px 0;
+	background: var(--link-chip-bg-hover);
+	box-shadow: -6px 0 6px var(--link-chip-bg-hover);
+	color: var(--link-chip-text);
 	opacity: 0;
-	transform: translateY(-50%);
 	cursor: pointer;
 }
 
 .value-pill:hover > .value-pill-remove,
-.value-pill:focus > .value-pill-remove {
+.value-pill:focus > .value-pill-remove,
+.value-pill-remove:focus-visible {
 	opacity: 1;
 }
 
-.value-pill:hover > .value-ring:has(+ .value-pill-label + .value-pill-remove),
-.value-pill:focus > .value-ring:has(+ .value-pill-label + .value-pill-remove) {
-	visibility: hidden;
+.value-pill-remove:hover {
+	background: var(--link-chip-remove-hover);
+	color: var(--vscode-foreground);
 }
 
 /* A blank node or a list of an edited statement, whole, with the button that removes it. */
