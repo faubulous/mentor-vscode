@@ -6,6 +6,8 @@ import { PredicateGroup, SubjectBlock } from '../statement-model';
 import { NewPropertyPlace } from './new-property-place';
 import { PropertyOrderWriter } from './property-order-writer';
 import { ValueOperations } from './value-operations';
+import { ValueListOperations } from './value-list-operations';
+import { StatementValue } from '../statement-value';
 import { StatementLocator } from '../statement-locator';
 import { SynthesisContext } from '../synthesis-context';
 import { TextEditSpec } from '@src/utilities/text-edits';
@@ -20,6 +22,11 @@ type SetPredicateOperation = Extract<EditOperation, { op: 'setPredicate' }>;
  * The `moveProperty` operation of the edit contract.
  */
 type MovePropertyOperation = Extract<EditOperation, { op: 'moveProperty' }>;
+
+/**
+ * The `moveValue` operation of the edit contract.
+ */
+type MoveValueOperation = Extract<EditOperation, { op: 'moveValue' }>;
 
 /**
  * Adds, renames and deletes the predicates of a subject.
@@ -158,6 +165,50 @@ export class PropertyOperations {
 	}
 
 	/**
+	 * Move a written value of a predicate before or after another: within their statement, by
+	 * writing the values of the predicate in the new order; out of a statement of its own, by moving
+	 * that statement, with the comments written above it, next to the statement of the other value.
+	 * @param operation The operation.
+	 * @returns The plan.
+	 * @throws {EditRejectionError} If a value is not written under the predicate, the moved value
+	 * shares its statement with others while the other value is written in another statement, the
+	 * statements are written in separate blocks, or comments stand between the values of one
+	 * statement.
+	 */
+	moveValue(operation: MoveValueOperation): EditPlan {
+		const { subject, predicate, anchor, target, placement } = operation;
+		const groups = this._groupsOf(subject, predicate);
+		const moved = groups.find(({ group }) => group.objects.some(object => object.start === anchor));
+		const other = groups.find(({ group }) => group.objects.some(object => object.start === target));
+
+		if (!moved || !other) {
+			throw new EditRejectionError({ kind: 'valueMoved' });
+		}
+
+		if (anchor === target) {
+			return createPlan({});
+		}
+
+		if (moved.group === other.group) {
+			return new ValueListOperations(this._context).setValues({ op: 'setValues', subject, predicate, values: _valuesMoved(groups.flatMap(({ group }) => group.objects.map(object => object.start)), anchor, target, placement) });
+		}
+
+		if (moved.group.objects.length > 1) {
+			throw new EditRejectionError({ kind: 'separateStatements' });
+		}
+
+		if (moved.block !== other.block) {
+			throw new EditRejectionError({ kind: 'separateBlocks' });
+		}
+
+		const order = moved.block.groups.filter(group => group !== moved.group);
+
+		order.splice(order.indexOf(other.group) + (placement === 'after' ? 1 : 0), 0, moved.group);
+
+		return createPlan({ edits: new PropertyOrderWriter(this._context, moved.block).write(order) });
+	}
+
+	/**
 	 * Find the one group of a predicate of a subject.
 	 * @param subject The subject.
 	 * @param predicate The predicate.
@@ -246,4 +297,20 @@ export class PropertyOperations {
 
 		return found;
 	}
+}
+
+/**
+ * The written values of a predicate with one of them moved before or after another.
+ * @param anchors The anchors of the values, in document order.
+ * @param anchor The anchor of the value that moves.
+ * @param target The anchor of the value it moves next to.
+ * @param placement Whether it goes before or after that value.
+ * @returns The values in their new order.
+ */
+function _valuesMoved(anchors: readonly number[], anchor: number, target: number, placement: 'before' | 'after'): StatementValue[] {
+	const others = anchors.filter(candidate => candidate !== anchor);
+
+	others.splice(others.indexOf(target) + (placement === 'after' ? 1 : 0), 0, anchor);
+
+	return others.map(candidate => ({ kind: 'existing', anchor: candidate }));
 }

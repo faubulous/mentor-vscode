@@ -185,7 +185,7 @@ export function LiteralField(props: LiteralFieldProps): React.JSX.Element {
  * Handle a key pressed in the text of a literal: Enter finishes the value, while Shift+Enter breaks
  * the line; Tab accepts the suggested datatype, where there is one; Backspace removes an empty
  * value; Escape goes to the field of a new value; ↑ and ↓ step a whole number by one, as a number
- * field does.
+ * field does, while with a modifier they are left to the commands of the form, such as Ctrl+↓.
  * @param event The event.
  * @param props The literal and its callbacks.
  */
@@ -213,8 +213,18 @@ function _handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>, props: Litera
 		event.preventDefault();
 		event.stopPropagation();
 		onLeave();
-	} else if (integer && (event.key === 'ArrowUp' || event.key === 'ArrowDown') && WHOLE_NUMBER.test(text)) {
+	} else if (integer && (event.key === 'ArrowUp' || event.key === 'ArrowDown') && !_hasModifier(event) && WHOLE_NUMBER.test(text)) {
 		event.preventDefault();
 		onInput((BigInt(text) + (event.key === 'ArrowUp' ? 1n : -1n)).toString());
 	}
+}
+
+/**
+ * Indicate whether a key is pressed with a modifier, which makes it a command of the form rather
+ * than a key of the field.
+ * @param event The key event.
+ * @returns `true` when Ctrl, Cmd, Alt or Shift is held.
+ */
+function _hasModifier(event: KeyboardEvent<HTMLElement>): boolean {
+	return event.ctrlKey || event.metaKey || event.altKey || event.shiftKey;
 }

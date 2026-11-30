@@ -91,28 +91,28 @@ describe('ResourceCardTitleBar', () => {
 		expect(screen.getByTitle('2 usages').textContent).toBe('2 usages');
 	});
 
-	it('leads a collapsed card with the kind chip, whose tooltip names every type, the label and the summary of the types', () => {
+	it('leads a collapsed card with the kind chip, whose tooltip names every type, the label and the types', () => {
 		const { container } = renderTitleBar(TREE, {}, false);
 		const bar = container.querySelector<HTMLElement>('.resource-card-title-bar')!;
 
-		expect(Array.from(bar.children).map(child => child.className.split(' ')[0])).toEqual(['icon-button', 'value-pill', 'resource-card-label', 'resource-card-summary', 'card-usage', 'resource-card-tools']);
+		expect(Array.from(bar.children).map(child => child.className.split(' ')[0])).toEqual(['icon-button', 'value-pill', 'resource-card-label', 'resource-card-types', 'card-usage', 'resource-card-tools']);
 		expect(bar.querySelector('.resource-card-kind-chip')?.getAttribute('title')).toBe('Tree, Plant');
-		expect(bar.querySelector('.resource-card-summary')?.textContent).toBe('Tree, Plant');
+		expect(bar.querySelector('.resource-card-types')?.textContent).toBe('Tree, Plant');
 		expect(screen.queryByRole('button', { name: /all nested/ })).toBeNull();
 	});
 
-	it('leads an expanded card with its label alone, without the kind chip and the summary', () => {
+	it('leads an expanded card with its label alone, without the kind chip and the types', () => {
 		const { container } = renderTitleBar();
 
 		expect(container.querySelector('.resource-card-kind-chip')).toBeNull();
 		expect(container.querySelector('.resource-card-label')?.textContent).toBe(TREE.label);
-		expect(container.querySelector('.resource-card-summary')?.textContent).toBe('');
+		expect(container.querySelector('.resource-card-types')?.textContent).toBe('');
 	});
 
 	it('expands a collapsed card on a click anywhere on its header but its buttons', async () => {
 		const { container, onToggle } = renderTitleBar(TREE, {}, false);
 
-		await userEvent.click(container.querySelector<HTMLElement>('.resource-card-summary')!);
+		await userEvent.click(container.querySelector<HTMLElement>('.resource-card-types')!);
 		await userEvent.click(screen.getByRole('button', { name: 'More actions' }));
 
 		expect(onToggle).toHaveBeenCalledTimes(1);

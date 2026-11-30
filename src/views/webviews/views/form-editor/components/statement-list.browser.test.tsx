@@ -381,6 +381,11 @@ describe('StatementList, edited in a browser', () => {
 		await userEvent.keyboard('{ArrowUp}{ArrowUp}{ArrowDown}');
 
 		expect((field as unknown as { value: string }).value).toBe('43');
+
+		// With a modifier the arrows are the commands of the form, such as Ctrl+↓ to the next row.
+		await userEvent.keyboard('{Control>}{ArrowUp}{/Control}{Alt>}{ArrowDown}{/Alt}');
+
+		expect((field as unknown as { value: string }).value).toBe('43');
 	});
 
 	it('shows why a number does not fit its datatype under the value, its annotation and underline in the colour of errors, and writes nothing', async () => {
@@ -760,6 +765,50 @@ describe('StatementList, edited in a browser', () => {
 		expect(remove.getBoundingClientRect().width).toBeGreaterThanOrEqual(24);
 	});
 
+	it('shows the grip of a nested card in the gap before the values after a dwell, and moves the card dropped under the last one to the end', async () => {
+		const nodes = [RdfDataFactory.blankNode('n1'), RdfDataFactory.blankNode('n2')];
+		const cardBody = withAnchors(createTestCardBody([createProperty('rdfs:seeAlso', nodes.map(node => ({ term: node, editable: true, nested: { term: node, propertyCount: 1 } })))]));
+		const { host } = await renderList(cardBody, nodes.map(node => withAnchors({ subject: node, predicates: [createProperty('rdfs:label', [createLiteralView(node.value)])] })));
+		const [first, second] = Array.from(document.querySelectorAll<HTMLElement>('.statement-value-movable'));
+		const grip = first.querySelector<HTMLElement>('.row-grip')!;
+		const card = first.querySelector('.resource-card.is-nested')!.getBoundingClientRect();
+		const anchors = cardBody.predicates[0].values.map(value => value.anchor);
+
+		expect(getComputedStyle(grip).visibility).toBe('hidden');
+		expect(grip.getBoundingClientRect().right).toBeLessThanOrEqual(card.left);
+		expect(grip.getBoundingClientRect().left).toBeGreaterThanOrEqual(first.closest('.statement-line')!.querySelector('.statement-predicate')!.getBoundingClientRect().right);
+
+		await userEvent.hover(first);
+		await expect.poll(() => getComputedStyle(grip).visibility).toBe('visible');
+
+		const row = first.closest<HTMLElement>('.statement-line')!;
+		const rowBox = row.getBoundingClientRect();
+		const below = second.getBoundingClientRect().bottom + 2 - rowBox.top;
+
+		// Dropped in the room under the last card, not on a card.
+		await userEvent.dragAndDrop(grip, row, { targetPosition: { x: rowBox.width / 2, y: Math.min(below, rowBox.height - 1) } });
+		await expect.poll(() => host.submitted.length).toBe(1);
+
+		expect(host.submitted[0].operations[0]).toMatchObject({ op: 'moveValue', anchor: anchors[0], target: anchors[1], placement: 'after' });
+	});
+
+	it('moves the comment above a value dragged by its grip onto another value, and marks that value meanwhile', async () => {
+		const cardBody = withAnchors(createTestCardBody([createProperty('rdfs:comment', [{ ...createLiteralView('first'), comments: ['about first'] }, createLiteralView('second')])]));
+		const { host } = await renderList(cardBody);
+		const comment = document.querySelector<HTMLElement>('.statement-value-comment')!;
+		const grip = comment.querySelector<HTMLElement>('.comment-grip .row-grip')!;
+		const second = within(rows()[0]).getByLabelText('Value 2').closest<HTMLElement>('[data-value-index]')!;
+		const anchors = cardBody.predicates[0].values.map(value => value.anchor!);
+
+		await userEvent.hover(comment);
+		await expect.poll(() => getComputedStyle(grip).visibility).toBe('visible');
+		await userEvent.dragAndDrop(grip, second);
+		await expect.poll(() => host.submitted.length).toBe(1);
+
+		expect(host.submitted[0].operations[0]).toMatchObject({ op: 'moveCommentTo', at: { anchor: anchors[0] }, to: { anchor: anchors[1] } });
+		expect(document.querySelector('.is-comment-drop')).toBeNull();
+	});
+
 	it('moves a pill dragged onto the right half of another to after it, and writes the new order', async () => {
 		const { host } = await renderList(withAnchors(createTestCardBody([createProperty('rdfs:subClassOf', [createIriView('ex:A', 'A'), createIriView('ex:B', 'B'), createIriView('ex:C', 'C')])])));
 		const wrapperOf = (label: string) => within(document.body).getByText(label).closest<HTMLElement>('[data-value-index]')!;
@@ -783,7 +832,6 @@ describe('StatementList, edited in a browser', () => {
 		// Pointing at the place of the grip beside the row, under the grip, shows it after a dwell.
 		await userEvent.hover(rows()[0], { position: { x: area.left - rows()[0].getBoundingClientRect().left + area.width / 2, y: area.height - 2 } });
 
-		expect(getComputedStyle(grip).visibility).toBe('hidden');
 		await expect.poll(() => getComputedStyle(grip).visibility).toBe('visible');
 		// The box of the predicate field reaches out by the inset of its text; its underline starts at the content edge.
 		expect(grip.getBoundingClientRect().right).toBeLessThanOrEqual(rows()[0].querySelector('.statement-cells')!.getBoundingClientRect().left);

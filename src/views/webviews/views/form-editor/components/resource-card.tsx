@@ -86,7 +86,7 @@ type CardFocusRequest = 'chevron' | 'body';
  * One resource of the document as a card of the list, led by its header, which stays in view while
  * the card scrolls, and while it is expanded ended by its footer with the IRI, which stays in view at
  * the bottom. Collapsed, the header is the clickable area: the icon of the kind of
- * the resource, the label and a summary of its types and properties of resources; the properties
+ * the resource, the label and the names of its types; the properties
  * pinned for the types of the resource, or its description, follow as fields in the order the
  * document writes them, which open the card at their property. Expanded, the card is its
  * statements, led by the label row, whose rows pin their properties, and ended by the Add property
@@ -202,7 +202,7 @@ export function ResourceCard({ cardHeader, dataService, expanded, writing = fals
 
 	return (
 		<article ref={cardRef} onContextMenu={menu.openOnContextMenu} className={`resource-card${expanded ? ' is-expanded' : ''}${marked ? ' is-current' : ''}`} data-resource-id={termToString(cardHeader.subject)}>
-			<ResourceCardTitleBar cardHeader={cardHeader} cardBody={cardBody} expanded={expanded} nestedCollapsed={nestedCollapse.collapsed} onToggle={toggle} onToggleNested={toggleNested} actions={{ ...placeActions, onAddProperty: addProperty }} menu={menu} />
+			<ResourceCardTitleBar cardHeader={cardHeader} expanded={expanded} nestedCollapsed={nestedCollapse.collapsed} onToggle={toggle} onToggleNested={toggleNested} actions={{ ...placeActions, onAddProperty: addProperty }} menu={menu} />
 			{showsPins && cardBody && <PinnedPropertiesList cardBody={cardBody} pins={pins.pins} onOpen={openAt} />}
 			{!expanded && cardHeader.description && !(showsPins && cardBody) && <div className="resource-card-description"><HighlightedText text={cardHeader.description} query={filterText} /></div>}
 			{showsStatements && (

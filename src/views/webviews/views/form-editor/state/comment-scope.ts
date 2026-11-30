@@ -1,4 +1,5 @@
 import { BlankNode, NamedNode } from '@rdfjs/types';
+import type { ValueCommentMoves } from '../hooks/use-value-comment-moves';
 
 /**
  * The comment asked for in a row, as Ctrl+/ asks for it: the one above its property, or the one
@@ -45,4 +46,11 @@ export interface CommentScope {
 	 * Called when the comment asked for is left.
 	 */
 	onDraftDone?: () => void;
+
+	/**
+	 * How the comment above a value moves to another value of the row, where it does.
+	 * @param anchor The anchor of the value.
+	 * @returns How it moves, or `undefined` where it does not.
+	 */
+	commentMoves?: (anchor: number) => ValueCommentMoves | undefined;
 }

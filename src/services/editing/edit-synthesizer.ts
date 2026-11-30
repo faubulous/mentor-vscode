@@ -94,6 +94,8 @@ export class EditSynthesizer {
 				return new PropertyOperations(context).setPredicate(operation);
 			case 'moveProperty':
 				return new PropertyOperations(context).moveProperty(operation);
+			case 'moveValue':
+				return new PropertyOperations(context).moveValue(operation);
 			case 'removeResource':
 				return new ResourceOperations(context).removeResource(operation);
 			case 'addResource':
@@ -102,6 +104,8 @@ export class EditSynthesizer {
 				return new CommentOperations(context).setComment(operation);
 			case 'addComment':
 				return new CommentOperations(context).addComment(operation);
+			case 'moveCommentTo':
+				return new CommentOperations(context).moveCommentTo(operation);
 			case 'moveResource':
 				return new BlockMoveOperations(context).moveResource(operation);
 			case 'moveComment':

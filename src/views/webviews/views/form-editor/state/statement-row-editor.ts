@@ -35,6 +35,11 @@ interface QueuedWrites {
 	 * Where the property is to be written among the properties of the subject.
 	 */
 	move?: PropertyPosition;
+
+	/**
+	 * A written value to be written before or after another written value of the row.
+	 */
+	valueMove?: { anchor: number; target: number; placement: 'before' | 'after' };
 }
 
 /**
@@ -183,7 +188,7 @@ export class StatementRowEditor implements EditWriter {
 	}
 
 	get wantsToWrite(): boolean {
-		return this._writes.predicate || this._writes.values || this._writes.move !== undefined;
+		return this._writes.predicate || this._writes.values || this._writes.move !== undefined || this._writes.valueMove !== undefined;
 	}
 
 	/**
@@ -461,6 +466,31 @@ export class StatementRowEditor implements EditWriter {
 	}
 
 	/**
+	 * Move a value before or after another, as dragging the grip of a nested card or moving it by the
+	 * keyboard does. Two values the document writes move in the document, a value with the statement
+	 * of its own it is written in; the comments above it go with it. Any other move changes the order
+	 * of the values of the row and writes them.
+	 * @param index The index of the value.
+	 * @param target The index of the value it moves next to.
+	 * @param placement Whether it goes before or after that value.
+	 */
+	moveValueNextTo(index: number, target: number, placement: 'before' | 'after'): void {
+		const anchor = _writtenAnchorOf(this._state.draft.values[index]);
+		const targetAnchor = _writtenAnchorOf(this._state.draft.values[target]);
+
+		if (anchor !== undefined && targetAnchor !== undefined && !this.isNew) {
+			this._writes.valueMove = { anchor, target: targetAnchor, placement };
+			this._editing.requestWrite(this);
+
+			return;
+		}
+
+		const after = placement === 'before' ? target : target + 1;
+
+		this.moveValue(index, after > index ? after - 1 : after);
+	}
+
+	/**
 	 * Write the property of the row before or after the property of another row, as dragging the
 	 * grip of the row or moving it by the keyboard does.
 	 * @param move The place.
@@ -596,6 +626,11 @@ export class StatementRowEditor implements EditWriter {
 		if (!operation && this._writes.move) {
 			operation = this._moveEdit(this._writes.move);
 			this._writes.move = undefined;
+		}
+
+		if (!operation && this._writes.valueMove) {
+			operation = this._valueMoveEdit(this._writes.valueMove);
+			this._writes.valueMove = undefined;
 		}
 
 		if (!operation) {
@@ -737,6 +772,17 @@ export class StatementRowEditor implements EditWriter {
 		const predicate = this._state.stored.predicate;
 
 		return predicate ? { op: 'moveProperty', subject: this._data.subject, predicate, ...move } : undefined;
+	}
+
+	/**
+	 * Build the edit that moves a written value next to another.
+	 * @param move The anchors of the two values and the side.
+	 * @returns The operation, or `undefined` while the row names no stored predicate.
+	 */
+	private _valueMoveEdit(move: NonNullable<QueuedWrites['valueMove']>): EditOperation | undefined {
+		const predicate = this._state.stored.predicate;
+
+		return predicate ? { op: 'moveValue', subject: this._data.subject, predicate, ...move } : undefined;
 	}
 
 	/**
@@ -903,4 +949,13 @@ function _withUnfittingLiteralsReverted(draft: StatementDraft): StatementDraft {
 	});
 
 	return new StatementDraft(draft.predicate, values);
+}
+
+/**
+ * The anchor of a value the document writes.
+ * @param value The value, if any.
+ * @returns The anchor, or `undefined` for a value that is not written, or has none.
+ */
+function _writtenAnchorOf(value: RowValue | undefined): number | undefined {
+	return value?.kind === 'written' ? value.view.anchor : undefined;
 }

@@ -1,10 +1,13 @@
 import { FocusEvent, KeyboardEvent, MouseEvent, ReactNode, useEffect, useRef, useState } from 'react';
+import { NamedNode } from '@rdfjs/types';
 import { RDF } from '@faubulous/mentor-rdf/ontologies';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { ScopeKey } from '@src/utilities/config-scope';
 import { NamespaceData, PredicateData, TermData, TermSearchTargetType } from '../form-editor-model';
 import { MenuControl, useMenu } from '../hooks/use-menu';
 import { useFormEditorCommand } from '../hooks/use-form-editor-command';
+import { useValueReorder } from '../hooks/use-value-reorder';
+import { useValueCommentMoves } from '../hooks/use-value-comment-moves';
 import { FormEditorCommand } from '../form-editor-command';
 import { RowReorder } from '../hooks/use-row-reorder';
 import { usePredicateRange } from '../hooks/use-predicate-range';
@@ -245,6 +248,12 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 	const addLink = edited && !addingValue && !folded ? _addLinkOf(edited, header, literals.length, resources.length, wholes.length) : undefined;
 	// The label row is the title of its card: it offers the input of a new value only while the
 	// resource has no label, and the label of another language comes through the language picker.
+	const commentMoving = useValueCommentMoves(rowRef, {
+		subject: context.visited[context.visited.length - 1],
+		predicate: _predicateIriOf(predicateView),
+		version: context.dataService.version,
+		values: _anchoredValuesOf([...literals, ...resources, ...wholes])
+	}, edited !== undefined && !header);
 	const scope: CommentScope = {
 		subject: context.visited[context.visited.length - 1],
 		card: context.visited[0],
@@ -252,13 +261,15 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 		version: context.dataService.version,
 		draft: draftComment,
 		onDraft: edited ? setDraftComment : undefined,
-		onDraftDone: () => setDraftComment(undefined)
+		onDraftDone: () => setDraftComment(undefined),
+		commentMoves: commentMoving.movesOf
 	};
 	const titled = header?.kind === 'label' && literals.length > 0;
 	// The inferred resources of an edited row stand in its box, after the resources it edits.
 	const boxed = edited !== undefined && !(folded && resources.length === 0) && !addLink && !titled;
 	const inferredResources = inferred.filter(entry => _kindOf(entry.view) === 'resource');
 	const propertyComment = property && _propertyCommentOf(property, scope);
+	const { reorderOf: valueReorder, rowDrop: valueDrop } = useValueReorder(wholes.map(entry => entry.index), edited && !header ? editor : undefined, rowRef);
 
 	// A literal just started takes the focus once it is shown.
 	useEffect(() => {
@@ -331,6 +342,7 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 	} : undefined);
 
 	const rowMenu = header ? null : _rowMenuOf(predicateView, label, cardPins, pinScopes, edited, menu, menuActions);
+	const pinScope = header ? undefined : _pinScopeOf(predicateView, cardPins, edited);
 
 	// A click on what is no field of the row puts the focus into its values.
 	const handleClick = (event: MouseEvent<HTMLElement>): void => {
@@ -363,9 +375,11 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 			onBlur={edited ? handleBlur : undefined}
 			onClick={handleClick}
 			onContextMenu={rowMenu ? menu.openOnContextMenu : undefined}
+			{...(valueDrop.onDragOver ? valueDrop : commentMoving.rowDrop)}
 		>
 			{propertyComment && <CommentLine className="statement-property-comment">{propertyComment}</CommentLine>}
 			<span className="row-gutter is-start">
+				{pinScope && <vscode-icon className="row-pin" name={pinScope === 'workspace' ? 'pinned' : 'pin'} size={13} title={pinScope === 'workspace' ? 'Pinned for everyone' : 'Pinned for you'}></vscode-icon>}
 				{reorder?.grip && <RowGrip label={label} {...reorder.grip} />}
 				{header?.kind === 'type' && _chevron(header)}
 			</span>
@@ -385,7 +399,7 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 				<span className="statement-values">
 					{literals.map(entry => <StatementValueCell key={entry.index} {...entry} edited={edited} comment={_commentOf(entry.value, entry.view, entry.index, scope)} scope={scope} {...context} />)}
 					{boxed && edited ? _resourceBox(edited, resources, { header: header?.kind, autoFocus: addingValue, label, inferred: inferredResources.map(entry => entry.view), scope }) : !edited || (folded && resources.length === 0) ? _resourcePills(resources, context, scope) : undefined}
-					{wholes.map(entry => <StatementValueCell key={entry.index} {...entry} edited={edited} comment={_commentOf(entry.value, entry.view, entry.index, scope)} scope={scope} {...context} />)}
+					{wholes.map(entry => <StatementValueCell key={_wholeKeyOf(entry)} {...entry} edited={edited} comment={_commentOf(entry.value, entry.view, entry.index, scope)} scope={scope} reorder={valueReorder(entry.index)} {...context} />)}
 					{inferred.length > 0 && _inferredValuesOf(boxed ? inferred.filter(entry => _kindOf(entry.view) !== 'resource') : inferred, context, scope)}
 					{addLink && <button type="button" className="add-link statement-value-add" onClick={() => setAddingValue(true)}>{addLink}</button>}
 					{header?.kind === 'type' && header.collapsed && _collapsedSummaryOf(header)}
@@ -444,8 +458,7 @@ function _rowMenuOf(predicateView: TermData | undefined, label: string, cardPins
 		return null;
 	}
 
-	const pinnable = onPin !== undefined && predicate.value !== RDF.type;
-	const scope = cardPins.pins.find(pin => pin.predicate.equals(predicate))?.scope;
+	const pinnable = onPin !== undefined && _isPinnable(predicate, cardPins);
 
 	// A row that only reads and pins nothing would have a menu of dimmed items only.
 	if (!edited && !pinnable) {
@@ -455,13 +468,41 @@ function _rowMenuOf(predicateView: TermData | undefined, label: string, cardPins
 	return (
 		<RowMenu
 			label={label}
-			scope={pinnable ? scope : undefined}
+			scope={_pinScopeOf(predicateView, cardPins, edited)}
 			pinScopes={pinScopes}
 			onPin={pinnable ? next => onPin(predicate, next) : undefined}
 			actions={actions}
 			control={menu}
 		/>
 	);
+}
+
+/**
+ * Who the predicate of a row is pinned for, where the card can pin it: a predicate other than the
+ * type, in a row that is not a new statement.
+ * @param predicateView The predicate of the row, once it names one.
+ * @param cardPins The pins of the card.
+ * @param edited The row, where it is edited.
+ * @returns The scope of the pin, or `undefined` where the predicate is not pinned.
+ */
+function _pinScopeOf(predicateView: TermData | undefined, cardPins: PinnedProperties, edited: EditedRow | undefined): ScopeKey | undefined {
+	const predicate = predicateView?.term;
+
+	if (predicate?.termType !== 'NamedNode' || edited?.editor.isNew || !_isPinnable(predicate, cardPins)) {
+		return undefined;
+	}
+
+	return cardPins.pins.find(pin => pin.predicate.equals(predicate))?.scope;
+}
+
+/**
+ * Whether the card can pin a predicate: any but the type, where the card pins at all.
+ * @param predicate The predicate.
+ * @param cardPins The pins of the card.
+ * @returns `true` where it can.
+ */
+function _isPinnable(predicate: NamedNode, cardPins: PinnedProperties): boolean {
+	return cardPins.onPin !== undefined && predicate.value !== RDF.type;
 }
 
 /**
@@ -528,6 +569,11 @@ function _runRowCommand(command: FormEditorCommand, target: Element, context: Ro
 			return actions.onRename !== undefined;
 		case 'moveUp':
 		case 'moveDown':
+			// The header of a nested card leaves the move to the card, which moves among the values.
+			if (header?.kind === 'type') {
+				return false;
+			}
+
 			(command === 'moveUp' ? actions.onMoveUp : actions.onMoveDown)?.();
 			return true;
 		case 'openMenu':
@@ -922,6 +968,8 @@ function _commentOf(value: RowValue, view: TermData, index: number, scope: Comme
 		return undefined;
 	}
 
+	const moves = view.anchor !== undefined ? scope.commentMoves?.(view.anchor) : undefined;
+
 	return (
 		<CommentField
 			className="statement-comment statement-value-comment"
@@ -933,6 +981,9 @@ function _commentOf(value: RowValue, view: TermData, index: number, scope: Comme
 			version={version}
 			autoFocus={asked}
 			onLeave={asked ? onDraftDone : undefined}
+			onMoveUp={moves?.onMoveUp}
+			onMoveDown={moves?.onMoveDown}
+			grip={moves?.grip}
 		/>
 	);
 }
@@ -1079,4 +1130,23 @@ function _editedPredicateView(editor: StatementRowEditor, state: StatementRowSta
 	const view = services.resolver.viewOf(RdfDataFactory.namedNode(state.draft.predicate));
 
 	return view.label ? view : { ...view, label: editor.labelOfPicked(state.draft.predicate) };
+}
+
+/**
+ * The key of a value that stands whole in its row: a blank node by its identifier, so its card stays
+ * the same element as it moves among the values, anything else by its index.
+ * @param entry The value.
+ * @returns The key.
+ */
+function _wholeKeyOf(entry: ShownValue): string {
+	return entry.view.term.termType === 'BlankNode' ? `node-${entry.view.term.value}` : `value-${entry.index}`;
+}
+
+/**
+ * The values of a row the document writes, with their anchors, in the order the row shows them.
+ * @param values The values shown.
+ * @returns The index and the anchor of each.
+ */
+function _anchoredValuesOf(values: readonly ShownValue[]): { index: number; anchor: number }[] {
+	return values.flatMap(({ value, view, index }) => value.kind === 'written' && view.anchor !== undefined ? [{ index, anchor: view.anchor }] : []);
 }

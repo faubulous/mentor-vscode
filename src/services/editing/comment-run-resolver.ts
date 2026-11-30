@@ -1,4 +1,4 @@
-import { IToken } from '@faubulous/mentor-rdf-parsers';
+import { IToken, QuadContext } from '@faubulous/mentor-rdf-parsers';
 import { BlankNode, NamedNode } from '@rdfjs/types';
 import { CommentAttribution } from '@src/services/resource/comment-attribution';
 import { indentBefore, lineStartOffset, nextLineStartOffset } from '@src/utilities/string';
@@ -92,7 +92,9 @@ export class CommentRunResolver {
 				const quad = this._found(this._context.input.quadContexts.find(candidate =>
 					candidate.subject.equals(anchor.subject) && candidate.predicate.value === anchor.predicate && candidate.objectToken.startOffset === anchor.anchor));
 
-				return this._runOf(attribution.valueComments(anchor.subject, anchor.predicate, anchor.anchor), quad.objectToken, () => this._indentOf(anchor.subject, anchor.anchor, true));
+				const target = this._introducesValue(attribution, quad) ? quad.predicateToken : quad.objectToken;
+
+				return this._runOf(attribution.valueComments(anchor.subject, anchor.predicate, anchor.anchor), target, () => this._indentOf(anchor.subject, target.startOffset, target === quad.objectToken));
 			}
 			case 'end':
 				return this._endRun(anchor.subject);
@@ -169,6 +171,28 @@ export class CommentRunResolver {
 	 */
 	private _runOf(comments: readonly IToken[], target: IToken, indentOf: () => string): CommentRun {
 		return comments.length > 0 ? this._existingRun(comments) : this._runAbove(target, indentOf);
+	}
+
+	/**
+	 * Indicate whether the comments above the predicate of a statement are those of its value, by
+	 * the rules of {@link CommentAttribution}: the value is the first of its statement, and the
+	 * statement is neither the first of the resource nor the first of a property whose value is no
+	 * blank node. A new comment of such a value is written above the predicate, where it reads back
+	 * as the comment of the value.
+	 * @param attribution Gives the first statements of the resources and the properties.
+	 * @param quad The statement of the value.
+	 * @returns `true` where the comments above the predicate are the value's.
+	 */
+	private _introducesValue(attribution: CommentAttribution, quad: QuadContext): boolean {
+		const { tokens } = this._context.model;
+		const index = tokens.findIndex(token => token.startOffset === quad.objectToken.startOffset);
+		const subject = quad.subject as NamedNode | BlankNode;
+
+		if (index < 0 || tokens[previousNonCommentTokenIndex(tokens, index)]?.startOffset !== quad.predicateToken.startOffset || attribution.firstStatementOf(subject) === quad) {
+			return false;
+		}
+
+		return quad.object.termType === 'BlankNode' || attribution.firstStatementOfProperty(subject, quad.predicate.value) !== quad;
 	}
 
 	/**

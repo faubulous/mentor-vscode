@@ -75,3 +75,50 @@ describe('PropertyOperations.moveProperty', () => {
 		expect(move(lines, 'a', 'before', 'z')).toBe('rejected:predicateGone');
 	});
 });
+
+describe('PropertyOperations.moveValue', () => {
+	/**
+	 * Move the value of `ex:p` of `ex:s` written where one text stands next to the one where another
+	 * stands.
+	 * @param body The statements of the document.
+	 * @param value Text the value that moves starts with.
+	 * @param placement Whether it moves before or after the other value.
+	 * @param target Text the other value starts with.
+	 * @returns The edited body, or the rejection.
+	 */
+	function moveValue(body: string, value: string, placement: 'before' | 'after', target: string): string {
+		const text = createSynthesisInput(body).text;
+
+		return synthesizeEdit(body, [{ op: 'moveValue', subject, predicate: `${EX}p`, anchor: text.indexOf(value), target: text.indexOf(target), placement }]);
+	}
+
+	const statements = `ex:s ex:a 1 ;\n\n    # first\n    ex:p [ ex:n 1 ] ;\n\n    # second\n    ex:p [ ex:n 2 ] .\n`;
+
+	it('moves a value written in a statement of its own with the statement and the comments above it', () => {
+		expect(moveValue(statements, '[ ex:n 2', 'before', '[ ex:n 1')).toBe(`ex:s ex:a 1 ;\n\n    # second\n    ex:p [ ex:n 2 ] ;\n\n    # first\n    ex:p [ ex:n 1 ] .\n`);
+		expect(moveValue(statements, '[ ex:n 1', 'after', '[ ex:n 2')).toBe(`ex:s ex:a 1 ;\n\n    # second\n    ex:p [ ex:n 2 ] ;\n\n    # first\n    ex:p [ ex:n 1 ] .\n`);
+	});
+
+	it('changes the order of the values of one statement', () => {
+		expect(moveValue(`ex:s ex:p ex:x, ex:y, ex:z .\n`, 'ex:z', 'before', 'ex:x')).toBe(`ex:s ex:p ex:z, ex:x, ex:y .\n`);
+	});
+
+	it('refuses to move a value out of a statement it shares with others', () => {
+		expect(moveValue(`ex:s ex:p ex:x, ex:y ;\n    ex:p ex:z .\n`, 'ex:x', 'after', 'ex:z')).toBe('rejected:separateStatements');
+	});
+
+	it('moves the values of one statement with the comments above them', () => {
+		const commented = `ex:s ex:p\n        # about x\n        ex:x,\n        # about y\n        ex:y,\n        ex:z .\n`;
+
+		expect(moveValue(commented, 'ex:y', 'before', 'ex:x')).toBe(`ex:s ex:p\n        # about y\n        ex:y,\n        # about x\n        ex:x,\n        ex:z .\n`);
+		expect(moveValue(commented, 'ex:z', 'before', 'ex:x')).toBe(`ex:s ex:p\n        ex:z,\n        # about x\n        ex:x,\n        # about y\n        ex:y .\n`);
+	});
+
+	it('breaks the line after the predicate for a value whose comment comes first, and writes the values one per line', () => {
+		expect(moveValue(`ex:s ex:p ex:x,\n    # about y\n    ex:y .\n`, 'ex:y', 'before', 'ex:x')).toBe(`ex:s ex:p\n    # about y\n    ex:y,\n    ex:x .\n`);
+	});
+
+	it('refuses to reorder values with a comment at the end of the line of a value that is not the last', () => {
+		expect(moveValue(`ex:s ex:p ex:x, # after x\n    ex:y .\n`, 'ex:y', 'before', 'ex:x')).toBe('rejected:commentsBetweenValues');
+	});
+});

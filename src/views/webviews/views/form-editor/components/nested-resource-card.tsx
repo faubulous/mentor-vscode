@@ -68,8 +68,9 @@ export function NestedResourceCard({ nested, dataService, depth, visited, action
 	const menu = useMenu();
 	const cardRef = useRef<HTMLDivElement>(null);
 
-	// Remove removes the node, Add comment above opens the comment above it, and Open menu opens its
-	// menu, while the focus is in the header of its card or in no row of it; a row acts on itself.
+	// Remove removes the node, Add comment above opens the comment above it, the moves move it among
+	// the values of its row and Open menu opens its menu, while the focus is in the header of its
+	// card or in no row of it; a row acts on itself.
 	useFormEditorCommand(cardRef, actions ? (command, target) => {
 		if (!_isOwnHeader(target, cardRef.current)) {
 			return false;
@@ -88,6 +89,12 @@ export function NestedResourceCard({ nested, dataService, depth, visited, action
 				return true;
 			case 'openMenu':
 				menu.openAtButton();
+				return true;
+			case 'moveUp':
+				actions.onMoveUp?.();
+				return true;
+			case 'moveDown':
+				actions.onMoveDown?.();
 				return true;
 			default:
 				return false;
