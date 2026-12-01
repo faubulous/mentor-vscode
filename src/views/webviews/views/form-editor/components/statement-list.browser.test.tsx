@@ -7,6 +7,7 @@ import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-dat
 import { createResourceListItem } from '@src/utilities/mocks/resource-list-item-fixtures';
 import { EXAMPLE_NAMESPACE, TEST_NAMESPACES, TEST_SUBJECT, createIriView, createListView, createLiteralView, createProperty, createSampleCardBody, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
 import { createTermOption, createTermSearchStub } from '@src/utilities/mocks/term-search-fixtures';
+import { runCommand } from '@src/utilities/mocks/webview-test-utils';
 import { ResourceCardBodyData } from '../form-editor-model';
 import { ITermSearchService } from '../services/term-search-service.interface';
 import { EditingController } from '../state/editing-controller';
@@ -230,7 +231,7 @@ describe('StatementList, edited in a browser', () => {
 		expect((input as unknown as { value: string }).value).toBe('x');
 	});
 
-	it('changes the language of a literal with the annotation picker, which opens on its Language tab under the value with the language highlighted', async () => {
+	it('changes the language of a literal with the annotation picker, which opens on its Language tab with the language highlighted', async () => {
 		const { host } = await renderList();
 		const field = within(rows()[0]).getByLabelText('Value 1');
 
@@ -243,9 +244,6 @@ describe('StatementList, edited in a browser', () => {
 		expect(activeCodeOf(rows()[0])).toBe('en');
 		expect(document.activeElement).toBe(within(picker).getByRole('combobox', { name: 'Search languages' }));
 		expect(document.activeElement?.getAttribute('aria-activedescendant')).toBe(within(picker).getByRole('option', { selected: true }).id);
-		// Under the value, from its start.
-		expect(picker.getBoundingClientRect().top).toBeGreaterThanOrEqual(field.getBoundingClientRect().bottom);
-		expect(Math.round(picker.getBoundingClientRect().left)).toBe(Math.round(field.closest('.literal-field-box')!.getBoundingClientRect().left));
 
 		await userEvent.click(within(picker).getByRole('option', { name: /^de,/ }));
 
@@ -290,9 +288,12 @@ describe('StatementList, edited in a browser', () => {
 		await renderList();
 
 		const field = within(rows()[0]).getByLabelText('Value 1');
-		const annotation = within(rows()[0]).getByRole('button', { name: 'Language en, change' });
 
 		await userEvent.click(field);
+
+		// With the focus, the annotation stands on the subline.
+		const annotation = within(rows()[0]).getByRole('button', { name: 'Language en, change' });
+
 		await userEvent.click(annotation);
 		await userEvent.keyboard('{Escape}');
 
@@ -301,6 +302,23 @@ describe('StatementList, edited in a browser', () => {
 
 		await userEvent.click(annotation);
 		await userEvent.click(annotation);
+
+		expect(rows()[0].querySelector('.literal-annotation-picker')).toBeNull();
+		expect(document.activeElement).toBe(field);
+	});
+
+	it('opens the annotation picker of a literal by its command, Ctrl+., and closes it by the command again, the focus going back to the value', async () => {
+		await renderList();
+
+		const field = within(rows()[0]).getByLabelText('Value 1');
+
+		await userEvent.click(field);
+		await runCommand('openAnnotationPicker');
+
+		expect(rows()[0].querySelector('.literal-annotation-picker')).not.toBeNull();
+		expect(document.activeElement?.closest('.literal-annotation-picker')).not.toBeNull();
+
+		await runCommand('openAnnotationPicker');
 
 		expect(rows()[0].querySelector('.literal-annotation-picker')).toBeNull();
 		expect(document.activeElement).toBe(field);
@@ -399,7 +417,8 @@ describe('StatementList, edited in a browser', () => {
 		const field = within(rows()[0]).getByLabelText('Value 1');
 
 		await userEvent.click(field);
-		await userEvent.keyboard('{End}.5{Enter}');
+		await userEvent.keyboard('{End}.5');
+		await runCommand('insertPropertyBelow');
 
 		const problem = within(rows()[0]).getByText('Not a valid integer — expected 42');
 		const annotation = within(rows()[0]).getByRole('button', { name: 'Datatype integer, change' });
@@ -411,7 +430,7 @@ describe('StatementList, edited in a browser', () => {
 		expect(host.submitted).toEqual([]);
 	});
 
-	it('puts the annotation of a literal after its last character, wrapping with the text, and shows a plain string as string only while it has the focus', async () => {
+	it('puts the annotation of a literal after its last character at rest, wrapping with the text, and shows a plain string as string only while it has the focus', async () => {
 		const text = Array.from({ length: 12 }, (_, index) => `word${index}`).join(' ');
 		const cardBody = withAnchors(createTestCardBody([createProperty('rdfs:comment', [{ term: RdfDataFactory.literal(text, 'en'), editable: true }]), createProperty('rdfs:label', [createLiteralView('Short')])]));
 
@@ -424,31 +443,88 @@ describe('StatementList, edited in a browser', () => {
 		// The text takes two lines of text, single spaced, and the annotation stands on the second one.
 		expect(Math.round(field.getBoundingClientRect().height)).toBe(2 * TEXT_LINE);
 		expect(annotation.getBoundingClientRect().top).toBeGreaterThan(field.getBoundingClientRect().top + 20);
-		expect(annotation.title).toBe('Language: English');
+		expect(annotation.title).toMatch(/^Language: English \((Ctrl\+\.|⌘\.)\)$/);
 		expect(within(rows()[1]).queryByRole('button', { name: 'Datatype string, change' })).toBeNull();
 
 		await userEvent.click(plain);
 
-		const plainTag = within(rows()[1]).getByRole('button', { name: 'Datatype string, change' });
-
-		// After the text of the short value, on its line.
-		expect(plainTag.getBoundingClientRect().left).toBeLessThan(plain.getBoundingClientRect().left + 120);
-		expect(Math.abs(plainTag.getBoundingClientRect().top - plain.getBoundingClientRect().top)).toBeLessThan(12);
+		expect(within(rows()[1]).getByRole('button', { name: 'Datatype string, change' })).toBeTruthy();
 	});
 
-	it('goes on to the field of a new value with Enter, breaks the line with Shift+Enter, and removes an emptied value with Backspace', async () => {
+	it('puts the annotation of a focused literal at the bottom right of its field, moving nothing, and opens the picker from the annotation, ending where it ends', async () => {
+		const cardBody = withAnchors(createTestCardBody([createProperty('rdfs:comment', [{ term: RdfDataFactory.literal('Short', 'en'), editable: true }])]));
+
+		await renderList(cardBody, [], RESOURCES, 600);
+
+		const field = within(rows()[0]).getByLabelText('Value 1');
+		const heightAtRest = rows()[0].getBoundingClientRect().height;
+
+		await userEvent.click(field);
+
+		const annotation = within(rows()[0]).getByRole('button', { name: 'Language en, change' });
+		const annotationBox = annotation.getBoundingClientRect();
+		const fieldBox = field.getBoundingClientRect();
+
+		expect(annotationBox.right).toBeCloseTo(fieldBox.right, 0);
+		expect(annotationBox.top).toBeGreaterThanOrEqual(fieldBox.top);
+		expect(annotationBox.bottom).toBeLessThanOrEqual(fieldBox.bottom);
+		expect(rows()[0].getBoundingClientRect().height).toBe(heightAtRest);
+
+		await userEvent.click(annotation);
+
+		const pickerBox = rows()[0].querySelector<HTMLElement>('.literal-annotation-picker')!.getBoundingClientRect();
+
+		// Above the annotation, or under it where there is no room above, as near the top of the page here.
+		expect(pickerBox.right).toBeCloseTo(annotationBox.right, 0);
+		expect(pickerBox.bottom <= annotationBox.top || pickerBox.top >= annotationBox.bottom).toBe(true);
+	});
+
+	it('puts the annotation of a focused literal on a line of its own under the text where the last line leaves no room for it', async () => {
+		const cardBody = withAnchors(createTestCardBody([createProperty('rdfs:comment', [{ term: RdfDataFactory.literal('x', 'en'), editable: true }])]));
+
+		await renderList(cardBody, [], RESOURCES, 600);
+
+		const field = within(rows()[0]).getByLabelText('Value 1') as HTMLTextAreaElement;
+		const copy = rows()[0].querySelector<HTMLElement>('.auto-size-copy')!;
+
+		await userEvent.click(field);
+
+		const annotation = within(rows()[0]).getByRole('button', { name: 'Language en, change' });
+		const lineHeight = field.getBoundingClientRect().height;
+
+		// Type on the one line of text until the annotation has no room left beside it.
+		while (annotation.getBoundingClientRect().top < field.getBoundingClientRect().top + lineHeight / 2 && field.value.length < 400) {
+			await userEvent.keyboard('{End}x');
+		}
+
+		const annotationBox = annotation.getBoundingClientRect();
+		const fieldBox = field.getBoundingClientRect();
+
+		expect(copy.getClientRects()).toHaveLength(1);
+		expect(fieldBox.height).toBeGreaterThan(lineHeight);
+		expect(annotationBox.bottom).toBeLessThanOrEqual(fieldBox.bottom + 1);
+		expect(annotationBox.right).toBeCloseTo(fieldBox.right, 0);
+	});
+
+	it('breaks the line with Enter and Shift+Enter, goes on to the field of a new value with Ctrl+Enter, and removes an emptied value with Backspace', async () => {
 		const { host } = await renderList();
 		const field = within(rows()[0]).getByLabelText('Value 1') as HTMLTextAreaElement;
 
 		await userEvent.click(field);
-		await userEvent.keyboard('{End}{Shift>}{Enter}{/Shift}top');
+		await userEvent.keyboard('{End}{Enter}top{Shift>}{Enter}{/Shift}end');
 
-		expect(field.value).toBe('Tree\ntop');
+		expect(field.value).toBe('Tree\ntop\nend');
+		expect(document.activeElement).toBe(field);
+		expect(host.submitted).toEqual([]);
 
-		await userEvent.keyboard('{Enter}');
+		await userEvent.keyboard('{Control>}{Enter}{/Control}');
+
+		expect(field.value).toBe('Tree\ntop\nend');
+
+		await runCommand('insertPropertyBelow');
 
 		expect(document.activeElement).toBe(within(rows()[0]).getByLabelText('New value'));
-		expect(host.submitted[0].operations[0]).toEqual({ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.label, values: [{ kind: 'term', term: RdfDataFactory.literal('Tree\ntop', 'en') }] });
+		expect(host.submitted[0].operations[0]).toEqual({ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.label, values: [{ kind: 'term', term: RdfDataFactory.literal('Tree\ntop\nend', 'en') }] });
 
 		await userEvent.click(field);
 		await userEvent.keyboard('{Control>}a{/Control}{Backspace}{Backspace}');
@@ -1217,9 +1293,9 @@ describe('StatementList, edited in a browser', () => {
 		expect((within(rows()[0]).getByLabelText('Value 2') as HTMLTextAreaElement).value).toBe('2024-02-29');
 		expect(within(rows()[0]).getByRole('button', { name: 'Datatype date, change' })).toBeTruthy();
 
-		// A row of literals shows the input of a new value once Enter in a literal gives it the focus.
+		// A row of literals shows the input of a new value once Ctrl+Enter in a literal gives it the focus.
 		await userEvent.click(within(rows()[1]).getByLabelText('Value 1'));
-		await userEvent.keyboard('{Enter}');
+		await runCommand('insertPropertyBelow');
 		await expect.poll(() => document.activeElement).toBe(within(rows()[1]).getByLabelText('New value'));
 		await userEvent.keyboard('42');
 

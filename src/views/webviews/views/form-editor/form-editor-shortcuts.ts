@@ -30,5 +30,6 @@ export const FormEditorCommandShortcuts: Readonly<Record<FormEditorCommand, Keyb
 	expandCard: new KeyboardShortcut(']', { shift: true }),
 	remove: new KeyboardShortcut('k', { shift: true }),
 	renameProperty: new KeyboardShortcut('f2', { primary: false }),
-	openMenu: new KeyboardShortcut('f10', { primary: false, shift: true })
+	openMenu: new KeyboardShortcut('f10', { primary: false, shift: true }),
+	openAnnotationPicker: new KeyboardShortcut('.')
 };

@@ -312,6 +312,12 @@
         "command": "mentor.command.formEditor.openMenu",
         "key": "shift+f10",
         "when": "mentor.formEditor.focused"
+      },
+      {
+        "command": "mentor.command.formEditor.openAnnotationPicker",
+        "key": "ctrl+.",
+        "mac": "cmd+.",
+        "when": "mentor.formEditor.focused"
       }
     ],
     "notebooks": [
@@ -1230,6 +1236,11 @@
         "command": "mentor.command.formEditor.openMenu",
         "title": "Open Menu",
         "category": "Mentor Form Editor"
+      },
+      {
+        "command": "mentor.command.formEditor.openAnnotationPicker",
+        "title": "Change Datatype or Language",
+        "category": "Mentor Form Editor"
       }
     ],
     "submenus": [
@@ -1597,6 +1608,10 @@
         },
         {
           "command": "mentor.command.formEditor.openMenu",
+          "when": "activeCustomEditorId == 'mentor.formEditor'"
+        },
+        {
+          "command": "mentor.command.formEditor.openAnnotationPicker",
           "when": "activeCustomEditorId == 'mentor.formEditor'"
         }
       ],

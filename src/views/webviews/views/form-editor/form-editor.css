@@ -1843,14 +1843,10 @@ body {
  * pointer reaches it.
  */
 .literal-field {
-	anchor-scope: --literal-field;
+	anchor-scope: --literal-field-annotation;
 	position: relative;
 	display: block;
 	width: 100%;
-}
-
-.literal-field-box {
-	anchor-name: --literal-field;
 }
 
 /* The room the lines of the text leave in the line box of the row lies on the box, so a text cut at rest shows no part of the line after the cut. */
@@ -1877,10 +1873,10 @@ body {
 	color: var(--vscode-foreground);
 }
 
-/* A text area as high as its text: it lies over a hidden copy of the text, which sizes the box. */
+/* A text area as high as its text: it lies over a hidden copy of the text, which sizes the box, with what floats after the copy. */
 .auto-size-text {
 	position: relative;
-	display: block;
+	display: flow-root;
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
 }
@@ -1919,16 +1915,17 @@ body {
 
 /* The annotation: the language or datatype of the literal, muted and small, which opens its picker. */
 .literal-field-annotation {
+	--annotation-pad: 4px;
 	position: relative;
 	z-index: 2;
 	display: inline-block;
 	margin-inline-start: 8px;
-	padding: 0 4px;
+	padding: 0 var(--annotation-pad);
 	border: 0;
 	border-radius: 3px;
 	background: none;
 	color: var(--form-muted);
-	font-family: var(--form-mono);
+	font-family: inherit;
 	font-size: 11px;
 	font-weight: normal;
 	line-height: 16px;
@@ -1983,7 +1980,20 @@ body {
 }
 
 /*
- * The annotation picker: a pop-up in the top layer under the value, from its start, with a tab for the
+ * With the focus, the annotation stands at the bottom right of the field: at the end of the last
+ * line of the text where the line leaves room for it, else on a line of its own under the text,
+ * which the field grows by. Its text ends a little in from the end of the field. It stays there
+ * while the focus is in its picker, which the top layer holds apart from the field.
+ */
+.literal-field.is-focused .literal-field-annotation {
+	anchor-name: --literal-field-annotation;
+	float: right;
+	margin-top: calc((var(--text-line) - 16px) / 2);
+	margin-inline: 8px 0;
+}
+
+/*
+ * The annotation picker: a pop-up in the top layer at the annotation that opens it, with a tab for the
  * datatypes and one for the languages, a filter, and the list of the items of the tab that match
  * it, each its code and what it is. It keeps its width on both tabs; the list scrolls once it is
  * taller than eight items.
@@ -2260,6 +2270,15 @@ body {
 /* The annotation picker of the type of a new value opens under the field. */
 .combobox .literal-annotation-picker {
 	position-anchor: --combobox;
+}
+
+/* The annotation picker of a literal ends where its annotation ends, above it, or under it where there is no room above. */
+.literal-field > .literal-annotation-picker {
+	position-anchor: --literal-field-annotation;
+	top: auto;
+	bottom: anchor(top);
+	left: auto;
+	right: anchor(right);
 }
 
 .combobox-list {

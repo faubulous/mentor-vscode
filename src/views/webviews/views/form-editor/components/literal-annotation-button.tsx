@@ -17,6 +17,11 @@ export interface LiteralAnnotationButtonProps {
 	problem?: string;
 
 	/**
+	 * The key that does what pressing the annotation does, which its tooltip names.
+	 */
+	shortcut?: string;
+
+	/**
 	 * The class of an annotation that is not the annotation of a value, such as a suggestion.
 	 */
 	variant?: string;
@@ -43,8 +48,9 @@ export interface LiteralAnnotationButtonProps {
  * @param props The annotation and what pressing it does.
  * @returns The button.
  */
-export function LiteralAnnotationButton({ annotation, problem, variant, guarded = false, onAct }: LiteralAnnotationButtonProps): React.JSX.Element {
+export function LiteralAnnotationButton({ annotation, problem, shortcut, variant, guarded = false, onAct }: LiteralAnnotationButtonProps): React.JSX.Element {
 	const ignoresPointer = useClickGuard(guarded);
+	const tooltip = problem ?? annotation.tooltip;
 	const classes = ['literal-field-annotation', ...(variant ? [variant] : []), ...(ignoresPointer ? ['is-guarded'] : [])];
 
 	const handleMouseDown = (event: MouseEvent<HTMLButtonElement>): void => {
@@ -55,7 +61,7 @@ export function LiteralAnnotationButton({ annotation, problem, variant, guarded 
 		<button
 			type="button"
 			className={classes.join(' ')}
-			title={problem ?? annotation.tooltip}
+			title={shortcut ? `${tooltip} (${shortcut})` : tooltip}
 			aria-label={annotation.accessibleName}
 			tabIndex={-1}
 			onMouseDown={handleMouseDown}

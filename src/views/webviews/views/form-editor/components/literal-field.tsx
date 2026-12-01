@@ -1,4 +1,7 @@
 import { ChangeEvent, FocusEvent, KeyboardEvent, useId, useRef, useState } from 'react';
+import { FormEditorCommand } from '../form-editor-command';
+import { FormEditorCommandShortcuts } from '../form-editor-shortcuts';
+import { useFormEditorCommand } from '../hooks/use-form-editor-command';
 import { useOverflowing } from '../hooks/use-overflowing';
 import { AutoSizeTextarea } from './auto-size-textarea';
 import { useLiteralAnnotationPicker } from '../hooks/use-literal-annotation-picker';
@@ -84,7 +87,7 @@ export interface LiteralFieldProps {
 	onInput: (text: string) => void;
 
 	/**
-	 * Called when the value is finished, as Enter does.
+	 * Called when the value is finished for the field of a new value, as Ctrl+Enter does.
 	 */
 	onFinish: () => void;
 
@@ -111,21 +114,23 @@ export interface LiteralFieldProps {
 
 /**
  * A literal being edited: a text area laid over a hidden copy of its text, which gives the area its
- * height and puts the annotation of the literal after the last character, so the annotation wraps
- * with the text. At rest a long text shows as many lines as the density of the card allows, with the
- * annotation over the end of the last line; with the focus the whole text shows. A plain string shows
- * no annotation at rest
- * and `string` while it has the focus and text, or the datatype its text looks like a value of,
- * such as `date?`, which Tab or a click accepts and nothing applies by itself; both ignore the
- * pointer for a moment as they appear, so a click meant for the text does not land on them. A text that does not fit the
- * datatype shows the annotation and the reason under the value in the colour of errors. The
- * annotation opens the annotation picker.
+ * height and at rest puts the annotation of the literal after the last character, so the annotation
+ * wraps with the text. At rest a long text shows as many lines as the density of the card allows,
+ * with the annotation over the end of the last line. With the focus the whole text shows, and the
+ * annotation stands at the bottom right of the field, on a line of its own where the last line of
+ * the text leaves no room for it. A plain string shows no annotation at rest and `string` while it
+ * has the focus and text, or the datatype its text looks like a value of, such as `date?`, which
+ * Tab or a click accepts and nothing applies by itself; both ignore the pointer for a moment as
+ * they appear, so a click meant for the text does not land on them. A text that does not fit the datatype shows the annotation and the reason
+ * under the value in the colour of errors. The annotation opens the annotation picker, as Ctrl+.
+ * does. Ctrl+Enter, which adds a property elsewhere in the form, finishes the value here.
  * @param props The literal and its callbacks.
  * @returns The field.
  */
 export function LiteralField(props: LiteralFieldProps): React.JSX.Element {
-	const { index, text, annotation, current, placeholder, problem, suggestion, numeric, languages, offersResource, onInput, onAnnotationPick, onAcceptSuggestion } = props;
+	const { index, text, annotation, current, placeholder, problem, suggestion, numeric, languages, offersResource, onInput, onFinish, onAnnotationPick, onAcceptSuggestion } = props;
 	const [focused, setFocused] = useState(false);
+	const fieldRef = useRef<HTMLSpanElement>(null);
 	const textRef = useRef<HTMLSpanElement>(null);
 	const inputRef = useRef<HTMLTextAreaElement>(null);
 	const problemId = useId();
@@ -152,10 +157,32 @@ export function LiteralField(props: LiteralFieldProps): React.JSX.Element {
 		picker.toggle();
 	};
 
-	const classes = ['literal-field', ...(problem ? ['is-problem'] : []), ...(clamped ? ['is-clamped'] : []), ...(numeric ? ['is-numeric'] : [])];
+	// The key that adds a property elsewhere finishes the value in its text; Ctrl+. opens and closes the annotation picker.
+	useFormEditorCommand(fieldRef, (command: FormEditorCommand, target: Element): boolean => {
+		if (command === 'openAnnotationPicker') {
+			togglePicker();
+
+			return true;
+		}
+
+		if (command !== 'insertPropertyBelow' || target !== inputRef.current) {
+			return false;
+		}
+
+		if (text !== '') {
+			onFinish();
+		}
+
+		return true;
+	});
+
+	const annotationButton = suggested
+		? <LiteralAnnotationButton key={suggested.text} annotation={suggested} variant="is-suggestion" guarded onAct={onAcceptSuggestion} />
+		: shownAnnotation && <LiteralAnnotationButton key={shownAnnotation.text} annotation={shownAnnotation} problem={problem} shortcut={FormEditorCommandShortcuts.openAnnotationPicker.label} guarded={annotation === undefined} onAct={togglePicker} />;
+	const classes = ['literal-field', ...(focused ? ['is-focused'] : []), ...(problem ? ['is-problem'] : []), ...(clamped ? ['is-clamped'] : []), ...(numeric ? ['is-numeric'] : [])];
 
 	return (
-		<span className={classes.join(' ')} data-value-index={index} onFocus={() => setFocused(true)} onBlur={handleBlur}>
+		<span ref={fieldRef} className={classes.join(' ')} data-value-index={index} onFocus={() => setFocused(true)} onBlur={handleBlur}>
 			<span className="literal-field-box input-field">
 				<AutoSizeTextarea
 					className="literal-field-text"
@@ -170,9 +197,7 @@ export function LiteralField(props: LiteralFieldProps): React.JSX.Element {
 					onChange={(event: ChangeEvent<HTMLTextAreaElement>) => onInput(event.currentTarget.value)}
 					onKeyDown={event => _handleKeyDown(event, props)}
 				>
-					{suggested
-						? <LiteralAnnotationButton key={suggested.text} annotation={suggested} variant="is-suggestion" guarded onAct={onAcceptSuggestion} />
-						: shownAnnotation && <LiteralAnnotationButton key={shownAnnotation.text} annotation={shownAnnotation} problem={problem} guarded={annotation === undefined} onAct={togglePicker} />}
+					{annotationButton}
 				</AutoSizeTextarea>
 			</span>
 			{problem && <span id={problemId} className="literal-field-problem">{problem}</span>}
@@ -182,8 +207,9 @@ export function LiteralField(props: LiteralFieldProps): React.JSX.Element {
 }
 
 /**
- * Handle a key pressed in the text of a literal: Enter finishes the value, while Shift+Enter breaks
- * the line; Tab accepts the suggested datatype, where there is one; Backspace removes an empty
+ * Handle a key pressed in the text of a literal: Enter breaks the line, kept from the row, which
+ * would go on to the next row, while Ctrl+Enter, which finishes the value as a command of the form,
+ * types nothing; Tab accepts the suggested datatype, where there is one; Backspace removes an empty
  * value; Escape goes to the field of a new value; ↑ and ↓ step a whole number by one, as a number
  * field does, while with a modifier they are left to the commands of the form, such as Ctrl+↓.
  * @param event The event.
@@ -194,18 +220,16 @@ function _handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>, props: Litera
 		return;
 	}
 
-	const { text, integer, suggestion, onInput, onFinish, onLeave, onRemove, onAcceptSuggestion } = props;
+	const { text, integer, suggestion, onInput, onLeave, onRemove, onAcceptSuggestion } = props;
 
 	if (event.key === 'Tab' && !event.shiftKey && suggestion) {
 		event.preventDefault();
 		onAcceptSuggestion();
-	} else if (event.key === 'Enter' && !event.shiftKey) {
+	} else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+		// The command reaches the form by the key, which goes on up to the webview.
 		event.preventDefault();
+	} else if (event.key === 'Enter') {
 		event.stopPropagation();
-
-		if (text !== '') {
-			onFinish();
-		}
 	} else if (event.key === 'Backspace' && text === '') {
 		event.preventDefault();
 		onRemove();

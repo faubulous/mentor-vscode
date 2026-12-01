@@ -222,7 +222,7 @@ describe('StatementList, edited', () => {
 		expect(field.closest('.literal-field')?.classList.contains('is-problem')).toBe(true);
 		expect(field.getAttribute('aria-invalid')).toBe('true');
 
-		fireEvent.keyDown(field, { key: 'Enter' });
+		await runCommand('insertPropertyBelow', field);
 		await leave(rows()[0]);
 
 		expect(host.submitted).toEqual([]);
@@ -675,7 +675,7 @@ describe('StatementList, by its commands', () => {
 	it('inserts a row below and above a row, written next to it, with the focus in its predicate', async () => {
 		const { host } = renderList();
 
-		await runCommand('insertPropertyBelow', await focusLiteral(rows()[0]));
+		await runCommand('insertPropertyBelow', rows()[0]);
 
 		expect(rowLabels()).toEqual(['rdfs:label', 'New statement', 'rdfs:subClassOf']);
 		expect(document.activeElement?.closest('.statement-line')).toBe(rows()[1]);
@@ -689,6 +689,13 @@ describe('StatementList, by its commands', () => {
 		await leave(row);
 
 		expect(host.submitted[0].operations[0]).toMatchObject({ op: 'setValues', predicate: RDFS.comment, position: { target: RDFS.subClassOf, placement: 'before' } });
+	});
+
+	it('keeps the key that inserts a row below from the rows in the text of a literal, where it adds a value', async () => {
+		renderList();
+
+		expect(await runCommand('insertPropertyBelow', await focusLiteral(rows()[0]))).toBe(true);
+		expect(rowLabels()).toEqual(['rdfs:label', 'rdfs:subClassOf']);
 	});
 
 	it('gives up a row just inserted on Escape and returns the focus to where it was asked for', async () => {

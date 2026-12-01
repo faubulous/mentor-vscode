@@ -18,7 +18,8 @@ export const FORM_EDITOR_COMMANDS = [
 	'expandCard',
 	'remove',
 	'renameProperty',
-	'openMenu'
+	'openMenu',
+	'openAnnotationPicker'
 ] as const;
 
 /**
