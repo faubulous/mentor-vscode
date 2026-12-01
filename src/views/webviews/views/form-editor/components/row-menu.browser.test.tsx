@@ -107,7 +107,7 @@ describe('RowMenu, in a browser', () => {
 		expect(getComputedStyle(pin).visibility).toBe('hidden');
 	});
 
-	it('keeps the pin and the grip on the first line of a row of several lines', async () => {
+	it('keeps the pin on the first line of a row of several lines, and its grip in the middle of the row', async () => {
 		const box = renderCard([{ predicate: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}q`), scope: 'user' }], true, 3);
 
 		await userEvent.click(within(box).getByRole('button', { name: 'Expand' }));
@@ -118,8 +118,42 @@ describe('RowMenu, in a browser', () => {
 		const firstValue = row.querySelector<HTMLElement>('.literal-field')!.getBoundingClientRect();
 
 		expect(row.getBoundingClientRect().height).toBeGreaterThan(firstValue.height * 2);
-		expect(Math.round(pin.getBoundingClientRect().top)).toBe(Math.round(grip.getBoundingClientRect().top));
+		const rowBox = row.getBoundingClientRect();
+		const gripBox = grip.getBoundingClientRect();
+
 		expect(Math.abs(pin.getBoundingClientRect().top - firstValue.top)).toBeLessThanOrEqual(1);
+		expect(Math.abs(gripBox.top + gripBox.height / 2 - (rowBox.top + (rowBox.height - 1) / 2))).toBeLessThanOrEqual(0.5);
+	});
+
+	it('fills a row of several lines with its predicate field, which ends on the line of the row, and draws the line in the accent while the pointer is on the grip', async () => {
+		const box = renderCard([{ predicate: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}q`), scope: 'user' }], true, 3);
+
+		box.style.setProperty('--form-accent', 'rgb(1, 2, 3)');
+		await userEvent.click(within(box).getByRole('button', { name: 'Expand' }));
+
+		const row = within(box).getByRole('group', { name: 'ex:q' });
+		const cells = row.querySelector<HTMLElement>('.statement-cells')!;
+		const predicate = row.querySelector<HTMLElement>('.statement-predicate vscode-textfield')!;
+		const grip = row.querySelector<HTMLElement>('.row-gutter.is-start > .row-grip')!;
+
+		expect(Math.round(predicate.getBoundingClientRect().bottom)).toBe(Math.round(cells.getBoundingClientRect().bottom));
+		expect(getComputedStyle(cells).borderBottomColor).not.toBe('rgb(1, 2, 3)');
+
+		await userEvent.hover(row);
+		await expect.poll(() => getComputedStyle(grip).visibility).toBe('visible');
+		await userEvent.hover(grip);
+
+		expect(getComputedStyle(cells).borderBottomColor).toBe('rgb(1, 2, 3)');
+	});
+
+	it('starts the rows of an expanded card where its title bar ends', async () => {
+		renderCard();
+
+		const card = document.querySelector<HTMLElement>('.resource-card:not(.is-nested)')!;
+		const titleBar = card.querySelector<HTMLElement>(':scope > .resource-card-title-bar')!;
+		const firstRow = card.querySelector<HTMLElement>(':scope > .resource-card-body .statement-line')!;
+
+		expect(Math.round(firstRow.getBoundingClientRect().top)).toBe(Math.round(titleBar.getBoundingClientRect().bottom));
 	});
 
 	it('keeps the chevron and the ⋮ of the card as far from its sides as from its top, and keeps no room for the menu of a row, which opens at its right end', async () => {

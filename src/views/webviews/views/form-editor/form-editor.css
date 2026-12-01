@@ -44,6 +44,8 @@ body {
 	/* The box a field draws on intent: the border and the background of a VS Code input. */
 	--form-field-border: var(--vscode-input-border, var(--vscode-widget-border, #3a3d43));
 	--form-field-background: var(--vscode-input-background, #141517);
+	/* The shade a field in a row takes while it has the focus: sunk into the card, darker in any theme. */
+	--form-field-focus-background: color-mix(in srgb, black 15%, transparent);
 	/* The pills of resources, and the ring that leads a pill, in the colour the definition tree gives classes unless the kind of the resource gives it another. */
 	--form-pill-background: color-mix(in srgb, var(--vscode-foreground) 9%, transparent);
 	--form-ring: var(--vscode-mentor-color-class, #569cd6);
@@ -865,6 +867,11 @@ body {
 	padding: var(--card-pad-y) var(--card-pad-x);
 }
 
+/* The first row of a card follows its title bar at once, so its field starts where the title bar ends. */
+.resource-card:not(.is-nested) > .resource-card-body > .statement-list {
+	padding-top: 0;
+}
+
 /*
  * A row: the gutter of its grip and its cells, which end a gap before the room of the card. The
  * gutter keeps its width whether its buttons show or not, so nothing moves when they appear. A row
@@ -944,6 +951,27 @@ body {
 /* The predicate field starts before its column by the inset of its text, so it is not cut there. */
 .statement-predicate:has(.input-field) {
 	overflow: visible;
+}
+
+/*
+ * The predicate field fills the height of its row, its text on the first line, so it ends on the
+ * line of the row however many lines the values take.
+ */
+.statement-predicate:has(> .combobox > .input-field) {
+	align-self: stretch;
+	display: flex;
+	flex-direction: column;
+}
+
+.statement-predicate > .combobox:has(> .input-field) {
+	flex: 1 1 auto;
+	display: flex;
+	flex-direction: column;
+}
+
+.statement-cells .statement-predicate > .combobox > vscode-textfield.input-field:not(.is-new) {
+	flex: 1 1 auto;
+	height: auto;
 }
 
 /*
@@ -1416,18 +1444,32 @@ body {
 }
 
 /*
- * The grip of a row stands in the gutter on its left, on the first line: hidden until the pointer
- * or the focus is in the row. A line along the top or the bottom of the cells of a row marks where
- * the dragged row drops, over the rows next to it, which would otherwise cover the half of it that
- * reaches into them.
+ * The grip of a row stands in the gutter on its left, in the middle of the row above its line, or
+ * of the box a row starts with: hidden until the pointer or the focus is in the row. While the pointer is on it, the line of its row is drawn solid
+ * in the accent, so it shows which row it moves. A line along the top or the bottom of the cells of a
+ * row marks where the dragged row drops, over the rows next to it, which would otherwise cover the
+ * half of it that reaches into them.
  */
 .row-gutter > .row-grip {
+	position: absolute;
+	top: calc(50% - 0.5px);
+	translate: 0 -50%;
 	width: var(--gutter);
 	height: var(--line-box);
 	color: var(--form-muted);
 	visibility: hidden;
 	cursor: grab;
 	transition: visibility 0s;
+}
+
+.statement-line.is-nested-row > .row-gutter > .row-grip {
+	position: static;
+	translate: none;
+}
+
+.statement-list > .statement-line:has(> .row-gutter > .row-grip:hover) > .statement-cells {
+	border-bottom-style: solid;
+	border-bottom-color: var(--form-accent);
 }
 
 /* The controls of a row show after the pointer dwells on the row a moment, and at once on focus. */
@@ -1726,7 +1768,7 @@ body {
 	display: none;
 }
 
-.statement-line.is-card-label .literal-field:focus-within .literal-field-annotation {
+.statement-line.is-card-label .literal-field.is-focused .literal-field-annotation {
 	display: inline-block;
 }
 
@@ -1762,23 +1804,34 @@ body {
 
 /*
  * The fields of a row, and the box of its chips, reach up and down by the space of the row, so they
- * are as high as the row and their bottom edge lies on the line of the row. In the row being edited,
- * the edited row with the focus in it and not in the row of a nested box, that edge is drawn as an
- * underline over the line, and in the accent for the field with the focus; a field that is pointed
- * at draws the quiet underline too. The underline is painted, not a border, so it takes no room and
- * nothing moves in any state, and it spans the column of the field, not the inset its box reaches
- * out into.
+ * are as high as the row and their bottom edge lies on the line of the row. They reach back before
+ * their column by the inset of the text and keep that inset inside its end, so their content keeps
+ * off their edges while it stands where plain text would, and they end where the line of the row
+ * ends. In the row being edited, the edited row with the focus in it and not in the row of a
+ * nested box, that edge is drawn as an underline over the line, and in the accent for the field
+ * with the focus, which is shaded as well; a field that is pointed at draws the quiet underline
+ * too. The underline and the shade are painted, not a border, so they take no room and nothing
+ * moves in any state.
  */
 .statement-cells :is(.input-field:not(.is-new), .resource-values) {
 	--underline-color: transparent;
 	--underline-accent: initial;
-	--underline-width: 1px;
-	--underline-inset: 0px;
+	--field-fill: initial;
 	box-sizing: content-box;
 	min-height: var(--line-box);
 	margin-block: calc(-1 * var(--row-pad)) calc(-1 * (var(--row-pad) + 1px));
 	padding-block: var(--row-pad) calc(var(--row-pad) + 1px);
-	background: linear-gradient(var(--underline-accent, var(--underline-color)), var(--underline-accent, var(--underline-color))) no-repeat right bottom / calc(100% - var(--underline-inset)) var(--underline-width);
+	border-radius: 2px 2px 0 0;
+	background:
+		linear-gradient(var(--underline-accent, var(--underline-color)), var(--underline-accent, var(--underline-color))) no-repeat left bottom / 100% 1px,
+		var(--field-fill, transparent);
+}
+
+/* The literal and the box of chips take the inset by padding of their own; a text field has it inside. */
+.statement-cells :is(.literal-field-box.input-field, .resource-values) {
+	width: calc(100% - var(--form-field-text-inset));
+	margin-inline-start: calc(-1 * var(--form-field-text-inset));
+	padding-inline: var(--form-field-text-inset);
 }
 
 .statement-line.is-editable:focus-within:not(:has(.statement-line:focus-within)) > .statement-cells > .statement-predicate > .combobox > .input-field,
@@ -1800,12 +1853,18 @@ body {
  */
 .statement-cells :is(.input-field:not(.is-new), .resource-values):focus-within {
 	--underline-accent: var(--form-accent);
-	--underline-width: 2px;
+	--field-fill: var(--form-field-focus-background);
+}
+
+/* The input of the box of chips is shaded and underlined by the box. */
+.statement-cells .resource-values .input-field:focus-within {
+	--underline-accent: initial;
+	--field-fill: initial;
 }
 
 .statement-cells .resource-values:has(.resource-values-block :focus-within) {
 	--underline-accent: initial;
-	--underline-width: 1px;
+	--field-fill: initial;
 }
 
 /* The values of a row stand a row apart, so each field reaches its own line. */
@@ -1817,10 +1876,6 @@ body {
  * The text of a field stands after its border and padding, so the field starts before its column,
  * or after the pill before it, by that inset: the text stands where plain text would.
  */
-.statement-cells .statement-predicate > .combobox > .input-field {
-	--underline-inset: var(--field-text-inset);
-}
-
 .statement-predicate > .combobox > .input-field,
 .resource-values > .combobox > .input-field {
 	--field-text-inset: var(--form-field-text-inset);
@@ -1863,8 +1918,8 @@ body {
 	font-family: var(--form-mono);
 }
 
-/* At rest a long text shows the lines its card allows; with the focus it shows whole. */
-.literal-field:not(:focus-within) > .literal-field-box > .literal-field-text {
+/* At rest a long text shows the lines its card allows; with the focus, also in its picker, it shows whole. */
+.literal-field:not(.is-focused) > .literal-field-box > .literal-field-text {
 	max-height: calc(var(--clamp) * var(--text-line));
 	overflow: hidden;
 }
@@ -2272,11 +2327,9 @@ body {
 	position-anchor: --combobox;
 }
 
-/* The annotation picker of a literal ends where its annotation ends, above it, or under it where there is no room above. */
+/* The annotation picker of a literal opens under its annotation and ends where it ends, or above it where there is no room under it. */
 .literal-field > .literal-annotation-picker {
 	position-anchor: --literal-field-annotation;
-	top: auto;
-	bottom: anchor(top);
 	left: auto;
 	right: anchor(right);
 }

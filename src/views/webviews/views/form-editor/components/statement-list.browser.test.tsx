@@ -474,9 +474,8 @@ describe('StatementList, edited in a browser', () => {
 
 		const pickerBox = rows()[0].querySelector<HTMLElement>('.literal-annotation-picker')!.getBoundingClientRect();
 
-		// Above the annotation, or under it where there is no room above, as near the top of the page here.
 		expect(pickerBox.right).toBeCloseTo(annotationBox.right, 0);
-		expect(pickerBox.bottom <= annotationBox.top || pickerBox.top >= annotationBox.bottom).toBe(true);
+		expect(pickerBox.top).toBeGreaterThanOrEqual(annotationBox.bottom);
 	});
 
 	it('puts the annotation of a focused literal on a line of its own under the text where the last line leaves no room for it', async () => {
@@ -533,7 +532,7 @@ describe('StatementList, edited in a browser', () => {
 		expect(document.activeElement).toBe(within(rows()[0]).getByLabelText('New value'));
 	});
 
-	it('draws no box around a field, but an underline on the line of its row on intent, quiet when pointed at and in the accent with the focus, moving nothing', async () => {
+	it('draws no box around a field, but an underline on the line of its row on intent, quiet when pointed at and in the accent with the focus, shaded then, its text off its edges, ending with the line of its row, moving nothing', async () => {
 		await renderList();
 
 		const row = rows()[0];
@@ -556,8 +555,15 @@ describe('StatementList, edited in a browser', () => {
 		await userEvent.click(field);
 
 		expect(underline()).toBe(getComputedStyle(field).getPropertyValue('--form-accent').trim());
-		expect(getComputedStyle(field).getPropertyValue('--underline-width').trim()).toBe('2px');
+		expect(getComputedStyle(field).getPropertyValue('--field-fill').trim()).toBe(getComputedStyle(field).getPropertyValue('--form-field-focus-background').trim());
 		expect(place()).toBe(atRest);
+
+		const inset = parseFloat(getComputedStyle(field).getPropertyValue('--form-field-text-inset'));
+
+		expect(input.getBoundingClientRect().left - field.getBoundingClientRect().left).toBeCloseTo(inset, 0);
+		expect(field.getBoundingClientRect().right - input.getBoundingClientRect().right).toBeCloseTo(inset, 0);
+		// The field ends where the line of its row ends.
+		expect(field.getBoundingClientRect().right).toBeCloseTo(row.querySelector('.statement-cells')!.getBoundingClientRect().right, 0);
 	});
 
 	it('runs the line of a row from the content edge to a gap before the border, with the grip in the gutter before it and no room for a menu', async () => {
@@ -1197,7 +1203,8 @@ describe('StatementList, edited in a browser', () => {
 		const row = rows()[0];
 		const centreOf = (element: Element): number => element.getBoundingClientRect().top + element.getBoundingClientRect().height / 2;
 		const box = row.querySelector('.resource-card.is-nested')!;
-		const centre = centreOf(row.querySelector('.statement-predicate vscode-textfield')!);
+		// The line of the text of the predicate field, which fills the row.
+		const centre = centreOf(row.querySelector('.statement-predicate vscode-textfield')!.shadowRoot!.querySelector('.root')!);
 
 		// The box after the space above the row, the space and the line under it, and Add value a row apart.
 		// The chevron of the box has as much room above and under it as beside it.
