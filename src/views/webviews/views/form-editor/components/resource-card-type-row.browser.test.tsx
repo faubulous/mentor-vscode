@@ -12,13 +12,14 @@ import { ResourceCard } from './resource-card';
 const NAMESPACES = Object.entries(TEST_NAMESPACES).map(([prefix, iri]) => ({ prefix, iri }));
 
 /**
- * Render the expanded, edited card of a resource of two types.
- * @returns The box of the types in the title bar and the title bar.
+ * Render the expanded, edited card of a resource of two types with a label and a resource value.
+ * @returns The row of the types, its box and the row of the resource value.
  */
-async function renderCard(): Promise<{ box: HTMLElement; titleBar: HTMLElement }> {
+async function renderCard(): Promise<{ row: HTMLElement; box: HTMLElement; other: HTMLElement }> {
 	const cardBody = withAnchors(createTestCardBody([
 		createProperty('rdf:type', [createIriView('ex:Tree', 'Tree'), createIriView('ex:Plant', 'Plant')]),
-		createProperty('rdfs:label', [createLiteralView('Apple tree', 'en')])
+		createProperty('rdfs:label', [createLiteralView('Apple tree', 'en')]),
+		createProperty('ex:part', [createIriView('ex:Leaf', 'Leaf')])
 	]));
 	const listItem = createResourceListItem('Tree', { subject: cardBody.subject, types: createTypePills('Tree', 'Plant'), pins: [], usageCount: 3 });
 
@@ -32,11 +33,11 @@ async function renderCard(): Promise<{ box: HTMLElement; titleBar: HTMLElement }
 		</div>
 	);
 
-	const titleBar = document.querySelector<HTMLElement>('.resource-card-title-bar')!;
+	await expect.poll(() => document.querySelector('.statement-line.is-types-row .resource-values')).not.toBeNull();
 
-	await expect.poll(() => titleBar.querySelector('.resource-values')).not.toBeNull();
+	const row = document.querySelector<HTMLElement>('.statement-line.is-types-row')!;
 
-	return { box: titleBar.querySelector<HTMLElement>('.resource-values')!, titleBar };
+	return { row, box: row.querySelector<HTMLElement>('.resource-values')!, other: document.querySelector<HTMLElement>('[data-predicate$="part"]')! };
 }
 
 /**
@@ -48,13 +49,16 @@ function underlineOf(box: HTMLElement): string {
 	return getComputedStyle(box).getPropertyValue('--underline-color').trim();
 }
 
-describe('ResourceCardTitleBar, its types in a browser', () => {
-	it('gives the box of the types the room of the title bar up to the usages, a click anywhere in it putting the caret into the input', async () => {
-		const { box, titleBar } = await renderCard();
-		const usages = titleBar.querySelector<HTMLElement>('.card-usage')!.getBoundingClientRect();
+describe('ResourceCard, the row of its types in a browser', () => {
+	it('names the types type and aligns them with the values of the other rows, their box taking the value column, a click anywhere in it putting the caret into the input', async () => {
+		const { row, box, other } = await renderCard();
+		const leftOf = (element: Element | null): number => Math.round(element!.getBoundingClientRect().left);
 		const rect = box.getBoundingClientRect();
 
-		expect(usages.left - rect.right).toBeLessThan(40);
+		expect(row.querySelector('.statement-predicate')?.textContent).toBe('type');
+		expect(leftOf(row.querySelector('.statement-predicate'))).toBe(leftOf(other.querySelector('.statement-predicate')));
+		expect(leftOf(row.querySelector('.value-pill'))).toBe(leftOf(other.querySelector('.value-pill')));
+		expect(Math.round(rect.right)).toBe(Math.round(other.querySelector('.resource-values')!.getBoundingClientRect().right));
 
 		await userEvent.click(box, { position: { x: rect.width - 10, y: rect.height / 2 } });
 
@@ -62,24 +66,20 @@ describe('ResourceCardTitleBar, its types in a browser', () => {
 		expect(box.contains(document.activeElement)).toBe(true);
 	});
 
-	it('shows that the types can be edited: an underline and the placeholder of the input while pointed at, the underline in the accent with the focus', async () => {
+	it('shows that the types can be edited by an underline while pointed at, in the accent with the focus, and no hint', async () => {
 		const { box } = await renderCard();
-		const field = box.querySelector<HTMLElement>('.input-field')!;
+		const field = box.querySelector<HTMLElement>('.combobox > .input-field')!;
 
 		expect(underlineOf(box)).toBe('transparent');
-		expect(getComputedStyle(field).getPropertyValue('--vscode-input-placeholderForeground').trim()).toBe('transparent');
-		expect((field as unknown as { placeholder: string }).placeholder).toBe('Add type');
+		expect((field as unknown as { placeholder: string }).placeholder).toBe('');
 
 		await userEvent.hover(box);
 
 		expect(underlineOf(box)).not.toBe('transparent');
-		expect(getComputedStyle(field).getPropertyValue('--vscode-input-placeholderForeground').trim()).not.toBe('transparent');
-
-		const hovered = underlineOf(box);
 
 		await userEvent.click(box);
 
-		expect(underlineOf(box)).not.toBe(hovered);
+		expect(getComputedStyle(box).getPropertyValue('--underline-accent').trim()).not.toBe('');
 		expect(getComputedStyle(box).getPropertyValue('--underline-width').trim()).toBe('2px');
 	});
 });

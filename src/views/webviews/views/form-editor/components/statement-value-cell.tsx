@@ -86,8 +86,8 @@ export function StatementValueCell({ value, view, index, edited, comment, scope,
 /**
  * A value of an edited row: a literal as its field, a new blank node as the card that asks for its
  * type, a copy on its way as the value it copies, a blank node as its nested card with the ⋯ menu,
- * a list as the box of its items, which are edited in place, and anything else as it is read; a
- * list and anything else with a button that removes it.
+ * a list as the box of its items, which are edited in place, and anything else, a list holding
+ * another list too, as it is read with a button that removes it.
  * @param value The value.
  * @param view The view of the value.
  * @param index The index of the value.
@@ -114,9 +114,18 @@ function _editedValue(value: RowValue, view: TermData, index: number, edited: Ed
 		return <TermValue view={view} {...context} nestedActions={_nestedActionsOf(index, edited, scope, reorder)} />;
 	}
 
+	// A list whose items are edited is the box of its items, which has no button of its own.
+	if (view.collection && canEditListItems(view)) {
+		return (
+			<span className="statement-value-whole" data-value-index={index}>
+				<ListValueField value={value} view={view} index={index} edited={edited} {...context} />
+			</span>
+		);
+	}
+
 	return (
 		<span className="statement-value-whole" data-value-index={index}>
-			{view.collection && canEditListItems(view) ? <ListValueField value={value} view={view} index={index} edited={edited} {...context} /> : <TermValue view={view} {...context} />}
+			<TermValue view={view} {...context} />
 			<button type="button" className="statement-value-remove" aria-label={`Remove value ${index + 1}`} title="Remove" onClick={() => edited.editor.removeValue(index)}>
 				<vscode-icon name="close" size={12}></vscode-icon>
 			</button>

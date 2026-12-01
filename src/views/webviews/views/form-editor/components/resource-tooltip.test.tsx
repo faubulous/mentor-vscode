@@ -89,10 +89,11 @@ describe('ResourceTooltip', () => {
 
 		expect(card.getAttribute('data-density')).toBe('tooltip');
 		expect(card.querySelector('.resource-card-label')?.textContent).toBe('Apple tree');
-		expect(card.querySelector('.compact-card-title-bar .compact-card-types')?.textContent).toBe('Class, Plant');
+		// Laid out as a collapsed card: the types as pills and the usages in the title bar, the label under it.
+		expect(Array.from(card.querySelectorAll('.compact-card-title-bar .value-pill')).map(pill => pill.textContent)).toEqual(['Class', 'Plant']);
 		expect(card.querySelector('.compact-card-title-bar .card-usage')?.textContent).toBe('3 usages');
-		expect(card.querySelector('.compact-card-title-bar + .compact-card-title .resource-card-label')?.textContent).toBe('Apple tree');
-		expect(card.querySelector('.resource-card-description')?.textContent).toBe('A tree bearing apples');
+		expect(card.querySelector('.compact-card-title-bar + .resource-card-heading .resource-card-label')?.textContent).toBe('Apple tree');
+		expect(card.querySelector('.resource-card-heading .resource-icon, .resource-card-kind')).toBeNull();
 		expect(card.querySelector('.compact-card-footer')?.textContent).toBe(TREE.subject.value);
 		expect(card.querySelector('[role="button"], button')).toBeNull();
 	});
@@ -146,7 +147,7 @@ describe('ResourceTooltip', () => {
 		});
 
 		expect(screen.getByRole('tooltip').querySelector('.resource-card-label')?.textContent).toBe('Other');
-		expect(screen.getByRole('tooltip').querySelector('.compact-card-types')?.textContent).toBe('Property');
+		expect(screen.getByRole('tooltip').querySelector('.compact-card-title-bar .value-pill')?.textContent).toBe('Property');
 	});
 
 	it('never asks the store for a resource of the document', () => {

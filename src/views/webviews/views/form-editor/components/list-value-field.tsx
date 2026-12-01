@@ -35,8 +35,12 @@ export interface ListValueFieldProps extends StatementRowContext {
  * A list of an edited row as a box of its items, edited as the resources of a row are: the items as
  * pills, a blank node item as its nested card on a line of its own, and the input of the next item
  * after them, which offers the resources of the workspace and takes a typed prefixed name or IRI.
- * An item goes by the button of its pill, Backspace or Delete, or the menu of its nested card, and
- * moves by Alt and an arrow or by dragging its pill. Every change writes the list anew in its
+ * The input stands at any place among the items, as a caret does in text: a click on the free
+ * room of the box puts it there, typing on an item puts it after the item, and a new item goes in
+ * where it stands. The arrows select each item, pills and nested cards alike, and show the caret in
+ * each gap between them in turn; Backspace and Delete remove the item with the focus, or in the
+ * input the item before and after it, and Alt with an arrow moves an item. A pill is dragged and
+ * a nested card removed by its menu as well. Every change writes the list anew in its
  * place at once, its written items kept as the document writes them.
  * @param props The list and its row.
  * @returns The box.
@@ -50,11 +54,11 @@ export function ListValueField({ value, view, index, edited, ...context }: ListV
 	const write = (next: readonly ListItemValue[]): void => editor.setListItems(index, next);
 	const without = (position: number): ListItemValue[] => items.filter((_, other) => other !== position);
 
-	const create = (): void => {
+	const create = (at: number): void => {
 		const reading = services.reader.readResourceText(pendingText);
 
 		if (reading.term) {
-			write([...items, { kind: 'term', term: reading.term }]);
+			write(_withItemAt(items, at, { kind: 'term', term: reading.term }));
 			setPendingText('');
 		}
 	};
@@ -65,11 +69,11 @@ export function ListValueField({ value, view, index, edited, ...context }: ListV
 				resources={views.map((item, position) => ({ view: item, index: position }))}
 				targetType="resource"
 				pendingText={pendingText}
-				placeholder="Add item"
+				placeholder=""
 				listItems
 				onPendingInput={text => setPendingText(text)}
-				onPick={option => {
-					editor.pickListItem(index, items, option);
+				onPick={(option, at) => {
+					editor.pickListItem(index, items, option, at);
 					setPendingText('');
 				}}
 				onCreate={create}
@@ -130,4 +134,15 @@ function _movedItems(items: readonly ListItemValue[], from: number, to: number):
 	moved.splice(to, 0, items[from]);
 
 	return moved;
+}
+
+/**
+ * The items with another one at a place among them.
+ * @param items The items.
+ * @param at The place.
+ * @param item The item.
+ * @returns The items.
+ */
+function _withItemAt(items: readonly ListItemValue[], at: number, item: ListItemValue): ListItemValue[] {
+	return [...items.slice(0, at), item, ...items.slice(at)];
 }

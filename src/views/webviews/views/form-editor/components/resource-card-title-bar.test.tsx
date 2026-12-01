@@ -18,7 +18,7 @@ const TREE = createResourceListItem('Tree', { usageCount: 2, position: { line: 3
  * @param context What the form provides besides.
  * @param expanded Whether the card is expanded.
  */
-function renderTitleBar(listItem: ResourceListItemData = TREE, context: Partial<FormEditorContextValue> = {}, expanded = true, typesElement?: (element: HTMLElement | null) => void) {
+function renderTitleBar(listItem: ResourceListItemData = TREE, context: Partial<FormEditorContextValue> = {}, expanded = true) {
 	const onRevealInTextEditor = vi.fn();
 	const onRemoveResource = vi.fn();
 	const onUnpinAll = vi.fn();
@@ -27,7 +27,7 @@ function renderTitleBar(listItem: ResourceListItemData = TREE, context: Partial<
 
 	const { container } = renderWebview(
 		<FormEditorContext.Provider value={{ readOnly: false, namespaces: [], languageTags: {}, pinScopes: ['user', 'workspace'], onRevealInTextEditor, onRemoveResource, onUnpinAll, ...context }}>
-			<TitleBar cardHeader={listItem} expanded={expanded} nestedCollapsed={false} onToggle={onToggle} onToggleNested={onToggleNested} typesElement={typesElement} />
+			<TitleBar cardHeader={listItem} expanded={expanded} nestedCollapsed={false} onToggle={onToggle} onToggleNested={onToggleNested} />
 		</FormEditorContext.Provider>
 	);
 
@@ -108,14 +108,10 @@ describe('ResourceCardTitleBar', () => {
 		expect(container.querySelector('.resource-card-types > .resource-card-kind-chip .value-ring')?.getAttribute('data-icon')).toBe(TREE.iconName);
 	});
 
-	it('gives an expanded card whose statements edit the types the element they show them in, after the chevron', () => {
-		const typesElement = vi.fn();
-		const { container } = renderTitleBar(TREE, {}, true, typesElement);
-		const element = container.querySelector<HTMLElement>('.resource-card-types')!;
+	it('names no types in the header of an expanded card, whose statements lead with the row of its types', () => {
+		const { container } = renderTitleBar();
 
-		expect(typesElement).toHaveBeenCalledWith(element);
-		expect(element.childElementCount).toBe(0);
-		expect(element.previousElementSibling?.classList.contains('resource-card-chevron')).toBe(true);
+		expect(container.querySelector('.resource-card-types')?.childElementCount).toBe(0);
 		expect(container.querySelector('.resource-card-label')).toBeNull();
 	});
 

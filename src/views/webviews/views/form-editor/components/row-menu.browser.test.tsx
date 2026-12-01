@@ -48,10 +48,8 @@ describe('RowMenu, in a browser', () => {
 
 		const row = within(box).getByRole('group', { name: 'ex:q' });
 
-		await userEvent.hover(row);
-		// The button shows after the pointer dwells on the row a moment.
-		await expect.poll(() => within(row).queryByRole('button', { name: 'More actions for ex:q' })).not.toBeNull();
-		await userEvent.click(within(row).getByRole('button', { name: 'More actions for ex:q' }));
+		// A row shows no ⋮ button: a right-click on it opens its menu.
+		await userEvent.click(row.querySelector<HTMLElement>('.row-gutter.is-start')!, { button: 'right' });
 
 		await expect.poll(() => document.querySelector('.form-menu')).not.toBeNull();
 
@@ -66,7 +64,7 @@ describe('RowMenu, in a browser', () => {
 		expect(top === menu || menu.contains(top)).toBe(true);
 	});
 
-	it('shows the pin of a pinned property at the start of its row, before the predicate, also while the pointer is in a row that only reads', async () => {
+	it('shows the pin of a pinned property at the start of its row, before the predicate, also while the pointer is in a row that only reads, which shows no ⋮ button', async () => {
 		const box = renderCard([{ predicate: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}q`), scope: 'workspace' }]);
 
 		await userEvent.click(within(box).getByRole('button', { name: 'Expand' }));
@@ -79,9 +77,10 @@ describe('RowMenu, in a browser', () => {
 		expect(pin.getBoundingClientRect().right).toBeLessThanOrEqual(row.querySelector('.statement-predicate')!.getBoundingClientRect().left);
 
 		await userEvent.hover(row);
+		await new Promise(resolve => setTimeout(resolve, 200));
 
-		// The ⋮ button shows at the end after the pointer dwells on the row a moment; a row without a grip keeps its pin.
-		await expect.poll(() => getComputedStyle(button).visibility).toBe('visible');
+		// A row without a grip keeps its pin, and a row never shows its ⋮ button.
+		expect(getComputedStyle(button).visibility).toBe('hidden');
 		expect(getComputedStyle(pin).visibility).toBe('visible');
 	});
 
@@ -123,18 +122,19 @@ describe('RowMenu, in a browser', () => {
 		expect(Math.abs(pin.getBoundingClientRect().top - firstValue.top)).toBeLessThanOrEqual(1);
 	});
 
-	it('keeps the chevron and the ⋮ of the card as far from its sides as from its top, with the ⋮ of a row under the ⋮ of the card', async () => {
+	it('keeps the chevron and the ⋮ of the card as far from its sides as from its top, and keeps no room for the menu of a row, which opens at its right end', async () => {
 		renderCard();
 
 		const card = document.querySelector<HTMLElement>('.resource-card:not(.is-nested)')!;
 		const bounds = card.getBoundingClientRect();
 		const chevron = within(card).getAllByRole('button', { name: 'Collapse' })[0].getBoundingClientRect();
 		const cardMenu = card.querySelector('.resource-card-menu .icon-button')!.getBoundingClientRect();
-		const rowMenu = card.querySelector(':scope > .resource-card-body .statement-line .row-menu')!.getBoundingClientRect();
-		const centreOf = (rect: DOMRect): number => Math.round(rect.left + rect.width / 2);
+		const row = card.querySelector<HTMLElement>(':scope > .resource-card-body .statement-line:not(.is-types-row)')!;
+		const rowMenu = row.querySelector('.row-menu')!.getBoundingClientRect();
 
 		expect(Math.round(chevron.left - bounds.left - card.clientLeft)).toBe(Math.round(chevron.top - bounds.top - card.clientTop));
 		expect(Math.round(bounds.right - card.clientLeft - cardMenu.right)).toBe(Math.round(chevron.left - bounds.left - card.clientLeft));
-		expect(centreOf(rowMenu)).toBe(centreOf(cardMenu));
+		expect(rowMenu.width).toBe(0);
+		expect(Math.round(rowMenu.right)).toBe(Math.round(row.getBoundingClientRect().right));
 	});
 });

@@ -35,6 +35,12 @@ const GUTTER_ROOM = (36 - 28) / 2;
 const CONTENT_EDGE = GUTTER_ROOM + 28 + GUTTER_ROOM;
 
 /**
+ * Where the content of a card ends, from the inside of its border: a row keeps no room for a menu,
+ * only the room before the border and a gap.
+ */
+const CONTENT_END = GUTTER_ROOM + GUTTER_ROOM;
+
+/**
  * The height of a line of a text value, which wraps single spaced in the line box of a row.
  */
 const TEXT_LINE = 20;
@@ -158,7 +164,7 @@ async function pressFreshAnnotation(annotation: HTMLElement): Promise<void> {
  * The rows of the list, in order.
  */
 function rows(): HTMLElement[] {
-	return Array.from(document.querySelectorAll<HTMLElement>('.statement-line:not(.is-card-title)'));
+	return Array.from(document.querySelectorAll<HTMLElement>('.statement-line:not(.is-types-row)'));
 }
 
 /**
@@ -478,7 +484,7 @@ describe('StatementList, edited in a browser', () => {
 		expect(place()).toBe(atRest);
 	});
 
-	it('runs the line of a row from content edge to content edge, with the grip and the menu in the gutters beside it', async () => {
+	it('runs the line of a row from the content edge to a gap before the border, with the grip in the gutter before it and no room for a menu', async () => {
 		await renderList();
 
 		const card = document.querySelector<HTMLElement>('.resource-card')!;
@@ -489,12 +495,11 @@ describe('StatementList, edited in a browser', () => {
 		const menu = rows()[0].querySelector('.row-menu')!.getBoundingClientRect();
 
 		expect(Math.round(cells.left - left)).toBe(CONTENT_EDGE);
-		expect(Math.round(right - cells.right)).toBe(CONTENT_EDGE);
-		// The grip stands as far from the border as from the content, and the menu likewise on the other side.
+		expect(Math.round(right - cells.right)).toBe(CONTENT_END);
+		// The grip stands as far from the border as from the content; the menu opens at the end of the row, which keeps no room for it.
 		expect(Math.round(grip.left - left)).toBe(GUTTER_ROOM);
 		expect(Math.round(cells.left - grip.right)).toBe(GUTTER_ROOM);
-		expect(Math.round(menu.left - cells.right)).toBe(GUTTER_ROOM);
-		expect(Math.round(right - menu.right)).toBe(GUTTER_ROOM);
+		expect(menu.width).toBe(0);
 	});
 
 	it('leaves the focus where the user put it when the edit of the row left is applied', async () => {
@@ -526,7 +531,8 @@ describe('StatementList, edited in a browser', () => {
 		// Enter takes the typed predicate and goes on to the value.
 		await expect.poll(() => document.activeElement).toBe(within(row).getByLabelText('New value'));
 
-		expect((within(row).getByLabelText('New value') as unknown as { placeholder: string }).placeholder).toBe('Add rdfs:seeAlso');
+		// The input shows no hint.
+		expect((within(row).getByLabelText('New value') as unknown as { placeholder: string }).placeholder).toBe('');
 
 		await userEvent.keyboard('ex:Plant{Enter}');
 		await leaveList();
@@ -584,7 +590,7 @@ describe('StatementList, edited in a browser', () => {
 		const header = within(document.querySelector<HTMLElement>('.resource-card.is-nested')!).getByRole('group', { name: 'Type' });
 
 		await userEvent.click(within(header).getByRole('button', { name: 'Expand' }));
-		await userEvent.click(within(header).getByRole('button', { name: 'Choose type' }));
+		await userEvent.click(within(header).getByLabelText('New value'));
 		await expect.poll(() => document.activeElement).toBe(within(header).getByLabelText('New value'));
 		await userEvent.keyboard('plan');
 
@@ -715,9 +721,9 @@ describe('StatementList, edited in a browser', () => {
 		const labelRow = within(card).getAllByRole('group', { name: 'rdfs:label' }).find(row => !box.contains(row))!;
 
 
-		// The values of a row end at the content edge, in the card and in the box, inside its border.
-		expect(rightOf(card) - card.clientLeft - rightOf(labelRow.querySelector('.statement-values')!)).toBe(CONTENT_EDGE);
-		expect(rightOf(box) - rightOf(within(box).getByRole('group', { name: 'rdfs:label' }).querySelector('.statement-values')!)).toBe(1 + CONTENT_EDGE);
+		// The values of a row end at the end of the content, in the card and in the box, inside its border.
+		expect(rightOf(card) - card.clientLeft - rightOf(labelRow.querySelector('.statement-values')!)).toBe(CONTENT_END);
+		expect(rightOf(box) - rightOf(within(box).getByRole('group', { name: 'rdfs:label' }).querySelector('.statement-values')!)).toBe(1 + CONTENT_END);
 		// A narrow card gives the box the whole row from the content edge, a wide one the value column.
 		expect(leftOf(box) - leftOf(card) - card.clientLeft).toBe(width < 560 ? CONTENT_EDGE : CONTENT_EDGE + 160 + 24);
 	});
@@ -744,24 +750,19 @@ describe('StatementList, edited in a browser', () => {
 		expect(xOf(document.querySelector('.property-actions-row > .property-actions-label'))).toBe(CONTENT_EDGE);
 	});
 
-	it('draws a resource as a link-style chip at most so wide, whose remove button lies over its end on hover without changing its width', async () => {
+	it('draws a resource as a link-style chip at most so wide, with no remove button, keeping its width on hover', async () => {
 		await renderList(withAnchors(createTestCardBody([createProperty('rdfs:seeAlso', [createIriView('ex:A', 'A resource with a label far too long to be shown whole in its chip')])])));
 
 		const pill = document.querySelector<HTMLElement>('.value-pill')!;
-		const remove = pill.querySelector<HTMLElement>('.value-pill-remove')!;
 		const width = pill.getBoundingClientRect().width;
 
 		expect(width).toBeLessThanOrEqual(260);
 		expect(getComputedStyle(pill).color).toBe('rgb(125, 181, 240)');
-		expect(getComputedStyle(remove).opacity).toBe('0');
+		expect(pill.querySelector('button')).toBeNull();
 
 		await userEvent.hover(pill);
 
-		expect(getComputedStyle(remove).opacity).toBe('1');
 		expect(pill.getBoundingClientRect().width).toBe(width);
-		// The button ends inside the border of the chip.
-		expect(pill.getBoundingClientRect().right - remove.getBoundingClientRect().right).toBeLessThanOrEqual(1);
-		expect(remove.getBoundingClientRect().width).toBeGreaterThanOrEqual(24);
 	});
 
 	it('shows the grip of a nested card in the gap before the values after a dwell, and moves the card dropped under the last one to the end', async () => {
@@ -1216,9 +1217,10 @@ describe('StatementList, edited in a browser', () => {
 		expect((within(rows()[0]).getByLabelText('Value 2') as HTMLTextAreaElement).value).toBe('2024-02-29');
 		expect(within(rows()[0]).getByRole('button', { name: 'Datatype date, change' })).toBeTruthy();
 
-		// A row of literals shows the input of a new value while it has the focus.
+		// A row of literals shows the input of a new value once Enter in a literal gives it the focus.
 		await userEvent.click(within(rows()[1]).getByLabelText('Value 1'));
-		await userEvent.click(within(rows()[1]).getByLabelText('New value'));
+		await userEvent.keyboard('{Enter}');
+		await expect.poll(() => document.activeElement).toBe(within(rows()[1]).getByLabelText('New value'));
 		await userEvent.keyboard('42');
 
 		expect((within(rows()[1]).getByLabelText('Value 2') as HTMLTextAreaElement).value).toBe('42');
@@ -1347,25 +1349,222 @@ describe('StatementList, edited in a browser', () => {
 
 });
 
+describe('StatementList, asking for a value in a browser', () => {
+	it('shows no hint in the input of a row of inferred values only, which a click on its box reaches', async () => {
+		const inferred = { ...createIriView('ex:Agreement', 'Agreement'), editable: false, inferred: true };
+		const property = createProperty('rdfs:subClassOf', [inferred]);
+
+		await renderList(createTestCardBody([{ ...property, predicate: { ...property.predicate, editable: false } }]));
+
+		const box = rows()[0].querySelector<HTMLElement>('.resource-values')!;
+		const field = box.querySelector<HTMLElement>('.combobox > .input-field')!;
+		const bounds = box.getBoundingClientRect();
+
+		expect((field as unknown as { placeholder: string }).placeholder).toBe('');
+
+		await userEvent.click(box, { position: { x: bounds.width - 10, y: bounds.height / 2 } });
+
+		expect(document.activeElement).toBe(field);
+	});
+
+	it('keeps the input of a further resource on the line of the pills at rest, though the pills leave it less than the room to type into', async () => {
+		await renderList(withAnchors(createTestCardBody([createProperty('ex:onProperty', [createIriView('ex:magnitude', 'has a magnitude with a rather long label')])])), [], RESOURCES, 420);
+
+		const box = rows()[0].querySelector<HTMLElement>('.resource-values')!;
+		const pill = box.querySelector('.value-pill')!.getBoundingClientRect();
+		const input = box.querySelector(':scope > .combobox')!.getBoundingClientRect();
+
+		expect(box.getBoundingClientRect().width - pill.width).toBeLessThan(160);
+		expect(Math.round(input.top)).toBeLessThan(Math.round(pill.bottom));
+	});
+
+	it('shows no line under the card of a node in a list while the focus is in that card', async () => {
+		const node = RdfDataFactory.blankNode('restriction');
+		const nodeCardBody = withAnchors({ subject: node, predicates: [createProperty('rdf:type', [createIriView('owl:Restriction', 'Restriction')]), createProperty('ex:onProperty', [createIriView('ex:p', 'p')])] });
+		const list = createListView(500, [createIriView('ex:Agreement', 'Agreement'), { term: node, editable: true, nested: { term: node, propertyCount: 2 } }]);
+
+		await renderList(createTestCardBody([createProperty('ex:intersectionOf', [list])]), [nodeCardBody]);
+
+		const box = document.querySelector<HTMLElement>('.list-value-field .resource-values')!;
+		const card = box.querySelector<HTMLElement>('.resource-values-block')!;
+
+		const expand = within(card).queryByRole('button', { name: 'Expand' });
+
+		if (expand) {
+			await userEvent.click(expand);
+		}
+
+		await userEvent.click(card.querySelector<HTMLElement>('.statement-line.is-card-header .resource-values')!);
+
+		expect(card.contains(document.activeElement)).toBe(true);
+		expect(Math.round(box.getBoundingClientRect().bottom - card.getBoundingClientRect().bottom)).toBeLessThan(10);
+	});
+
+	it('shows no line for a further value under a literal while the literal has the focus', async () => {
+		await renderList(withAnchors(createTestCardBody([createProperty('rdfs:label', [createLiteralView('Tree')])])));
+
+		const row = rows()[0];
+		const height = row.getBoundingClientRect().height;
+
+		await userEvent.click(within(row).getByLabelText('Value 1'));
+
+		expect(row.getBoundingClientRect().height).toBe(height);
+	});
+});
+
 describe('StatementList, editing the items of a list in a browser', () => {
-	it('reaches the nested card of a blank node item from the input of the list with the arrows, and removes it with Delete', async () => {
+	it('underlines in the accent only the field with the focus in the nested card of an item, not the other fields of the card nor the box of the list', async () => {
+		const node = RdfDataFactory.blankNode('restriction');
+		const nodeCardBody = withAnchors({ subject: node, predicates: [createProperty('rdf:type', [createIriView('owl:Restriction', 'Restriction')]), createProperty('ex:note', [createLiteralView('n')]), createProperty('ex:onProperty', [createIriView('ex:p', 'p')])] });
+		const list = createListView(500, [createIriView('ex:Agreement', 'Agreement'), { term: node, editable: true, nested: { term: node, propertyCount: 3 } }]);
+
+		await renderList(createTestCardBody([createProperty('ex:intersectionOf', [list])]), [nodeCardBody]);
+
+		const card = document.querySelector<HTMLElement>('.list-value-field .resource-card.is-nested')!;
+		const expand = within(card).queryByRole('button', { name: 'Expand' });
+
+		if (expand) {
+			await userEvent.click(expand);
+		}
+
+		const accentOf = (element: Element): string => getComputedStyle(element).getPropertyValue('--underline-accent').trim();
+		const typeBox = card.querySelector<HTMLElement>('.statement-line.is-card-header .resource-values')!;
+
+		await userEvent.click(typeBox);
+
+		const others = Array.from(card.querySelectorAll(':is(.input-field:not(.is-new), .resource-values)')).filter(field => field !== typeBox && !typeBox.contains(field));
+
+		expect(accentOf(typeBox)).not.toBe('');
+		expect(others.length).toBeGreaterThan(0);
+		expect(others.map(accentOf)).toEqual(others.map(() => ''));
+		expect(accentOf(document.querySelector('.list-value-field > .resource-values')!)).toBe('');
+	});
+
+	it('puts the input of the list after an item a click lands after, where a typed item goes in and Backspace removes the item before it', async () => {
 		const node = RdfDataFactory.blankNode('restriction');
 		const nodeCardBody = withAnchors({ subject: node, predicates: [createProperty('rdf:type', [createIriView('owl:Restriction', 'Restriction')]), createProperty('ex:onProperty', [createIriView('ex:p', 'p')])] });
 		const list = createListView(500, [createIriView('ex:Agreement', 'Agreement'), { term: node, editable: true, nested: { term: node, propertyCount: 2 } }]);
 		const { host } = await renderList(createTestCardBody([createProperty('ex:intersectionOf', [list])]), [nodeCardBody]);
 		const box = document.querySelector<HTMLElement>('.list-value-field .resource-values')!;
+		const agreement = within(box).getByText('Agreement').closest<HTMLElement>('.value-pill')!.getBoundingClientRect();
 		const bounds = box.getBoundingClientRect();
+		const field = box.querySelector<HTMLElement>(':scope > .combobox')!;
+		const intersectionOf = `${EXAMPLE_NAMESPACE}intersectionOf`;
 
-		// A click on the free room of the box, under the card of the node, puts the caret into the input.
-		await userEvent.click(box, { position: { x: bounds.width - 10, y: bounds.height - 6 } });
-		await userEvent.keyboard('{ArrowLeft}');
+		// A click on the free room after Agreement, above the card of the node, puts the input there.
+		await userEvent.click(box, { position: { x: bounds.width - 10, y: agreement.top - bounds.top + agreement.height / 2 } });
 
-		expect(document.activeElement?.classList.contains('resource-values-block')).toBe(true);
-		expect(document.activeElement?.querySelector('.resource-card.is-nested')).not.toBeNull();
+		expect(box.contains(document.activeElement)).toBe(true);
+		expect(Math.round(field.getBoundingClientRect().top)).toBeLessThan(Math.round(box.querySelector('.resource-values-block')!.getBoundingClientRect().top));
 
-		await userEvent.keyboard('{Delete}');
+		await userEvent.keyboard('ex:Account{Enter}');
 		await expect.poll(() => host.submitted.length).toBe(1);
 
-		expect(host.submitted[0].operations).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: `${EXAMPLE_NAMESPACE}intersectionOf`, values: [{ kind: 'list', items: [{ kind: 'existing', anchor: 510 }] }] }]);
+		expect(host.submitted[0].operations).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: intersectionOf, values: [{ kind: 'list', items: [{ kind: 'existing', anchor: 510 }, { kind: 'term', term: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}Account`) }, { kind: 'existing', anchor: 520 }] }] }]);
+	});
+
+	it('selects each item, pills and the card of a node alike, and shows the caret in each gap between them in turn with the arrows', async () => {
+		const node = RdfDataFactory.blankNode('restriction');
+		const nodeCardBody = withAnchors({ subject: node, predicates: [createProperty('rdf:type', [createIriView('owl:Restriction', 'Restriction')]), createProperty('ex:onProperty', [createIriView('ex:p', 'p')])] });
+		const list = createListView(500, [createIriView('ex:Agreement', 'Agreement'), { term: node, editable: true, nested: { term: node, propertyCount: 2 } }]);
+
+		await renderList(createTestCardBody([createProperty('ex:intersectionOf', [list])]), [nodeCardBody]);
+
+		const box = document.querySelector<HTMLElement>('.list-value-field .resource-values')!;
+		const agreement = within(box).getByText('Agreement').closest<HTMLElement>('.value-pill')!;
+		const block = box.querySelector<HTMLElement>('.resource-values-block')!;
+		const input = box.querySelector<HTMLElement>(':scope > .combobox .input-field')!;
+		const combobox = box.querySelector<HTMLElement>(':scope > .combobox')!;
+		const left = agreement.getBoundingClientRect().left;
+		const bounds = box.getBoundingClientRect();
+		const inner = (input as unknown as { wrappedElement: HTMLInputElement }).wrappedElement;
+		// The gap the caret shows in: before Agreement, between the two, or after the card.
+		const gapOf = (): number => {
+			if (combobox.getBoundingClientRect().top >= block.getBoundingClientRect().bottom - 1) {
+				return 2;
+			}
+
+			const caret = inner.getBoundingClientRect().left + parseFloat(getComputedStyle(inner).paddingLeft);
+
+			return caret < agreement.getBoundingClientRect().left ? 0 : 1;
+		};
+
+		// A click on the free room after Agreement puts the caret there; the pill stays where it is.
+		await userEvent.click(box, { position: { x: bounds.width - 10, y: agreement.getBoundingClientRect().top - bounds.top + 6 } });
+
+		expect(document.activeElement).toBe(input);
+		expect(gapOf()).toBe(1);
+		expect(agreement.getBoundingClientRect().left).toBe(left);
+
+		const steps = [['ArrowRight', block], ['ArrowRight', 2], ['ArrowLeft', block], ['ArrowLeft', 1], ['ArrowLeft', agreement], ['ArrowLeft', 0], ['ArrowRight', agreement], ['ArrowRight', 1]] as const;
+
+		for (const [key, expected] of steps) {
+			await userEvent.keyboard(`{${key}}`);
+
+			if (typeof expected === 'number') {
+				expect(document.activeElement).toBe(input);
+				expect(gapOf()).toBe(expected);
+				expect(combobox.getBoundingClientRect().width).toBeGreaterThan(0);
+			} else {
+				expect(document.activeElement).toBe(expected);
+			}
+		}
+	});
+
+	it('leaves the caret as far from a pill after it as from a pill before it, with room for the caret to be drawn', async () => {
+		await renderList(createTestCardBody([createProperty('ex:intersectionOf', [createListView(500, [createIriView('ex:Agreement', 'Agreement'), createIriView('ex:Balance', 'Balance')])])]));
+
+		const box = document.querySelector<HTMLElement>('.list-value-field .resource-values')!;
+		const agreement = within(box).getByText('Agreement').closest<HTMLElement>('.value-pill')!;
+		const inner = (box.querySelector(':scope > .combobox .input-field') as unknown as { wrappedElement: HTMLInputElement }).wrappedElement;
+		const caretX = (): number => inner.getBoundingClientRect().left + parseFloat(getComputedStyle(inner).paddingLeft) + parseFloat(getComputedStyle(inner).borderLeftWidth);
+
+		await userEvent.click(agreement);
+		await userEvent.keyboard('{ArrowRight}');
+
+		const after = caretX() - agreement.getBoundingClientRect().right;
+
+		await userEvent.keyboard('{ArrowLeft}{ArrowLeft}');
+
+		expect(Math.round(agreement.getBoundingClientRect().left - caretX())).toBe(Math.round(after));
+		expect(inner.clientWidth - parseFloat(getComputedStyle(inner).paddingLeft) - parseFloat(getComputedStyle(inner).paddingRight)).toBeGreaterThan(0);
+	});
+
+	it('keeps the first item where it is while the input stands before it', async () => {
+		await renderList(createTestCardBody([createProperty('ex:intersectionOf', [createListView(500, [createIriView('ex:Agreement', 'Agreement'), createIriView('ex:Balance', 'Balance')])])]));
+
+		const box = document.querySelector<HTMLElement>('.list-value-field .resource-values')!;
+		const agreement = within(box).getByText('Agreement').closest<HTMLElement>('.value-pill')!;
+		const before = agreement.getBoundingClientRect();
+
+		// ← on the first item puts the input before it.
+		await userEvent.click(agreement);
+		await userEvent.keyboard('{ArrowLeft}');
+
+		expect(document.activeElement).toBe(box.querySelector(':scope > .combobox .input-field'));
+		const inner = (box.querySelector(':scope > .combobox .input-field') as unknown as { wrappedElement: HTMLInputElement }).wrappedElement;
+
+		expect(inner.getBoundingClientRect().left + parseFloat(getComputedStyle(inner).paddingLeft)).toBeLessThan(agreement.getBoundingClientRect().left);
+		expect(agreement.getBoundingClientRect().left - before.left).toBeLessThan(24);
+		expect(Math.round(agreement.getBoundingClientRect().top)).toBe(Math.round(before.top));
+	});
+
+	it.each([
+		['Backspace', 'the item before it', [520]],
+		['Delete', 'the card of the node after it', [510]]
+	] as const)('removes by %s %s, with the input of the list put after the first item by a click', async (key, _what, kept) => {
+		const node = RdfDataFactory.blankNode('restriction');
+		const nodeCardBody = withAnchors({ subject: node, predicates: [createProperty('rdf:type', [createIriView('owl:Restriction', 'Restriction')]), createProperty('ex:onProperty', [createIriView('ex:p', 'p')])] });
+		const list = createListView(500, [createIriView('ex:Agreement', 'Agreement'), { term: node, editable: true, nested: { term: node, propertyCount: 2 } }]);
+		const { host } = await renderList(createTestCardBody([createProperty('ex:intersectionOf', [list])]), [nodeCardBody]);
+		const box = document.querySelector<HTMLElement>('.list-value-field .resource-values')!;
+		const agreement = within(box).getByText('Agreement').closest<HTMLElement>('.value-pill')!.getBoundingClientRect();
+		const bounds = box.getBoundingClientRect();
+
+		await userEvent.click(box, { position: { x: bounds.width - 10, y: agreement.top - bounds.top + agreement.height / 2 } });
+		await userEvent.keyboard(`{${key}}`);
+		await expect.poll(() => host.submitted.length).toBe(1);
+
+		expect(host.submitted[0].operations).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: `${EXAMPLE_NAMESPACE}intersectionOf`, values: [{ kind: 'list', items: kept.map(anchor => ({ kind: 'existing', anchor })) }] }]);
 	});
 });

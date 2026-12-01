@@ -466,15 +466,17 @@ export class StatementRowEditor implements EditWriter {
 	}
 
 	/**
-	 * Add a term picked from the options of the input of a list after its items, and write the list.
-	 * Where the document declares no prefix for its namespace, the edit declares the one proposed.
+	 * Add a term picked from the options of the input of a list where the input stands among its
+	 * items, and write the list. Where the document declares no prefix for its namespace, the edit
+	 * declares the one proposed.
 	 * @param index The index of the list among the values.
 	 * @param items The items of the list as they stand.
 	 * @param option The option picked.
+	 * @param at The place among the items the term goes to; after them when absent.
 	 */
-	pickListItem(index: number, items: readonly ListItemValue[], option: ResourceOptionData): void {
+	pickListItem(index: number, items: readonly ListItemValue[], option: ResourceOptionData, at: number = items.length): void {
 		this._proposePrefixOf(option);
-		this.setListItems(index, [...items, { kind: 'term', term: option.subject }]);
+		this.setListItems(index, [...items.slice(0, at), { kind: 'term', term: option.subject }, ...items.slice(at)]);
 	}
 
 	/**

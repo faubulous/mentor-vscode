@@ -87,7 +87,7 @@ function rowOf(label: string): HTMLElement {
  * @returns The types.
  */
 function titleTypes(): HTMLElement {
-	return screen.getAllByRole('group', { name: 'Types' })[0];
+	return screen.getAllByRole('group', { name: 'Type' })[0];
 }
 
 describe('ResourceCard, with the statements the reasoner infers', () => {
@@ -109,9 +109,10 @@ describe('ResourceCard, with the statements the reasoner infers', () => {
 		const inferred = within(types).getByText('Named individual').closest('.value-pill')!;
 
 		expect(types.classList.contains('is-editable')).toBe(true);
-		expect(screen.getByRole('button', { name: 'Remove Class' })).toBeTruthy();
+		expect(within(types).getByText('Class').closest('.value-pill')?.getAttribute('tabindex')).toBe('-1');
 		expect(inferred.classList.contains('is-inferred')).toBe(true);
-		expect(inferred.querySelector('.value-pill-remove')).toBeNull();
+		// The asserted pill takes the keys of the row, which remove it; the inferred one does not.
+		expect(inferred.getAttribute('tabindex')).toBeNull();
 		expect(inferred.closest('.resource-values')).toBe(types.querySelector('.resource-values'));
 		expect(rowOf('rdfs:seeAlso').classList.contains('is-editable')).toBe(true);
 		expect(within(rowOf('rdfs:seeAlso')).getByLabelText('New value')).toBeTruthy();
@@ -196,14 +197,14 @@ describe('CompactResourceCard, with the statements the reasoner infers', () => {
 	it('shows the inferred types and the inferred values of the pinned properties in italics', () => {
 		const card = compactCardOf(true);
 
-		expect(card.querySelector('.compact-card-types .is-inferred')?.textContent).toBe('Named individual');
+		expect(card.querySelector('.compact-card-title-bar .value-pill.is-inferred')?.textContent).toBe('Named individual');
 		expect(card.querySelector('.pinned-property-values .value-pill.is-inferred')?.textContent).toBe('Oak');
 	});
 
 	it('leaves them out where the view hides what is inferred', () => {
 		const card = compactCardOf(false);
 
-		expect(card.querySelector('.compact-card-types')?.textContent).toBe('Class');
+		expect(Array.from(card.querySelectorAll('.compact-card-title-bar .value-pill')).map(pill => pill.textContent)).toEqual(['Class']);
 		expect(card.querySelector('.pinned-properties-list')).toBeNull();
 	});
 });

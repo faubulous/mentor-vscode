@@ -18,11 +18,6 @@ export interface ValuePillProps {
 	onNavigate?: () => void;
 
 	/**
-	 * Removes the value from its statement; the pill has a remove button when given.
-	 */
-	onRemove?: () => void;
-
-	/**
 	 * Hands the keys of the pill to the row it is a value of; the pill takes the focus by the
 	 * arrows of its row, not by Tab, when given.
 	 */
@@ -38,12 +33,11 @@ export interface ValuePillProps {
  * A resource value as a pill: a ring in the colour the definition tree gives the kind of the
  * resource, dashed for a term the document knows nothing about, and its label, with its prefixed
  * name and IRI in its tooltip. Where its statement is edited, the pill takes the keys of its row,
- * and a button that takes the place of the ring while the pointer or the focus is on it removes
- * it.
+ * which remove and move it; it has no button of its own.
  * @param props The resource and what the pill does.
  * @returns The pill.
  */
-export function ValuePill({ view, onNavigate, onRemove, onKeyDown, pillRef }: ValuePillProps): React.JSX.Element {
+export function ValuePill({ view, onNavigate, onKeyDown, pillRef }: ValuePillProps): React.JSX.Element {
 	const label = getTermLabel(view);
 
 	const handleClick = (event: MouseEvent<HTMLSpanElement>): void => {
@@ -71,11 +65,6 @@ export function ValuePill({ view, onNavigate, onRemove, onKeyDown, pillRef }: Va
 		>
 			<span className={`value-ring${view.iconName ? '' : ' is-new'}`} data-icon={view.iconName} aria-hidden="true"></span>
 			<span className="value-pill-label">{label}</span>
-			{onRemove && (
-				<button type="button" className="value-pill-remove" tabIndex={-1} aria-label={`Remove ${label}`} title="Remove" onMouseDown={event => event.preventDefault()} onClick={onRemove}>
-					<vscode-icon name="close" size={12}></vscode-icon>
-				</button>
-			)}
 		</span>
 	);
 }

@@ -67,7 +67,7 @@ export function DraftResourceCard({ type, index, edited }: DraftResourceCardProp
 									resources={types}
 									targetType="class"
 									pendingText={text}
-									placeholder="Choose type"
+									placeholder=""
 									onPendingInput={setText}
 									onPick={handlePick}
 									onCreate={handleCreate}
