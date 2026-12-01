@@ -138,9 +138,10 @@ export interface ComboboxProps<T> {
 /**
  * A text field with a list of options under it, as a combobox does: the caller matches the options
  * to the typed text and ranks them, and they are shown as given, each on one line. Typing opens
- * the list and highlights the best match, the arrows move the highlight, Enter picks it or, with
- * no match, takes the typed text, Escape closes the list and with the list closed cancels, and a
- * click picks an option. The focus stays in the field throughout; the list opens in the top layer of the
+ * the list and highlights the best match, as Ctrl+Space does, which asks for the completions as in
+ * the editors of VS Code; the arrows move the highlight while the list is open, and are left to the
+ * field and the form while it is closed. Enter picks the highlight or, with no match, takes the
+ * typed text, Escape closes the list and with the list closed cancels, and a click picks an option. The focus stays in the field throughout; the list opens in the top layer of the
  * page, so no card covers it, and is styled with the list colours of the theme. A suffix follows
  * the text, placed by a hidden copy of it.
  * @param props The text, the options and what to do with a pick.
@@ -190,16 +191,23 @@ export function Combobox<T>(props: ComboboxProps<T>): React.JSX.Element {
 			return;
 		}
 
+		// Ctrl+Space asks for the completions, on macOS too, as in the editors of VS Code.
+		if (event.key === ' ' && event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
+			event.preventDefault();
+			setOpen(true);
+			return;
+		}
+
 		switch (event.key) {
 			case 'ArrowDown':
 			case 'ArrowUp':
-				event.preventDefault();
-
 				if (!shown) {
-					setOpen(true);
-				} else {
-					setActive(current => (current + (event.key === 'ArrowDown' ? 1 : -1) + matches.length) % matches.length);
+					onKeyDown?.(event);
+					return;
 				}
+
+				event.preventDefault();
+				setActive(current => (current + (event.key === 'ArrowDown' ? 1 : -1) + matches.length) % matches.length);
 
 				return;
 			case 'Enter':
