@@ -214,6 +214,20 @@ export function typeInto(field: HTMLElement, text: string): void {
 }
 
 /**
+ * Press keys in a field one after another, as the user does, each a key name such as `ArrowLeft`
+ * or a key with its modifiers, such as `{ key: 'ArrowLeft', shiftKey: true }`.
+ * @param field The field.
+ * @param keys The keys.
+ */
+export async function pressKeys(field: HTMLElement, ...keys: (string | KeyboardEventInit)[]): Promise<void> {
+	for (const key of keys) {
+		await act(async () => {
+			fireEvent.keyDown(field, typeof key === 'string' ? { key } : key);
+		});
+	}
+}
+
+/**
  * Run a command of the form editor on an element, as VS Code does through the host when its key is
  * pressed or it is picked in the Command Palette.
  * @param command The command.

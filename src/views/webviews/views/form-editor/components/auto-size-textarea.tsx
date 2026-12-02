@@ -20,11 +20,6 @@ export interface AutoSizeTextareaProps extends Omit<TextareaHTMLAttributes<HTMLT
 	inputClassName?: string;
 
 	/**
-	 * Holds the box that holds the text.
-	 */
-	textRef?: Ref<HTMLSpanElement>;
-
-	/**
 	 * Holds the text area.
 	 */
 	inputRef?: Ref<HTMLTextAreaElement>;
@@ -42,9 +37,9 @@ export interface AutoSizeTextareaProps extends Omit<TextareaHTMLAttributes<HTMLT
  * @param props The text and the attributes of the text area.
  * @returns The box with the text area.
  */
-export function AutoSizeTextarea({ value, placeholder, className, inputClassName, textRef, inputRef, children, ...attributes }: AutoSizeTextareaProps): React.JSX.Element {
+export function AutoSizeTextarea({ value, placeholder, className, inputClassName, inputRef, children, ...attributes }: AutoSizeTextareaProps): React.JSX.Element {
 	return (
-		<span ref={textRef} className={`auto-size-text${className ? ` ${className}` : ''}`}>
+		<span className={`auto-size-text${className ? ` ${className}` : ''}`}>
 			<span className="auto-size-copy" aria-hidden="true">{`${value || placeholder || ''}​`}</span>
 			{children}
 			<textarea

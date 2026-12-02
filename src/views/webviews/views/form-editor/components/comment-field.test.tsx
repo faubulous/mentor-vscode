@@ -184,7 +184,7 @@ describe('CommentField', () => {
 		const end = rendered.closest('.statement-end-comment');
 
 		expect(end?.previousElementSibling?.classList.contains('statement-line')).toBe(true);
-		expect(end?.nextElementSibling?.classList.contains('property-actions-row')).toBe(true);
+		expect(end?.nextElementSibling?.classList.contains('add-property-row')).toBe(true);
 
 		await write(rendered, 'the very end');
 

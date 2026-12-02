@@ -123,12 +123,15 @@ describe('RowMenu, in a browser', () => {
 
 		expect(Math.abs(pin.getBoundingClientRect().top - firstValue.top)).toBeLessThanOrEqual(1);
 		expect(Math.abs(gripBox.top + gripBox.height / 2 - (rowBox.top + (rowBox.height - 1) / 2))).toBeLessThanOrEqual(0.5);
+		// The grip fills the gutter from the top of the row down to its line.
+		expect(Math.round(gripBox.top)).toBe(Math.round(rowBox.top));
+		expect(Math.round(gripBox.bottom)).toBe(Math.round(rowBox.bottom - 1));
 	});
 
-	it('fills a row of several lines with its predicate field, which ends on the line of the row, and draws the line in the accent while the pointer is on the grip', async () => {
+	it('fills a row of several lines with its predicate field, which ends on the line of the row, and draws the line solid and brighter while the pointer is on the grip', async () => {
 		const box = renderCard([{ predicate: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}q`), scope: 'user' }], true, 3);
 
-		box.style.setProperty('--form-accent', 'rgb(1, 2, 3)');
+		box.style.setProperty('--form-row-border-highlight', 'rgb(1, 2, 3)');
 		await userEvent.click(within(box).getByRole('button', { name: 'Expand' }));
 
 		const row = within(box).getByRole('group', { name: 'ex:q' });
@@ -137,13 +140,14 @@ describe('RowMenu, in a browser', () => {
 		const grip = row.querySelector<HTMLElement>('.row-gutter.is-start > .row-grip')!;
 
 		expect(Math.round(predicate.getBoundingClientRect().bottom)).toBe(Math.round(cells.getBoundingClientRect().bottom));
-		expect(getComputedStyle(cells).borderBottomColor).not.toBe('rgb(1, 2, 3)');
+		expect(getComputedStyle(row, '::after').borderBottomColor).not.toBe('rgb(1, 2, 3)');
 
 		await userEvent.hover(row);
 		await expect.poll(() => getComputedStyle(grip).visibility).toBe('visible');
 		await userEvent.hover(grip);
 
-		expect(getComputedStyle(cells).borderBottomColor).toBe('rgb(1, 2, 3)');
+		expect(getComputedStyle(row, '::after').borderBottomColor).toBe('rgb(1, 2, 3)');
+		expect(getComputedStyle(row, '::after').borderBottomStyle).toBe('solid');
 	});
 
 	it('starts the rows of an expanded card where its title bar ends', async () => {

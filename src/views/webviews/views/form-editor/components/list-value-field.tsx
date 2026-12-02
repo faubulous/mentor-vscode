@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { FocusEvent, useState } from 'react';
 import { TermData } from '../form-editor-model';
 import { ListItemValue, RowValue } from '../state/row-value';
 import { EditedRow } from './edited-row';
@@ -33,38 +33,70 @@ export interface ListValueFieldProps extends StatementRowContext {
 
 /**
  * A list of an edited row as a box of its items, edited as the resources of a row are: the items as
- * pills, a blank node item as its nested card on a line of its own, and the input of the next item
- * after them, which offers the resources of the workspace and takes a typed prefixed name or IRI.
- * The input stands at any place among the items, as a caret does in text: a click on the free
- * room of the box puts it there, typing on an item puts it after the item, and a new item goes in
- * where it stands. The arrows select each item, pills and nested cards alike, and show the caret in
- * each gap between them in turn; Backspace and Delete remove the item with the focus, or in the
- * input the item before and after it, and Alt with an arrow moves an item. A pill is dragged and
- * a nested card removed by its menu as well. Every change writes the list anew in its
- * place at once, its written items kept as the document writes them.
+ * pills, a blank node item as its nested card on a line of its own, and the input, which offers the
+ * resources of the workspace and takes a typed prefixed name or IRI. The box works as a text input
+ * whose characters are the items, as {@link ResourceValues} tells: a new item goes in where the
+ * caret stands, a selection of items is removed or moved at once, and a double click on a pill
+ * edits the item in place, which leaving the box takes where its text names a resource and gives up
+ * otherwise. A pill is dragged and a nested card removed by its menu as well. Every change writes
+ * the list anew in its place at once, its written items kept as the document writes them.
  * @param props The list and its row.
  * @returns The box.
  */
 export function ListValueField({ value, view, index, edited, ...context }: ListValueFieldProps): React.JSX.Element {
 	const [pendingText, setPendingText] = useState('');
+	const [editing, setEditing] = useState<number>();
 	const { editor, services } = edited;
 	const items = getListItemsOf(value, view);
 	const views = items.map(item => item.kind === 'written' ? item.view : services.resolver.viewOf(item.term));
+	// The item edited in place is left out where the text taken goes in.
+	const kept = editing === undefined ? items : items.filter((_, position) => position !== editing);
 
 	const write = (next: readonly ListItemValue[]): void => editor.setListItems(index, next);
-	const without = (position: number): ListItemValue[] => items.filter((_, other) => other !== position);
+	const without = (positions: readonly number[]): ListItemValue[] => items.filter((_, other) => !positions.includes(other));
+
+	const endEdit = (): void => {
+		setPendingText('');
+		setEditing(undefined);
+	};
 
 	const create = (at: number): void => {
-		const reading = services.reader.readResourceText(pendingText);
+		const reading = pendingText.trim() === '' ? undefined : services.reader.readResourceText(pendingText);
 
-		if (reading.term) {
-			write(_withItemAt(items, at, { kind: 'term', term: reading.term }));
-			setPendingText('');
+		if (reading?.term) {
+			write(_withItemAt(kept, at, { kind: 'term', term: reading.term }));
+			endEdit();
+		} else if (!reading && editing !== undefined) {
+			// The emptied text of an item edited in place removes the item.
+			write(kept);
+			endEdit();
+		}
+	};
+
+	const edit = (position: number): void => {
+		const term = views[position].term;
+
+		if (term.termType === 'NamedNode') {
+			setEditing(position);
+			setPendingText(services.reader.writeResource(term));
+		}
+	};
+
+	// Leaving the box takes the text of an item edited in place where it names a resource, and keeps the item otherwise.
+	const leave = (event: FocusEvent<HTMLSpanElement>): void => {
+		if (editing !== undefined && !(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) {
+			const reading = services.reader.readResourceText(pendingText);
+
+			if (reading.term) {
+				write(_withItemAt(kept, editing, { kind: 'term', term: reading.term }));
+			}
+
+			endEdit();
 		}
 	};
 
 	return (
-		<span className="list-value-field">
+		<span className="list-value-field" onBlur={leave}>
 			<ResourceValues
 				resources={views.map((item, position) => ({ view: item, index: position }))}
 				targetType="resource"
@@ -73,11 +105,14 @@ export function ListValueField({ value, view, index, edited, ...context }: ListV
 				listItems
 				onPendingInput={text => setPendingText(text)}
 				onPick={(option, at) => {
-					editor.pickListItem(index, items, option, at);
-					setPendingText('');
+					editor.pickListItem(index, kept, option, at);
+					endEdit();
 				}}
 				onCreate={create}
-				onRemove={position => write(without(position))}
+				onRemove={positions => write(without(positions))}
+				editing={editing}
+				onEdit={edit}
+				onCancelEdit={endEdit}
 				onMove={(from, to) => write(_movedItems(items, from, to))}
 				renderBlock={(item, position) => item.nested && (
 					<NestedResourceCard
@@ -88,7 +123,7 @@ export function ListValueField({ value, view, index, edited, ...context }: ListV
 						actions={{
 							onMoveUp: position > 0 ? () => write(_movedItems(items, position, position - 1)) : undefined,
 							onMoveDown: position < items.length - 1 ? () => write(_movedItems(items, position, position + 1)) : undefined,
-							onRemove: () => write(without(position))
+							onRemove: () => write(without([position]))
 						}}
 					/>
 				)}

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { RDF, RDFS, XSD } from '@faubulous/mentor-rdf';
-import { EXAMPLE_NAMESPACE as EX, TEST_NAMESPACES, TEST_SUBJECT, createLiteralView, createProperty, withAnchors, createTestCardBody } from '@src/utilities/mocks/statement-fixtures';
+import { EXAMPLE_NAMESPACE as EX, TEST_NAMESPACES, TEST_SUBJECT, createIriView, createLiteralView, createProperty, withAnchors, createTestCardBody } from '@src/utilities/mocks/statement-fixtures';
 import { PredicateData, ResourceOptionData } from '../form-editor-model';
 import { TypedTermReader } from '../services/statement/typed-term-reader';
 import { EditWriter } from './edit-writer';
@@ -39,6 +39,34 @@ function skosOption(localName: string): ResourceOptionData {
  * The label property of the tests, anchored.
  */
 const LABEL: PredicateData = withAnchors(createTestCardBody([{ ...createProperty('rdfs:label', [createLiteralView('Tree', 'en')]), predicate: { term: RdfDataFactory.namedNode(RDFS.label), prefixedName: 'rdfs:label', editable: true } }])).predicates[0];
+
+/**
+ * A property of `rdfs:seeAlso` with the resources A, B and C, anchored at 110, 120 and 130.
+ */
+const SEE_ALSO: PredicateData = withAnchors(createTestCardBody([createProperty('rdfs:seeAlso', [createIriView('ex:A', 'A'), createIriView('ex:B', 'B'), createIriView('ex:C', 'C')])])).predicates[0];
+
+/**
+ * The values of the edit a row builds.
+ */
+function valuesOf(editor: StatementRowEditor): unknown {
+	const [operation] = editor.takeEdit() ?? [];
+
+	return operation?.op === 'setValues' ? operation.values : operation;
+}
+
+/**
+ * A value the document writes, by its anchor.
+ */
+function existing(anchor: number) {
+	return { kind: 'existing', anchor };
+}
+
+/**
+ * A new resource of the example namespace.
+ */
+function resource(localName: string) {
+	return { kind: 'term', term: RdfDataFactory.namedNode(`${EX}${localName}`) };
+}
 
 /**
  * Make the data of a row.
@@ -399,5 +427,72 @@ describe('StatementRowEditor', () => {
 
 		expect(editor.busy).toBe(false);
 	});
-});
 
+	it('puts text typed into a gap among the values there, when Enter takes it and when the row is left', () => {
+		const { editor } = createEditor(SEE_ALSO);
+
+		editor.inputPending('ex:D', { kind: 'insert', index: 1 });
+		editor.commitPending();
+		editor.inputPending('ex:E', { kind: 'insert', index: 0 });
+		editor.leave();
+
+		expect(valuesOf(editor)).toEqual([resource('E'), existing(110), resource('D'), existing(120), existing(130)]);
+	});
+
+	it('puts a term picked into the gap it was picked in', () => {
+		const { editor } = createEditor(SEE_ALSO);
+
+		editor.pickValue({ subject: RdfDataFactory.namedNode(`${EX}D`), label: 'D', prefixedName: 'ex:D', source: 'document' }, { kind: 'insert', index: 0 });
+		editor.leave();
+
+		expect(valuesOf(editor)).toEqual([resource('D'), existing(110), existing(120), existing(130)]);
+	});
+
+	it('edits a value in place: the text taken replaces it, its emptied text removes it, and giving the edit up keeps it', () => {
+		const { editor } = createEditor(SEE_ALSO);
+
+		editor.editValue(1, 'ex:B');
+
+		expect(editor.state.pendingText).toBe('ex:B');
+
+		editor.inputPending('ex:X');
+		editor.commitPending();
+		editor.editValue(0, 'ex:A');
+		editor.inputPending('');
+		editor.commitPending();
+		editor.editValue(1, 'ex:C');
+		editor.cancelPending();
+
+		expect(editor.state.pendingText).toBe('');
+		expect(editor.state.pendingPlace).toBeUndefined();
+
+		editor.leave();
+
+		expect(valuesOf(editor)).toEqual([resource('X'), existing(130)]);
+	});
+
+	it('takes the text of a value edited in place where it goes when the row is left, and keeps it with its problem where it names nothing', () => {
+		const { editor } = createEditor(SEE_ALSO);
+
+		editor.editValue(2, 'ex:C');
+		editor.inputPending('not a name');
+		editor.leave();
+
+		expect(editor.state.problem).toEqual({ kind: 'notAName' });
+		expect(editor.state.pendingPlace).toEqual({ kind: 'replace', index: 2 });
+
+		editor.inputPending('ex:Y');
+		editor.leave();
+
+		expect(valuesOf(editor)).toEqual([existing(110), existing(120), resource('Y')]);
+	});
+
+	it('removes several values at once, as removing a selection does', () => {
+		const { editor } = createEditor(SEE_ALSO);
+
+		editor.removeValues([0, 2]);
+		editor.leave();
+
+		expect(valuesOf(editor)).toEqual([existing(120)]);
+	});
+});

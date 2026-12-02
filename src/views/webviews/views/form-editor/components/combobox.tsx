@@ -83,7 +83,9 @@ export interface ComboboxProps<T> {
 	onCancel?: () => void;
 
 	/**
-	 * Called with a key the combobox does not take, such as Backspace in the empty field.
+	 * Called with a key the combobox does not take, such as Backspace in the empty field, and with
+	 * Enter and Escape while the list is closed, before the combobox acts on them; preventing their
+	 * default keeps the combobox from acting on them.
 	 */
 	onKeyDown?: (event: KeyboardEvent<VscodeTextfield>) => void;
 
@@ -141,7 +143,9 @@ export interface ComboboxProps<T> {
  * the list and highlights the best match, as Ctrl+Space does, which asks for the completions as in
  * the editors of VS Code; the arrows move the highlight while the list is open, and are left to the
  * field and the form while it is closed. Enter picks the highlight or, with no match, takes the
- * typed text, Escape closes the list and with the list closed cancels, and a click picks an option. The focus stays in the field throughout; the list opens in the top layer of the
+ * typed text, Escape closes the list and with the list closed cancels, and a click picks an
+ * option; while the list is closed, the field may act on Enter and Escape first. The focus stays
+ * in the field throughout; the list opens in the top layer of the
  * page, so no card covers it, and is styled with the list colours of the theme. A suffix follows
  * the text, placed by a hidden copy of it.
  * @param props The text, the options and what to do with a pick.
@@ -198,6 +202,19 @@ export function Combobox<T>(props: ComboboxProps<T>): React.JSX.Element {
 			return;
 		}
 
+		// Alt+Enter takes the text as Enter does, and goes on up to the form, whose command adds a
+		// property after the field.
+		const addsProperty = event.key === 'Enter' && event.altKey;
+
+		// While the list is closed, Enter and Escape go to the field first, which may act on them itself.
+		if ((event.key === 'Enter' || event.key === 'Escape') && !shown && !addsProperty) {
+			onKeyDown?.(event);
+
+			if (event.defaultPrevented) {
+				return;
+			}
+		}
+
 		switch (event.key) {
 			case 'ArrowDown':
 			case 'ArrowUp':
@@ -212,7 +229,10 @@ export function Combobox<T>(props: ComboboxProps<T>): React.JSX.Element {
 				return;
 			case 'Enter':
 				event.preventDefault();
-				event.stopPropagation();
+
+				if (!addsProperty) {
+					event.stopPropagation();
+				}
 
 				if (shown) {
 					pick(matches[Math.min(active, matches.length - 1)]);

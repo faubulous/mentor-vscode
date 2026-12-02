@@ -1,12 +1,15 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, screen, within } from '@testing-library/react';
+import { useState } from 'react';
+import { BlankNode, NamedNode } from '@rdfjs/types';
+import { termToString } from 'rdf-string';
 import { createEditingHostStub } from '@src/utilities/mocks/editing-host-fixtures';
 import { EditingController } from '../state/editing-controller';
 import { FormBlock } from '../state/form-block';
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
 import { chooseMenuItem, renderWebview, runCommand, typeInto } from '@src/utilities/mocks/webview-test-utils';
-import { EXAMPLE_NAMESPACE } from '@src/utilities/mocks/statement-fixtures';
+import { EXAMPLE_NAMESPACE, createLiteralView, createProperty, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { createResourceListItem } from '@src/utilities/mocks/resource-list-item-fixtures';
 import { FormEditorContext } from '../state/form-editor-context';
@@ -268,6 +271,83 @@ describe('BlockList', () => {
 			await runCommand('focusPreviousCard');
 
 			expect(document.activeElement).toBe(chevronOf(blocks[1].id));
+		});
+
+		it('walks Ctrl+↑ and Ctrl+↓ from the fields of a card to its chevron and on to the cards around it, where Ctrl+← collapses a card and Ctrl+→ expands it and goes on to its type', async () => {
+			const resources = RESOURCES.slice(0, 2);
+			const blocks = buildFormBlocks(resources, [], false);
+			const cardBodies = resources.map(resource => withAnchors({ ...createTestCardBody([createProperty('rdfs:label', [createLiteralView(resource.label)])]), subject: resource.subject }));
+			const [first, second] = resources.map(resource => termToString(resource.subject));
+			const cardOf = (id: string) => document.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(id)}"] .resource-card`)!;
+			const chevronOf = (id: string) => cardOf(id).querySelector<HTMLElement>('.resource-card-chevron')!;
+			const addPropertyOf = (id: string) => cardOf(id).querySelector<HTMLElement>('.resource-card-body > .statement-list > .add-property-row .input-field');
+
+			/**
+			 * The list of the cards, the first card expanded, the cards collapsing and expanding by their chevrons.
+			 */
+			function Cards(): React.JSX.Element {
+				const [cardStates, setCardStates] = useState(() => ResourceCardStates.fromOpenCards([first]));
+				const toggle = (resource: NamedNode | BlankNode): void => setCardStates(current => current.toggle(termToString(resource)));
+
+				return <BlockList blocks={blocks} dataService={createResourceDataServiceStub(cardBodies)} scrollElement={createScrollElement(2000)} cardStates={cardStates} onToggle={toggle} />;
+			}
+
+			await act(async () => {
+				renderWebview(
+					<FormEditorContext.Provider value={{ readOnly: false, editing: new EditingController(createEditingHostStub()), namespaces: [{ prefix: 'ex', iri: EXAMPLE_NAMESPACE }], resources, languageTags: {} }}>
+						<Cards />
+					</FormEditorContext.Provider>
+				);
+			});
+
+			await vi.waitFor(() => expect(addPropertyOf(first)).not.toBeNull());
+
+			// Down from the last field of the first card to the chevron of the next, and back up.
+			await act(async () => addPropertyOf(first)!.focus());
+			await runCommand('focusNextRow');
+
+			expect(document.activeElement).toBe(chevronOf(second));
+
+			await runCommand('focusPreviousRow');
+
+			expect(document.activeElement).toBe(addPropertyOf(first));
+
+			// Collapsed at its chevron, the card is passed over to the chevron of the next and back.
+			await act(async () => chevronOf(first).focus());
+			await runCommand('focusPreviousCell');
+
+			expect(cardOf(first).classList.contains('is-expanded')).toBe(false);
+			expect(document.activeElement).toBe(chevronOf(first));
+
+			await runCommand('focusNextRow');
+
+			expect(document.activeElement).toBe(chevronOf(second));
+
+			await runCommand('focusPreviousRow');
+
+			expect(document.activeElement).toBe(chevronOf(first));
+
+			// Expanded again, the focus goes on to the type of the card, up to the chevron and down again.
+			await runCommand('focusNextCell');
+
+			await vi.waitFor(() => expect(document.activeElement?.textContent).toBe('type'));
+			expect(cardOf(first).classList.contains('is-expanded')).toBe(true);
+
+			const type = document.activeElement;
+
+			await runCommand('focusPreviousRow');
+
+			expect(document.activeElement).toBe(chevronOf(first));
+
+			await runCommand('focusNextRow');
+
+			expect(document.activeElement).toBe(type);
+
+			// Ctrl+← goes back to the chevron, which keeps the card expanded.
+			await runCommand('focusPreviousCell');
+
+			expect(document.activeElement).toBe(chevronOf(first));
+			expect(cardOf(first).classList.contains('is-expanded')).toBe(true);
 		});
 
 		it('moves a resource down from the menu of its card, and a comment of its own up from its menu', async () => {

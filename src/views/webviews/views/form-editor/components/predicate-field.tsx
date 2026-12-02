@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { VscodeTextfield } from '@vscode-elements/elements';
 import { StatementRowEditor } from '../state/statement-row-editor';
 import { StatementRowState } from '../state/statement-row-state';
+import { putCaretAtEnd } from './row-focus';
 import { TermPicker } from './term-picker';
 
 /**
@@ -56,7 +57,10 @@ export function PredicateField({ editor, state, label, autoFocus = false, onPred
 		const field = fieldRef.current;
 
 		if (autoFocus && field) {
-			void field.updateComplete.then(() => field.focus());
+			void field.updateComplete.then(() => {
+				field.focus();
+				putCaretAtEnd(field);
+			});
 		}
 	}, [autoFocus]);
 

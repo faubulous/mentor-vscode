@@ -87,10 +87,11 @@ async function pickRowItem(row: HTMLElement, item: string): Promise<void> {
 }
 
 /**
- * Press the Add property row that ends the nested card.
+ * Open an empty row for a new property from the Add property row that ends the nested card, by
+ * the key of an insert.
  */
 async function addNestedProperty(): Promise<void> {
-	await userEvent.click(within(nestedCard()).getByRole('button', { name: 'Add property' }));
+	await runCommand('insertPropertyBelow', within(nestedCard()).getByLabelText('Add property'));
 }
 
 /**
@@ -237,13 +238,13 @@ describe('StatementList, with a blank node', () => {
 		expect(within(header).queryByLabelText('New value')).toBeNull();
 		expect(within(header).queryByLabelText('Remove Restriction')).toBeNull();
 		expect(within(nestedCard()).queryByRole('group', { name: 'rdfs:label' })).toBeNull();
-		expect(within(nestedCard()).queryByRole('button', { name: 'Add property' })).toBeNull();
+		expect(within(nestedCard()).queryByLabelText('Add property')).toBeNull();
 		expect(header.querySelector('.nested-card-summary')?.textContent).toBe('rdfs:label, rdfs:comment');
 
 		await userEvent.click(within(header).getByRole('button', { name: 'Expand' }));
 
 		expect(within(nestedCard()).getByRole('group', { name: 'rdfs:label' })).toBeTruthy();
-		expect(within(nestedCard()).getByRole('button', { name: 'Add property' })).toBeTruthy();
+		expect(within(nestedCard()).getByLabelText('Add property')).toBeTruthy();
 		// Expanded, the header names its predicate, type, as the other rows do.
 		expect(header.querySelector('.statement-predicate')?.textContent).toBe('type');
 

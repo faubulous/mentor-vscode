@@ -1,8 +1,11 @@
 import { CSSProperties, DragEvent, FocusEvent, KeyboardEvent, MouseEvent, ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { VscodeTextfield } from '@vscode-elements/elements';
 import { ResourceOptionData, TermData, TermSearchStatement, TermSearchTargetType } from '../form-editor-model';
+import { ValueBoxSelection } from '../state/value-box-selection';
+import { VALUE_BOX_FOCUS_EVENT } from './focus-stops';
 import { NewValueTypeMarker } from './new-value-type-marker';
 import { LiteralAnnotationPickerSelection } from './literal-annotation-picker-items';
+import { focusRowField, getRowsOf } from './row-focus';
 import { TermPicker } from './term-picker';
 import { ValuePill } from './value-pill';
 
@@ -69,7 +72,7 @@ export interface ResourceValuesProps {
 
 	/**
 	 * The resources the reasoner infers for the statement, shown after the others as pills that
-	 * only read: they cannot be removed, moved or reached with the arrows.
+	 * only read: they cannot be selected, removed or moved, and the caret stays before them.
 	 */
 	inferred?: readonly TermData[];
 
@@ -95,27 +98,29 @@ export interface ResourceValuesProps {
 	placeholder: string;
 
 	/**
-	 * Called with the text of the input as it is typed, and where the caret stands in it.
+	 * Called with the text of the input as it is typed, where the caret stands in it, and the gap
+	 * among the values the input stands in.
 	 */
-	onPendingInput: (text: string, caret: number) => void;
+	onPendingInput: (text: string, caret: number, at: number) => void;
 
 	/**
 	 * Called with a term picked from the list.
 	 * @param option The term picked.
-	 * @param at The place among the values the caret of the input stands at, where it goes.
+	 * @param at The gap among the values the input stands in, where the term goes.
 	 */
 	onPick: (option: ResourceOptionData, at: number) => void;
 
 	/**
 	 * Called when Enter takes the typed text.
-	 * @param at The place among the values the caret of the input stands at, where it goes.
+	 * @param at The gap among the values the input stands in, where the term goes.
 	 */
 	onCreate: (at: number) => void;
 
 	/**
-	 * Called to remove a value.
+	 * Called to remove values, as Backspace and Delete do.
+	 * @param indexes The indexes of the values among the values of the statement.
 	 */
-	onRemove: (index: number) => void;
+	onRemove: (indexes: readonly number[]) => void;
 
 	/**
 	 * Called to move a value to another place among the values; absent where the values cannot be
@@ -126,10 +131,10 @@ export interface ResourceValuesProps {
 	onMove?: (from: number, to: number) => void;
 
 	/**
-	 * Called when `[` is typed into the empty input, to start a new blank node; absent where the
-	 * input takes no blank node.
+	 * Called when `[` is typed into the empty input, to start a new blank node in the gap the input
+	 * stands in; absent where the input takes no blank node.
 	 */
-	onStartNode?: () => void;
+	onStartNode?: (at: number) => void;
 
 	/**
 	 * Called when `"` is typed into the empty input, to start a literal; absent where the input
@@ -154,8 +159,8 @@ export interface ResourceValuesProps {
 	readOnly?: boolean;
 
 	/**
-	 * Renders a value that does not stand as a pill, as the nested card of a blank node item of a
-	 * list, which then takes a line of its own; a pill where it gives nothing.
+	 * Renders a value that does not stand as a pill, as the nested card of a blank node, which then
+	 * takes a line of its own; a pill where it gives nothing.
 	 * @param view The value.
 	 * @param position The place of the value among the values of the box.
 	 * @returns The value, or `undefined` for a pill.
@@ -164,240 +169,467 @@ export interface ResourceValuesProps {
 
 	/**
 	 * Whether the box holds the items of a list rather than the values of a statement, which its
-	 * values tell by `data-list-item-index` instead of `data-value-index`. The input stands at any place among the items, as a caret does in text:
-	 * a click on the free room of the box puts it there, typing on an item puts it after the item,
-	 * and a new item goes in where it stands. The arrows go from the caret to the item beside it and
-	 * from an item to the gap beside it, so they select each item and show the caret in each gap in
-	 * turn; Home and End put the caret at the ends. Backspace and Delete remove the item with the
-	 * focus, its gap keeping the caret, and in the input the item before and after it.
+	 * values tell by `data-list-item-index` instead of `data-value-index`.
 	 */
 	listItems?: boolean;
+
+	/**
+	 * The place of the value edited in place, whose text the input holds where the value stood.
+	 */
+	editing?: number;
+
+	/**
+	 * Called to edit a resource value in place, as a double click on its pill does; absent where the
+	 * values cannot be edited in place.
+	 * @param position The place of the value among the values of the box.
+	 */
+	onEdit?: (position: number) => void;
+
+	/**
+	 * Called to give up the edit of a value in place, as Escape does, which keeps the value.
+	 */
+	onCancelEdit?: () => void;
 }
 
 /**
- * The resources of a statement in one box: a pill per resource, a pill with a comment on a line of
- * its own under it, the resources the reasoner infers after them as pills that only read, and the
- * input of the next value after the last pill, which offers the terms of the workspace that are
- * not among the values yet, as a {@link TermPicker}, and takes a typed prefixed name, `<iri>` or,
- * where the predicate takes more than resources, text. The box is one stop of Tab, the input; the
- * arrows walk the pills from it. On a pill Backspace and Delete remove it, Alt with an
- * arrow moves it one place, and typing continues in the input. Where the values can be moved, a
+ * The resources of a statement in one box, which works as a text input whose characters are the
+ * values: a pill per resource, a pill with a comment on a line of its own under it, a value that
+ * stands as a block, as the nested card of a blank node does, on a line of its own, the resources
+ * the reasoner infers after them as pills that only read, and the input, which offers the terms of
+ * the workspace that are not among the values yet, as a {@link TermPicker}, and takes a typed
+ * prefixed name, `<iri>` or, where the predicate takes more than resources, text.
+ *
+ * The input keeps the focus throughout and stands in the gap of the caret among the values, where
+ * a new value goes in; the caret shows with a selection too, as in the editors of VS Code, and both
+ * go once the focus leaves the input, also into a block. The arrows, Home and End move the caret from gap to gap; with Shift they
+ * select the values passed, and Ctrl+A selects them all. Backspace and Delete remove the selection,
+ * else the value before or after the caret; next to a block they first select it. Alt with ← or →
+ * moves the selection one place, and Enter on a block selected alone goes into it. Ctrl+↑ and Ctrl+↓
+ * stop at the end of each line of pills before a block and at the end of the box, as the box tells
+ * by `data-stop-gaps`, and pass through the rows of the blocks between them. Text typed into
+ * the input keeps the caret until Enter takes it or Escape gives it up; typing on a selection puts
+ * the caret after it. A click puts the caret into the gap nearest to it, beside a pill on its
+ * nearer side, and a double click on a pill edits it in place. Where the values can be moved, a
  * pill is dragged to another place among the pills, an accent bar showing where it is dropped.
- * Moving changes the order of the values only. Once text is typed into the input, the type of
- * value it makes stands after the text, and opens the annotation picker; `"` in the empty input starts
- * text. A value that stands as a block, as a blank node does among the items of a list, takes a
- * line of its own and the same keys as a pill while it holds the focus itself. The input of the
- * items of a list stands where the caret is put among them.
  * @param props The resources and their callbacks.
  * @returns The box.
  */
 export function ResourceValues(props: ResourceValuesProps): React.JSX.Element {
-	const { resources, inferred = [], targetType, statement, pendingText, placeholder, onPendingInput, onPick, onCreate, onRemove, onMove, onStartNode, onStartText, newValueType, autoFocus = false, readOnly = false, renderBlock, listItems = false } = props;
-	const pills = useRef<(HTMLElement | null)[]>([]);
+	const { resources, inferred = [], targetType, statement, pendingText, placeholder, onPendingInput, onPick, onCreate, newValueType, readOnly = false, renderBlock, listItems = false, editing } = props;
+	const boxRef = useRef<HTMLSpanElement>(null);
+	const items = useRef<(HTMLElement | null)[]>([]);
 	const fieldRef = useRef<VscodeTextfield>(null);
-	const [focusRequest, setFocusRequest] = useState<number>();
 	const [drag, setDrag] = useState<PillDragState>();
 	const [focused, setFocused] = useState(false);
+	const [selection, setSelection] = useState<ValueBoxSelection>();
 	const present = useMemo(() => _presentOf(resources), [resources]);
-	// Where the input of a list stands among its items; after the last one while the box has no focus.
-	const [caret, setCaret] = useState<number>();
-	const insertion = listItems ? Math.min(caret ?? resources.length, resources.length) : resources.length;
-	const count = useRef(resources.length);
+	const count = resources.length;
+	const blocks = resources.map(({ view }, position) => renderBlock?.(view, position));
+	const current = (selection ?? ValueBoxSelection.at(count)).clampedTo(count);
+	const insertion = editing ?? current.caret;
 
-	// An item that goes in where the input stands puts the input after it, as typing does in text.
-	useEffect(() => {
-		if (resources.length > count.current && caret !== undefined) {
-			setCaret(caret + resources.length - count.current);
-		}
-
-		count.current = resources.length;
-		// Only when the number of items changes.
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [resources.length]);
-
-	// The input takes the focus once it has rendered the field it hands the focus to.
-	useEffect(() => {
-		const field = fieldRef.current;
-
-		if (autoFocus && field) {
-			void field.updateComplete.then(() => field.focus());
-		}
-	}, [autoFocus]);
-
-	const focusPill = (position: number): void => {
-		if (position >= resources.length) {
-			fieldRef.current?.focus();
-		} else if (position >= 0) {
-			pills.current[position]?.focus();
-		}
-	};
-
-	// A moved pill is rendered anew at its place, where it takes the focus back.
-	useEffect(() => {
-		if (focusRequest !== undefined) {
-			pills.current[focusRequest]?.focus();
-			setFocusRequest(undefined);
-		}
-	}, [focusRequest, resources]);
-
-	const movePill = (position: number, slot: number): void => {
-		const move = _moveOf(resources, position, slot);
-
-		if (onMove && move) {
-			onMove(move.from, move.to);
-			setFocusRequest(slot > position ? slot - 1 : slot);
-		}
-	};
-
-	const handlePillKeyDown = (position: number) => (event: KeyboardEvent<HTMLSpanElement>): void => {
-		const step = onMove ? _moveStepOf(event) : 0;
-
-		if (step !== 0) {
-			event.preventDefault();
-			movePill(position, step < 0 ? position - 1 : position + 2);
-
-			return;
-		}
-
-		// In a list the arrows go from an item to the gap beside it, where the input shows the caret.
-		const putCaret = (at: number): void => {
-			setCaret(at);
-			fieldRef.current?.focus();
-		};
-
-		switch (event.key) {
-			case 'ArrowLeft':
-				event.preventDefault();
-
-				if (listItems) {
-					putCaret(position);
-				} else {
-					focusPill(Math.max(0, position - 1));
-				}
-
-				return;
-			case 'ArrowRight':
-				event.preventDefault();
-
-				if (listItems) {
-					putCaret(position + 1);
-				} else {
-					focusPill(position + 1);
-				}
-
-				return;
-			case 'Home':
-				event.preventDefault();
-
-				if (listItems) {
-					putCaret(0);
-				} else {
-					focusPill(0);
-				}
-
-				return;
-			case 'End':
-				event.preventDefault();
-
-				if (listItems) {
-					putCaret(resources.length);
-				} else {
-					focusPill(resources.length);
-				}
-
-				return;
-			case 'Backspace':
-			case 'Delete':
-				event.preventDefault();
-				onRemove(resources[position].index);
-
-				// The caret of a list takes the place of the item that went.
-				if (listItems) {
-					putCaret(position);
-				} else {
-					focusPill(event.key === 'Backspace' ? position - 1 : position);
-				}
-
-				return;
-			default:
-				if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
-					event.preventDefault();
-					onPendingInput(pendingText + event.key, pendingText.length + 1);
-
-					if (listItems) {
-						setCaret(position + 1);
-					}
-
-					fieldRef.current?.focus();
-				}
-		}
-	};
+	useCaretFollowing({ count, editing, boxRef, setSelection });
+	useAutoFocus(props.autoFocus === true, fieldRef);
+	useFocusAtGap(boxRef, fieldRef, setSelection);
 
 	const handleFieldKeyDown = (event: KeyboardEvent<VscodeTextfield>): void => {
-		if (onStartNode && !readOnly && event.key === '[' && pendingText === '') {
-			event.preventDefault();
-			onStartNode();
-
-			return;
-		}
-
-		if (onStartText && !readOnly && event.key === '"' && pendingText === '') {
-			event.preventDefault();
-			onStartText();
-
-			return;
-		}
-
-		const input = event.currentTarget.wrappedElement;
-		const atStart = input ? input.selectionStart === 0 && input.selectionEnd === 0 : pendingText === '';
-
-		if (listItems) {
-			const atEnd = input ? input.selectionStart === input.value.length && input.selectionEnd === input.value.length : pendingText === '';
-
-			_moveCaret(event, { atStart, atEnd, insertion, count: resources.length, setCaret, focusItem: position => pills.current[position]?.focus(), remove: position => onRemove(resources[position].index) });
-
-			return;
-		}
-
-		if (resources.length > 0 && atStart && (event.key === 'ArrowLeft' || event.key === 'Backspace')) {
-			event.preventDefault();
-
-			if (event.key === 'Backspace') {
-				onRemove(resources[resources.length - 1].index);
-			} else {
-				focusPill(resources.length - 1);
-			}
-		}
+		_handleFieldKey(event, { props, current, count, blocks, items: items.current, setSelection });
 	};
 
 	// The type shows while the input has the focus, or the annotation picker the type opened.
 	const trackFocus = (event: FocusEvent<HTMLSpanElement>): void => {
 		const target = event.target as Element;
 
-		setFocused(target === fieldRef.current || target.closest('.combobox-suffix') !== null);
+		setFocused(target === fieldRef.current || _closestInBox(event.currentTarget, target, '.combobox-suffix') !== null);
 	};
 
+	// The caret and the selection stay only while a pill is pressed or the list of the input has the focus; anywhere else, also in a block, they go.
 	const loseFocus = (event: FocusEvent<HTMLSpanElement>): void => {
-		if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) {
+		const next = event.relatedTarget;
+		const staysInField = next instanceof Element && (_closestInBox(event.currentTarget, next, '.combobox') !== null || (_isPressedPill(next) && next.closest('.resource-values') === event.currentTarget));
+
+		if (!staysInField) {
 			setFocused(false);
-			setCaret(undefined);
+			setSelection(undefined);
 		}
 	};
 
-	const focusFieldOnFreeSpace = (event: MouseEvent<HTMLSpanElement>): void => {
-		if (event.target === event.currentTarget) {
-			event.preventDefault();
+	const handleMouseDown = (event: MouseEvent<HTMLSpanElement>): void => {
+		const target = event.target as Element;
 
-			if (listItems) {
-				setCaret(_insertionAt(pills.current.slice(0, resources.length), event.clientX, event.clientY));
-			}
+		// The input and the blocks of this box take their own presses, and a box nested in a block takes its own.
+		if (event.button !== 0 || target.closest('.resource-values') !== event.currentTarget || _closestInBox(event.currentTarget, target, '.combobox, .resource-values-block')) {
+			return;
+		}
 
+		// Typed text keeps the caret, as the arrows do not move it either.
+		if (pendingText === '' && editing === undefined) {
+			setSelection(current.movedTo(_gapAt(items.current.slice(0, count), target, event.clientX, event.clientY), event.shiftKey, count));
+		}
+
+		// A pill keeps the press, which starts a drag; the pill holds the focus meanwhile and gives it back to the input when the press ends.
+		if (_closestInBox(event.currentTarget, target, '[draggable="true"]')) {
+			return;
+		}
+
+		event.preventDefault();
+		fieldRef.current?.focus();
+	};
+
+	const focusFieldAfterPress = (): void => {
+		const active = document.activeElement;
+
+		if (active && _isPressedPill(active) && active.closest('.resource-values') === boxRef.current) {
 			fieldRef.current?.focus();
 		}
 	};
 
-	const dragHandlersOf = (position: number) => onMove ? {
+	const editOnDoubleClick = (position: number) => (): void => {
+		if (props.onEdit && !readOnly && pendingText === '' && editing === undefined && resources[position].view.term.termType === 'NamedNode') {
+			props.onEdit(position);
+		}
+	};
+
+	const dragHandlersOf = (position: number) => _dragHandlersOf({ resources, position, drag, setDrag, onMove: props.onMove });
+
+	const style = {
+		'--input-order': insertion >= count ? 2 * count + 1 : 2 * insertion - 1,
+		'--input-chars': pendingText.length,
+		'--inferred-order': 2 * count
+	} as CSSProperties;
+
+	return (
+		<span ref={boxRef} className={`resource-values${_inputPlaceClassOf(insertion, count, resources.map((entry, position) => blocks[position] !== undefined || entry.comment !== undefined), blocks)}`} style={style} data-caret={insertion} data-count={count} data-stop-gaps={_stopGapsOf(blocks, count).join(' ')} onMouseDown={handleMouseDown} onMouseUp={focusFieldAfterPress} onDragEnd={focusFieldAfterPress} onFocus={trackFocus} onBlur={loseFocus}>
+			{resources.map(({ view, index, comment }, position) => {
+				if (position === editing) {
+					return null;
+				}
+
+				const indexAttribute = { [listItems ? 'data-list-item-index' : 'data-value-index']: index };
+				const selected = current.includes(position) ? ' is-selected' : '';
+				// The values keep their order around the input, which moves among them without moving in the document.
+				const order = { order: 2 * position };
+				const block = blocks[position];
+
+				if (block) {
+					return (
+						<span key={index} {...indexAttribute} className={`resource-values-block${selected}`} style={order} data-position={position} ref={element => { items.current[position] = element; }}>
+							{block}
+						</span>
+					);
+				}
+
+				const pill = (
+					<span key={index} {...indexAttribute} className={[_dropClassOf(drag, position, count), selected.trim()].filter(Boolean).join(' ') || undefined} style={comment ? undefined : order} ref={element => { items.current[position] = element; }} onDoubleClick={editOnDoubleClick(position)} {...dragHandlersOf(position)}>
+						<ValuePill view={view} />
+					</span>
+				);
+
+				// A pill with a comment takes a line of its own, under its comment, which is not dragged with it.
+				return comment ? <span key={index} className="value-pill-line" style={order} data-position={position}>{comment}{pill}</span> : pill;
+			})}
+			{inferred.map(view => <ValuePill key={`inferred-${view.term.value}`} view={view} />)}
+			<TermPicker
+				targetType={targetType}
+				statement={statement}
+				exclude={present}
+				text={pendingText}
+				onTextChange={text => onPendingInput(text, fieldRef.current?.wrappedElement?.selectionStart ?? text.length, insertion)}
+				onPick={option => onPick(option, insertion)}
+				onCreate={() => onCreate(insertion)}
+				onKeyDown={handleFieldKeyDown}
+				label="New value"
+				placeholder={placeholder}
+				readOnly={readOnly}
+				className="is-new"
+				fieldRef={fieldRef}
+				suffix={newValueType && focused && !readOnly && pendingText !== '' ? <NewValueTypeMarker {...newValueType} onDone={() => _focusAtEnd(fieldRef.current)} /> : undefined}
+			/>
+		</span>
+	);
+}
+
+/**
+ * What the keys of the input of a box act on.
+ */
+interface FieldKeyContext {
+	/**
+	 * The properties of the box.
+	 */
+	props: ResourceValuesProps;
+
+	/**
+	 * The caret and the selection.
+	 */
+	current: ValueBoxSelection;
+
+	/**
+	 * The number of values.
+	 */
+	count: number;
+
+	/**
+	 * The values that stand as blocks, by their place; `undefined` for a pill.
+	 */
+	blocks: readonly ReactNode[];
+
+	/**
+	 * The elements of the values, by their place.
+	 */
+	items: readonly (HTMLElement | null)[];
+
+	/**
+	 * Replace the caret and the selection.
+	 */
+	setSelection: (selection: ValueBoxSelection) => void;
+}
+
+/**
+ * Act on a key in the input of a box: Escape gives up the edit of a value in place; typed text
+ * keeps the keys for itself; in the empty input `[` and `"` start a blank node and a literal, typing
+ * puts the caret after the selection, and the keys of the caret move it, select and remove values.
+ * @param event The key event.
+ * @param context What the key acts on.
+ */
+function _handleFieldKey(event: KeyboardEvent<VscodeTextfield>, context: FieldKeyContext): void {
+	const { props, current, setSelection } = context;
+	const collapsed = current.isEmpty ? current : ValueBoxSelection.at(current.end);
+
+	if (props.editing !== undefined) {
+		if (event.key === 'Escape') {
+			event.preventDefault();
+			event.stopPropagation();
+			props.onCancelEdit?.();
+		}
+
+		return;
+	}
+
+	if (props.pendingText !== '' || props.readOnly) {
+		return;
+	}
+
+	if (props.onStartNode && event.key === '[') {
+		event.preventDefault();
+		setSelection(collapsed);
+		props.onStartNode(collapsed.caret);
+	} else if (props.onStartText && event.key === '"') {
+		event.preventDefault();
+		props.onStartText();
+	} else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+		setSelection(collapsed);
+	} else {
+		_handleCaretKey(event, context);
+	}
+}
+
+/**
+ * Act on a key that moves the caret of a box, selects its values or acts on them. Ctrl+← and
+ * Ctrl+→ are left to the commands that move to the predicate of the row or into its values.
+ * @param event The key event.
+ * @param context What the key acts on.
+ */
+function _handleCaretKey(event: KeyboardEvent<VscodeTextfield>, context: FieldKeyContext): void {
+	const { current, count, setSelection } = context;
+	const command = event.ctrlKey || event.metaKey;
+	const step = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
+
+	if (step !== 0 && command && !event.shiftKey && !event.altKey) {
+		return;
+	}
+
+	if (step !== 0 && event.altKey) {
+		event.preventDefault();
+		_moveSelection(context, step);
+	} else if (step !== 0) {
+		event.preventDefault();
+		setSelection(current.movedBy(step, event.shiftKey, count));
+	} else if (event.key === 'Home' || event.key === 'End') {
+		event.preventDefault();
+		setSelection(current.movedTo(event.key === 'Home' ? 0 : count, event.shiftKey, count));
+	} else if (command && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'a') {
+		event.preventDefault();
+		setSelection(ValueBoxSelection.all(count));
+	} else if ((event.key === 'Backspace' || event.key === 'Delete') && !event.altKey) {
+		event.preventDefault();
+		_removeAtCaret(context, event.key === 'Backspace' ? -1 : 1);
+	} else if (event.key === 'Enter' && current.end - current.start === 1 && context.blocks[current.start] !== undefined) {
+		event.preventDefault();
+		event.stopPropagation();
+		setSelection(ValueBoxSelection.at(current.end));
+		_enterBlock(context.items[current.start]);
+	} else if (event.key === 'Escape' && !current.isEmpty) {
+		event.preventDefault();
+		event.stopPropagation();
+		setSelection(ValueBoxSelection.at(current.caret));
+	}
+}
+
+/**
+ * Remove the selected values, or the value before or after the caret; a block next to the caret is
+ * selected first, as it takes all it holds with it.
+ * @param context What the key acts on.
+ * @param direction `-1` for the value before the caret, `1` for the value after it.
+ */
+function _removeAtCaret(context: FieldKeyContext, direction: -1 | 1): void {
+	const { props, current, count, blocks, setSelection } = context;
+
+	if (!current.isEmpty) {
+		props.onRemove(props.resources.slice(current.start, current.end).map(entry => entry.index));
+		setSelection(ValueBoxSelection.at(current.start));
+
+		return;
+	}
+
+	const position = direction < 0 ? current.caret - 1 : current.caret;
+
+	if (position < 0 || position >= count) {
+		return;
+	}
+
+	if (blocks[position] !== undefined) {
+		setSelection(current.movedBy(direction, true, count));
+
+		return;
+	}
+
+	props.onRemove([props.resources[position].index]);
+	setSelection(ValueBoxSelection.at(position));
+}
+
+/**
+ * Move the selected values one place, as Alt with an arrow does, the selection going with them.
+ * @param context What the key acts on.
+ * @param step `-1` back, `1` forward.
+ */
+function _moveSelection(context: FieldKeyContext, step: -1 | 1): void {
+	const { props, current, count, setSelection } = context;
+	// The value beside the selection goes to its other side.
+	const position = step > 0 ? current.end : current.start - 1;
+	const move = !current.isEmpty && position >= 0 && position < count ? _moveOf(props.resources, position, step > 0 ? current.start : current.end) : undefined;
+
+	if (props.onMove && move) {
+		props.onMove(move.from, move.to);
+		setSelection(current.shiftedBy(step));
+	}
+}
+
+/**
+ * The gaps of a box that Ctrl+↑ and Ctrl+↓ stop at: the end of each line of pills before a block,
+ * and the end of the box. A block that starts the box or follows a block has no stop before it.
+ * @param blocks The values that stand as blocks, by their place; `undefined` for a pill.
+ * @param count The number of values.
+ * @returns The gaps, in order.
+ */
+function _stopGapsOf(blocks: readonly ReactNode[], count: number): number[] {
+	const beforeBlocks = blocks.flatMap((block, position) => block !== undefined && position > 0 && blocks[position - 1] === undefined ? [position] : []);
+
+	return [...beforeBlocks, count];
+}
+
+/**
+ * Move the focus into a block, as Enter on it does: into the first field of the rows of its nested
+ * card, or onto the chevron of a collapsed one.
+ * @param block The element of the block.
+ */
+function _enterBlock(block: HTMLElement | null): void {
+	const list = block?.querySelector<HTMLElement>('.statement-list');
+
+	if (list && getRowsOf(list).some(row => focusRowField(row, 'value'))) {
+		return;
+	}
+
+	block?.querySelector<HTMLElement>('.nested-card-chevron')?.focus();
+}
+
+/**
+ * Keep the caret where a change of the values leaves it: a value that goes in where the input
+ * stands puts the caret after it, as typing does in text, and a value edited in place leaves the
+ * caret after it, or where it stood once it was removed.
+ * @param context The number of values, the value edited in place, the box and the setter of the
+ * selection.
+ */
+function useCaretFollowing(context: { count: number; editing: number | undefined; boxRef: React.RefObject<HTMLSpanElement | null>; setSelection: (update: (selection: ValueBoxSelection | undefined) => ValueBoxSelection | undefined) => void }): void {
+	const { count, editing, boxRef, setSelection } = context;
+	const previous = useRef({ count, editing });
+
+	useEffect(() => {
+		const before = previous.current;
+		const hasFocus = boxRef.current?.contains(document.activeElement) === true;
+
+		previous.current = { count, editing };
+
+		if (before.editing !== undefined && editing === undefined && hasFocus) {
+			const edited = before.editing;
+
+			setSelection(() => ValueBoxSelection.at(count < before.count ? edited : edited + 1));
+		} else if (count > before.count) {
+			setSelection(selection => selection && ValueBoxSelection.at(selection.caret + count - before.count));
+		}
+		// Only when the number of values or the value edited changes.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [count, editing]);
+}
+
+/**
+ * Focus the input once it has rendered the field it hands the focus to, where it is to take the
+ * focus when it appears.
+ * @param autoFocus Whether the input takes the focus.
+ * @param fieldRef The field.
+ */
+function useAutoFocus(autoFocus: boolean, fieldRef: React.RefObject<VscodeTextfield | null>): void {
+	useEffect(() => {
+		const field = fieldRef.current;
+
+		if (autoFocus && field) {
+			void field.updateComplete.then(() => field.focus());
+		}
+	}, [autoFocus, fieldRef]);
+}
+
+/**
+ * Take the focus at a gap the box is handed by {@link VALUE_BOX_FOCUS_EVENT}, as Ctrl+↑ and Ctrl+↓
+ * do: the caret stands in the gap and the input has the focus.
+ * @param boxRef The box.
+ * @param fieldRef The input.
+ * @param setSelection Replaces the caret and the selection.
+ */
+function useFocusAtGap(boxRef: React.RefObject<HTMLSpanElement | null>, fieldRef: React.RefObject<VscodeTextfield | null>, setSelection: (selection: ValueBoxSelection) => void): void {
+	useEffect(() => {
+		const box = boxRef.current;
+
+		if (!box) {
+			return;
+		}
+
+		const listener = (event: Event): void => {
+			setSelection(ValueBoxSelection.at((event as CustomEvent<number>).detail));
+			fieldRef.current?.focus();
+		};
+
+		box.addEventListener(VALUE_BOX_FOCUS_EVENT, listener);
+
+		return () => box.removeEventListener(VALUE_BOX_FOCUS_EVENT, listener);
+	}, [boxRef, fieldRef, setSelection]);
+}
+
+/**
+ * The handlers that drag a pill to another place among the pills, where the values can be moved.
+ * @param context The resources, the place of the pill, the drag under way and its setter, and what
+ * moves a value.
+ * @returns The handlers, or none where the values cannot be moved.
+ */
+function _dragHandlersOf(context: { resources: readonly ResourceValueEntry[]; position: number; drag: PillDragState | undefined; setDrag: (drag: PillDragState | undefined) => void; onMove?: (from: number, to: number) => void }) {
+	const { resources, position, drag, setDrag, onMove } = context;
+
+	if (!onMove) {
+		return {};
+	}
+
+	return {
 		draggable: true,
+		// The pill holds the focus while it is pressed, so the focus stays in the box.
+		tabIndex: -1,
 		onDragStart: (event: DragEvent<HTMLSpanElement>): void => {
 			event.dataTransfer.effectAllowed = 'move';
 			event.dataTransfer.setData('text/plain', resources[position].view.term.value);
@@ -419,61 +651,41 @@ export function ResourceValues(props: ResourceValuesProps): React.JSX.Element {
 			}
 		},
 		onDrop: (event: DragEvent<HTMLSpanElement>): void => {
-			if (drag?.slot !== undefined) {
+			const move = drag?.slot !== undefined ? _moveOf(resources, drag.position, drag.slot) : undefined;
+
+			if (move) {
 				event.preventDefault();
-				movePill(drag.position, drag.slot);
+				onMove(move.from, move.to);
 			}
 
 			setDrag(undefined);
 		},
 		onDragEnd: (): void => setDrag(undefined)
-	} : {};
+	};
+}
 
-	return (
-		<span className={`resource-values${_inputPlaceClassOf(listItems, insertion, resources.length, insertion > 0 && renderBlock?.(resources[insertion - 1].view, insertion - 1) !== undefined)}`} style={listItems ? { '--input-order': 2 * insertion - 1, '--input-chars': pendingText.length } as CSSProperties : undefined} onMouseDown={focusFieldOnFreeSpace} onFocus={trackFocus} onBlur={loseFocus}>
-			{resources.map(({ view, index, comment }, position) => {
-				const indexAttribute = { [listItems ? 'data-list-item-index' : 'data-value-index']: index };
-				// The items of a list keep their order around the input, which moves among them without moving in the document.
-				const order = listItems ? { order: 2 * position } : undefined;
-				const block = renderBlock?.(view, position);
+/**
+ * The nearest element around an element, or the element itself, that matches a selector and
+ * belongs to a box itself, not to a box nested in one of its blocks.
+ * @param box The box.
+ * @param element The element.
+ * @param selector The selector.
+ * @returns The element that matches, or `null`.
+ */
+function _closestInBox(box: Element, element: Element, selector: string): Element | null {
+	const match = element.closest(selector);
 
-				if (block) {
-					// Keys pressed within the block, as in a nested card, are its own.
-					return (
-						<span key={index} {...indexAttribute} className="resource-values-block" style={order} tabIndex={-1} ref={element => { pills.current[position] = element; }} onKeyDown={event => event.target === event.currentTarget && handlePillKeyDown(position)(event)}>
-							{block}
-						</span>
-					);
-				}
+	return match && match.closest('.resource-values') === box ? match : null;
+}
 
-				const pill = (
-					<span key={index} {...indexAttribute} className={_dropClassOf(drag, position, resources.length)} style={order} {...dragHandlersOf(position)}>
-						<ValuePill view={view} pillRef={element => { pills.current[position] = element; }} onKeyDown={handlePillKeyDown(position)} />
-					</span>
-				);
-
-				// A pill with a comment takes a line of its own, under its comment, which is not dragged with it.
-				return comment ? <span key={index} className="value-pill-line">{comment}{pill}</span> : pill;
-			})}
-			{inferred.map(view => <ValuePill key={`inferred-${view.term.value}`} view={view} />)}
-			<TermPicker
-				targetType={targetType}
-				statement={statement}
-				exclude={present}
-				text={pendingText}
-				onTextChange={text => onPendingInput(text, fieldRef.current?.wrappedElement?.selectionStart ?? text.length)}
-				onPick={option => onPick(option, insertion)}
-				onCreate={() => onCreate(insertion)}
-				onKeyDown={handleFieldKeyDown}
-				label="New value"
-				placeholder={placeholder}
-				readOnly={readOnly}
-				className="is-new"
-				fieldRef={fieldRef}
-				suffix={newValueType && focused && !readOnly && pendingText !== '' ? <NewValueTypeMarker {...newValueType} onDone={() => _focusAtEnd(fieldRef.current)} /> : undefined}
-			/>
-		</span>
-	);
+/**
+ * Indicate whether an element is a pill that holds the focus while it is pressed, as one that can
+ * be dragged does, until the press ends and the input takes the focus back.
+ * @param element The element.
+ * @returns `true` for such a pill.
+ */
+function _isPressedPill(element: Element): boolean {
+	return element.matches('[draggable="true"]');
 }
 
 /**
@@ -486,12 +698,12 @@ function _presentOf(resources: readonly ResourceValueEntry[]): Set<string> {
 }
 
 /**
- * The move of a pill into a gap among the pills, as indexes among all the values of the statement,
- * which literals may share with the resources.
+ * The move of a value into a gap among the values, as indexes among all the values of the
+ * statement, which literals may share with the resources.
  * @param resources The resources of the row, in order.
- * @param position The place of the pill among the pills.
- * @param slot The gap it goes into, counted from the gap before the first pill.
- * @returns The index of the value and the index it has afterwards, or `undefined` where the pill
+ * @param position The place of the value among the values of the box.
+ * @param slot The gap it goes into, counted from the gap before the first value.
+ * @returns The index of the value and the index it has afterwards, or `undefined` where the value
  * stays where it is.
  */
 function _moveOf(resources: readonly ResourceValueEntry[], position: number, slot: number): { from: number; to: number } | undefined {
@@ -503,24 +715,6 @@ function _moveOf(resources: readonly ResourceValueEntry[], position: number, slo
 	const target = slot < resources.length ? resources[slot].index : resources[resources.length - 1].index + 1;
 
 	return { from, to: target > from ? target - 1 : target };
-}
-
-/**
- * The direction a key moves a pill in: Alt with the left or up arrow moves it back, Alt with the
- * right or down arrow forward.
- * @param event The key event.
- * @returns -1 back, 1 forward, 0 for any other key.
- */
-function _moveStepOf(event: KeyboardEvent<HTMLElement>): number {
-	if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
-		return 0;
-	}
-
-	if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
-		return -1;
-	}
-
-	return event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : 0;
 }
 
 /**
@@ -556,86 +750,23 @@ function _focusAtEnd(field: VscodeTextfield | null): void {
 }
 
 /**
- * What a key in the input of a list does with the place of the input among the items.
- */
-interface CaretContext {
-	/**
-	 * Whether the caret stands at the start of the text of the input.
-	 */
-	atStart: boolean;
-
-	/**
-	 * Whether the caret stands at the end of the text of the input.
-	 */
-	atEnd: boolean;
-
-	/**
-	 * The place among the items the input stands at.
-	 */
-	insertion: number;
-
-	/**
-	 * The number of items.
-	 */
-	count: number;
-
-	/**
-	 * Put the input at another place among the items.
-	 */
-	setCaret: (insertion: number) => void;
-
-	/**
-	 * Put the focus on an item.
-	 */
-	focusItem: (position: number) => void;
-
-	/**
-	 * Remove an item.
-	 */
-	remove: (position: number) => void;
-}
-
-/**
- * Act on a key in the input of a list as the input of the resources of a row does, at its place
- * among the items: the arrows at the ends of its text put the focus on the item before or after it,
- * and Backspace and Delete remove the item before and after it.
- * @param event The key event.
- * @param context Where the input stands and what it acts on.
- */
-function _moveCaret(event: KeyboardEvent<VscodeTextfield>, context: CaretContext): void {
-	const { atStart, atEnd, insertion, count, setCaret, focusItem, remove } = context;
-	const before = atStart && insertion > 0;
-	const after = atEnd && insertion < count;
-
-	if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
-		return;
-	}
-
-	if (event.key === 'ArrowLeft' && before) {
-		event.preventDefault();
-		focusItem(insertion - 1);
-	} else if (event.key === 'ArrowRight' && after) {
-		event.preventDefault();
-		focusItem(insertion);
-	} else if (event.key === 'Backspace' && before) {
-		event.preventDefault();
-		remove(insertion - 1);
-		setCaret(insertion - 1);
-	} else if (event.key === 'Delete' && after) {
-		event.preventDefault();
-		remove(insertion);
-	}
-}
-
-/**
- * The place among the items of a list a point in their box stands at: after every item that ends
- * on a line above it or before it on its line.
- * @param items The elements of the items, in order.
+ * The gap among the values a click puts the caret into: beside a pill on its nearer side, else
+ * after every value that ends on a line above the point or before it on its line.
+ * @param items The elements of the values, in order.
+ * @param target The element clicked.
  * @param x The horizontal position of the point.
  * @param y The vertical position of the point.
- * @returns The number of items before the point.
+ * @returns The gap, as the number of values before it.
  */
-function _insertionAt(items: readonly (HTMLElement | null)[], x: number, y: number): number {
+function _gapAt(items: readonly (HTMLElement | null)[], target: Element, x: number, y: number): number {
+	const position = items.findIndex(item => item?.contains(target));
+
+	if (position >= 0) {
+		const bounds = items[position]!.getBoundingClientRect();
+
+		return x < bounds.left + bounds.width / 2 ? position : position + 1;
+	}
+
 	return items.filter(item => {
 		const bounds = item?.getBoundingClientRect();
 
@@ -644,22 +775,22 @@ function _insertionAt(items: readonly (HTMLElement | null)[], x: number, y: numb
 }
 
 /**
- * The class that tells where the input of a list stands: among the items, where it takes no more
- * room than its text, or at the end after the card of a node, where it shows only with the focus.
- * @param listItems Whether the box holds the items of a list.
- * @param insertion The place among the items the input stands at.
- * @param count The number of items.
- * @param afterBlock Whether the item before the input stands as a block.
- * @returns The class, with its leading space, or nothing.
+ * The classes that tell where the input stands: among the values, where it takes no more room than
+ * its text, on a line of its own before the card of a node where nothing stands before it on its
+ * line, else after the value before it, or at the end after the card of a node, where it shows only
+ * with the focus.
+ * @param insertion The gap the input stands in.
+ * @param count The number of values.
+ * @param ownLines Whether each value takes a line of its own, as a block or a pill with a comment does.
+ * @param blocks The values that stand as blocks, by their place.
+ * @returns The classes, with their leading space, or nothing.
  */
-function _inputPlaceClassOf(listItems: boolean, insertion: number, count: number, afterBlock: boolean): string {
-	if (!listItems) {
-		return '';
-	}
-
+function _inputPlaceClassOf(insertion: number, count: number, ownLines: readonly boolean[], blocks: readonly ReactNode[]): string {
 	if (insertion < count) {
-		return ' is-input-inside';
+		const startsLine = insertion === 0 || ownLines[insertion - 1];
+
+		return blocks[insertion] !== undefined && startsLine ? ' is-input-inside is-input-before-block' : ' is-input-inside';
 	}
 
-	return afterBlock ? ' is-input-after-block' : '';
+	return insertion > 0 && blocks[insertion - 1] !== undefined ? ' is-input-after-block' : '';
 }

@@ -5,7 +5,7 @@ import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { ScopeKey } from '@src/utilities/config-scope';
 import { NamespaceData, PredicateData, TermData, TermSearchTargetType } from '../form-editor-model';
 import { MenuControl, useMenu } from '../hooks/use-menu';
-import { useFormEditorCommand } from '../hooks/use-form-editor-command';
+import { runFormEditorCommand, useFormEditorCommand } from '../hooks/use-form-editor-command';
 import { useValueReorder } from '../hooks/use-value-reorder';
 import { useValueCommentMoves } from '../hooks/use-value-comment-moves';
 import { FormEditorCommand } from '../form-editor-command';
@@ -15,6 +15,7 @@ import { useRowEditorState } from '../hooks/use-row-editor-state';
 import { StatementServices } from '../hooks/use-statement-services';
 import { LanguageFilter } from '../state/language-filter';
 import { DefaultValueType, getDefaultAnnotation, getDefaultValueType, startsLiteral } from '../state/new-value-type';
+import { PendingPlace } from '../state/pending-place';
 import { RowValue } from '../state/row-value';
 import { useFormEditorContext } from '../state/form-editor-context';
 import { CommentDraft, CommentScope } from '../state/comment-scope';
@@ -26,7 +27,7 @@ import { getLiteralAnnotation, getPrefixedNameIn, PrefixedNameOf } from './datat
 import { EditedRow } from './edited-row';
 import { RowGrip } from './row-grip';
 import { RowMenu, RowMenuActions } from './row-menu';
-import { focusRowField, focusRowNeighbour, focusSiblingRow } from './row-focus';
+import { focusRowField, focusRowNeighbour } from './row-focus';
 import { PredicateField } from './predicate-field';
 import { PredicateAnnotations } from './predicate-annotations';
 import { CommentField } from './comment-field';
@@ -41,6 +42,12 @@ import { getResourceTooltipAttributes } from './resource-tooltip';
 import { getTermLabel } from '@src/services/resource/term-labels';
 import { TermValue } from './term-value';
 import { ValuePill } from './value-pill';
+
+/**
+ * The predicates that only read but take the focus: the "type" of a header and the predicate of a
+ * row of nothing but inferred values.
+ */
+const READ_ONLY_PREDICATE_SELECTOR = '.statement-predicate[tabindex], .statement-predicate-text[tabindex]';
 
 /**
  * The elements of a row a click acts on itself; a click on anything else puts the focus into the
@@ -212,7 +219,8 @@ interface ShownValue {
  * row that only reads shows the predicate by its label and the values as they are read. An edited
  * row shows the same layout as fields that are plain at rest and draw their box on intent: the
  * predicate field, a field per literal with the label of its language tag or datatype after the
- * text, the input of the next value after the last pill, and a button that removes each value. Its
+ * text, and one box of the resources as pills and the blank nodes as their nested cards, in the
+ * order the document writes them, with the input of the next value after them. Its
  * ⋮ menu pins the property and removes it with all its values, as its shortcut does in the row, and
  * the grip before it moves it among the rows of its card. A header row without a value
  * asks for it with a link that turns into the input in place. The row is written when the focus
@@ -245,12 +253,10 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 	const label = predicateView ? getTermLabel(predicateView) : state?.predicateText ?? '';
 	const error = state ? getRowErrorMessage(state) : undefined;
 	const rowKind = _rowKindOf(literals.length, resources.length, wholes.length);
-	const [addingValue, setAddingValue] = useState(false);
 	const [draftComment, setDraftComment] = useState<CommentDraft>();
 	// A collapsed nested card shows its type without the label of its predicate, which would take
 	// room from the summary, and does not ask for a missing type.
 	const folded = header?.kind === 'type' && header.collapsed;
-	const addLink = edited && !addingValue && !folded ? _addLinkOf(edited, header, literals.length, resources.length, wholes.length) : undefined;
 	const commentMoving = useValueCommentMoves(rowRef, {
 		subject: context.visited[context.visited.length - 1],
 		predicate: _predicateIriOf(predicateView),
@@ -269,8 +275,12 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 	};
 	// The inferred resources of an edited row stand in its box, after the resources it edits. The
 	// types of a collapsed nested card only read: they are edited once the card is expanded.
-	const boxed = edited !== undefined && !folded && !addLink;
+	const boxed = edited !== undefined && !folded;
 	const inferredResources = inferred.filter(entry => _kindOf(entry.view) === 'resource');
+	// The blank nodes of an edited row stand in its box, which the focus reaches as one field; a list is a box of its own.
+	const boxedWholes = boxed ? wholes.filter(entry => !entry.view.collection) : [];
+	const ownWholes = boxed ? wholes.filter(entry => entry.view.collection) : wholes;
+	const renderWhole = (entry: ShownValue): React.JSX.Element => <StatementValueCell key={_wholeKeyOf(entry)} {...entry} edited={edited} comment={_commentOf(entry.value, entry.view, entry.index, scope)} scope={scope} reorder={valueReorder(entry.index)} {...context} />;
 	const propertyComment = property && _propertyCommentOf(property, scope);
 	const { reorderOf: valueReorder, rowDrop: valueDrop } = useValueReorder(wholes.map(entry => entry.index), edited && !header ? editor : undefined, rowRef);
 
@@ -297,7 +307,8 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 	}, [newValueFocus]);
 
 	const handleKeyDown = (event: KeyboardEvent<HTMLElement>): void => {
-		if (!_isOwnEvent(event)) {
+		// A predicate that only reads takes the focus, but no key.
+		if (!_isOwnEvent(event) || (event.target instanceof Element && event.target.matches(READ_ONLY_PREDICATE_SELECTOR))) {
 			return;
 		}
 
@@ -309,7 +320,7 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 		} else if (event.key === 'Escape') {
 			event.preventDefault();
 			_revert(editor, onInsertCancelled);
-		} else if (event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
+		} else if (event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
 			editor?.confirm();
 			_moveOnAfterEnter(rowRef.current, event.target, editor);
 		}
@@ -363,7 +374,6 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 		const next = event.relatedTarget;
 
 		if (!(next instanceof Node) || !event.currentTarget.contains(next)) {
-			setAddingValue(false);
 			editor?.leave();
 		}
 	};
@@ -392,7 +402,7 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 				{header && !folded && _headerPredicate()}
 				{!header && (
 					<span className={`statement-predicate${_isIriLabel(predicateView, label) ? ' is-iri' : ''}`} {...getResourceTooltipAttributes(predicateView?.term)}>
-						{edited && renameProperty ? <PredicateField editor={edited.editor} state={edited.state} label={label} autoFocus={autoFocus} onPredicateTaken={() => setNewValueFocus(true)} /> : <span className="statement-predicate-text">{label}</span>}
+						{edited && renameProperty ? <PredicateField editor={edited.editor} state={edited.state} label={label} autoFocus={autoFocus} onPredicateTaken={() => setNewValueFocus(true)} /> : _predicateText(label, !written && inferred.length > 0)}
 						{wholes.length > 0 && <span className="statement-predicate-count">{wholes.length}</span>}
 						<PredicateAnnotations
 							annotations={_annotationsOf(literals, edited, namespaces)}
@@ -402,10 +412,9 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 				)}
 				<span className="statement-values">
 					{literals.map(entry => <StatementValueCell key={entry.index} {...entry} edited={edited} comment={_commentOf(entry.value, entry.view, entry.index, scope)} scope={scope} {...context} />)}
-					{boxed && edited ? _resourceBox(edited, resources, { header: header?.kind, autoFocus: addingValue, inferred: inferredResources.map(entry => entry.view), scope }) : !edited || folded ? _resourcePills(resources, context, scope) : undefined}
-					{wholes.map(entry => <StatementValueCell key={_wholeKeyOf(entry)} {...entry} edited={edited} comment={_commentOf(entry.value, entry.view, entry.index, scope)} scope={scope} reorder={valueReorder(entry.index)} {...context} />)}
+					{boxed && edited ? _resourceBox(edited, resources, { header: header?.kind, inferred: inferredResources.map(entry => entry.view), scope, wholes: boxedWholes, renderWhole }) : !edited || folded ? _resourcePills(resources, context, scope) : undefined}
+					{ownWholes.map(renderWhole)}
 					{inferred.length > 0 && _inferredValuesOf(boxed ? inferred.filter(entry => _kindOf(entry.view) !== 'resource') : inferred, context, scope)}
-					{addLink && <button type="button" className="add-link statement-value-add" onClick={() => setAddingValue(true)}>{addLink}</button>}
 					{header?.kind === 'type' && header.collapsed && _collapsedSummaryOf(header)}
 					{header?.kind === 'type' && header.caption && <span className="nested-card-caption">{header.caption}</span>}
 				</span>
@@ -555,6 +564,7 @@ function _runRowCommand(command: FormEditorCommand, target: Element, context: Ro
 	switch (command) {
 		case 'insertPropertyAbove':
 		case 'insertPropertyBelow':
+		case 'insertPropertyAfterField':
 			actions.onInsert?.(command === 'insertPropertyAbove' && header === undefined ? 'above' : 'below');
 			return actions.onInsert !== undefined;
 		case 'insertCommentAbove': {
@@ -618,7 +628,7 @@ function _revert(editor: StatementRowEditor | undefined, onInsertCancelled: (() 
 
 /**
  * Move the focus on after Enter wrote a row: from the predicate of a written row to its values, and
- * from the text of a literal to the values of the next row.
+ * from the text of a literal to the next field of the values, as Ctrl+↓ does.
  * @param row The element of the row.
  * @param target The element Enter was pressed in.
  * @param editor Edits the row.
@@ -631,7 +641,7 @@ function _moveOnAfterEnter(row: HTMLElement | null, target: EventTarget, editor:
 	if (target.closest('.statement-predicate')) {
 		focusRowField(row, 'value');
 	} else if (target.classList.contains('literal-field-input')) {
-		focusSiblingRow(row, 'value', 1);
+		runFormEditorCommand('focusNextRow', target);
 	}
 }
 
@@ -731,74 +741,83 @@ function _chevron(header: NestedCardHeader): React.JSX.Element {
 
 /**
  * The predicate of the row of the types a card leads with: "type", as the other rows name theirs.
+ * It only reads, but takes the focus, as Ctrl+↑ and Ctrl+↓ in the column of the predicates stop at
+ * it.
  * @returns The predicate cell.
  */
 function _headerPredicate(): React.JSX.Element {
-	return <span className="statement-predicate" {...getResourceTooltipAttributes(RdfDataFactory.namedNode(RDF.type))}>type</span>;
+	return <span className="statement-predicate" tabIndex={-1} {...getResourceTooltipAttributes(RdfDataFactory.namedNode(RDF.type))}>type</span>;
 }
 
 /**
- * The text of the link an edited row without a value asks for one with, which turns into the
- * input in place: a row of blank nodes only offers Add value under their cards, so nothing moves
- * above a click into a card. The row of the types shows its input at once, without a link.
- * @param edited The row.
- * @param header The header the row is, if it is one.
- * @param literals The number of literal fields of the row.
- * @param resources The number of pills of the row.
- * @param wholes The number of blank nodes and lists of the row.
- * @returns The text, or `undefined` for a row that shows its input.
+ * The label of a predicate that is no field. The predicate of a row of nothing but inferred values
+ * is set in italics, as the values are, and takes the focus, though it only reads, so Ctrl+↑ and
+ * Ctrl+↓ in the column of the predicates stop at it.
+ * @param label The label.
+ * @param inferred Whether the row has nothing but inferred values.
+ * @returns The label.
  */
-function _addLinkOf(edited: EditedRow, header: RowHeader | undefined, literals: number, resources: number, wholes: number): string | undefined {
-	if (literals > 0 || resources > 0 || edited.state.pendingText !== '') {
-		return undefined;
-	}
-
-	return !header && wholes > 0 ? 'Add value' : undefined;
+function _predicateText(label: string, inferred: boolean): React.JSX.Element {
+	return inferred
+		? <span className="statement-predicate-text is-inferred" tabIndex={-1}>{label}</span>
+		: <span className="statement-predicate-text">{label}</span>;
 }
 
 /**
- * The box of the resources of an edited row, with the input of the next value after the pills. In a
- * row without pills it stands after the nested cards of blank nodes, and in a row of literals it
- * shows only while it has the focus, as Enter in a literal gives it, or at once where Add value
- * opened it. It offers the terms of the workspace, the type of a resource its classes, and shows no
+ * The box of the resources of an edited row, with the input of the next value after the pills, and
+ * the blank nodes of the row among them as their nested cards, each on a line of its own, which
+ * the arrows select as they do a pill. After a nested card the input shows only while it has the
+ * focus; in a row of literals the box stands after them and shows only while it has the focus, as
+ * Ctrl+Enter in a literal or Ctrl+↓ from the row above give it. It offers the terms of the workspace, the type of a resource its classes, and shows no
  * hint. `[` typed into the empty input starts a new blank node where a new value starts as a
  * resource. A row for a new statement takes no value until its predicate is picked, and its input
  * asks for that.
  * @param edited The row.
  * @param resources The resources of the row.
- * @param options The kind of header the row is, whether the input takes the focus, the resources
- * the reasoner infers, which stand after the others, and where the comments of the values are
- * written.
+ * @param options The kind of header the row is, the resources the reasoner infers, which stand
+ * after the others, where the comments of the values are written, and the blank nodes the box
+ * holds with how each is rendered.
  * @returns The box.
  */
-function _resourceBox(edited: EditedRow, resources: readonly ShownValue[], options: { header?: RowHeader['kind']; autoFocus: boolean; inferred: readonly TermData[]; scope: CommentScope }): React.JSX.Element {
-	const { header, autoFocus, inferred, scope } = options;
+function _resourceBox(edited: EditedRow, resources: readonly ShownValue[], options: { header?: RowHeader['kind']; inferred: readonly TermData[]; scope: CommentScope; wholes: readonly ShownValue[]; renderWhole: (entry: ShownValue) => ReactNode }): React.JSX.Element {
+	const { header, inferred, scope, wholes, renderWhole } = options;
+	const entries = [...resources, ...wholes].sort((first, second) => first.index - second.index);
+	const blocks = new Map(wholes.map(entry => [entry.index, entry]));
 	const isType = header !== undefined;
 	const { editor, state, defaultType } = edited;
 	const awaitsPredicate = editor.isNew && state.draft.predicate === undefined;
-	// The input Add value opens shows at once; in a row of literals it shows once it has the focus.
-	const onIntent = !autoFocus && resources.length === 0 && state.draft.values.length > 0 && state.pendingText === '';
+	const placeAt = (at: number): PendingPlace | undefined => _pendingPlaceAt(entries, at, state.pendingPlace);
+	const editing = entries.findIndex(entry => state.pendingPlace?.kind === 'replace' && entry.index === state.pendingPlace.index);
+	// After literals the input shows once it has the focus.
+	const onIntent = entries.length === 0 && state.draft.values.length > 0 && state.pendingText === '';
 	const classes = ['statement-value', 'is-adder', ...(resources.length === 0 ? ['is-after-values'] : []), ...(onIntent ? ['is-on-intent'] : [])];
 
 	return (
 		<span className={classes.join(' ')}>
 			<ResourceValues
-				resources={resources.map(({ value, view, index }) => ({ view, index, comment: _commentOf(value, view, index, scope) }))}
+				resources={entries.map(({ value, view, index }) => ({ view, index, comment: blocks.has(index) ? undefined : _commentOf(value, view, index, scope) }))}
+				renderBlock={(_, position) => {
+					const whole = blocks.get(entries[position].index);
+
+					return whole ? renderWhole(whole) : undefined;
+				}}
 				inferred={inferred}
 				targetType={_targetTypeOf(isType, defaultType)}
 				statement={isType ? undefined : { subject: editor.subject, predicate: state.draft.predicate }}
 				pendingText={state.pendingText}
 				placeholder={awaitsPredicate ? 'Pick a property first' : ''}
 				readOnly={awaitsPredicate}
-				onPendingInput={(text, caret) => _inputPending(edited, text, caret)}
-				onPick={option => editor.pickValue(option)}
+				onPendingInput={(text, caret, at) => _inputPending(edited, text, caret, placeAt(at))}
+				onPick={(option, at) => editor.pickValue(option, placeAt(at))}
 				onCreate={() => editor.commitPending()}
-				onRemove={index => editor.removeValue(index)}
+				onRemove={indexes => editor.removeValues(indexes)}
 				onMove={(from, to) => editor.moveValue(from, to)}
-				onStartNode={!header && defaultType.type === 'resource' ? () => editor.addNode() : undefined}
+				onStartNode={!header && defaultType.type === 'resource' ? at => editor.addNode(placeAt(at)?.index) : undefined}
+				editing={editing >= 0 ? editing : undefined}
+				onEdit={position => _editInPlace(edited, entries[position])}
+				onCancelEdit={() => editor.cancelPending()}
 				onStartText={isType ? undefined : () => edited.focusValue(editor.startLiteral(''))}
 				newValueType={isType ? undefined : { languages: edited.services.languages, onPick: selection => _pickNewValueType(edited, selection) }}
-				autoFocus={autoFocus}
 			/>
 		</span>
 	);
@@ -807,16 +826,46 @@ function _resourceBox(edited: EditedRow, resources: readonly ShownValue[], optio
 /**
  * Take the text typed for a new value: where a new value starts as a literal, the text goes into a
  * literal of its own, with the datatype a range names, which takes the focus with the caret where
- * it was; text for a resource stays in the input.
+ * it was; text for a resource stays in the input, which goes where it stands. The text of a value
+ * edited in place is always read as a resource.
  * @param edited The row.
  * @param text The text.
  * @param caret Where the caret stands in the text.
+ * @param place Where the text goes.
  */
-function _inputPending(edited: EditedRow, text: string, caret: number): void {
-	if (startsLiteral(text, edited.defaultType)) {
+function _inputPending(edited: EditedRow, text: string, caret: number, place: PendingPlace | undefined): void {
+	if (place?.kind !== 'replace' && startsLiteral(text, edited.defaultType)) {
 		edited.focusValue(edited.editor.startLiteral(text, getDefaultAnnotation(edited.defaultType)), caret);
 	} else {
-		edited.editor.inputPending(text);
+		edited.editor.inputPending(text, place);
+	}
+}
+
+/**
+ * Where text typed into the gap of the caret among the values of a box goes: in the place of the
+ * value edited in place, before the value after the gap, or after the values.
+ * @param entries The values of the box, in order.
+ * @param at The gap.
+ * @param current Where the text goes now.
+ * @returns The place.
+ */
+function _pendingPlaceAt(entries: readonly ShownValue[], at: number, current: PendingPlace | undefined): PendingPlace | undefined {
+	if (current?.kind === 'replace') {
+		return current;
+	}
+
+	return at < entries.length ? { kind: 'insert', index: entries[at].index } : undefined;
+}
+
+/**
+ * Edit a resource value in place, as a double click on its pill does: its text goes into the input,
+ * where it stood.
+ * @param edited The row.
+ * @param entry The value.
+ */
+function _editInPlace(edited: EditedRow, entry: ShownValue): void {
+	if (entry.view.term.termType === 'NamedNode') {
+		edited.editor.editValue(entry.index, edited.services.reader.writeResource(entry.view.term));
 	}
 }
 

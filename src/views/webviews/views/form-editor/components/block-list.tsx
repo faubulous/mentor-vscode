@@ -17,12 +17,24 @@ import { CommentLine } from './comment-line';
 import { DocumentEndActions } from './document-end-actions';
 import { NewResourceCard } from './new-resource-card';
 import { OverviewRuler, RulerMark } from './overview-ruler';
-import { ResourceCard } from './resource-card';
+import { CardFocusPlace, ResourceCard } from './resource-card';
 
 /**
  * How many rows beyond the viewport are loaded, so that scrolling does not reveal empty rows.
  */
 const PREFETCH_MARGIN = 15;
+
+/**
+ * The commands that move the focus to another card, by the direction and the place the card takes
+ * it at: Ctrl+Alt+↑ and Ctrl+Alt+↓ to its start, Ctrl+↓ past a card to the chevron of the next one,
+ * and Ctrl+↑ past a card to the end of the previous one.
+ */
+const CARD_MOVES: Partial<Record<FormEditorCommand, { step: 1 | -1; place: CardFocusPlace }>> = {
+	focusPreviousCard: { step: -1, place: 'start' },
+	focusNextCard: { step: 1, place: 'start' },
+	focusPreviousRow: { step: -1, place: 'end' },
+	focusNextRow: { step: 1, place: 'chevron' }
+};
 
 /**
  * A resource to scroll to; a new request object scrolls again, even to the same resource.
@@ -102,7 +114,9 @@ export interface BlockListProps {
  * a screenful. Where the form can write the document and no filter hides blocks, Add resource and
  * Add comment end the list, and the menus and the keys of the cards and the comments insert
  * resources and comments above and below them and move them. Ctrl+Alt+↑ and Ctrl+Alt+↓ move the
- * focus to the previous or the next card, scrolled into view first.
+ * focus to the previous or the next card, scrolled into view first; Ctrl+↑ and Ctrl+↓ past the
+ * first or the last field of a card, or from the chevron of a collapsed one, to the last field of
+ * the card before or to the chevron of the card after.
  * @param props The blocks, the scroll container and the state of the entries.
  * @returns The list.
  */
@@ -125,15 +139,16 @@ export function BlockList({ blocks, dataService, scrollElement, cardStates, pinn
 	const focusCard = cardFocus.focusCard;
 
 	const handleCommand = (command: FormEditorCommand, target: Element): boolean => {
-		if (command !== 'focusPreviousCard' && command !== 'focusNextCard') {
+		const move = CARD_MOVES[command];
+
+		if (!move) {
 			return false;
 		}
 
-		const step = command === 'focusNextCard' ? 1 : -1;
 		const blockId = target.closest('[data-block-id]')?.getAttribute('data-block-id');
 		const from = blockId ? blocks.findIndex(block => block.id === blockId) : endRef.current?.contains(target) ? blocks.length : -1;
 
-		focusCard(getNextResourceIndex(blocks, from, step));
+		focusCard(getNextResourceIndex(blocks, from, move.step), move.place);
 
 		return true;
 	};
@@ -162,7 +177,7 @@ export function BlockList({ blocks, dataService, scrollElement, cardStates, pinn
 						>
 							{_insertedAt(places, block.id, _newCommentPositionOf(block), dataService.version)}
 							{block.kind === 'resource'
-								? <ResourceCard cardHeader={block.resource} dataService={dataService} expanded={cardStates.stateOf(block.id).open !== 'collapsed'} writing={busyIds?.has(block.id) === true} current={block.id === currentId} onToggle={onToggle} placeActions={places.cardActionsOf(item.index)} focusRequested={cardFocus.blockId === block.id} onFocusTaken={cardFocus.onFocusTaken} />
+								? <ResourceCard cardHeader={block.resource} dataService={dataService} expanded={cardStates.stateOf(block.id).open !== 'collapsed'} writing={busyIds?.has(block.id) === true} current={block.id === currentId} onToggle={onToggle} placeActions={places.cardActionsOf(item.index)} focusPlace={cardFocus.blockId === block.id ? cardFocus.place : undefined} onFocusTaken={cardFocus.onFocusTaken} />
 								: <CommentBlock block={block} version={dataService.version} {...places.commentMovesOf(item.index)} onGoOn={() => focusCard(getNextResourceIndex(blocks, item.index, 1))} />}
 						</div>
 					);
@@ -209,11 +224,17 @@ interface CardFocus {
 	blockId?: string;
 
 	/**
+	 * Where the card is asked to take the focus.
+	 */
+	place: CardFocusPlace;
+
+	/**
 	 * Scrolls the block of the card into view, as the list draws only the blocks in view, and asks
 	 * its card to take the focus once it is drawn.
 	 * @param index The index of the block; nothing happens for none.
+	 * @param place Where the card takes the focus; at its start by default.
 	 */
-	focusCard: (index: number | undefined) => void;
+	focusCard: (index: number | undefined, place?: CardFocusPlace) => void;
 
 	/**
 	 * Called once the card took the focus.
@@ -228,19 +249,19 @@ interface CardFocus {
  * @returns The card and what asks for it.
  */
 function useCardFocus(blocks: readonly FormBlock[], scrollToIndex: (index: number) => void): CardFocus {
-	const [blockId, setBlockId] = useState<string>();
-	const onFocusTaken = useCallback(() => setBlockId(undefined), []);
+	const [request, setRequest] = useState<{ blockId: string; place: CardFocusPlace }>();
+	const onFocusTaken = useCallback(() => setRequest(undefined), []);
 
-	const focusCard = useCallback((index: number | undefined) => {
+	const focusCard = useCallback((index: number | undefined, place: CardFocusPlace = 'start') => {
 		const block = index !== undefined ? blocks[index] : undefined;
 
 		if (index !== undefined && block) {
 			scrollToIndex(index);
-			setBlockId(block.id);
+			setRequest({ blockId: block.id, place });
 		}
 	}, [blocks, scrollToIndex]);
 
-	return { blockId, focusCard, onFocusTaken };
+	return { blockId: request?.blockId, place: request?.place ?? 'start', focusCard, onFocusTaken };
 }
 
 /**

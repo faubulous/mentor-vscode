@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { act, fireEvent, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { RDF, RDFS } from '@faubulous/mentor-rdf';
 import { createEditingHostStub } from '@src/utilities/mocks/editing-host-fixtures';
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
@@ -131,13 +130,9 @@ describe('StatementList, with new blank nodes', () => {
 		expect(host.submitted).toEqual([]);
 	});
 
-	it('offers Add value under a row of blank nodes only, which brings back the input of a new value', async () => {
+	it('keeps the input of a new value after a row of blank nodes only, as after any values, with no Add value', () => {
 		renderCard();
 		const row = rowOf('rdfs:comment');
-
-		expect(newValueInputOf(row)).toBeUndefined();
-
-		await userEvent.click(within(row).getByRole('button', { name: 'Add value' }));
 
 		expect(newValueInputOf(row)).toBeDefined();
 		expect(within(row).queryByRole('button', { name: 'Add value' })).toBeNull();
