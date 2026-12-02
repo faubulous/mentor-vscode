@@ -109,7 +109,7 @@ export class ResourceTooltipMarkdown {
 		const asserted = card.cardBody.predicates.find(property => property.predicate.term.value === RDF.type)?.values.filter(value => value.term.termType !== 'Literal') ?? [];
 		const types = asserted.length > 0
 			? _uniqueBy(asserted, value => getTermLabel(value)).map(value => this._link(getTermLabel(value), value.term as NamedNode | BlankNode))
-			: Array.from(new Set(header.typeLabels ?? (header.typeLabel ? [header.typeLabel] : []))).map(_escape);
+			: Array.from(new Set(header.types?.map(type => type.label) ?? (header.typeLabel ? [header.typeLabel] : []))).map(_escape);
 		const usages = header.usageCount === undefined ? [] : [`${header.usageCount} ${header.usageCount === 1 ? 'usage' : 'usages'}`];
 		const bar = [...(types.length > 0 ? [types.join(', ')] : []), ...usages].join(' · ');
 		const label = `**${_escape(header.label)}**`;

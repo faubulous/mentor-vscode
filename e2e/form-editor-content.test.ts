@@ -6,7 +6,7 @@ import { activateMentor, waitFor } from './helpers';
  * The parts of the snapshot these tests read.
  */
 interface SnapshotView {
-	resources: { label: string; prefixedName?: string; propertyCount: number; iconName: string; inferredTypeLabels?: string[] }[];
+	resources: { label: string; prefixedName?: string; propertyCount: number; iconName: string; inferredTypes?: { label: string }[] }[];
 	documentResource?: { termType: string; value: string };
 	namespaces: { prefix: string }[];
 	readOnly?: unknown;
@@ -47,7 +47,7 @@ suite('form editor content', () => {
 		const [instances] = await vscode.workspace.findFiles('data/instances.ttl', undefined, 1);
 		const item = (await openSnapshot(instances)).resources.find(resource => resource.label === 'Item 0');
 
-		assert.ok(item?.inferredTypeLabels?.some(label => /individual/i.test(label)), `the reasoner infers owl:NamedIndividual for a typed individual, got ${JSON.stringify(item?.inferredTypeLabels)}`);
+		assert.ok(item?.inferredTypes?.some(type => /individual/i.test(type.label)), `the reasoner infers owl:NamedIndividual for a typed individual, got ${JSON.stringify(item?.inferredTypes?.map(type => type.label))}`);
 
 		await vscode.commands.executeCommand('workbench.action.closeAllEditors');
 
@@ -55,7 +55,7 @@ suite('form editor content', () => {
 		const thing = (await openSnapshot(ontology)).resources.find(resource => resource.label === 'Thing');
 
 		assert.ok(thing, 'the class must appear in the resource list');
-		assert.strictEqual(thing.inferredTypeLabels, undefined, 'the inferred rdfs:Class is a superclass of the asserted owl:Class and is not named');
+		assert.strictEqual(thing.inferredTypes, undefined, 'the inferred rdfs:Class is a superclass of the asserted owl:Class and is not named');
 	});
 });
 

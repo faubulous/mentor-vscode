@@ -290,13 +290,14 @@ describe('ResourceViewBuilder, with the statements the reasoner infers', () => {
 		const options: ResourceIndexOptions = { shownTypesOf: () => [`${EX}Class`, OWL.NamedIndividual] };
 		const index = new ResourceIndexBuilder(readTurtleQuadContexts(PREAMBLE + 'ex:Thing a ex:Class .\n'), documentContext, options).build();
 
-		expect(index.listItems[0]).toMatchObject({ typeLabels: ['ex:Class'], inferredTypeLabels: ['owl:NamedIndividual'] });
+		expect(index.listItems[0].types?.map(type => [type.subject.value, type.label])).toEqual([[`${EX}Class`, 'ex:Class']]);
+		expect(index.listItems[0].inferredTypes?.map(type => type.label)).toEqual(['owl:NamedIndividual']);
 	});
 
 	it('names no inferred type where the store gives a resource none but those it asserts', () => {
 		const documentContext = createResolvingDocumentContext({ namespaces: NAMESPACES });
 		const index = new ResourceIndexBuilder(readTurtleQuadContexts(PREAMBLE + 'ex:Thing a ex:Class .\n'), documentContext, { shownTypesOf: () => [`${EX}Class`] }).build();
 
-		expect(index.listItems[0].inferredTypeLabels).toBeUndefined();
+		expect(index.listItems[0].inferredTypes).toBeUndefined();
 	});
 });

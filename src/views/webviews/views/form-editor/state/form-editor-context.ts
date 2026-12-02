@@ -57,14 +57,14 @@ export interface FormEditorContextValue {
 	resources?: ResourceListItemData[];
 
 	/**
-	 * The label predicates Mentor is configured with, most preferred first: the label row of a card
-	 * shows the most preferred one the resource has.
+	 * The label predicates Mentor is configured with, most preferred first: the title of a card
+	 * shows the most preferred one the resource has, which its pinned fields leave out.
 	 */
 	labelPredicates?: readonly NamedNode[];
 
 	/**
-	 * The description predicates Mentor is configured with, whose values a collapsed card shows as
-	 * text of its own.
+	 * The description predicates Mentor is configured with, whose values the pinned fields of a
+	 * collapsed card show as text across the card.
 	 */
 	descriptionPredicates?: readonly NamedNode[];
 

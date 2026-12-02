@@ -25,7 +25,8 @@ describe('ResourceCard statements', () => {
 			</FormEditorContext.Provider>
 		);
 
-		expect(screen.getAllByRole('group').map(row => row.getAttribute('aria-label'))).toEqual(['Label', 'rdf:type', 'rdfs:subClassOf']);
+		// The types stand in the title bar, the label among the rows.
+		expect(screen.getAllByRole('group').map(row => row.getAttribute('aria-label'))).toEqual(['Types', 'rdfs:label', 'rdfs:subClassOf']);
 		expect(screen.getByText('Loading…').closest('.resource-card-body')).not.toBeNull();
 		expect(document.querySelectorAll('.statement-list')).toHaveLength(1);
 	});

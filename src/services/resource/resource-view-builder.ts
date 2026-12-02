@@ -13,6 +13,7 @@ import {
 	PredicateData,
 	ResourceCardBodyData,
 	ResourceListItemData,
+	ResourcePillData,
 	TermData
 } from '@src/services/resource/resource-card-data';
 import { AnnotationResolver } from './annotation-resolver';
@@ -42,6 +43,11 @@ export class ResourceViewBuilder {
 	private readonly _annotations: AnnotationResolver;
 
 	/**
+	 * The pills of the types named so far, by IRI: a document names few types for many resources.
+	 */
+	private readonly _typePills = new Map<string, ResourcePillData>();
+
+	/**
 	 * Create a builder for the resources of a document.
 	 * @param _index The resource index of the document.
 	 * @param _context The document context, used to resolve labels and prefixes.
@@ -63,7 +69,7 @@ export class ResourceViewBuilder {
 	 */
 	buildListItem(entry: ResourceIndexEntry): ResourceListItemData {
 		const typeIris = typeIrisOf(entry);
-		const typeLabels = this._resolveTypeLabels(typeIris);
+		const types = this._resolveTypes(typeIris);
 		const primaryType = _primaryTypeIndex(typeIris);
 		const label = this._resolveLabel(entry.term);
 		const prefixedName = this._toPrefixedName(entry.term);
@@ -76,9 +82,9 @@ export class ResourceViewBuilder {
 			localPart: _localPartOf(entry.term, prefixedName),
 			iconName: this._resolveIconName(entry, typeIris),
 			typeIri: typeIris[primaryType],
-			typeLabel: typeLabels?.[primaryType],
-			typeLabels,
-			inferredTypeLabels: this._resolveInferredTypeLabels(entry, typeIris),
+			typeLabel: types?.[primaryType].label,
+			types,
+			inferredTypes: this._resolveInferredTypes(entry, typeIris),
 			position: _positionOf(entry),
 			propertyCount: _countProperties(entry),
 			hasLabel: this._annotations.findLabel(entry) !== undefined,
@@ -358,30 +364,58 @@ export class ResourceViewBuilder {
 
 
 	/**
-	 * Resolve the labels of the types a resource asserts, as the labels of any other terms are.
+	 * Resolve the types a resource asserts as pills, named as the labels of any other terms are and
+	 * marked as values naming them are.
 	 * @param typeIris The type IRIs.
-	 * @returns The labels, or `undefined` when the resource asserts no type.
+	 * @returns The pills, or `undefined` when the resource asserts no type.
 	 */
-	private _resolveTypeLabels(typeIris: readonly string[]): string[] | undefined {
+	private _resolveTypes(typeIris: readonly string[]): ResourcePillData[] | undefined {
 		if (typeIris.length === 0) {
 			return undefined;
 		}
 
-		return typeIris.map(iri => this._resolveLabel(RdfDataFactory.namedNode(iri)).text);
+		return typeIris.map(iri => this._typePillOf(iri));
 	}
 
 	/**
-	 * Resolve the labels of the types the store gives a resource besides those it asserts, which the
-	 * reasoner inferred.
+	 * Resolve the types the store gives a resource besides those it asserts, which the reasoner
+	 * inferred, as pills.
 	 * @param entry The resource.
 	 * @param typeIris The types the resource asserts.
-	 * @returns The labels, or `undefined` when no other type is inferred.
+	 * @returns The pills, or `undefined` when no other type is inferred.
 	 */
-	private _resolveInferredTypeLabels(entry: ResourceIndexEntry, typeIris: readonly string[]): string[] | undefined {
+	private _resolveInferredTypes(entry: ResourceIndexEntry, typeIris: readonly string[]): ResourcePillData[] | undefined {
 		const asserted = new Set(typeIris);
 		const inferred = (this._options.shownTypesOf?.(entry.term) ?? []).filter(iri => !asserted.has(iri));
 
-		return this._resolveTypeLabels(inferred);
+		return this._resolveTypes(inferred);
+	}
+
+	/**
+	 * The pill of a type, made once per builder.
+	 * @param iri The IRI of the type.
+	 * @returns The pill.
+	 */
+	private _typePillOf(iri: string): ResourcePillData {
+		const known = this._typePills.get(iri);
+
+		if (known) {
+			return known;
+		}
+
+		const term = RdfDataFactory.namedNode(iri);
+		const view = this._withResourceMark({ term, label: this._resolveLabel(term).text, prefixedName: this._toPrefixedName(term), editable: false }, iri);
+		const pill: ResourcePillData = {
+			subject: term,
+			label: view.label ?? iri,
+			hasLabel: Boolean(this._context.getResourceLabel(iri)?.value),
+			prefixedName: view.prefixedName,
+			iconName: view.iconName ?? DEFAULT_ICON
+		};
+
+		this._typePills.set(iri, pill);
+
+		return pill;
 	}
 
 	/**

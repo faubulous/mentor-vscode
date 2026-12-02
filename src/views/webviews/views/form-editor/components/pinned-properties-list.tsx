@@ -6,7 +6,7 @@ import { useFormEditorContext } from '../state/form-editor-context';
 import { LanguageFilter } from '../state/language-filter';
 import { HighlightedText } from './highlighted-text';
 import { getResourceTooltipAttributes } from './resource-tooltip';
-import { getTermLabel } from '@src/services/resource/term-labels';
+import { getLabelPredicateOf, getTermLabel } from '@src/services/resource/term-labels';
 import { ValuePill } from './value-pill';
 
 /**
@@ -32,14 +32,13 @@ export interface PinnedPropertiesListProps {
 }
 
 /**
- * A property a collapsed card shows, with its values the form shows: a pinned one, or the
- * description of the resource.
+ * A pinned property a collapsed card shows, with its values the form shows.
  */
 interface PinnedPropertyItem {
 	/**
-	 * The pin, absent for the description, which the card shows unpinned.
+	 * The pin.
 	 */
-	pin?: PinnedProperty;
+	pin: PinnedProperty;
 
 	/**
 	 * The property.
@@ -53,21 +52,19 @@ interface PinnedPropertyItem {
 }
 
 /**
- * The pinned properties of a collapsed card and its description, in the order the document writes
- * them, as items that flow from left to right: the predicate as a caption, marked when it is
- * pinned for oneself only, above its values. Resources are small pills, numbers monospace, blank
- * nodes and lists a line that names them. A description runs the full width, cut after a few
- * lines; the description of the resource, which the card shows pinned or not, has no caption. A
- * property the resource does not have is left out, and so is the label the title of the card
- * shows. Where the card can open, a click on an item, or Enter on it, expands the card at that
- * property.
+ * The pinned properties of a collapsed card, in the order the document writes them, as items that
+ * flow from left to right: the predicate as a caption, marked when it is pinned for oneself only,
+ * above its values. Resources are small pills, numbers monospace, blank nodes and lists a line that
+ * names them. A description runs the full width, cut after a few lines. A property the resource
+ * does not have is left out, and so is the label the card shows as its title. Where the card can
+ * open, a click on an item, or Enter on it, expands the card at that property.
  * @param props The statements, the pins and what opens a property.
- * @returns The items, or nothing when the resource has neither a pinned property nor a description.
+ * @returns The items, or nothing when the resource has no pinned property.
  */
 export function PinnedPropertiesList({ cardBody, pins, onOpen }: PinnedPropertiesListProps): React.JSX.Element | null {
 	const { descriptionPredicates = [], labelPredicates = [], languageFilter = LanguageFilter.ALL, filterText } = useFormEditorContext();
-	const title = _titleOf(cardBody, labelPredicates);
-	const items = _itemsOf(cardBody, pins.filter(pin => !title?.equals(pin.predicate)), descriptionPredicates, languageFilter);
+	const title = getLabelPredicateOf(cardBody.predicates, labelPredicates);
+	const items = _itemsOf(cardBody, pins.filter(pin => !title?.equals(pin.predicate)), languageFilter);
 
 	if (items.length === 0) {
 		return null;
@@ -91,19 +88,17 @@ export function PinnedPropertiesList({ cardBody, pins, onOpen }: PinnedPropertie
 				return (
 					<div
 						key={predicate.value}
-						className={`pinned-property${description ? ' is-description' : ''}${pin ? '' : ' is-unpinned'}`}
+						className={`pinned-property${description ? ' is-description' : ''}`}
 						role={onOpen ? 'button' : undefined}
 						tabIndex={onOpen ? -1 : undefined}
 						aria-label={onOpen ? `${label}: open the property` : undefined}
 						onClick={onOpen ? () => onOpen(predicate) : undefined}
 						onKeyDown={onOpen ? handleKeyDown : undefined}
 					>
-						{pin && (
-							<span className="pinned-property-caption" {...getResourceTooltipAttributes(predicate)}>
-								{label}
-								{pin.scope === 'user' && <vscode-icon name="pin" size={11} title="Pinned for you"></vscode-icon>}
-							</span>
-						)}
+						<span className="pinned-property-caption" {...getResourceTooltipAttributes(predicate)}>
+							{label}
+							{pin.scope === 'user' && <vscode-icon name="pin" size={11} title="Pinned for you"></vscode-icon>}
+						</span>
 						<span className="pinned-property-values">
 							{description ? <HighlightedText text={text} query={filterText} /> : values.map((value, index) => _valueOf(value, index))}
 						</span>
@@ -115,35 +110,19 @@ export function PinnedPropertiesList({ cardBody, pins, onOpen }: PinnedPropertie
 }
 
 /**
- * The label predicate the title of a card shows: the most preferred one the resource has.
- * @param cardBody The statements of the resource.
- * @param labelPredicates The label predicates, most preferred first.
- * @returns The predicate, or `undefined` for a resource without a label.
- */
-function _titleOf(cardBody: ResourceCardBodyData, labelPredicates: readonly NamedNode[]): NamedNode | undefined {
-	return labelPredicates.find(predicate => cardBody.predicates.some(property => property.predicate.term.equals(predicate)));
-}
-
-/**
- * The pinned properties a resource has and its description, the most preferred description
- * predicate it has, with the values the form shows, in the order the document writes them.
+ * The pinned properties a resource has, with the values the form shows, in the order the document
+ * writes them.
  * @param cardBody The statements of the resource.
  * @param pins The pins.
- * @param descriptionPredicates The description predicates, most preferred first.
  * @param languageFilter Which literals are shown.
  * @returns The items, in document order.
  */
-function _itemsOf(cardBody: ResourceCardBodyData, pins: readonly PinnedProperty[], descriptionPredicates: readonly NamedNode[], languageFilter: LanguageFilter): PinnedPropertyItem[] {
-	const shown = (property: PredicateData): TermData[] => property.values.filter(value => languageFilter.shows(value.term));
-	const description = descriptionPredicates
-		.map(predicate => cardBody.predicates.find(property => property.predicate.term.equals(predicate)))
-		.find(property => property !== undefined && shown(property).length > 0);
-
+function _itemsOf(cardBody: ResourceCardBodyData, pins: readonly PinnedProperty[], languageFilter: LanguageFilter): PinnedPropertyItem[] {
 	return cardBody.predicates.flatMap(property => {
 		const pin = pins.find(candidate => property.predicate.term.equals(candidate.predicate));
-		const values = shown(property);
+		const values = property.values.filter(value => languageFilter.shows(value.term));
 
-		return (pin || property === description) && values.length > 0 ? [{ pin, property, values }] : [];
+		return pin && values.length > 0 ? [{ pin, property, values }] : [];
 	});
 }
 

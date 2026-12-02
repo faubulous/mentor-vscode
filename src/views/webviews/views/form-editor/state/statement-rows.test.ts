@@ -5,6 +5,7 @@ import { TEST_NAMESPACES, TEST_SUBJECT, createIriView, createLiteralView, create
 import { PredicateData } from '../form-editor-model';
 import { TypedTermReader } from '../services/statement/typed-term-reader';
 import { StatementRowEntry, StatementRows, StatementRowsData } from './statement-rows';
+import { StatementRowEditor } from './statement-row-editor';
 
 const reader = new TypedTermReader(TEST_NAMESPACES);
 const SAMPLE = withAnchors(createSampleCardBody()).predicates;
@@ -189,22 +190,24 @@ describe('StatementRows', () => {
 		}]);
 	});
 
-	it('reads a property with nothing but inferred values, which a new statement may still write', () => {
-		const inferred = createProperty('rdfs:seeAlso', [{ ...createIriView('ex:Other'), editable: false, inferred: true }]);
+	it('edits a property with nothing but inferred values as a row of no values, which asserted ones are added to', () => {
+		const inferredValue = { ...createIriView('ex:Other'), editable: false, inferred: true };
+		// The host writes no predicate of values only inferred, which it marks as not editable.
+		const written = createProperty('rdfs:seeAlso', [inferredValue]);
+		const inferred = { ...written, predicate: { ...written.predicate, editable: false } };
 		const rows = createRows();
 		const entries = rows.reconcile(dataOf([SAMPLE[1], inferred]));
+		const row = rows.rowOf(RDFS.seeAlso) as StatementRowEditor;
 
-		expect(entries[1]).toEqual({ key: `inferred-${RDFS.seeAlso}`, property: inferred });
-		expect(rows.rowOf(RDFS.seeAlso)).toBeUndefined();
+		expect(entries[1]).toMatchObject({ property: { predicate: { term: inferred.predicate.term, editable: true }, values: [] }, editor: row, inferredValues: [inferredValue] });
+		expect(row.isNew).toBe(false);
+		// The same property comes for the same card, so the row is not delivered anew.
+		expect(rows.reconcile(dataOf([SAMPLE[1], inferred]))[1].property).toBe(entries[1].property);
 
-		const added = rows.addRow()!;
+		row.addValue(RdfDataFactory.namedNode('http://example.org/Mine'));
+		row.leave();
 
-		added.inputPredicate('rdfs:seeAlso');
-		added.commitPredicate();
-		added.addValue(RdfDataFactory.namedNode('http://example.org/Mine'));
-		added.leave();
-
-		expect(added.takeEdit()).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.seeAlso, values: [{ kind: 'term', term: RdfDataFactory.namedNode('http://example.org/Mine') }] }]);
+		expect(row.takeEdit()).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.seeAlso, values: [{ kind: 'term', term: RdfDataFactory.namedNode('http://example.org/Mine') }] }]);
 	});
 
 	it('shows the inferred type of an untyped node in the row that stands in for its type', () => {

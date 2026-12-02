@@ -15,12 +15,13 @@ import { ResourceCard } from './resource-card';
  * Render an expanded card whose blank node has several rows, each with a pin.
  * @param pins The pins of the blank node.
  * @param edited Whether the form edits the document, so the rows have grips, or only reads it.
+ * @param valueCount How many values each row has, each on a line of its own.
  */
-function renderCard(pins: PinnedProperty[] = [], edited = false) {
+function renderCard(pins: PinnedProperty[] = [], edited = false, valueCount = 1) {
 	const node = RdfDataFactory.blankNode('b1');
 	const nodeStatements = withAnchors({
 		subject: node,
-		predicates: ['ex:q', 'ex:r', 'ex:s'].map(predicate => createProperty(predicate, [createLiteralView(`value of ${predicate}`)]))
+		predicates: ['ex:q', 'ex:r', 'ex:s'].map(predicate => createProperty(predicate, Array.from({ length: valueCount }, (_, index) => createLiteralView(`value ${index + 1} of ${predicate}`))))
 	});
 	const nodeSummary = createResourceListItem('b1', { subject: node, pins });
 	const cardBody = withAnchors(createTestCardBody([createProperty('ex:p', [{ term: node, editable: edited, nested: { term: node, propertyCount: 3 } }])]));
@@ -105,6 +106,21 @@ describe('RowMenu, in a browser', () => {
 		// Both change places after the pointer dwells on the row a moment.
 		await expect.poll(() => getComputedStyle(grip).visibility).toBe('visible');
 		expect(getComputedStyle(pin).visibility).toBe('hidden');
+	});
+
+	it('keeps the pin and the grip on the first line of a row of several lines', async () => {
+		const box = renderCard([{ predicate: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}q`), scope: 'user' }], true, 3);
+
+		await userEvent.click(within(box).getByRole('button', { name: 'Expand' }));
+
+		const row = within(box).getByRole('group', { name: 'ex:q' });
+		const pin = row.querySelector<HTMLElement>('.row-gutter.is-start > .row-pin')!;
+		const grip = row.querySelector<HTMLElement>('.row-gutter.is-start > .row-grip')!;
+		const firstValue = row.querySelector<HTMLElement>('.literal-field')!.getBoundingClientRect();
+
+		expect(row.getBoundingClientRect().height).toBeGreaterThan(firstValue.height * 2);
+		expect(Math.round(pin.getBoundingClientRect().top)).toBe(Math.round(grip.getBoundingClientRect().top));
+		expect(Math.abs(pin.getBoundingClientRect().top - firstValue.top)).toBeLessThanOrEqual(1);
 	});
 
 	it('keeps the chevron and the ⋮ of the card as far from its sides as from its top, with the ⋮ of a row under the ⋮ of the card', async () => {

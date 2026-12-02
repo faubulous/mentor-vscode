@@ -5,7 +5,7 @@ import { IDocumentContext } from '@src/services/document/document-context.interf
 import { ResourceReferenceProvider } from '@src/providers/resource-reference-provider';
 import { PredicateRangeResolver } from '@src/services/vocabulary/predicate-range-resolver';
 import { StoreIconResolver } from '@src/services/vocabulary/store-icon-resolver';
-import { getConfig } from '@src/utilities/vscode/config';
+import { getConfig, getPredicatesConfig } from '@src/utilities/vscode/config';
 import { getClassWithSuperClasses } from '@src/utilities/store-statements';
 import { PinnedPropertiesService } from './pinned-properties-service';
 import { ResourceCardData, ResourceCardHeaderData } from './resource-card-data';
@@ -313,11 +313,14 @@ export class ResourceCardService {
 
 	/**
 	 * Read the pinned properties from the layers of the setting: the default value and the workspace
-	 * one for everyone, the user one for oneself.
+	 * one for everyone, the user one for oneself. Every resource pins the label and description
+	 * predicates by default.
 	 * @returns The pins.
 	 */
 	readPins(): PinnedPropertiesService {
-		return PinnedPropertiesService.fromSetting(getConfig('formEditor').inspect<unknown>(PINNED_PROPERTIES_SETTING));
+		const predicates = getPredicatesConfig();
+
+		return PinnedPropertiesService.fromSetting(getConfig('formEditor').inspect<unknown>(PINNED_PROPERTIES_SETTING), [...predicates.label, ...predicates.description]);
 	}
 }
 

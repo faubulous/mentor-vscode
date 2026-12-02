@@ -65,8 +65,8 @@ export function ResourceCardTypes({ cardHeader, className }: ResourceCardTypesPr
  * @returns The labels.
  */
 export function getShownTypeLabels(cardHeader: ResourceCardHeaderData, showInferred: boolean): ShownTypeLabels {
-	const asserted = Array.from(new Set(cardHeader.typeLabels ?? (cardHeader.typeLabel ? [cardHeader.typeLabel] : [])));
-	const inferred = showInferred ? Array.from(new Set(cardHeader.inferredTypeLabels ?? [])).filter(label => !asserted.includes(label)) : [];
+	const asserted = Array.from(new Set(cardHeader.types?.map(type => type.label) ?? (cardHeader.typeLabel ? [cardHeader.typeLabel] : [])));
+	const inferred = showInferred ? Array.from(new Set(cardHeader.inferredTypes?.map(type => type.label) ?? [])).filter(label => !asserted.includes(label)) : [];
 
 	return { asserted, inferred };
 }

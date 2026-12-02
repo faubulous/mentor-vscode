@@ -6,9 +6,9 @@ import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { createEditingHostStub } from '@src/utilities/mocks/editing-host-fixtures';
 import { renderWebview } from '@src/utilities/mocks/webview-test-utils';
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
-import { createResourceListItem } from '@src/utilities/mocks/resource-list-item-fixtures';
+import { createResourceListItem, createTypePills } from '@src/utilities/mocks/resource-list-item-fixtures';
 import { TEST_NAMESPACES, TEST_SUBJECT, createIriView, createProperty, createSampleCardBody, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
-import { ResourceCardBodyData, TermData } from '../form-editor-model';
+import { PredicateData, ResourceCardBodyData, TermData } from '../form-editor-model';
 import { EditingController } from '../state/editing-controller';
 import { FormEditorContext, FormEditorContextValue } from '../state/form-editor-context';
 import { ResourceCard } from './resource-card';
@@ -23,7 +23,7 @@ const NAMESPACES = Object.entries(TEST_NAMESPACES).map(([prefix, iri]) => ({ pre
  */
 const ClosedMenu: MenuControl = { buttonRef: { current: null }, openAtButton: () => undefined, toggleAtButton: () => undefined, openOnContextMenu: () => undefined, close: () => undefined };
 
-const TREE = createResourceListItem('Tree', { subject: TEST_SUBJECT, typeLabels: ['Class'], inferredTypeLabels: ['Named individual'] });
+const TREE = createResourceListItem('Tree', { subject: TEST_SUBJECT, types: createTypePills('Class'), inferredTypes: createTypePills('Named individual') });
 
 /**
  * A value the reasoner infers.
@@ -44,8 +44,19 @@ function cardBodyWithInferences(): ResourceCardBodyData {
 	return createTestCardBody([
 		{ ...types, values: [...types.values, inferredView('owl:NamedIndividual', 'Named individual')] },
 		...others,
-		createProperty('rdfs:seeAlso', [inferredView('ex:Oak', 'Oak')])
+		// The host writes no predicate of values only inferred, which it marks as not editable.
+		_notWritten(createProperty('rdfs:seeAlso', [inferredView('ex:Oak', 'Oak')]))
 	]);
+}
+
+/**
+ * A property whose predicate the document does not write, as the host gives a property of values
+ * only inferred.
+ * @param property The property.
+ * @returns The property with a predicate that is not editable.
+ */
+function _notWritten(property: PredicateData): PredicateData {
+	return { ...property, predicate: { ...property.predicate, editable: false } };
 }
 
 /**
@@ -63,30 +74,38 @@ function renderCard(context: Partial<FormEditorContextValue> = {}) {
 }
 
 /**
- * The row of a predicate.
+ * The row of a predicate in the first card.
  * @param label The label of the row.
  * @returns The row.
  */
 function rowOf(label: string): HTMLElement {
-	return screen.getByRole('group', { name: label });
+	return screen.getAllByRole('group', { name: label })[0];
+}
+
+/**
+ * The types in the title bar of the first card.
+ * @returns The types.
+ */
+function titleTypes(): HTMLElement {
+	return screen.getAllByRole('group', { name: 'Types' })[0];
 }
 
 describe('ResourceCard, with the statements the reasoner infers', () => {
 	it('shows an inferred value in italics after the asserted values of its row, and a property only inferred', () => {
 		renderCard();
 
-		const pills = Array.from(rowOf('rdf:type').querySelectorAll('.value-pill'));
+		const pills = Array.from(titleTypes().querySelectorAll('.value-pill'));
 
 		expect(pills.map(pill => [pill.textContent, pill.classList.contains('is-inferred')])).toEqual([['Class', false], ['Named individual', true]]);
 		expect(rowOf('rdfs:seeAlso').querySelector('.value-pill.is-inferred')?.textContent).toBe('Oak');
 	});
 
-	it('edits the asserted values of a row next to an inferred one, which only reads', () => {
+	it('edits the asserted values of a row next to an inferred one, which only reads, and adds asserted values to a property only inferred', () => {
 		const editing = new EditingController(createEditingHostStub());
 
 		renderCard({ readOnly: false, editing, resources: [] });
 
-		const types = rowOf('rdf:type');
+		const types = titleTypes();
 		const inferred = within(types).getByText('Named individual').closest('.value-pill')!;
 
 		expect(types.classList.contains('is-editable')).toBe(true);
@@ -94,7 +113,11 @@ describe('ResourceCard, with the statements the reasoner infers', () => {
 		expect(inferred.classList.contains('is-inferred')).toBe(true);
 		expect(inferred.querySelector('.value-pill-remove')).toBeNull();
 		expect(inferred.closest('.resource-values')).toBe(types.querySelector('.resource-values'));
-		expect(rowOf('rdfs:seeAlso').classList.contains('is-editable')).toBe(false);
+		expect(rowOf('rdfs:seeAlso').classList.contains('is-editable')).toBe(true);
+		expect(within(rowOf('rdfs:seeAlso')).getByLabelText('New value')).toBeTruthy();
+		// Its predicate stands as it is read, as it has no statement to rename, and it has no grip.
+		expect(within(rowOf('rdfs:seeAlso')).queryByLabelText('Predicate')).toBeNull();
+		expect(rowOf('rdfs:seeAlso').querySelector('.row-grip')).toBeNull();
 	});
 
 	it('shows the inferred type of an untyped nested node as a pill that is no link, as those edited are not', () => {
@@ -119,7 +142,7 @@ describe('ResourceCard, with the statements the reasoner infers', () => {
 	it('leaves the inferred values and the properties only inferred out where the view hides them', () => {
 		renderCard({ showInferred: false });
 
-		expect(within(rowOf('rdf:type')).queryByText('Named individual')).toBeNull();
+		expect(within(titleTypes()).queryByText('Named individual')).toBeNull();
 		expect(screen.queryByRole('group', { name: 'rdfs:seeAlso' })).toBeNull();
 	});
 });
@@ -140,15 +163,15 @@ describe('ResourceCardTitleBar, with the types the reasoner infers', () => {
 		return container.querySelector<HTMLElement>('.resource-card-types')!;
 	}
 
-	it('names the inferred types after the asserted ones, in italics', () => {
+	it('shows the inferred types as pills after the asserted ones, in italics', () => {
 		const types = typesOf(true);
 
-		expect(types.textContent).toBe('Class, Named individual');
-		expect(types.querySelector('.is-inferred')?.textContent).toBe('Named individual');
+		expect(Array.from(types.querySelectorAll('.value-pill')).map(pill => pill.textContent)).toEqual(['Class', 'Named individual']);
+		expect(types.querySelector('.value-pill.is-inferred')?.textContent).toBe('Named individual');
 	});
 
-	it('names the asserted types only where the view hides what is inferred', () => {
-		expect(typesOf(false).textContent).toBe('Class');
+	it('shows the asserted types only where the view hides what is inferred', () => {
+		expect(Array.from(typesOf(false).querySelectorAll('.value-pill')).map(pill => pill.textContent)).toEqual(['Class']);
 	});
 });
 

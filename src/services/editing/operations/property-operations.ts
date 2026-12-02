@@ -218,6 +218,10 @@ export class PropertyOperations {
 	private _onlyGroupOf(subject: NamedNode | BlankNode, predicate: string): { block: SubjectBlock; group: PredicateGroup } {
 		const found = this.findPredicateGroups(subject, predicate);
 
+		if (found.length === 0) {
+			throw new EditRejectionError({ kind: 'predicateGone' });
+		}
+
 		if (found.length > 1) {
 			throw new EditRejectionError({ kind: 'separateBlocks' });
 		}

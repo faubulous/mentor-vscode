@@ -570,8 +570,9 @@ body {
 
 /*
  * The header stays in view under the toolbar while the card scrolls: the chevron in the gutter on
- * the left, then the kind chip of a collapsed card, the label and its types, and before the menu
- * in the gutter on the right the toggle of the nested cards and the usages. Its rule spans the card.
+ * the left, then the types of the resource as pills, or the kind chip of a resource without a
+ * type, and before the menu in the gutter on the right the toggle of the nested cards and the
+ * usages. Its rule spans the card.
  */
 .resource-card-title-bar {
 	position: sticky;
@@ -663,22 +664,86 @@ body {
 }
 
 /*
- * The label of the resource, then the muted types of a collapsed card, which take the room left and
- * are cut off where they run out of it. A collapsed header is the clickable area of its card.
+ * The types of the resource as pills on the line of the header, taking the room up to the usages
+ * and cut off where they run out of it. A collapsed header is the clickable area of its card.
  */
-.resource-card-title-bar > .resource-card-label {
-	flex: 0 1 auto;
-	font-size: 15px;
+.resource-card-title-bar > .resource-card-types {
+	display: flex;
+	flex: 1 1 auto;
+	align-items: center;
+	gap: var(--chip-gap);
+	min-width: 0;
+	overflow: hidden;
 }
 
-.resource-card-types {
-	flex: 1 1 0;
+/* The label of a collapsed card, at the content edge under its header, which expands the card as the header does. */
+.resource-card-heading {
+	display: flex;
 	min-width: 0;
-	color: var(--vscode-descriptionForeground);
-	font-size: 13px;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
+	padding: var(--row-pad) var(--content-edge);
+	cursor: pointer;
+}
+
+/*
+ * The types of an expanded card are edited as a row is, on the line of the header and without its
+ * grid. Their box takes the room of the header up to the usages, so a click anywhere in it puts the
+ * caret into the input of the next type after the pills. As the fields of a row, the box draws an
+ * underline: quiet while it is pointed at, in the accent while it has the focus, painted so that
+ * nothing moves; the input asks for another type in those states only.
+ */
+.statement-line.is-card-title {
+	--row-pad: 0px;
+	flex: 1 1 auto;
+	align-items: center;
+	min-width: 0;
+}
+
+.statement-line.is-card-title > .statement-values {
+	flex: 1 1 auto;
+	flex-direction: row;
+	align-items: center;
+	gap: var(--chip-gap);
+	min-width: 0;
+	padding-bottom: 0;
+}
+
+.statement-line.is-card-title .statement-value.is-adder {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.statement-line.is-card-title .resource-values {
+	--underline-color: transparent;
+	--underline-width: 1px;
+	flex-wrap: nowrap;
+	box-sizing: border-box;
+	padding-bottom: 2px;
+	background: linear-gradient(var(--underline-color), var(--underline-color)) no-repeat left bottom / 100% var(--underline-width);
+}
+
+.statement-line.is-card-title .resource-values:hover {
+	--underline-color: var(--form-field-border);
+}
+
+.statement-line.is-card-title .resource-values:focus-within {
+	--underline-color: var(--form-accent);
+	--underline-width: 2px;
+}
+
+.statement-line.is-card-title .resource-values > .combobox {
+	flex: 1 1 80px;
+	min-width: 80px;
+}
+
+.statement-line.is-card-title .resource-values:not(:hover, :focus-within) .input-field {
+	--vscode-input-placeholderForeground: transparent;
+}
+
+/* A resource without a type asks for one by a link that takes the room of the box it opens. */
+.statement-line.is-card-title .statement-value-add {
+	flex: 1 1 auto;
+	min-width: 0;
+	text-align: left;
 }
 
 .resource-card-title-bar.is-collapsed {
@@ -761,8 +826,8 @@ body {
 }
 
 /*
- * The description of a collapsed card, under its label row: text that wraps, cut after a few
- * lines. Its space around it is margin, not padding, which would show the line after the cut.
+ * The description of the compact card of a tooltip while its pinned fields are not there: text
+ * that wraps, cut after a few lines. Its space around it is margin, not padding, which would show the line after the cut.
  */
 .resource-card-description {
 	display: -webkit-box;
@@ -1218,6 +1283,26 @@ body {
 	gap: 16px;
 }
 
+/*
+ * The header of a box leads with the types of its node across the row, without the label of a
+ * predicate, as the title bar of a card does: their box takes the room of the row, so a click
+ * anywhere in it puts the caret into the input of the next type, which asks for another type while
+ * the box is pointed at or has the focus. A collapsed box gives the rest of the row to its summary.
+ */
+.statement-line.is-card-header > .statement-cells > .statement-values {
+	grid-column: 1 / -1;
+}
+
+.statement-line.is-card-header:not(.is-folded) > .statement-cells > .statement-values > .statement-value.is-adder,
+.statement-line.is-card-header:not(.is-folded) > .statement-cells > .statement-values > .statement-value-add {
+	flex: 1 1 auto;
+	text-align: left;
+}
+
+.statement-line.is-card-header .resource-values:not(:hover, :focus-within) .input-field {
+	--vscode-input-placeholderForeground: transparent;
+}
+
 /* The header of a collapsed box is all there is of it: no line under it. */
 .statement-list > .statement-line.is-card-header:not(:has(~ .statement-line)) > .statement-cells {
 	border-bottom: 0;
@@ -1254,17 +1339,12 @@ body {
 	min-width: 100px;
 }
 
-/* In a header with a type chip the input takes no room until the header has the focus, which a click on the box gives it. */
-.statement-line.is-card-header .resource-values:has([data-value-index]):not(:focus-within) > .combobox {
+/* In the header of a collapsed box with a type chip the input takes no room until the header has the focus, which a click on the box gives it. */
+.statement-line.is-card-header.is-folded .resource-values:has([data-value-index]):not(:focus-within) > .combobox {
 	flex: 0 0 0;
 	width: 0;
 	min-width: 0;
 	overflow: hidden;
-}
-
-/* A collapsed box shows no predicate: its type and summary take the whole row. */
-.statement-line.is-card-header.is-folded > .statement-cells > .statement-values {
-	grid-column: 1 / -1;
 }
 
 .icon-button.nested-card-chevron {
@@ -1427,6 +1507,8 @@ body {
  */
 .row-gutter:has(> .row-pin) {
 	display: grid;
+	align-content: start;
+	align-items: start;
 	justify-items: center;
 }
 
@@ -1517,7 +1599,7 @@ body {
 .pinned-property {
 	display: flex;
 	flex-direction: column;
-	gap: 4px;
+	gap: 1px;
 	min-width: 0;
 	max-width: 100%;
 	border-radius: var(--form-radius-field);
@@ -1665,8 +1747,8 @@ body {
 }
 
 /*
- * The label row leads an expanded card: the label is the title of the card, in the size and weight
- * of the title on the line box of every row, with its annotation shown only while it is edited.
+ * The row of the label a card is titled by shows the label in the size and weight of a title on
+ * the line box of every row, with its annotation shown only while it is edited.
  */
 .statement-line.is-card-label .literal-field {
 	--clamp: 1;

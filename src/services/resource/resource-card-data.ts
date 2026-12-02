@@ -193,14 +193,16 @@ export interface ResourceCardHeaderData extends ResourcePillData {
 	typeLabel?: string;
 
 	/**
-	 * The labels of every type the resource asserts, in the order asserted, where they resolve.
+	 * Every type the resource asserts, in the order asserted, as the pills of the title bar show
+	 * them.
 	 */
-	typeLabels?: string[];
+	types?: ResourcePillData[];
 
 	/**
-	 * The labels of the types the reasoner infers for the resource besides those it asserts.
+	 * The types the reasoner infers for the resource besides those it asserts, as the pills of the
+	 * title bar show them.
 	 */
-	inferredTypeLabels?: string[];
+	inferredTypes?: ResourcePillData[];
 
 	/**
 	 * Human readable description, resolved from the configured description predicates.
@@ -208,9 +210,9 @@ export interface ResourceCardHeaderData extends ResourcePillData {
 	description?: string;
 
 	/**
-	 * The properties pinned for the types of the resource, asserted or inferred, which its
-	 * collapsed card shows: empty when none is pinned, and absent for a resource of no known type,
-	 * whose properties cannot be pinned since pins are stored per type.
+	 * The properties pinned for every resource and for the types of the resource, asserted or
+	 * inferred, which its collapsed card shows and its expanded card shows first: empty when none
+	 * is pinned, and absent where the resource cannot pin.
 	 */
 	pins?: PinnedProperty[];
 

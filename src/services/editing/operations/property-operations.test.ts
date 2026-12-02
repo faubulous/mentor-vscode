@@ -31,6 +31,11 @@ describe('PropertyOperations.moveProperty', () => {
 		expect(move(lines, 'b', 'after', 'c')).toBe(`ex:s ex:a 1 ;\n    ex:c 3 ;\n    ex:b 2 .\n`);
 	});
 
+	it('refuses to move a predicate the subject does not write, or next to one, as of a row of inferred values only', () => {
+		expect(move(lines, 'x', 'before', 'a')).toBe('rejected:predicateGone');
+		expect(move(lines, 'a', 'after', 'x')).toBe('rejected:predicateGone');
+	});
+
 	it('changes nothing where the statement already stands there', () => {
 		expect(move(lines, 'a', 'before', 'b')).toBe(lines);
 		expect(move(lines, 'b', 'after', 'a')).toBe(lines);

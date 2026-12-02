@@ -10,6 +10,12 @@ import { PinnedProperty } from '@src/services/resource/resource-card-data';
 export type PinLayer = Readonly<Record<string, readonly string[]>>;
 
 /**
+ * The key of the setting the pins of every resource are stored under, typed or not, besides those
+ * of its types.
+ */
+export const ALL_RESOURCES_PIN_KEY = '*';
+
+/**
  * A property pinned on the cards of a resource, with the scope it is pinned in.
  */
 export interface ResolvedPin {
@@ -65,7 +71,9 @@ export interface PinSettingValues {
  * The properties shown on the collapsed cards of every resource of a type, pinned for everyone in
  * the workspace layer of the setting and for oneself in the user layer. The workspace layer names
  * the pins of a type for everyone; while it names nothing for a type, the default value of the
- * setting stands in for it. The pins of the user layer follow those for everyone.
+ * setting stands in for it. The pins of the user layer follow those for everyone. The entry
+ * {@link ALL_RESOURCES_PIN_KEY} pins properties of every resource, ahead of those of its types; it
+ * is how a resource of no known type pins.
  */
 export class PinnedPropertiesService {
 	/**
@@ -79,23 +87,29 @@ export class PinnedPropertiesService {
 	/**
 	 * Read the pins from the values of the layers of the setting.
 	 * @param values The values, as the configuration reports them; none when absent.
+	 * @param allResources The pins of every resource while the default value names none, such as
+	 * the label and description predicates.
 	 * @returns The pins.
 	 */
-	static fromSetting(values: PinSettingValues | undefined): PinnedPropertiesService {
-		return new PinnedPropertiesService(_layerOf(values?.defaultValue), _layerOf(values?.workspaceValue), _layerOf(values?.globalValue));
+	static fromSetting(values: PinSettingValues | undefined, allResources: readonly string[] = []): PinnedPropertiesService {
+		const defaults = { [ALL_RESOURCES_PIN_KEY]: allResources, ..._layerOf(values?.defaultValue) };
+
+		return new PinnedPropertiesService(defaults, _layerOf(values?.workspaceValue), _layerOf(values?.globalValue));
 	}
 
 	/**
-	 * The pins of a resource of the given types, in the order of the types and of their pins, each
-	 * predicate once; one pinned for everyone and for oneself counts as pinned for everyone.
+	 * The pins of a resource of the given types, those of every resource first, then in the order
+	 * of the types and of their pins, each predicate once; one pinned for everyone and for oneself
+	 * counts as pinned for everyone.
 	 * @param typeIris The types of the resource, asserted ones first.
 	 * @returns The pins.
 	 */
 	pinsOf(typeIris: readonly string[]): ResolvedPin[] {
-		const shared = new Set(typeIris.flatMap(type => this._sharedOf(type)));
+		const keys = _keysOf(typeIris);
+		const shared = new Set(keys.flatMap(type => this._sharedOf(type)));
 		const pins = new Map<string, ResolvedPin>();
 
-		for (const type of typeIris) {
+		for (const type of keys) {
 			for (const predicate of [...this._sharedOf(type), ...(this._user[type] ?? [])]) {
 				if (!pins.has(predicate)) {
 					pins.set(predicate, { predicate, scope: shared.has(predicate) ? 'workspace' : 'user' });
@@ -109,29 +123,25 @@ export class PinnedPropertiesService {
 	/**
 	 * The type the pins of a resource are stored under, since a resource can have several: its
 	 * primary asserted type, else the first type the store infers for it, passing over
-	 * `owl:NamedIndividual`, which nearly every individual has.
+	 * `owl:NamedIndividual`, which nearly every individual has; for a resource of no known type, the
+	 * entry of every resource.
 	 * @param asserted The types the document asserts, in order.
 	 * @param inferred The types the store knows, inferred ones included.
-	 * @returns The type, or `undefined` for a resource of no known type, which cannot pin.
+	 * @returns The type, or {@link ALL_RESOURCES_PIN_KEY}.
 	 */
-	static pinTypeOf(asserted: readonly string[], inferred: readonly string[]): string | undefined {
-		return _primaryOf(asserted) ?? _primaryOf(inferred);
+	static pinTypeOf(asserted: readonly string[], inferred: readonly string[]): string {
+		return _primaryOf(asserted) ?? _primaryOf(inferred) ?? ALL_RESOURCES_PIN_KEY;
 	}
 
 	/**
-	 * The pins of a resource of the given types, in the order of the types and of their pins. The
-	 * type of a resource is what its card shows anyway, so it is never a pin. A label predicate can
-	 * be one: a nested card has no label row, and `sh:path`, which names a property shape, is the
-	 * one most worth pinning there; a card of the list leaves out the label its title shows.
+	 * The pins of a resource of the given types: those of every resource, then those of its types in
+	 * their order. The type of a resource is what its title bar shows anyway, so it is never a pin;
+	 * its label and description are pins like any other property.
 	 * @param asserted The types the document asserts, in order.
 	 * @param inferred The types the store knows, inferred ones included.
-	 * @returns The pins, or `undefined` for a resource of no known type, which cannot pin.
+	 * @returns The pins.
 	 */
-	resolve(asserted: readonly string[], inferred: readonly string[]): PinnedProperty[] | undefined {
-		if (!PinnedPropertiesService.pinTypeOf(asserted, inferred)) {
-			return undefined;
-		}
-
+	resolve(asserted: readonly string[], inferred: readonly string[]): PinnedProperty[] {
 		return this.pinsOf(Array.from(new Set([...asserted, ...inferred])))
 			.filter(pin => pin.predicate !== RDF.type)
 			.map(pin => ({ predicate: RdfDataFactory.namedNode(pin.predicate), scope: pin.scope }));
@@ -139,9 +149,9 @@ export class PinnedPropertiesService {
 
 	/**
 	 * The change that pins a property for a resource in a scope, or unpins it: the property leaves
-	 * every type of the resource it is pinned for, in both layers, and then joins the pins of the
-	 * type new pins are stored under, in the scope given. Leaving a default writes the defaults of
-	 * the type without it.
+	 * every type of the resource it is pinned for, and the entry of every resource, in both layers,
+	 * and then joins the pins of the type new pins are stored under, in the scope given. Leaving a
+	 * default writes the defaults of the type without it.
 	 * @param typeIris The types of the resource.
 	 * @param pinType The type new pins of the resource are stored under.
 	 * @param predicate The IRI of the predicate.
@@ -149,8 +159,9 @@ export class PinnedPropertiesService {
 	 * @returns The layers to write.
 	 */
 	withPin(typeIris: readonly string[], pinType: string, predicate: string, scope: ScopeKey | undefined): PinChange {
-		const workspace = this._without(typeIris, [predicate], type => this._sharedOf(type), this._workspace);
-		const user = this._without(typeIris, [predicate], type => this._user[type] ?? [], this._user);
+		const keys = _keysOf(typeIris);
+		const workspace = this._without(keys, [predicate], type => this._sharedOf(type), this._workspace);
+		const user = this._without(keys, [predicate], type => this._user[type] ?? [], this._user);
 
 		if (scope === 'workspace') {
 			workspace.layer = { ...workspace.layer, [pinType]: [...(workspace.layer[pinType] ?? this._sharedOf(pinType)), predicate] };
@@ -168,16 +179,17 @@ export class PinnedPropertiesService {
 
 	/**
 	 * The change that unpins properties of a resource in the scopes given: each leaves every type of
-	 * the resource it is pinned for in those scopes. Leaving a default writes the defaults of the
-	 * type without it.
+	 * the resource it is pinned for, and the entry of every resource, in those scopes. Leaving a
+	 * default writes the defaults of the type without it.
 	 * @param typeIris The types of the resource.
 	 * @param predicates The IRIs of the predicates.
 	 * @param scopes The scopes to unpin them in.
 	 * @returns The layers to write.
 	 */
 	withoutPins(typeIris: readonly string[], predicates: readonly string[], scopes: readonly ScopeKey[]): PinChange {
-		const workspace = scopes.includes('workspace') ? this._without(typeIris, predicates, type => this._sharedOf(type), this._workspace) : undefined;
-		const user = scopes.includes('user') ? this._without(typeIris, predicates, type => this._user[type] ?? [], this._user) : undefined;
+		const keys = _keysOf(typeIris);
+		const workspace = scopes.includes('workspace') ? this._without(keys, predicates, type => this._sharedOf(type), this._workspace) : undefined;
+		const user = scopes.includes('user') ? this._without(keys, predicates, type => this._user[type] ?? [], this._user) : undefined;
 
 		return {
 			...(workspace?.changed ? { workspace: workspace.layer } : {}),
@@ -241,4 +253,14 @@ function _layerOf(value: unknown): PinLayer {
  */
 function _primaryOf(types: readonly string[]): string | undefined {
 	return types.find(type => type !== OWL.NamedIndividual) ?? types[0];
+}
+
+/**
+ * The keys of the setting the pins of a resource of the given types are read from and taken out
+ * of: the entry of every resource, then the types.
+ * @param typeIris The types of the resource.
+ * @returns The keys.
+ */
+function _keysOf(typeIris: readonly string[]): string[] {
+	return [ALL_RESOURCES_PIN_KEY, ...typeIris.filter(type => type !== ALL_RESOURCES_PIN_KEY)];
 }

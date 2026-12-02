@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { RDF, RDFS, SKOS } from '@faubulous/mentor-rdf';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
+import { createTypePills } from '@src/utilities/mocks/resource-list-item-fixtures';
 import { PredicateData, ResourceCardData, ResourceCardHeaderData, TermData } from './resource-card-data';
 import { ResourceTooltipMarkdown, ResourceTooltipOptions } from './resource-tooltip-markdown';
 
@@ -39,7 +40,7 @@ function card(header: Partial<ResourceCardHeaderData> = {}, predicates: Predicat
 	const subject = RdfDataFactory.namedNode(`${EX}Oak`);
 
 	return {
-		cardHeader: { subject, label: 'Oak', hasLabel: true, iconName: 'mentor-rdf-individual', typeLabels: ['Tree'], usageCount: 3, ...header },
+		cardHeader: { subject, label: 'Oak', hasLabel: true, iconName: 'mentor-rdf-individual', types: createTypePills('Tree'), usageCount: 3, ...header },
 		cardBody: { subject, predicates }
 	};
 }
@@ -48,7 +49,7 @@ describe('ResourceTooltipMarkdown', () => {
 	const markdown = new ResourceTooltipMarkdown(OPTIONS);
 
 	it('shows the types and the usage count above the label, the description, and the IRI below a rule', () => {
-		expect(markdown.render(card({ typeLabels: ['Tree', 'Plant'], description: 'A tree of the genus Quercus.' }))).toBe(
+		expect(markdown.render(card({ types: createTypePills('Tree', 'Plant'), description: 'A tree of the genus Quercus.' }))).toBe(
 			'_Tree, Plant · 3 usages_\n\n---\n\n**Oak**\n\nA tree of the genus Quercus\\.\n\n---\n\n`http://example.org/Oak`'
 		);
 	});
@@ -111,7 +112,7 @@ describe('ResourceTooltipMarkdown', () => {
 		];
 		const pins = [`${EX}broader`, `${EX}height`].map(iri => ({ predicate: RdfDataFactory.namedNode(iri), scope: 'workspace' as const }));
 
-		expect(markdown.render(card({ pins, inferredTypeLabels: ['Named individual'] }, predicates))).toBe(
+		expect(markdown.render(card({ pins, inferredTypes: createTypePills('Named individual') }, predicates))).toBe(
 			'_Tree · 3 usages_\n\n---\n\n**Oak**\n\nbroader: Tree\n\n---\n\n`http://example.org/Oak`'
 		);
 	});

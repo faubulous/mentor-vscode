@@ -4,14 +4,14 @@ import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { chooseMenuItem, renderWebview, runCommand } from '@src/utilities/mocks/webview-test-utils';
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
-import { createResourceListItem } from '@src/utilities/mocks/resource-list-item-fixtures';
+import { createResourceListItem, createTypePills } from '@src/utilities/mocks/resource-list-item-fixtures';
 import { RDFS } from '@faubulous/mentor-rdf';
 import { createIriView, createLiteralView, createProperty, createTestCardBody } from '@src/utilities/mocks/statement-fixtures';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { FormEditorContext, FormEditorContextValue } from '../state/form-editor-context';
 import { ResourceCard } from './resource-card';
 
-const TREE = createResourceListItem('Tree', { label: 'Apple tree', description: 'A tree bearing apples', typeIri: 'http://x/Class', typeLabel: 'Class', usageCount: 1, position: { line: 4, character: 0 } });
+const TREE = createResourceListItem('Tree', { label: 'Apple tree', description: 'A tree bearing apples', typeIri: 'http://x/Class', typeLabel: 'Class', types: createTypePills('Class'), usageCount: 1, position: { line: 4, character: 0 } });
 
 /**
  * Render a card within a context.
@@ -29,37 +29,36 @@ function renderCard(context: Partial<FormEditorContextValue> = {}, expanded = fa
 }
 
 describe('ResourceCard', () => {
-	it('is a collapsed card of one header line, with the kind chip, the label, the types and the usage count, then the description, and no IRI', () => {
+	it('is a collapsed card of a header with the type pills and the usage count, the label under it in the content, and neither the description of the list nor the IRI', () => {
 		const { container } = renderCard();
 		const titleBar = container.querySelector<HTMLElement>('.resource-card-title-bar')!;
 
 		expect(container.querySelector('.resource-card')?.firstElementChild).toBe(titleBar);
 		expect(container.querySelector('.resource-card-footer')).toBeNull();
-		expect(titleBar.querySelector('.resource-card-kind-chip .value-ring')?.getAttribute('data-icon')).toBe('mentor-rdf-class');
-		expect(within(titleBar).getByText('Apple tree').classList.contains('resource-card-label')).toBe(true);
-		expect(titleBar.querySelector('.resource-card-types')?.textContent).toBe('Class');
+		expect(within(titleBar).getByText('Class').closest('.resource-card-types .value-pill')).not.toBeNull();
+		expect(within(titleBar).queryByText('Apple tree')).toBeNull();
+		expect(screen.getByText('Apple tree').closest('.resource-card-heading')?.previousElementSibling).toBe(titleBar);
 		expect(within(titleBar).getByTitle('1 usage').classList.contains('card-usage')).toBe(true);
 		expect(within(titleBar).getByRole('button', { name: 'Expand' }).getAttribute('aria-expanded')).toBe('false');
 		expect(within(titleBar).queryByRole('button', { name: /all nested/ })).toBeNull();
-		expect(screen.getByText('A tree bearing apples').classList.contains('resource-card-description')).toBe(true);
+		expect(screen.queryByText('A tree bearing apples')).toBeNull();
 	});
 
-	it('names every type of a collapsed card in the tooltip of its kind chip, and reveals it in the editor from the ⋯ menu', async () => {
+	it('shows every type of a collapsed card as a pill, and reveals it in the editor from the ⋯ menu', async () => {
 		const onRevealInTextEditor = vi.fn();
-		const { container } = renderCard({ onRevealInTextEditor }, false, { ...TREE, typeLabels: ['Class', 'Named individual'] });
+		const { container } = renderCard({ onRevealInTextEditor }, false, { ...TREE, types: createTypePills('Class', 'Named individual') });
 
-		expect(container.querySelector('.resource-card-kind-chip')?.getAttribute('title')).toBe('Class, Named individual');
+		expect(Array.from(container.querySelectorAll('.resource-card-types .value-pill')).map(pill => pill.textContent)).toEqual(['Class', 'Named individual']);
 
 		await chooseMenuItem(container.querySelector<HTMLElement>('.resource-card-menu > .icon-button')!, 'Reveal in Editor');
 
 		expect(onRevealInTextEditor).toHaveBeenCalledWith({ line: 4, character: 0 });
 	});
 
-	it('dims a resource without a stated label and marks the matches of the filter', () => {
+	it('dims a resource without a stated label and marks the match of the filter in it', () => {
 		renderCard({ filterText: 'apple' }, false, { ...TREE, hasLabel: false });
 
 		expect(screen.getByText('Apple', { selector: 'mark' }).closest('.resource-card-label')?.classList.contains('is-unnamed')).toBe(true);
-		expect(screen.getByText('apple', { selector: 'mark' })).toBeTruthy();
 	});
 
 	it('expands from its header, with the pointer, and from its chevron, with the keyboard too', async () => {
@@ -75,16 +74,13 @@ describe('ResourceCard', () => {
 		expect(onToggle).toHaveBeenCalledWith(TREE.subject);
 	});
 
-	it('leads an expanded card with its label row after the title bar, whose chevron collapses the card', async () => {
+	it('shows the types of an expanded card in its title bar and its label as a row among the others, and its chevron collapses the card', async () => {
 		const { container, onToggle } = renderCard({}, true);
-		const labelRow = screen.getByRole('group', { name: 'Label' });
+		const labelRow = screen.getByRole('group', { name: 'rdfs:label' });
 
-		expect(container.querySelector('.resource-card-kind-chip')).toBeNull();
-		expect(container.querySelector('.statement-line')).toBe(labelRow);
-		expect(labelRow.querySelector('.statement-predicate')?.textContent).toBe('rdfs:label');
+		expect(container.querySelector('.resource-card-title-bar .statement-line.is-card-title')).not.toBeNull();
+		expect(container.querySelector('.resource-card-body .statement-list > .statement-line')).toBe(labelRow);
 		expect(labelRow.textContent).toContain('Apple tree');
-		expect(labelRow.querySelector('.card-usage')).toBeNull();
-		expect(screen.queryByRole('group', { name: 'rdfs:label' })).toBeNull();
 		expect(container.querySelector('.resource-card-title-bar .card-usage')?.textContent).toBe('1 usage');
 
 		await userEvent.click(screen.getByRole('button', { name: 'Collapse' }));

@@ -1,5 +1,5 @@
-import { Literal, Term } from '@rdfjs/types';
-import { TermData } from './resource-card-data';
+import { Literal, NamedNode, Term } from '@rdfjs/types';
+import { PredicateData, TermData } from './resource-card-data';
 
 /**
  * The identifier a term is written by: the IRI of a resource, `_:` and the label of a blank node.
@@ -37,4 +37,15 @@ export function getLanguageTagLabel(literal: Literal, languageTags: Readonly<Rec
 	const spelling = languageTags[literal.language] ?? literal.language;
 
 	return literal.direction ? `${spelling}--${literal.direction}` : spelling;
+}
+
+/**
+ * The label predicate a resource is named by: the most preferred one it has, whose value its card
+ * shows as its title.
+ * @param predicates The properties of the resource.
+ * @param labelPredicates The label predicates, most preferred first.
+ * @returns The predicate, or `undefined` for a resource without a label.
+ */
+export function getLabelPredicateOf(predicates: readonly PredicateData[], labelPredicates: readonly NamedNode[]): NamedNode | undefined {
+	return labelPredicates.find(predicate => predicates.some(property => property.predicate.term.equals(predicate)));
 }

@@ -6,7 +6,7 @@ import { RDFS } from '@faubulous/mentor-rdf';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { renderWebview } from '@src/utilities/mocks/webview-test-utils';
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
-import { createResourceListItem } from '@src/utilities/mocks/resource-list-item-fixtures';
+import { createResourceListItem, createTypePills } from '@src/utilities/mocks/resource-list-item-fixtures';
 import { createLiteralView, createProperty, createTestCardBody } from '@src/utilities/mocks/statement-fixtures';
 import { ResourceListItemData } from '../form-editor-model';
 import { IResourceDataService } from '../services/resource-data-service.interface';
@@ -17,7 +17,7 @@ import { getResourceTooltipAttributes, ResourceTooltip } from './resource-toolti
 /**
  * A resource of the document, with a description, its types and its usages.
  */
-const TREE = createResourceListItem('Tree', { label: 'Apple tree', description: 'A tree bearing apples', typeLabels: ['Class', 'Plant'], usageCount: 3 });
+const TREE = createResourceListItem('Tree', { label: 'Apple tree', description: 'A tree bearing apples', types: createTypePills('Class', 'Plant'), usageCount: 3 });
 
 /**
  * Observes nothing; the tooltip places itself once as it shows.
@@ -127,7 +127,7 @@ describe('ResourceTooltip', () => {
 	it('asks the store for a resource the document does not define, and shows its card once it comes', () => {
 		const send = vi.fn();
 		const storeDataService = new ResourceDataService(send);
-		const other = createResourceListItem('y', { subject: RdfDataFactory.namedNode('http://x/y'), label: 'Other', typeLabels: ['Property'] });
+		const other = createResourceListItem('y', { subject: RdfDataFactory.namedNode('http://x/y'), label: 'Other', types: createTypePills('Property') });
 
 		storeDataService.setSnapshot(1, 1);
 

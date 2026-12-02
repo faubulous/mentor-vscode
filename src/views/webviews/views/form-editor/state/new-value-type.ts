@@ -27,16 +27,16 @@ export interface DefaultValueType {
 
 /**
  * The type a new value of a row starts as, by the first rule that applies: the type of a resource
- * takes resources and its label text; a range or shape of the predicate decides; else the type of
+ * takes resources; a range or shape of the predicate decides; else the type of
  * the last value of the row; else the type of the property, as of an object property; else text.
- * @param header The kind of header the row is, if it is one.
+ * @param isTypeRow Whether the row holds the types of a resource, as the row a card leads with.
  * @param values The values of the row.
  * @param range What the store tells about the values of the predicate, if anything.
  * @returns The type.
  */
-export function getDefaultValueType(header: 'type' | 'label' | undefined, values: readonly RowValue[], range: PredicateRangeData | undefined): DefaultValueType {
-	if (header) {
-		return { type: header === 'type' ? 'resource' : 'literal' };
+export function getDefaultValueType(isTypeRow: boolean, values: readonly RowValue[], range: PredicateRangeData | undefined): DefaultValueType {
+	if (isTypeRow) {
+		return { type: 'resource' };
 	}
 
 	if (range?.source === 'range') {
