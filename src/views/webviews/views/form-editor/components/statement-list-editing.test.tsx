@@ -49,14 +49,14 @@ function renderList(cardBody: ResourceCardBodyData = SAMPLE) {
  * The rows of the properties of the list, in order, without the types that lead them.
  */
 function rows(): HTMLElement[] {
-	return Array.from(document.querySelectorAll<HTMLElement>('.statement-list > .statement-line:not(.is-card-title)'));
+	return Array.from(document.querySelectorAll<HTMLElement>('.statement-list > .statement-line:not(.is-types-row)'));
 }
 
 /**
  * The types that lead the rows of the list.
  */
 function types(): HTMLElement {
-	return document.querySelector<HTMLElement>('.statement-line.is-card-title')!;
+	return document.querySelector<HTMLElement>('.statement-line.is-types-row')!;
 }
 
 /**
@@ -123,6 +123,9 @@ describe('StatementList, edited', () => {
 		expect(within(rows()[0]).getByText('en', { selector: '.literal-field-annotation' })).toBeTruthy();
 		expect(within(rows()[0]).getByRole('button', { name: 'en' }).classList.contains('statement-predicate-annotation')).toBe(true);
 		expect(within(types()).getByText('Class').closest('.value-pill')).not.toBeNull();
+		// The predicate of an edited row tells its card in the tooltip, as that of a row that only reads, and has no title of its own.
+		expect(rows()[0].querySelector('.statement-predicate')?.getAttribute('data-tooltip-iri')).toBe(RDFS.label);
+		expect(within(rows()[0]).getByLabelText('Predicate').getAttribute('title')).toBeNull();
 	});
 
 	it('writes an edited literal as a new term among the written values, from the version of the data', async () => {
@@ -186,7 +189,7 @@ describe('StatementList, edited', () => {
 
 		typeInto(field, 'ex:Plant');
 		fireEvent.keyDown(field, { key: 'Enter' });
-		fireEvent.click(within(row).getByLabelText('Remove Thing'));
+		fireEvent.keyDown(within(row).getByText('Thing').closest('.value-pill')!, { key: 'Delete' });
 		await leave(row);
 
 		expect(host.submitted[0].operations).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.subClassOf, values: [{ kind: 'term', term: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}Plant`) }] }]);
@@ -801,11 +804,14 @@ describe('StatementList, editing the items of a list', () => {
 		return host.submitted.map(record => record.operations);
 	}
 
-	it('removes an item by the button of its pill and writes the list at once, its other items kept by their anchor', async () => {
+	it('removes an item by Delete on its pill, which has no remove button, and writes the list at once, its other items kept by their anchor', async () => {
 		const { host } = renderList(LIST);
+		const pill = within(listBox()).getByText('Agreement').closest<HTMLElement>('.value-pill')!;
+
+		expect(within(listBox()).queryByLabelText('Remove Agreement')).toBeNull();
 
 		await act(async () => {
-			fireEvent.click(within(listBox()).getByLabelText('Remove Agreement'));
+			fireEvent.keyDown(pill, { key: 'Delete' });
 		});
 
 		expect(operationsOf(host)).toEqual([[{ op: 'setValues', subject: TEST_SUBJECT, predicate: `${EXAMPLE_NAMESPACE}intersectionOf`, values: [{ kind: 'list', items: [{ kind: 'existing', anchor: 520 }] }] }]]);
@@ -823,6 +829,53 @@ describe('StatementList, editing the items of a list', () => {
 		expect(operationsOf(host)).toEqual([[{ op: 'setValues', subject: TEST_SUBJECT, predicate: `${EXAMPLE_NAMESPACE}intersectionOf`, values: [{ kind: 'list', items: [{ kind: 'existing', anchor: 510 }, { kind: 'existing', anchor: 520 }, { kind: 'term', term: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}Account`) }] }] }]]);
 	});
 
+	it('removes the last item by Backspace in the empty input of the list', async () => {
+		const { host } = renderList(LIST);
+
+		await act(async () => {
+			fireEvent.keyDown(within(listBox()).getByLabelText('New value'), { key: 'Backspace' });
+		});
+
+		expect(operationsOf(host)).toEqual([[{ op: 'setValues', subject: TEST_SUBJECT, predicate: `${EXAMPLE_NAMESPACE}intersectionOf`, values: [{ kind: 'list', items: [{ kind: 'existing', anchor: 510 }] }] }]]);
+	});
+
+	it('selects the item before the input of the list by ←, as the resources of a row do, and removes it by Backspace', async () => {
+		const { host } = renderList(LIST);
+		const input = within(listBox()).getByLabelText('New value');
+
+		input.focus();
+		await act(async () => {
+			fireEvent.keyDown(input, { key: 'ArrowLeft' });
+		});
+
+		const balance = within(listBox()).getByText('Balance').closest<HTMLElement>('.value-pill')!;
+
+		expect(document.activeElement).toBe(balance);
+
+		await act(async () => {
+			fireEvent.keyDown(balance, { key: 'Backspace' });
+		});
+
+		expect(operationsOf(host)).toEqual([[{ op: 'setValues', subject: TEST_SUBJECT, predicate: `${EXAMPLE_NAMESPACE}intersectionOf`, values: [{ kind: 'list', items: [{ kind: 'existing', anchor: 510 }] }] }]]);
+	});
+
+	it('adds an item where the input of the list stands, after the item typing went on from', async () => {
+		const { host } = renderList(LIST);
+		const agreement = within(listBox()).getByText('Agreement').closest<HTMLElement>('.value-pill')!;
+		const input = within(listBox()).getByLabelText('New value');
+
+		agreement.focus();
+		await act(async () => {
+			fireEvent.keyDown(agreement, { key: 'e' });
+		});
+		typeInto(input, 'ex:Account');
+		await act(async () => {
+			fireEvent.keyDown(input, { key: 'Enter' });
+		});
+
+		expect(operationsOf(host)).toEqual([[{ op: 'setValues', subject: TEST_SUBJECT, predicate: `${EXAMPLE_NAMESPACE}intersectionOf`, values: [{ kind: 'list', items: [{ kind: 'existing', anchor: 510 }, { kind: 'term', term: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}Account`) }, { kind: 'existing', anchor: 520 }] }] }]]);
+	});
+
 	it('moves an item by Alt and an arrow on its pill', async () => {
 		const { host } = renderList(LIST);
 		const pill = within(listBox()).getByText('Agreement').closest<HTMLElement>('.value-pill')!;
@@ -834,8 +887,10 @@ describe('StatementList, editing the items of a list', () => {
 		expect(operationsOf(host)).toEqual([[{ op: 'setValues', subject: TEST_SUBJECT, predicate: `${EXAMPLE_NAMESPACE}intersectionOf`, values: [{ kind: 'list', items: [{ kind: 'existing', anchor: 520 }, { kind: 'existing', anchor: 510 }] }] }]]);
 	});
 
-	it('marks the items of a list as items, not as values of the row', () => {
+	it('marks the items of a list as items, not as values of the row, and gives the list no remove button of its own', () => {
 		renderList(LIST);
+
+		expect(document.querySelector('.statement-value-remove')).toBeNull();
 
 		expect(listBox().querySelectorAll('[data-list-item-index]')).toHaveLength(2);
 		expect(listBox().querySelector('[data-value-index]')).toBeNull();

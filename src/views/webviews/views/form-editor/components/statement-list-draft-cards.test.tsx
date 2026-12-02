@@ -100,7 +100,7 @@ describe('StatementList, with new blank nodes', () => {
 		const card = startNode(row);
 		const input = within(card).getByLabelText('New value');
 
-		expect(input.getAttribute('placeholder')).toBe('Choose type');
+		expect(input.getAttribute('placeholder')).toBe('');
 
 		type(input, 'ex:Leaf');
 		fireEvent.keyDown(input, { key: 'Enter' });

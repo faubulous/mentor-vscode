@@ -1,7 +1,6 @@
 import { BlankNode, NamedNode } from '@rdfjs/types';
 import { RDF } from '@faubulous/mentor-rdf/ontologies';
 import { ReactNode, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { PinnedProperty, ResourceCardBodyData, TermData } from '../form-editor-model';
 import { useNestedCollapse } from '../hooks/use-nested-collapse';
 import { useRowReorder } from '../hooks/use-row-reorder';
@@ -52,13 +51,6 @@ export interface StatementListProps {
 	visited: readonly (NamedNode | BlankNode)[];
 
 	/**
-	 * The element of the title bar of a card of the list the types of its resource are shown in:
-	 * `null` until the title bar is drawn, and absent where no title bar takes them, as for a list
-	 * shown on its own, which leads its rows with them. A nested card shows them in its header row.
-	 */
-	titleTypes?: HTMLElement | null;
-
-	/**
 	 * The comment written at the head of a blank node, which the header of its nested card shows.
 	 */
 	caption?: ReactNode;
@@ -78,17 +70,17 @@ const TYPE_ROW: LeadingRow = { predicates: [RDF.type], predicateText: 'a' };
  * statement, at the end or above or below the row, with the focus in its predicate; the row closes
  * again when it is left with nothing typed, and Escape gives it up and returns the focus to where it
  * was asked for. The row of the label a card of the list is titled by shows it in the size of a
- * title. The types of the resource lead the rows, asking to choose one while there is none:
- * in the title bar of a card of the list, and in the header of the nested card of a blank node,
- * with a chevron that collapses the card to the header, which then names the other properties, and
- * the comments of the node. The ⋮ menu of a row pins its property and removes it, and its grip
+ * title. The types of the resource lead the rows as the row of `type`, asking to choose one while
+ * there is none; in the nested card of a blank node that row is its header, with a chevron that
+ * collapses the card to the header, which then names the other properties, and the comments of the
+ * node. The ⋮ menu of a row pins its property and removes it, and its grip
  * moves it among the other rows. The title bar of the card collapses and expands the nested cards
  * all at once. Ctrl+↑ and Ctrl+↓ move the focus between the rows, in the same column, and past the
  * last row to the property actions row.
  * @param props The resource and where the list stands.
  * @returns The rows.
  */
-export function StatementList({ cardBody, stale = false, dataService, depth, visited, titleTypes, caption }: StatementListProps): React.JSX.Element {
+export function StatementList({ cardBody, stale = false, dataService, depth, visited, caption }: StatementListProps): React.JSX.Element {
 	const { editing, readOnly, labelPredicates = [] } = useFormEditorContext();
 	const { pins } = usePinnedProperties();
 	const editable = !readOnly && editing !== undefined;
@@ -111,7 +103,7 @@ export function StatementList({ cardBody, stale = false, dataService, depth, vis
 	// A collapsed nested card names its properties as the document writes them.
 	const header: RowHeader = nested
 		? { kind: 'type', collapsed: collapsed.value, summary: _summaryOf(written), pinned: _pinnedOf(written, pins), caption, onToggle: collapsed.toggle }
-		: { kind: 'title' };
+		: { kind: 'types' };
 	// The label a card of the list is titled by is shown in the size of a title.
 	const titlePredicate = nested ? undefined : getLabelPredicateOf(cardBody.predicates, labelPredicates);
 	const listRef = useRef<HTMLDivElement>(null);
@@ -194,7 +186,7 @@ export function StatementList({ cardBody, stale = false, dataService, depth, vis
 
 	return (
 		<div ref={listRef} className={`statement-list${editable ? ' is-editable' : ''}${collapsed.value ? ' is-collapsed' : ''}`} {...listDrop}>
-			{nested || titleTypes === undefined ? rowOf(leadingEntry, header) : titleTypes && createPortal(rowOf(leadingEntry, header), titleTypes)}
+			{rowOf(leadingEntry, header)}
 			{!collapsed.value && rows.map(entry => rowOf(entry))}
 			{!collapsed.value && (cardBody.endComments || endCommentAsked) && (
 				<CommentLine className="statement-end-comment">

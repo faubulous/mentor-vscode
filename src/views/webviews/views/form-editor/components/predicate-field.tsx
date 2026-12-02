@@ -41,7 +41,8 @@ export interface PredicateFieldProps {
  * predicate, and its label once it does; picking a predicate, or Enter on one typed, takes it. While the field has the focus it offers
  * the predicates of the document and the workspace that match the typed text, those of a new
  * statement as soon as it takes the focus. The predicate picked or typed is taken when the field
- * is left or Enter is pressed in it.
+ * is left or Enter is pressed in it. The field has no tooltip of its own: the cell of the row
+ * gives it the card of the predicate, as for a row that only reads.
  * @param props The row, the label of its predicate, whether the field takes the focus and what
  * follows once a new statement takes its predicate.
  * @returns The field.
@@ -89,7 +90,6 @@ export function PredicateField({ editor, state, label, autoFocus = false, onPred
 			onBlur={handleBlur}
 			label="Predicate"
 			placeholder="predicate"
-			title={state.predicateText}
 			className="is-predicate"
 			fieldRef={fieldRef}
 			tabIndex={-1}

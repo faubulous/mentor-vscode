@@ -223,7 +223,7 @@ describe('StatementList, with a blank node', () => {
 		}]]);
 	});
 
-	it('leads the nested card with its type and no predicate, collapsed at first and naming the other properties, with a chevron that expands it', async () => {
+	it('leads the nested card with its type, collapsed at first to the type without its predicate and naming the other properties, with a chevron that expands it', async () => {
 		const typed: ResourceCardBodyData = withAnchors({ subject: NODE, predicates: [...NODE_CARD_BODY.predicates, createProperty('rdf:type', [createIriView('owl:Restriction', 'Restriction')])] });
 
 		await renderCard(typed, false);
@@ -233,6 +233,9 @@ describe('StatementList, with a blank node', () => {
 		expect(nestedCard().querySelector('.statement-line')).toBe(header);
 		expect(header.querySelector('.statement-predicate')).toBeNull();
 		expect(within(header).getByText('Restriction')).toBeTruthy();
+		// Collapsed, the types only read: no input, and no button that removes one.
+		expect(within(header).queryByLabelText('New value')).toBeNull();
+		expect(within(header).queryByLabelText('Remove Restriction')).toBeNull();
 		expect(within(nestedCard()).queryByRole('group', { name: 'rdfs:label' })).toBeNull();
 		expect(within(nestedCard()).queryByRole('button', { name: 'Add property' })).toBeNull();
 		expect(header.querySelector('.nested-card-summary')?.textContent).toBe('rdfs:label, rdfs:comment');
@@ -241,25 +244,23 @@ describe('StatementList, with a blank node', () => {
 
 		expect(within(nestedCard()).getByRole('group', { name: 'rdfs:label' })).toBeTruthy();
 		expect(within(nestedCard()).getByRole('button', { name: 'Add property' })).toBeTruthy();
-		// Expanded, the header holds the types alone, as the title bar of a card does.
-		expect(header.querySelector('.statement-predicate')).toBeNull();
+		// Expanded, the header names its predicate, type, as the other rows do.
+		expect(header.querySelector('.statement-predicate')?.textContent).toBe('type');
 
 		await userEvent.click(within(header).getByRole('button', { name: 'Collapse' }));
 
 		expect(within(nestedCard()).queryByRole('group', { name: 'rdfs:label' })).toBeNull();
 	});
 
-	it('asks to choose the type of an untyped node with a link that turns into the input, and writes the type typed into it', async () => {
+	it('offers the input of the type of an untyped node at once, without a link or a hint, and writes the type typed into it', async () => {
 		const { host } = await renderCard();
 		const header = within(nestedCard()).getByRole('group', { name: 'Type' });
 
-		expect(within(header).queryByLabelText('New value')).toBeNull();
-
-		await userEvent.click(within(header).getByRole('button', { name: 'Choose type' }));
+		expect(within(header).queryByRole('button', { name: 'Choose type' })).toBeNull();
 
 		const input = within(header).getByLabelText('New value');
 
-		expect(input.getAttribute('placeholder')).toBe('Choose type');
+		expect(input.getAttribute('placeholder')).toBe('');
 
 		typeInto(input, 'ex:Leaf');
 		await leave(input);

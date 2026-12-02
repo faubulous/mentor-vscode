@@ -74,12 +74,12 @@ describe('ResourceCard', () => {
 		expect(onToggle).toHaveBeenCalledWith(TREE.subject);
 	});
 
-	it('shows the types of an expanded card in its title bar and its label as a row among the others, and its chevron collapses the card', async () => {
+	it('leads an expanded card with the row of its types, its label a row among the others, and its chevron collapses the card', async () => {
 		const { container, onToggle } = renderCard({}, true);
 		const labelRow = screen.getByRole('group', { name: 'rdfs:label' });
 
-		expect(container.querySelector('.resource-card-title-bar .statement-line.is-card-title')).not.toBeNull();
-		expect(container.querySelector('.resource-card-body .statement-list > .statement-line')).toBe(labelRow);
+		expect(container.querySelector('.resource-card-body .statement-list > .statement-line')?.classList.contains('is-types-row')).toBe(true);
+		expect(container.querySelector('.resource-card-body .statement-list > .statement-line:not(.is-types-row)')).toBe(labelRow);
 		expect(labelRow.textContent).toContain('Apple tree');
 		expect(container.querySelector('.resource-card-title-bar .card-usage')?.textContent).toBe('1 usage');
 

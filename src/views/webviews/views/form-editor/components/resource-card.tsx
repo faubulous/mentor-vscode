@@ -10,11 +10,11 @@ import { IResourceDataService } from '../services/resource-data-service.interfac
 import { NestedCardsCollapse, NestedCardsCollapseContext } from '../state/nested-cards-collapse-context';
 import { PinnedProperties, PinnedPropertiesContext } from '../state/pinned-properties-context';
 import { useFormEditorContext } from '../state/form-editor-context';
-import { HighlightedText } from './highlighted-text';
 import { PinnedPropertiesList } from './pinned-properties-list';
 import { ResourceCardFooter } from './resource-card-footer';
 import { ResourceCardMenuState } from './resource-card-menu';
 import { focusCardStart } from './row-focus';
+import { ResourceCardTitle } from './resource-card-title';
 import { ResourceCardTitleBar } from './resource-card-title-bar';
 import { StatementList } from './statement-list';
 
@@ -85,20 +85,19 @@ type CardFocusRequest = 'chevron' | 'body';
 /**
  * One resource of the document as a card of the list, led by its header, which stays in view while
  * the card scrolls, and while it is expanded ended by its footer with the IRI, which stays in view at
- * the bottom. The header shows the types of the resource as pills. Collapsed, the header and the
+ * the bottom. Collapsed, the header shows the types of the resource as pills, the header and the
  * label under it in the size of a title expand the card on a click, and the pinned properties of
  * the resource, its description among them by default, follow as fields in the order the document
- * writes them, which open the card at their property. Expanded, the types in the header are edited
- * in place, and the card is its statements, the pinned ones first, the label among them in the
- * size of a title, whose rows pin their properties, ended by the property actions row and the
- * footer with the IRI. The header asks the nested cards of the card to collapse or
+ * writes them, which open the card at their property. Expanded, the card is its statements: the
+ * row of its types first, then the pinned ones, the label among them in the size of a title,
+ * whose rows pin their properties, ended by the property actions row and the footer with the IRI. The header asks the nested cards of the card to collapse or
  * expand all at once. A right-click on the card opens its ⋮ menu, unless a row or a nested card
  * under the pointer opens its own.
  * @param props The resource and its state.
  * @returns The card.
  */
 export function ResourceCard({ cardHeader, dataService, expanded, writing = false, current, onToggle, placeActions, focusRequested = false, onFocusTaken }: ResourceCardProps): React.JSX.Element {
-	const { revealedResource, filterText, readOnly, editing, onSetPin, onRemoveResource } = useFormEditorContext();
+	const { revealedResource, readOnly, editing, onSetPin, onRemoveResource } = useFormEditorContext();
 	const { cardBody, stale } = useResourceCardBody(dataService, cardHeader.subject);
 	const marked = current === true || revealedResource?.equals(cardHeader.subject) === true;
 	const toggle = useCallback((): void => onToggle(cardHeader.subject), [onToggle, cardHeader.subject]);
@@ -115,11 +114,7 @@ export function ResourceCard({ cardHeader, dataService, expanded, writing = fals
 	const menu = useMenu();
 	const [addPending, setAddPending] = useState(false);
 	const [focusRequest, setFocusRequest] = useState<CardFocusRequest>();
-	const [titleTypes, setTitleTypes] = useState<HTMLElement | null>(null);
 	const writable = !readOnly && editing !== undefined;
-	// The statements show the types in the header while the card is expanded; before they are
-	// there, and while the card is collapsed, the header shows them as the list knows them.
-	const typesInBody = expanded && cardBody !== undefined;
 
 	// A card showing its statements, or the pinned ones while collapsed, holds them current,
 	// wherever the list is scrolled to.
@@ -207,10 +202,10 @@ export function ResourceCard({ cardHeader, dataService, expanded, writing = fals
 
 	return (
 		<article ref={cardRef} onContextMenu={menu.openOnContextMenu} className={`resource-card${expanded ? ' is-expanded' : ''}${marked ? ' is-current' : ''}`} data-resource-id={termToString(cardHeader.subject)}>
-			<ResourceCardTitleBar cardHeader={cardHeader} expanded={expanded} nestedCollapsed={nestedCollapse.collapsed} onToggle={toggle} onToggleNested={toggleNested} actions={{ ...placeActions, onAddProperty: addProperty }} menu={menu} typesElement={typesInBody ? setTitleTypes : undefined} />
+			<ResourceCardTitleBar cardHeader={cardHeader} expanded={expanded} nestedCollapsed={nestedCollapse.collapsed} onToggle={toggle} onToggleNested={toggleNested} actions={{ ...placeActions, onAddProperty: addProperty }} menu={menu} />
 			{!expanded && (
 				<div className="resource-card-heading" onClick={toggle}>
-					<span className={`resource-card-label${cardHeader.hasLabel ? '' : ' is-unnamed'}`}><HighlightedText text={cardHeader.label} query={filterText} /></span>
+					<ResourceCardTitle cardHeader={cardHeader} />
 				</div>
 			)}
 			{showsPins && cardBody && <PinnedPropertiesList cardBody={cardBody} pins={pins.pins} onOpen={openAt} />}
@@ -219,7 +214,7 @@ export function ResourceCard({ cardHeader, dataService, expanded, writing = fals
 					<NestedCardsCollapseContext.Provider value={nestedCollapse}>
 						<div className="resource-card-body" hidden={!expanded}>
 							{cardBody
-								? <StatementList cardBody={cardBody} stale={stale} dataService={dataService} depth={0} visited={[cardHeader.subject]} titleTypes={typesInBody ? titleTypes : null} />
+								? <StatementList cardBody={cardBody} stale={stale} dataService={dataService} depth={0} visited={[cardHeader.subject]} />
 								: <div className="resource-form-loading">Loading…</div>}
 						</div>
 					</NestedCardsCollapseContext.Provider>

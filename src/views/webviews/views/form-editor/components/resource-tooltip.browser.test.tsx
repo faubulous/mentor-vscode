@@ -4,6 +4,8 @@ import { render } from '@testing-library/react';
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { FormEditorContext } from '../state/form-editor-context';
+import { createResourceListItem, createTypePills } from '@src/utilities/mocks/resource-list-item-fixtures';
+import { CompactResourceCard } from './compact-resource-card';
 import { getResourceTooltipAttributes, ResourceTooltip } from './resource-tooltip';
 
 /**
@@ -64,4 +66,29 @@ describe('ResourceTooltip, in a browser', () => {
 
 		expectNear(tooltip.getBoundingClientRect().bottom, bottom.getBoundingClientRect().top - gap);
 	});
+
+	it('shows the compact card through a translucent, blurred surface, its bars clipped to its rounded border', async () => {
+		const subject = RdfDataFactory.namedNode('http://example.org/card');
+		const header = createResourceListItem('card', { subject, types: createTypePills('Property'), usageCount: 3 });
+
+		render(
+			<div className="form-editor">
+				<FormEditorContext.Provider value={{ readOnly: true, namespaces: [], languageTags: {} }}>
+					<CompactResourceCard cardHeader={header} dataService={createResourceDataServiceStub()} />
+				</FormEditorContext.Provider>
+			</div>
+		);
+
+		const card = document.querySelector<HTMLElement>('.resource-card.is-compact')!;
+		const style = getComputedStyle(card);
+		// The colour reads as `color(srgb r g b / a)` or `rgba(r, g, b, a)`; an opaque one has no alpha.
+		const alpha = Number(style.backgroundColor.match(/\/\s*([\d.]+)\)$/)?.[1] ?? style.backgroundColor.match(/rgba\([^)]*,\s*([\d.]+)\)$/)?.[1] ?? 1);
+
+		expect(style.overflow).toBe('hidden');
+		expect(parseFloat(style.borderTopLeftRadius)).toBeGreaterThan(0);
+		expect(style.backdropFilter).toContain('blur');
+		expect(alpha).toBeLessThan(1);
+		expect(card.querySelector('.compact-card-title-bar .value-pill')?.textContent).toBe('Property');
+	});
 });
+

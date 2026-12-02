@@ -38,7 +38,7 @@ describe('StatementList', () => {
 	it('shows each property as a row with its predicate label, resources as pills and literals as text', () => {
 		renderList(createSampleCardBody());
 
-		expect(screen.getAllByRole('group').map(row => row.getAttribute('aria-label'))).toEqual(['Types', 'rdfs:label', 'rdfs:subClassOf']);
+		expect(screen.getAllByRole('group').map(row => row.getAttribute('aria-label'))).toEqual(['Type', 'rdfs:label', 'rdfs:subClassOf']);
 		expect(screen.getByText('Class').closest('.value-pill')?.getAttribute('data-tooltip-iri')).toBe(OWL.Class);
 		expect(screen.getByText('Tree').classList.contains('literal-text')).toBe(true);
 		expect(screen.getByText('en', { selector: '.literal-annotation' })).toBeTruthy();

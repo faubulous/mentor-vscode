@@ -1,4 +1,4 @@
-import { DragEvent, FocusEvent, KeyboardEvent, MouseEvent, ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { CSSProperties, DragEvent, FocusEvent, KeyboardEvent, MouseEvent, ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { VscodeTextfield } from '@vscode-elements/elements';
 import { ResourceOptionData, TermData, TermSearchStatement, TermSearchTargetType } from '../form-editor-model';
 import { NewValueTypeMarker } from './new-value-type-marker';
@@ -101,13 +101,16 @@ export interface ResourceValuesProps {
 
 	/**
 	 * Called with a term picked from the list.
+	 * @param option The term picked.
+	 * @param at The place among the values the caret of the input stands at, where it goes.
 	 */
-	onPick: (option: ResourceOptionData) => void;
+	onPick: (option: ResourceOptionData, at: number) => void;
 
 	/**
 	 * Called when Enter takes the typed text.
+	 * @param at The place among the values the caret of the input stands at, where it goes.
 	 */
-	onCreate: () => void;
+	onCreate: (at: number) => void;
 
 	/**
 	 * Called to remove a value.
@@ -161,7 +164,12 @@ export interface ResourceValuesProps {
 
 	/**
 	 * Whether the box holds the items of a list rather than the values of a statement, which its
-	 * values tell by `data-list-item-index` instead of `data-value-index`.
+	 * values tell by `data-list-item-index` instead of `data-value-index`. The input stands at any place among the items, as a caret does in text:
+	 * a click on the free room of the box puts it there, typing on an item puts it after the item,
+	 * and a new item goes in where it stands. The arrows go from the caret to the item beside it and
+	 * from an item to the gap beside it, so they select each item and show the caret in each gap in
+	 * turn; Home and End put the caret at the ends. Backspace and Delete remove the item with the
+	 * focus, its gap keeping the caret, and in the input the item before and after it.
 	 */
 	listItems?: boolean;
 }
@@ -178,7 +186,8 @@ export interface ResourceValuesProps {
  * Moving changes the order of the values only. Once text is typed into the input, the type of
  * value it makes stands after the text, and opens the annotation picker; `"` in the empty input starts
  * text. A value that stands as a block, as a blank node does among the items of a list, takes a
- * line of its own and the same keys as a pill while it holds the focus itself.
+ * line of its own and the same keys as a pill while it holds the focus itself. The input of the
+ * items of a list stands where the caret is put among them.
  * @param props The resources and their callbacks.
  * @returns The box.
  */
@@ -190,6 +199,21 @@ export function ResourceValues(props: ResourceValuesProps): React.JSX.Element {
 	const [drag, setDrag] = useState<PillDragState>();
 	const [focused, setFocused] = useState(false);
 	const present = useMemo(() => _presentOf(resources), [resources]);
+	// Where the input of a list stands among its items; after the last one while the box has no focus.
+	const [caret, setCaret] = useState<number>();
+	const insertion = listItems ? Math.min(caret ?? resources.length, resources.length) : resources.length;
+	const count = useRef(resources.length);
+
+	// An item that goes in where the input stands puts the input after it, as typing does in text.
+	useEffect(() => {
+		if (resources.length > count.current && caret !== undefined) {
+			setCaret(caret + resources.length - count.current);
+		}
+
+		count.current = resources.length;
+		// Only when the number of items changes.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [resources.length]);
 
 	// The input takes the focus once it has rendered the field it hands the focus to.
 	useEffect(() => {
@@ -235,33 +259,75 @@ export function ResourceValues(props: ResourceValuesProps): React.JSX.Element {
 			return;
 		}
 
+		// In a list the arrows go from an item to the gap beside it, where the input shows the caret.
+		const putCaret = (at: number): void => {
+			setCaret(at);
+			fieldRef.current?.focus();
+		};
+
 		switch (event.key) {
 			case 'ArrowLeft':
 				event.preventDefault();
-				focusPill(Math.max(0, position - 1));
+
+				if (listItems) {
+					putCaret(position);
+				} else {
+					focusPill(Math.max(0, position - 1));
+				}
+
 				return;
 			case 'ArrowRight':
 				event.preventDefault();
-				focusPill(position + 1);
+
+				if (listItems) {
+					putCaret(position + 1);
+				} else {
+					focusPill(position + 1);
+				}
+
 				return;
 			case 'Home':
 				event.preventDefault();
-				focusPill(0);
+
+				if (listItems) {
+					putCaret(0);
+				} else {
+					focusPill(0);
+				}
+
 				return;
 			case 'End':
 				event.preventDefault();
-				focusPill(resources.length);
+
+				if (listItems) {
+					putCaret(resources.length);
+				} else {
+					focusPill(resources.length);
+				}
+
 				return;
 			case 'Backspace':
 			case 'Delete':
 				event.preventDefault();
 				onRemove(resources[position].index);
-				focusPill(event.key === 'Backspace' ? position - 1 : position);
+
+				// The caret of a list takes the place of the item that went.
+				if (listItems) {
+					putCaret(position);
+				} else {
+					focusPill(event.key === 'Backspace' ? position - 1 : position);
+				}
+
 				return;
 			default:
 				if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
 					event.preventDefault();
 					onPendingInput(pendingText + event.key, pendingText.length + 1);
+
+					if (listItems) {
+						setCaret(position + 1);
+					}
+
 					fieldRef.current?.focus();
 				}
 		}
@@ -285,6 +351,14 @@ export function ResourceValues(props: ResourceValuesProps): React.JSX.Element {
 		const input = event.currentTarget.wrappedElement;
 		const atStart = input ? input.selectionStart === 0 && input.selectionEnd === 0 : pendingText === '';
 
+		if (listItems) {
+			const atEnd = input ? input.selectionStart === input.value.length && input.selectionEnd === input.value.length : pendingText === '';
+
+			_moveCaret(event, { atStart, atEnd, insertion, count: resources.length, setCaret, focusItem: position => pills.current[position]?.focus(), remove: position => onRemove(resources[position].index) });
+
+			return;
+		}
+
 		if (resources.length > 0 && atStart && (event.key === 'ArrowLeft' || event.key === 'Backspace')) {
 			event.preventDefault();
 
@@ -306,12 +380,18 @@ export function ResourceValues(props: ResourceValuesProps): React.JSX.Element {
 	const loseFocus = (event: FocusEvent<HTMLSpanElement>): void => {
 		if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) {
 			setFocused(false);
+			setCaret(undefined);
 		}
 	};
 
 	const focusFieldOnFreeSpace = (event: MouseEvent<HTMLSpanElement>): void => {
 		if (event.target === event.currentTarget) {
 			event.preventDefault();
+
+			if (listItems) {
+				setCaret(_insertionAt(pills.current.slice(0, resources.length), event.clientX, event.clientY));
+			}
+
 			fieldRef.current?.focus();
 		}
 	};
@@ -350,23 +430,25 @@ export function ResourceValues(props: ResourceValuesProps): React.JSX.Element {
 	} : {};
 
 	return (
-		<span className="resource-values" onMouseDown={focusFieldOnFreeSpace} onFocus={trackFocus} onBlur={loseFocus}>
+		<span className={`resource-values${_inputPlaceClassOf(listItems, insertion, resources.length, insertion > 0 && renderBlock?.(resources[insertion - 1].view, insertion - 1) !== undefined)}`} style={listItems ? { '--input-order': 2 * insertion - 1, '--input-chars': pendingText.length } as CSSProperties : undefined} onMouseDown={focusFieldOnFreeSpace} onFocus={trackFocus} onBlur={loseFocus}>
 			{resources.map(({ view, index, comment }, position) => {
 				const indexAttribute = { [listItems ? 'data-list-item-index' : 'data-value-index']: index };
+				// The items of a list keep their order around the input, which moves among them without moving in the document.
+				const order = listItems ? { order: 2 * position } : undefined;
 				const block = renderBlock?.(view, position);
 
 				if (block) {
 					// Keys pressed within the block, as in a nested card, are its own.
 					return (
-						<span key={index} {...indexAttribute} className="resource-values-block" tabIndex={-1} ref={element => { pills.current[position] = element; }} onKeyDown={event => event.target === event.currentTarget && handlePillKeyDown(position)(event)}>
+						<span key={index} {...indexAttribute} className="resource-values-block" style={order} tabIndex={-1} ref={element => { pills.current[position] = element; }} onKeyDown={event => event.target === event.currentTarget && handlePillKeyDown(position)(event)}>
 							{block}
 						</span>
 					);
 				}
 
 				const pill = (
-					<span key={index} {...indexAttribute} className={_dropClassOf(drag, position, resources.length)} {...dragHandlersOf(position)}>
-						<ValuePill view={view} pillRef={element => { pills.current[position] = element; }} onKeyDown={handlePillKeyDown(position)} onRemove={() => onRemove(index)} />
+					<span key={index} {...indexAttribute} className={_dropClassOf(drag, position, resources.length)} style={order} {...dragHandlersOf(position)}>
+						<ValuePill view={view} pillRef={element => { pills.current[position] = element; }} onKeyDown={handlePillKeyDown(position)} />
 					</span>
 				);
 
@@ -380,8 +462,8 @@ export function ResourceValues(props: ResourceValuesProps): React.JSX.Element {
 				exclude={present}
 				text={pendingText}
 				onTextChange={text => onPendingInput(text, fieldRef.current?.wrappedElement?.selectionStart ?? text.length)}
-				onPick={onPick}
-				onCreate={onCreate}
+				onPick={option => onPick(option, insertion)}
+				onCreate={() => onCreate(insertion)}
 				onKeyDown={handleFieldKeyDown}
 				label="New value"
 				placeholder={placeholder}
@@ -471,4 +553,113 @@ function _focusAtEnd(field: VscodeTextfield | null): void {
 	const input = field?.wrappedElement;
 
 	input?.setSelectionRange(input.value.length, input.value.length);
+}
+
+/**
+ * What a key in the input of a list does with the place of the input among the items.
+ */
+interface CaretContext {
+	/**
+	 * Whether the caret stands at the start of the text of the input.
+	 */
+	atStart: boolean;
+
+	/**
+	 * Whether the caret stands at the end of the text of the input.
+	 */
+	atEnd: boolean;
+
+	/**
+	 * The place among the items the input stands at.
+	 */
+	insertion: number;
+
+	/**
+	 * The number of items.
+	 */
+	count: number;
+
+	/**
+	 * Put the input at another place among the items.
+	 */
+	setCaret: (insertion: number) => void;
+
+	/**
+	 * Put the focus on an item.
+	 */
+	focusItem: (position: number) => void;
+
+	/**
+	 * Remove an item.
+	 */
+	remove: (position: number) => void;
+}
+
+/**
+ * Act on a key in the input of a list as the input of the resources of a row does, at its place
+ * among the items: the arrows at the ends of its text put the focus on the item before or after it,
+ * and Backspace and Delete remove the item before and after it.
+ * @param event The key event.
+ * @param context Where the input stands and what it acts on.
+ */
+function _moveCaret(event: KeyboardEvent<VscodeTextfield>, context: CaretContext): void {
+	const { atStart, atEnd, insertion, count, setCaret, focusItem, remove } = context;
+	const before = atStart && insertion > 0;
+	const after = atEnd && insertion < count;
+
+	if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+		return;
+	}
+
+	if (event.key === 'ArrowLeft' && before) {
+		event.preventDefault();
+		focusItem(insertion - 1);
+	} else if (event.key === 'ArrowRight' && after) {
+		event.preventDefault();
+		focusItem(insertion);
+	} else if (event.key === 'Backspace' && before) {
+		event.preventDefault();
+		remove(insertion - 1);
+		setCaret(insertion - 1);
+	} else if (event.key === 'Delete' && after) {
+		event.preventDefault();
+		remove(insertion);
+	}
+}
+
+/**
+ * The place among the items of a list a point in their box stands at: after every item that ends
+ * on a line above it or before it on its line.
+ * @param items The elements of the items, in order.
+ * @param x The horizontal position of the point.
+ * @param y The vertical position of the point.
+ * @returns The number of items before the point.
+ */
+function _insertionAt(items: readonly (HTMLElement | null)[], x: number, y: number): number {
+	return items.filter(item => {
+		const bounds = item?.getBoundingClientRect();
+
+		return bounds !== undefined && (bounds.bottom <= y || (bounds.top <= y && bounds.right <= x));
+	}).length;
+}
+
+/**
+ * The class that tells where the input of a list stands: among the items, where it takes no more
+ * room than its text, or at the end after the card of a node, where it shows only with the focus.
+ * @param listItems Whether the box holds the items of a list.
+ * @param insertion The place among the items the input stands at.
+ * @param count The number of items.
+ * @param afterBlock Whether the item before the input stands as a block.
+ * @returns The class, with its leading space, or nothing.
+ */
+function _inputPlaceClassOf(listItems: boolean, insertion: number, count: number, afterBlock: boolean): string {
+	if (!listItems) {
+		return '';
+	}
+
+	if (insertion < count) {
+		return ' is-input-inside';
+	}
+
+	return afterBlock ? ' is-input-after-block' : '';
 }

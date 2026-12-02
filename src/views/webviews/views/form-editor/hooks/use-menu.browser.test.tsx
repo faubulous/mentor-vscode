@@ -6,7 +6,7 @@ import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-dat
 import { createResourceListItem } from '@src/utilities/mocks/resource-list-item-fixtures';
 import { TEST_NAMESPACES, createLiteralView, createProperty, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
-import { coverPage } from '@src/utilities/mocks/webview-test-utils';
+import { coverPage, runCommand } from '@src/utilities/mocks/webview-test-utils';
 import { EditingController } from '../state/editing-controller';
 import { FormEditorContext } from '../state/form-editor-context';
 import { ResourceCard } from '../components/resource-card';
@@ -132,13 +132,13 @@ function _ownRowsOf(card: HTMLElement): HTMLElement[] {
 }
 
 /**
- * The actions column of a row, the part of an edited row that is not a text field, whose right-click
- * keeps the menu of the browser.
+ * The gutter of a row before its cells, a part of an edited row that is not a text field, whose
+ * right-click opens the menu of the row rather than that of the browser.
  * @param row The row.
- * @returns The actions column.
+ * @returns The gutter.
  */
-function _actionsOf(row: HTMLElement): HTMLElement {
-	return row.querySelector<HTMLElement>(':scope > .statement-actions')!;
+function _gutterOf(row: HTMLElement): HTMLElement {
+	return row.querySelector<HTMLElement>(':scope > .row-gutter.is-start')!;
 }
 
 describe('useMenu, in a browser', () => {
@@ -166,9 +166,9 @@ describe('useMenu, in a browser', () => {
 
 	it.each([
 		['the title bar of the card', (card: HTMLElement) => card.querySelector<HTMLElement>('.resource-card-title-bar')!, 'middle'],
-		['the actions of a row of the card', (card: HTMLElement) => _actionsOf(_ownRowsOf(card).slice(-1)[0]), 'middle'],
-		['the header of the nested card', (_card: HTMLElement, nested: HTMLElement) => nested.querySelector<HTMLElement>('.statement-line.is-card-header')!, 'middle'],
-		['the actions of a row of the nested card', (_card: HTMLElement, nested: HTMLElement) => _actionsOf(_ownRowsOf(nested)[1]), 'middle'],
+		['the gutter of a row of the card', (card: HTMLElement) => _gutterOf(_ownRowsOf(card).slice(-1)[0]), 'middle'],
+		['the type label in the header of the nested card', (_card: HTMLElement, nested: HTMLElement) => nested.querySelector<HTMLElement>('.statement-line.is-card-header > .statement-cells > .statement-predicate')!, 'middle'],
+		['the gutter of a row of the nested card', (_card: HTMLElement, nested: HTMLElement) => _gutterOf(_ownRowsOf(nested)[1]), 'middle'],
 		['the gutter of the nested card', (_card: HTMLElement, nested: HTMLElement) => nested, 'left']
 	] as const)('opens the menu at the pointer on a right-click on %s', async (_name, targetOf, column) => {
 		const { card, nested } = await renderCard();
@@ -192,8 +192,8 @@ describe('useMenu, in a browser', () => {
 		document.querySelector<HTMLElement>('.form-block')!.style.width = `${width - 20}px`;
 		await new Promise(resolve => requestAnimationFrame(resolve));
 
-		const header = nested.querySelector<HTMLElement>('.statement-line.is-card-header')!;
-		const { pointer, menu } = await rightClick(header, header.getBoundingClientRect().width - 60, 8);
+		// The room of the box at its right edge, beside the header, is no text field.
+		const { pointer, menu } = await rightClick(nested, nested.getBoundingClientRect().width - 3, 8);
 
 		expect(menu.right).toBeLessThanOrEqual(width);
 		expect(Math.abs(menu.right - pointer.x)).toBeLessThanOrEqual(1);
@@ -271,7 +271,8 @@ describe('useMenu, in a browser', () => {
 		const field = within(row).getByLabelText('Value 1');
 
 		await userEvent.click(field);
-		await clickOn(row.querySelector<HTMLElement>('.row-menu .icon-button')!);
+		// A row shows no ⋮ button: its menu opens by its key, which VS Code hands over as a command.
+		await runCommand('openMenu', field);
 		await expect.poll(focusedItem).toBe('Insert property above');
 
 		await userEvent.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}');
@@ -284,7 +285,8 @@ describe('useMenu, in a browser', () => {
 		expect(openMenus()).toEqual([]);
 		expect(document.activeElement).toBe(field);
 
-		await clickOn(row.querySelector<HTMLElement>('.row-menu .icon-button')!);
+		await userEvent.click(field);
+		await runCommand('openMenu', field);
 		await expect.poll(openMenus).toHaveLength(1);
 		await userEvent.click(within(openMenus()[0]).getByRole('menuitem', { name: 'Insert property below' }));
 
