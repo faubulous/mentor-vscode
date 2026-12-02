@@ -4,7 +4,7 @@ import { act, createEvent, fireEvent, screen, within } from '@testing-library/re
 import { RDFS, XSD } from '@faubulous/mentor-rdf';
 import { createEditingHostStub, EditingHostStub } from '@src/utilities/mocks/editing-host-fixtures';
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
-import { EXAMPLE_NAMESPACE, TEST_NAMESPACES, TEST_SUBJECT, createIriView, createLiteralView, createProperty, createSampleCardBody, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
+import { EXAMPLE_NAMESPACE, TEST_NAMESPACES, TEST_SUBJECT, createIriView, createListView, createLiteralView, createProperty, createSampleCardBody, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
 import { renderWebview, runCommand, typeInto } from '@src/utilities/mocks/webview-test-utils';
 import { PredicateData, ResourceCardBodyData } from '../form-editor-model';
 import { EditingController } from '../state/editing-controller';
@@ -778,5 +778,74 @@ describe('StatementList, by its commands', () => {
 			'Move down Alt+↓',
 			'Remove property Ctrl+Shift+K'
 		]);
+	});
+});
+
+describe('StatementList, editing the items of a list', () => {
+	/**
+	 * A card with a list of two classes under `ex:intersectionOf`, the list at offset 500.
+	 */
+	const LIST = createTestCardBody([createProperty('ex:intersectionOf', [createListView(500, [createIriView('ex:Agreement', 'Agreement'), createIriView('ex:Balance', 'Balance')])])]);
+
+	/**
+	 * The box of the items of the list.
+	 */
+	function listBox(): HTMLElement {
+		return document.querySelector<HTMLElement>('.list-value-field .resource-values')!;
+	}
+
+	/**
+	 * The operations of the edits sent, in order.
+	 */
+	function operationsOf(host: EditingHostStub): unknown[] {
+		return host.submitted.map(record => record.operations);
+	}
+
+	it('removes an item by the button of its pill and writes the list at once, its other items kept by their anchor', async () => {
+		const { host } = renderList(LIST);
+
+		await act(async () => {
+			fireEvent.click(within(listBox()).getByLabelText('Remove Agreement'));
+		});
+
+		expect(operationsOf(host)).toEqual([[{ op: 'setValues', subject: TEST_SUBJECT, predicate: `${EXAMPLE_NAMESPACE}intersectionOf`, values: [{ kind: 'list', items: [{ kind: 'existing', anchor: 520 }] }] }]]);
+	});
+
+	it('adds an item typed into the input of the list after the others', async () => {
+		const { host } = renderList(LIST);
+		const input = within(listBox()).getByLabelText('New value');
+
+		typeInto(input, 'ex:Account');
+		await act(async () => {
+			fireEvent.keyDown(input, { key: 'Enter' });
+		});
+
+		expect(operationsOf(host)).toEqual([[{ op: 'setValues', subject: TEST_SUBJECT, predicate: `${EXAMPLE_NAMESPACE}intersectionOf`, values: [{ kind: 'list', items: [{ kind: 'existing', anchor: 510 }, { kind: 'existing', anchor: 520 }, { kind: 'term', term: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}Account`) }] }] }]]);
+	});
+
+	it('moves an item by Alt and an arrow on its pill', async () => {
+		const { host } = renderList(LIST);
+		const pill = within(listBox()).getByText('Agreement').closest<HTMLElement>('.value-pill')!;
+
+		await act(async () => {
+			fireEvent.keyDown(pill, { key: 'ArrowRight', altKey: true });
+		});
+
+		expect(operationsOf(host)).toEqual([[{ op: 'setValues', subject: TEST_SUBJECT, predicate: `${EXAMPLE_NAMESPACE}intersectionOf`, values: [{ kind: 'list', items: [{ kind: 'existing', anchor: 520 }, { kind: 'existing', anchor: 510 }] }] }]]);
+	});
+
+	it('marks the items of a list as items, not as values of the row', () => {
+		renderList(LIST);
+
+		expect(listBox().querySelectorAll('[data-list-item-index]')).toHaveLength(2);
+		expect(listBox().querySelector('[data-value-index]')).toBeNull();
+	});
+
+	it('reads a list that holds another list as a whole', () => {
+		const nested = createTestCardBody([createProperty('ex:p', [createListView(500, [createListView(600, [createIriView('ex:A', 'A')])])])]);
+
+		renderList(nested);
+
+		expect(document.querySelector('.list-value-field')).toBeNull();
 	});
 });

@@ -739,6 +739,33 @@ body {
 	--vscode-input-placeholderForeground: transparent;
 }
 
+/*
+ * A list of an edited row is the box of its items: pills, and the nested card of a blank node
+ * item on a line of its own, which holds the focus as a pill does. Its input asks for another item
+ * only while the box is pointed at or has the focus.
+ */
+.list-value-field {
+	display: flex;
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.resource-values > .resource-values-block {
+	flex-basis: 100%;
+	min-width: 0;
+	border-radius: var(--card-radius);
+	outline: none;
+}
+
+.resource-values > .resource-values-block:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: 1px;
+}
+
+.list-value-field .resource-values:not(:hover, :focus-within) .input-field {
+	--vscode-input-placeholderForeground: transparent;
+}
+
 /* A resource without a type asks for one by a link that takes the room of the box it opens. */
 .statement-line.is-card-title .statement-value-add {
 	flex: 1 1 auto;

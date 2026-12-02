@@ -49,6 +49,22 @@ export function createLiteralView(value: string, language?: string): TermData {
 }
 
 /**
+ * Make the view of a list the document writes, with its items, anchored where they are written:
+ * the list at an offset and its items after it, ten apart.
+ * @param anchor The offset the list starts at.
+ * @param items The items.
+ * @returns The view.
+ */
+export function createListView(anchor: number, items: TermData[]): TermData {
+	return {
+		term: RdfDataFactory.blankNode(`list${anchor}`),
+		editable: true,
+		anchor,
+		collection: { items: items.map((item, index) => ({ ...item, anchor: anchor + 10 * (index + 1) })) }
+	};
+}
+
+/**
  * Make a property.
  * @param predicate The predicate as a prefixed name.
  * @param values The values.

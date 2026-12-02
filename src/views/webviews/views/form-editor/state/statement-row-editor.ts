@@ -10,7 +10,7 @@ import { EditWriter } from './edit-writer';
 import { IEditingController } from './editing-controller.interface';
 import { LiteralAnnotation } from './literal-annotation';
 import { PrefixProposal } from './prefix-proposal';
-import { RowValue } from './row-value';
+import { ListItemValue, RowValue } from './row-value';
 import { StatementDraft } from './statement-draft';
 import { PropertyPosition } from './property-position';
 import { StatementRowData } from './statement-row-data';
@@ -451,6 +451,30 @@ export class StatementRowEditor implements EditWriter {
 	 */
 	removeValue(index: number): void {
 		this._update(this._state.withoutValue(index));
+	}
+
+	/**
+	 * Give a list the document writes the items it is to be written with, and write it at once, as
+	 * removing, adding and moving its items does: the list is written anew in its place, its
+	 * written items kept as they are written.
+	 * @param index The index of the list among the values.
+	 * @param items The items.
+	 */
+	setListItems(index: number, items: readonly ListItemValue[]): void {
+		this._update(this._state.withListItems(index, items));
+		this._requestValues();
+	}
+
+	/**
+	 * Add a term picked from the options of the input of a list after its items, and write the list.
+	 * Where the document declares no prefix for its namespace, the edit declares the one proposed.
+	 * @param index The index of the list among the values.
+	 * @param items The items of the list as they stand.
+	 * @param option The option picked.
+	 */
+	pickListItem(index: number, items: readonly ListItemValue[], option: ResourceOptionData): void {
+		this._proposePrefixOf(option);
+		this.setListItems(index, [...items, { kind: 'term', term: option.subject }]);
 	}
 
 	/**

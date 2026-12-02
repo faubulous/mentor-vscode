@@ -23,9 +23,9 @@ export interface NestedCardActions {
 	onMoveDown?: () => void;
 
 	/**
-	 * Write a copy of the node after it.
+	 * Write a copy of the node after it; absent where the node cannot be copied there.
 	 */
-	onDuplicate: () => void;
+	onDuplicate?: () => void;
 
 	/**
 	 * Remove the node from its row and write the row.
@@ -68,7 +68,7 @@ export function NestedCardMenu({ actions, control }: NestedCardMenuProps): React
 					[
 						{ label: 'Move up', shortcut: shortcuts.moveUp.label, disabled: !actions.onMoveUp, onSelect: () => actions.onMoveUp?.() },
 						{ label: 'Move down', shortcut: shortcuts.moveDown.label, disabled: !actions.onMoveDown, onSelect: () => actions.onMoveDown?.() },
-						{ label: 'Duplicate', onSelect: actions.onDuplicate }
+						{ label: 'Duplicate', disabled: !actions.onDuplicate, onSelect: () => actions.onDuplicate?.() }
 					],
 					[{ label: 'Remove', shortcut: shortcuts.remove.label, onSelect: actions.onRemove }]
 				]}

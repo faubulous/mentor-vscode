@@ -5,7 +5,7 @@ import { RDF, RDFS, XSD } from '@faubulous/mentor-rdf';
 import { createEditingHostStub } from '@src/utilities/mocks/editing-host-fixtures';
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
 import { createResourceListItem } from '@src/utilities/mocks/resource-list-item-fixtures';
-import { EXAMPLE_NAMESPACE, TEST_NAMESPACES, TEST_SUBJECT, createIriView, createLiteralView, createProperty, createSampleCardBody, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
+import { EXAMPLE_NAMESPACE, TEST_NAMESPACES, TEST_SUBJECT, createIriView, createListView, createLiteralView, createProperty, createSampleCardBody, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
 import { createTermOption, createTermSearchStub } from '@src/utilities/mocks/term-search-fixtures';
 import { ResourceCardBodyData } from '../form-editor-model';
 import { ITermSearchService } from '../services/term-search-service.interface';
@@ -1345,4 +1345,27 @@ describe('StatementList, edited in a browser', () => {
 	});
 
 
+});
+
+describe('StatementList, editing the items of a list in a browser', () => {
+	it('reaches the nested card of a blank node item from the input of the list with the arrows, and removes it with Delete', async () => {
+		const node = RdfDataFactory.blankNode('restriction');
+		const nodeCardBody = withAnchors({ subject: node, predicates: [createProperty('rdf:type', [createIriView('owl:Restriction', 'Restriction')]), createProperty('ex:onProperty', [createIriView('ex:p', 'p')])] });
+		const list = createListView(500, [createIriView('ex:Agreement', 'Agreement'), { term: node, editable: true, nested: { term: node, propertyCount: 2 } }]);
+		const { host } = await renderList(createTestCardBody([createProperty('ex:intersectionOf', [list])]), [nodeCardBody]);
+		const box = document.querySelector<HTMLElement>('.list-value-field .resource-values')!;
+		const bounds = box.getBoundingClientRect();
+
+		// A click on the free room of the box, under the card of the node, puts the caret into the input.
+		await userEvent.click(box, { position: { x: bounds.width - 10, y: bounds.height - 6 } });
+		await userEvent.keyboard('{ArrowLeft}');
+
+		expect(document.activeElement?.classList.contains('resource-values-block')).toBe(true);
+		expect(document.activeElement?.querySelector('.resource-card.is-nested')).not.toBeNull();
+
+		await userEvent.keyboard('{Delete}');
+		await expect.poll(() => host.submitted.length).toBe(1);
+
+		expect(host.submitted[0].operations).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: `${EXAMPLE_NAMESPACE}intersectionOf`, values: [{ kind: 'list', items: [{ kind: 'existing', anchor: 510 }] }] }]);
+	});
 });
