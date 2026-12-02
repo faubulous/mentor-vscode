@@ -38,8 +38,11 @@ body {
 	--form-nested-background: var(--vscode-editor-background);
 	/* The line between the rows of a card. */
 	--form-row-border: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
-	/* The line of the row whose grip the pointer is on: a step brighter than the line between rows. */
-	--form-row-border-highlight: color-mix(in srgb, var(--vscode-foreground) 20%, transparent);
+	/*
+	 * The line of the row whose grip the pointer is on, and the icon of the grip: the underline of a
+	 * field under the pointer.
+	 */
+	--form-row-border-highlight: var(--form-field-border);
 	/* The text that stands back: datatype labels, add links, captions. */
 	--form-muted: var(--vscode-disabledForeground, var(--vscode-descriptionForeground));
 	--form-error: var(--vscode-errorForeground, #f2555a);
@@ -568,9 +571,12 @@ body {
 	padding-top: 12px;
 }
 
-/* The card the context bar names, the one the definition tree revealed, or the one being edited. */
-.resource-card.is-current,
-.resource-card:focus-within {
+/*
+ * The card the definition tree revealed, and the card that has the focus itself, by its chevron; a
+ * field or another part of the card with the focus does not mark it.
+ */
+.resource-card.is-revealed,
+.resource-card:has(> .resource-card-title-bar .resource-card-chevron:focus) {
 	border-color: var(--vscode-focusBorder);
 }
 
@@ -1541,8 +1547,9 @@ body {
 /*
  * The grip of a row fills the gutter on its left from the top of the row down to its line, its
  * icon in the middle of the row, or on the first line of the box a row starts with: hidden until
- * the pointer or the focus is in the row. While the pointer is on it, the line of its row is drawn
- * solid and a step brighter, so it shows which row it moves. A line along the top or the bottom of
+ * the pointer or the focus is in the row. While the pointer is on it, its icon and the line of its
+ * row are drawn in the highlight of the line, the line solid, so it shows which row it moves; the
+ * grip takes no tint of its own. A line along the top or the bottom of
  * the cells of a row marks where the dragged row drops, over the rows next to it, which would
  * otherwise cover the half of it that reaches into them.
  */
@@ -1581,6 +1588,16 @@ body {
 .statement-line:focus-within:not(:has(.resource-card.is-nested:focus-within)) > .row-gutter > .row-grip {
 	visibility: visible;
 	transition-delay: 0s;
+}
+
+.icon-button.row-grip:hover {
+	background: transparent;
+	color: var(--form-row-border-highlight);
+}
+
+/* The icon of a grip takes the colour of the grip, not the icon colour of the theme it sets itself. */
+.row-grip > vscode-icon {
+	color: inherit;
 }
 
 /* The grip shows its focus ring however it took the focus, as a click on it leaves its arrows working. */
@@ -2053,6 +2070,12 @@ body {
 
 .auto-size-copy {
 	visibility: hidden;
+}
+
+/* The marks of the matches of the find show behind the text of the text area, which draws the text. */
+.auto-size-copy > .filter-match {
+	visibility: visible;
+	color: transparent;
 }
 
 .auto-size-input {

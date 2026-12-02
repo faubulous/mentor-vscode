@@ -1340,18 +1340,29 @@ describe('StatementList, edited in a browser', () => {
 		expect(getComputedStyle(grip).outlineStyle).toBe('none');
 	});
 
-	it('tints the grip of a row under the pointer, as a button', async () => {
+	it('draws the icon of the grip of a row under the pointer and the line of its row in the underline of a field under the pointer, without a tint', async () => {
 		await renderList();
 
 		const grip = rows()[0].querySelector<HTMLElement>('.row-grip')!;
+		const icon = grip.querySelector('vscode-icon')!;
+		const guide = 'rgb(112, 113, 114)';
 
+		document.querySelector<HTMLElement>('.form-editor')!.style.setProperty('--vscode-input-border', guide);
 		await userEvent.hover(rows()[0]);
 
-		expect(getComputedStyle(grip).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+		expect(getComputedStyle(icon).color).not.toBe(guide);
+		expect(getComputedStyle(rows()[0], '::after').borderBottomColor).not.toBe(guide);
 
 		await userEvent.hover(grip);
 
-		expect(getComputedStyle(grip).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
+		expect(getComputedStyle(grip).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+		expect(getComputedStyle(icon).color).toBe(guide);
+		expect(getComputedStyle(rows()[0], '::after').borderBottomColor).toBe(guide);
+
+		// The same colour as the underline of a field under the pointer.
+		await userEvent.hover(within(rows()[0]).getByLabelText('Value 1'));
+
+		expect(getComputedStyle(within(rows()[0]).getByLabelText('Value 1').closest('.input-field')!).getPropertyValue('--underline-color')).toBe(guide);
 	});
 
 	it('moves a row dropped over the first row of the card to the top, and one dropped under the last row to the bottom', async () => {
@@ -2250,13 +2261,13 @@ describe('StatementList, Ctrl+↑ and Ctrl+↓ through the fields in a browser',
 		expect(await walk('focusPreviousCell', 1)).toEqual(['add card']);
 	});
 
-	it('opens a collapsed nested card by Ctrl+→ on its chevron and goes on to its type and its value, and back by Ctrl+← to the chevron, which closes the card by Ctrl+← once more and then goes on to the predicate of the row around it', async () => {
+	it('opens a collapsed nested card by Ctrl+→ on its chevron, which keeps the focus, and goes on to its type and its value, and back by Ctrl+← to the chevron, which closes the card by Ctrl+← once more and then goes on to the predicate of the row around it', async () => {
 		await renderList(cardBody, [outerCardBody, restrictionCardBody]);
 		await expect.poll(() => within(document.body).queryAllByRole('button', { name: 'Expand' }).length).toBeGreaterThan(0);
 		await userEvent.click(within(rows()[0]).getByLabelText('Value 1'));
 
 		expect(await walk('focusNextRow', 1)).toEqual(['chevron collapsed']);
-		expect(await walk('focusNextCell', 3)).toEqual(['predicate type', 'Type @1', 'Type @1']);
+		expect(await walk('focusNextCell', 4)).toEqual(['chevron expanded', 'predicate type', 'Type @1', 'Type @1']);
 		expect(document.querySelectorAll('.resource-card.is-nested .add-property-row')).toHaveLength(1);
 		expect(await walk('focusPreviousCell', 2)).toEqual(['predicate type', 'chevron expanded']);
 		expect(document.querySelectorAll('.resource-card.is-nested .add-property-row')).toHaveLength(1);

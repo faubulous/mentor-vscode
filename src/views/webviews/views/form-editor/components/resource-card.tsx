@@ -60,11 +60,6 @@ export interface ResourceCardProps {
 	writing?: boolean;
 
 	/**
-	 * Whether the card is the one under the top of the view, which the context bar names.
-	 */
-	current?: boolean;
-
-	/**
 	 * Expands the card or collapses it again.
 	 */
 	onToggle: (resource: NamedNode | BlankNode) => void;
@@ -121,10 +116,10 @@ type CardFocusRequest = 'chevron' | 'body' | 'type' | 'end';
  * @param props The resource and its state.
  * @returns The card.
  */
-export function ResourceCard({ cardHeader, dataService, expanded, writing = false, current, onToggle, placeActions, focusPlace, onFocusTaken }: ResourceCardProps): React.JSX.Element {
+export function ResourceCard({ cardHeader, dataService, expanded, writing = false, onToggle, placeActions, focusPlace, onFocusTaken }: ResourceCardProps): React.JSX.Element {
 	const { revealedResource, readOnly, editing, onSetPin, onRemoveResource } = useFormEditorContext();
 	const { cardBody, stale } = useResourceCardBody(dataService, cardHeader.subject);
-	const marked = current === true || revealedResource?.equals(cardHeader.subject) === true;
+	const revealed = revealedResource?.equals(cardHeader.subject) === true;
 	const toggle = useCallback((): void => onToggle(cardHeader.subject), [onToggle, cardHeader.subject]);
 	const showsStatements = expanded || writing;
 	const [nestedCollapse, setNestedCollapse] = useState<NestedCardsCollapse>({ collapsed: true, revision: 0 });
@@ -230,7 +225,7 @@ export function ResourceCard({ cardHeader, dataService, expanded, writing = fals
 	}, [onToggle, cardHeader.subject]);
 
 	return (
-		<article ref={cardRef} onContextMenu={menu.openOnContextMenu} className={`resource-card${expanded ? ' is-expanded' : ''}${marked ? ' is-current' : ''}`} data-resource-id={termToString(cardHeader.subject)}>
+		<article ref={cardRef} onContextMenu={menu.openOnContextMenu} className={`resource-card${expanded ? ' is-expanded' : ''}${revealed ? ' is-revealed' : ''}`} data-resource-id={termToString(cardHeader.subject)}>
 			<ResourceCardTitleBar cardHeader={cardHeader} expanded={expanded} nestedCollapsed={nestedCollapse.collapsed} onToggle={toggle} onToggleNested={toggleNested} actions={{ ...placeActions, onAddProperty: addProperty }} menu={menu} />
 			{!expanded && (
 				<div className="resource-card-heading" onClick={toggle}>
@@ -384,8 +379,9 @@ interface CardEdgeContext {
 /**
  * Move the focus at the edges of a card, as the moves of the list of the card go on there: Ctrl+↑
  * from the first field to the chevron, Ctrl+↓ from the chevron of an expanded card into its first
- * field; Ctrl+→ on the chevron expands the card and goes on to its type, Ctrl+← on the type goes
- * back to the chevron, and on the chevron of an expanded card collapses it. What goes past a card
+ * field; Ctrl+→ on the chevron of a collapsed card expands it, and on that of an expanded card goes
+ * on to its type; Ctrl+← on the type goes back to the chevron, and on the chevron of an expanded
+ * card collapses it. What goes past a card
  * is left to the list of the cards.
  * @param command The command.
  * @param target The element with the focus.
@@ -409,11 +405,9 @@ function _runEdgeCommand(command: FormEditorCommand, target: Element, context: C
 		case 'focusNextRow':
 			return onChevron && expanded && !!list && focusCardEdge(list, 1);
 		case 'focusNextCell':
-			if (onChevron) {
-				if (!expanded) {
-					toggle();
-				}
-
+			if (onChevron && !expanded) {
+				toggle();
+			} else if (onChevron) {
 				setFocusRequest('type');
 			}
 

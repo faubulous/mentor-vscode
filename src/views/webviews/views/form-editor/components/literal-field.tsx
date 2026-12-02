@@ -3,6 +3,7 @@ import { FormEditorCommand } from '../form-editor-command';
 import { FormEditorCommandShortcuts } from '../form-editor-shortcuts';
 import { useFormEditorCommand } from '../hooks/use-form-editor-command';
 import { AutoSizeTextarea } from './auto-size-textarea';
+import { useFormEditorContext } from '../state/form-editor-context';
 import { useLiteralAnnotationPicker } from '../hooks/use-literal-annotation-picker';
 import { LiteralAnnotation } from '../state/literal-annotation';
 import { LiteralAnnotationData } from './datatype-labels';
@@ -127,6 +128,7 @@ export interface LiteralFieldProps {
  */
 export function LiteralField(props: LiteralFieldProps): React.JSX.Element {
 	const { index, text, annotation, current, placeholder, problem, suggestion, numeric, languages, offersResource, onInput, onFinish, onAnnotationPick, onAcceptSuggestion } = props;
+	const { filterText } = useFormEditorContext();
 	const [focused, setFocused] = useState(false);
 	const fieldRef = useRef<HTMLSpanElement>(null);
 	const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -186,6 +188,7 @@ export function LiteralField(props: LiteralFieldProps): React.JSX.Element {
 					inputRef={inputRef}
 					value={text}
 					placeholder={placeholder}
+					highlight={filterText}
 					aria-label={`Value ${index + 1}`}
 					aria-invalid={problem !== undefined}
 					aria-describedby={problem ? problemId : undefined}

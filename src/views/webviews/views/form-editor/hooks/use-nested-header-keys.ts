@@ -25,8 +25,9 @@ const TYPE_SELECTOR = ':scope > .statement-cells > .statement-predicate';
 
 /**
  * Open and close a nested card by Ctrl+→ and Ctrl+← in its header, as the cells of a row are walked:
- * Ctrl+→ on the chevron expands the card and goes on to its type; Ctrl+← on the type goes back to
- * the chevron, and on the chevron of an expanded card collapses it, the chevron keeping the focus.
+ * Ctrl+→ on the chevron of a collapsed card expands it, the chevron keeping the focus, and on that of
+ * an expanded card goes on to its type; Ctrl+← on the type goes back to the chevron, and on the
+ * chevron of an expanded card collapses it, the chevron keeping the focus.
  * The other keys of the header are left to the list of the card the focus moves in.
  * @param listRef Holds the list of the nested card.
  * @param collapse Whether the card is collapsed, and what toggles it.
@@ -60,9 +61,9 @@ export function useNestedHeaderKeys(listRef: RefObject<HTMLElement | null>, coll
 		if (command === 'focusNextCell' && onChevron) {
 			if (collapse.value) {
 				collapse.toggle();
+			} else {
+				setRequest('type');
 			}
-
-			setRequest('type');
 
 			return true;
 		}

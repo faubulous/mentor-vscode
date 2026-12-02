@@ -131,7 +131,8 @@ export function BlockList({ blocks, dataService, scrollElement, cardStates, pinn
 	usePrefetch(dataService, blocks, startIndex, endIndex);
 	useRevealRequest(revealRequest, blocks, window.scrollToIndex);
 
-	const currentId = useCurrentEntry(scrollElement, blocks, window.indexAt, scrollMargin, stickyHeight, onCurrentChange);
+	useCurrentEntry(scrollElement, blocks, window.indexAt, scrollMargin, stickyHeight, onCurrentChange);
+
 	const marks = useRulerMarks(blocks, window.offsetOf, window.totalSize, scrollMargin, filtering === true);
 	const measureRow = useCallback((element: HTMLElement | null) => window.measureRow(element), [window]);
 	const places = useBlockPlaces(blocks, dataService.version, filtering === true);
@@ -177,7 +178,7 @@ export function BlockList({ blocks, dataService, scrollElement, cardStates, pinn
 						>
 							{_insertedAt(places, block.id, _newCommentPositionOf(block), dataService.version)}
 							{block.kind === 'resource'
-								? <ResourceCard cardHeader={block.resource} dataService={dataService} expanded={cardStates.stateOf(block.id).open !== 'collapsed'} writing={busyIds?.has(block.id) === true} current={block.id === currentId} onToggle={onToggle} placeActions={places.cardActionsOf(item.index)} focusPlace={cardFocus.blockId === block.id ? cardFocus.place : undefined} onFocusTaken={cardFocus.onFocusTaken} />
+								? <ResourceCard cardHeader={block.resource} dataService={dataService} expanded={cardStates.stateOf(block.id).open !== 'collapsed'} writing={busyIds?.has(block.id) === true} onToggle={onToggle} placeActions={places.cardActionsOf(item.index)} focusPlace={cardFocus.blockId === block.id ? cardFocus.place : undefined} onFocusTaken={cardFocus.onFocusTaken} />
 								: <CommentBlock block={block} version={dataService.version} {...places.commentMovesOf(item.index)} onGoOn={() => focusCard(getNextResourceIndex(blocks, item.index, 1))} />}
 						</div>
 					);
@@ -323,7 +324,6 @@ function usePrefetch(dataService: IResourceDataService, blocks: FormBlock[], sta
  * @param scrollMargin How far the list starts below the top of the scroll content.
  * @param stickyHeight How much of the top of the viewport the sticky bars cover.
  * @param onCurrentChange Told of the current entry.
- * @returns The identifier of the current entry.
  */
 function useCurrentEntry(
 	scrollElement: HTMLElement | null,
@@ -332,7 +332,7 @@ function useCurrentEntry(
 	scrollMargin: number,
 	stickyHeight: number,
 	onCurrentChange: ((blockId: string | undefined) => void) | undefined
-): string | undefined {
+): void {
 	const [current, setCurrent] = useState<string>();
 
 	useEffect(() => {
@@ -359,8 +359,6 @@ function useCurrentEntry(
 	}, [scrollElement, blocks, indexAt, scrollMargin, stickyHeight]);
 
 	useEffect(() => onCurrentChange?.(current), [current, onCurrentChange]);
-
-	return current;
 }
 
 /**

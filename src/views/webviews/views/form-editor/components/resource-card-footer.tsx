@@ -2,6 +2,7 @@ import { NamedNode } from '@rdfjs/types';
 import { ResourceCardHeaderData } from '../form-editor-model';
 import { useFormEditorContext } from '../state/form-editor-context';
 import { IriField } from './iri-field';
+import { HighlightedText } from './highlighted-text';
 
 /**
  * Properties of the {@link ResourceCardFooter} component.
@@ -22,7 +23,7 @@ export interface ResourceCardFooterProps {
  * @returns The footer.
  */
 export function ResourceCardFooter({ cardHeader }: ResourceCardFooterProps): React.JSX.Element {
-	const { readOnly, onRenameResource } = useFormEditorContext();
+	const { readOnly, onRenameResource, filterText } = useFormEditorContext();
 	const named = cardHeader.subject.termType === 'NamedNode' ? cardHeader.subject : undefined;
 	const written = named?.value ?? `_:${cardHeader.subject.value}`;
 	const localPart = cardHeader.localPart;
@@ -31,7 +32,7 @@ export function ResourceCardFooter({ cardHeader }: ResourceCardFooterProps): Rea
 	return (
 		<div className="resource-card-footer">
 			<span className="resource-card-iri" title={named?.value}>
-				{_identifierOf(written, named, localPart, renamed)}
+				{_identifierOf(written, named, localPart, renamed, filterText)}
 			</span>
 		</div>
 	);
@@ -44,12 +45,13 @@ export function ResourceCardFooter({ cardHeader }: ResourceCardFooterProps): Rea
  * @param named The resource, where it has an IRI.
  * @param localPart The local part of the IRI, where it has one.
  * @param renamed Renames the resource, where the card allows it.
+ * @param filterText The text of the find of the form, whose matches the text marks.
  * @returns The identifier.
  */
-function _identifierOf(written: string, named: NamedNode | undefined, localPart: string | undefined, renamed: ((resource: NamedNode, iri: string) => void) | undefined): React.JSX.Element {
+function _identifierOf(written: string, named: NamedNode | undefined, localPart: string | undefined, renamed: ((resource: NamedNode, iri: string) => void) | undefined, filterText: string | undefined): React.JSX.Element {
 	if (named && renamed && localPart !== undefined) {
 		return <IriField iri={written} namespace={written.slice(0, written.length - localPart.length)} onRename={text => renamed(named, text)} />;
 	}
 
-	return <span className="resource-card-iri-text">{written}</span>;
+	return <span className="resource-card-iri-text"><HighlightedText text={written} query={filterText} /></span>;
 }

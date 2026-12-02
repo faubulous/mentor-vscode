@@ -273,7 +273,7 @@ describe('BlockList', () => {
 			expect(document.activeElement).toBe(chevronOf(blocks[1].id));
 		});
 
-		it('walks Ctrl+↑ and Ctrl+↓ from the fields of a card to its chevron and on to the cards around it, where Ctrl+← collapses a card and Ctrl+→ expands it and goes on to its type', async () => {
+		it('walks Ctrl+↑ and Ctrl+↓ from the fields of a card to its chevron and on to the cards around it, where Ctrl+← collapses a card and Ctrl+→ expands it, then goes on to its type', async () => {
 			const resources = RESOURCES.slice(0, 2);
 			const blocks = buildFormBlocks(resources, [], false);
 			const cardBodies = resources.map(resource => withAnchors({ ...createTestCardBody([createProperty('rdfs:label', [createLiteralView(resource.label)])]), subject: resource.subject }));
@@ -327,11 +327,15 @@ describe('BlockList', () => {
 
 			expect(document.activeElement).toBe(chevronOf(first));
 
-			// Expanded again, the focus goes on to the type of the card, up to the chevron and down again.
+			// Expanded again, the chevron keeps the focus; the next Ctrl+→ goes on to the type of the card, then up to the chevron and down again.
+			await runCommand('focusNextCell');
+
+			expect(cardOf(first).classList.contains('is-expanded')).toBe(true);
+			expect(document.activeElement).toBe(chevronOf(first));
+
 			await runCommand('focusNextCell');
 
 			await vi.waitFor(() => expect(document.activeElement?.textContent).toBe('type'));
-			expect(cardOf(first).classList.contains('is-expanded')).toBe(true);
 
 			const type = document.activeElement;
 
