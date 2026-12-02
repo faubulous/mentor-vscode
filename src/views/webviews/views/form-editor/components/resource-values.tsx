@@ -1,7 +1,7 @@
 import { CSSProperties, DragEvent, FocusEvent, KeyboardEvent, MouseEvent, ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { VscodeTextfield } from '@vscode-elements/elements';
 import { ResourceOptionData, TermData, TermSearchStatement, TermSearchTargetType } from '../form-editor-model';
-import { ValueBoxSelection } from '../state/value-box-selection';
+import { ValueInputSelection } from '../state/value-input-selection';
 import { VALUE_BOX_FOCUS_EVENT } from './focus-stops';
 import { NewValueTypeMarker } from './new-value-type-marker';
 import { LiteralAnnotationPickerSelection } from './literal-annotation-picker-items';
@@ -221,11 +221,11 @@ export function ResourceValues(props: ResourceValuesProps): React.JSX.Element {
 	const fieldRef = useRef<VscodeTextfield>(null);
 	const [drag, setDrag] = useState<PillDragState>();
 	const [focused, setFocused] = useState(false);
-	const [selection, setSelection] = useState<ValueBoxSelection>();
+	const [selection, setSelection] = useState<ValueInputSelection>();
 	const present = useMemo(() => _presentOf(resources), [resources]);
 	const count = resources.length;
 	const blocks = resources.map(({ view }, position) => renderBlock?.(view, position));
-	const current = (selection ?? ValueBoxSelection.at(count)).clampedTo(count);
+	const current = (selection ?? ValueInputSelection.at(count)).clampedTo(count);
 	const insertion = editing ?? current.caret;
 
 	useCaretFollowing({ count, editing, boxRef, setSelection });
@@ -361,7 +361,7 @@ interface FieldKeyContext {
 	/**
 	 * The caret and the selection.
 	 */
-	current: ValueBoxSelection;
+	current: ValueInputSelection;
 
 	/**
 	 * The number of values.
@@ -381,7 +381,7 @@ interface FieldKeyContext {
 	/**
 	 * Replace the caret and the selection.
 	 */
-	setSelection: (selection: ValueBoxSelection) => void;
+	setSelection: (selection: ValueInputSelection) => void;
 }
 
 /**
@@ -393,7 +393,7 @@ interface FieldKeyContext {
  */
 function _handleFieldKey(event: KeyboardEvent<VscodeTextfield>, context: FieldKeyContext): void {
 	const { props, current, setSelection } = context;
-	const collapsed = current.isEmpty ? current : ValueBoxSelection.at(current.end);
+	const collapsed = current.isEmpty ? current : ValueInputSelection.at(current.end);
 
 	if (props.editing !== undefined) {
 		if (event.key === 'Escape') {
@@ -449,19 +449,19 @@ function _handleCaretKey(event: KeyboardEvent<VscodeTextfield>, context: FieldKe
 		setSelection(current.movedTo(event.key === 'Home' ? 0 : count, event.shiftKey, count));
 	} else if (command && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'a') {
 		event.preventDefault();
-		setSelection(ValueBoxSelection.all(count));
+		setSelection(ValueInputSelection.all(count));
 	} else if ((event.key === 'Backspace' || event.key === 'Delete') && !event.altKey) {
 		event.preventDefault();
 		_removeAtCaret(context, event.key === 'Backspace' ? -1 : 1);
 	} else if (event.key === 'Enter' && current.end - current.start === 1 && context.blocks[current.start] !== undefined) {
 		event.preventDefault();
 		event.stopPropagation();
-		setSelection(ValueBoxSelection.at(current.end));
+		setSelection(ValueInputSelection.at(current.end));
 		_enterBlock(context.items[current.start]);
 	} else if (event.key === 'Escape' && !current.isEmpty) {
 		event.preventDefault();
 		event.stopPropagation();
-		setSelection(ValueBoxSelection.at(current.caret));
+		setSelection(ValueInputSelection.at(current.caret));
 	}
 }
 
@@ -476,7 +476,7 @@ function _removeAtCaret(context: FieldKeyContext, direction: -1 | 1): void {
 
 	if (!current.isEmpty) {
 		props.onRemove(props.resources.slice(current.start, current.end).map(entry => entry.index));
-		setSelection(ValueBoxSelection.at(current.start));
+		setSelection(ValueInputSelection.at(current.start));
 
 		return;
 	}
@@ -494,7 +494,7 @@ function _removeAtCaret(context: FieldKeyContext, direction: -1 | 1): void {
 	}
 
 	props.onRemove([props.resources[position].index]);
-	setSelection(ValueBoxSelection.at(position));
+	setSelection(ValueInputSelection.at(position));
 }
 
 /**
@@ -549,7 +549,7 @@ function _enterBlock(block: HTMLElement | null): void {
  * @param context The number of values, the value edited in place, the box and the setter of the
  * selection.
  */
-function useCaretFollowing(context: { count: number; editing: number | undefined; boxRef: React.RefObject<HTMLSpanElement | null>; setSelection: (update: (selection: ValueBoxSelection | undefined) => ValueBoxSelection | undefined) => void }): void {
+function useCaretFollowing(context: { count: number; editing: number | undefined; boxRef: React.RefObject<HTMLSpanElement | null>; setSelection: (update: (selection: ValueInputSelection | undefined) => ValueInputSelection | undefined) => void }): void {
 	const { count, editing, boxRef, setSelection } = context;
 	const previous = useRef({ count, editing });
 
@@ -562,9 +562,9 @@ function useCaretFollowing(context: { count: number; editing: number | undefined
 		if (before.editing !== undefined && editing === undefined && hasFocus) {
 			const edited = before.editing;
 
-			setSelection(() => ValueBoxSelection.at(count < before.count ? edited : edited + 1));
+			setSelection(() => ValueInputSelection.at(count < before.count ? edited : edited + 1));
 		} else if (count > before.count) {
-			setSelection(selection => selection && ValueBoxSelection.at(selection.caret + count - before.count));
+			setSelection(selection => selection && ValueInputSelection.at(selection.caret + count - before.count));
 		}
 		// Only when the number of values or the value edited changes.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
@@ -594,7 +594,7 @@ function useAutoFocus(autoFocus: boolean, fieldRef: React.RefObject<VscodeTextfi
  * @param fieldRef The input.
  * @param setSelection Replaces the caret and the selection.
  */
-function useFocusAtGap(boxRef: React.RefObject<HTMLSpanElement | null>, fieldRef: React.RefObject<VscodeTextfield | null>, setSelection: (selection: ValueBoxSelection) => void): void {
+function useFocusAtGap(boxRef: React.RefObject<HTMLSpanElement | null>, fieldRef: React.RefObject<VscodeTextfield | null>, setSelection: (selection: ValueInputSelection) => void): void {
 	useEffect(() => {
 		const box = boxRef.current;
 
@@ -603,7 +603,7 @@ function useFocusAtGap(boxRef: React.RefObject<HTMLSpanElement | null>, fieldRef
 		}
 
 		const listener = (event: Event): void => {
-			setSelection(ValueBoxSelection.at((event as CustomEvent<number>).detail));
+			setSelection(ValueInputSelection.at((event as CustomEvent<number>).detail));
 			fieldRef.current?.focus();
 		};
 

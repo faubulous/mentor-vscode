@@ -4,7 +4,7 @@ import { RDF } from '@faubulous/mentor-rdf/ontologies';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { PredicateData, TermData } from '../form-editor-model';
 import { LiteralAnnotation } from './literal-annotation';
-import { PendingPlace } from './pending-place';
+import { ValueInputTarget } from './value-input-target';
 import { ListItemValue, RowValue } from './row-value';
 
 /**
@@ -91,15 +91,15 @@ export class StatementDraft {
 	 * Put a term typed for a new value where it goes: into a gap among the values, in the place of
 	 * the value it was edited from, or after the values.
 	 * @param term The term.
-	 * @param place Where it goes; after the values when absent.
+	 * @param target Where it goes; after the values when absent.
 	 * @returns The draft with the term.
 	 */
-	withValuePlaced(term: NamedNode, place: PendingPlace | undefined): StatementDraft {
-		if (place?.kind === 'replace') {
-			return this.withValueReplaced(place.index, term);
+	withValuePlaced(term: NamedNode, target: ValueInputTarget | undefined): StatementDraft {
+		if (target?.kind === 'replace') {
+			return this.withValueReplaced(target.index, term);
 		}
 
-		return this.withValueInserted(term, place?.index ?? this.values.length);
+		return this.withValueInserted(term, target?.index ?? this.values.length);
 	}
 
 	/**

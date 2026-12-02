@@ -464,7 +464,7 @@ describe('StatementRowEditor', () => {
 		editor.cancelPending();
 
 		expect(editor.state.pendingText).toBe('');
-		expect(editor.state.pendingPlace).toBeUndefined();
+		expect(editor.state.pendingTarget).toBeUndefined();
 
 		editor.leave();
 
@@ -479,7 +479,7 @@ describe('StatementRowEditor', () => {
 		editor.leave();
 
 		expect(editor.state.problem).toEqual({ kind: 'notAName' });
-		expect(editor.state.pendingPlace).toEqual({ kind: 'replace', index: 2 });
+		expect(editor.state.pendingTarget).toEqual({ kind: 'replace', index: 2 });
 
 		editor.inputPending('ex:Y');
 		editor.leave();

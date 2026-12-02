@@ -4,7 +4,7 @@
  * runs from the gap it was started in, its anchor, to the caret. Immutable: every move returns the
  * next selection.
  */
-export class ValueBoxSelection {
+export class ValueInputSelection {
 	/**
 	 * Create a selection.
 	 * @param anchor The gap the selection was started in.
@@ -17,8 +17,8 @@ export class ValueBoxSelection {
 	 * @param gap The gap.
 	 * @returns The selection.
 	 */
-	static at(gap: number): ValueBoxSelection {
-		return new ValueBoxSelection(gap, gap);
+	static at(gap: number): ValueInputSelection {
+		return new ValueInputSelection(gap, gap);
 	}
 
 	/**
@@ -26,8 +26,8 @@ export class ValueBoxSelection {
 	 * @param count The number of values.
 	 * @returns The selection.
 	 */
-	static all(count: number): ValueBoxSelection {
-		return new ValueBoxSelection(0, count);
+	static all(count: number): ValueInputSelection {
+		return new ValueInputSelection(0, count);
 	}
 
 	/**
@@ -69,9 +69,9 @@ export class ValueBoxSelection {
 	 * @param count The number of values.
 	 * @returns The next selection.
 	 */
-	movedBy(step: -1 | 1, extend: boolean, count: number): ValueBoxSelection {
+	movedBy(step: -1 | 1, extend: boolean, count: number): ValueInputSelection {
 		if (!extend && !this.isEmpty) {
-			return ValueBoxSelection.at(step < 0 ? this.start : this.end);
+			return ValueInputSelection.at(step < 0 ? this.start : this.end);
 		}
 
 		return this.movedTo(this.caret + step, extend, count);
@@ -85,10 +85,10 @@ export class ValueBoxSelection {
 	 * @param count The number of values.
 	 * @returns The next selection.
 	 */
-	movedTo(gap: number, extend: boolean, count: number): ValueBoxSelection {
+	movedTo(gap: number, extend: boolean, count: number): ValueInputSelection {
 		const caret = Math.max(0, Math.min(gap, count));
 
-		return new ValueBoxSelection(extend ? this.anchor : caret, caret);
+		return new ValueInputSelection(extend ? this.anchor : caret, caret);
 	}
 
 	/**
@@ -96,8 +96,8 @@ export class ValueBoxSelection {
 	 * @param step `-1` back, `1` forward.
 	 * @returns The next selection.
 	 */
-	shiftedBy(step: -1 | 1): ValueBoxSelection {
-		return new ValueBoxSelection(this.anchor + step, this.caret + step);
+	shiftedBy(step: -1 | 1): ValueInputSelection {
+		return new ValueInputSelection(this.anchor + step, this.caret + step);
 	}
 
 	/**
@@ -105,7 +105,7 @@ export class ValueBoxSelection {
 	 * @param count The number of values.
 	 * @returns The selection.
 	 */
-	clampedTo(count: number): ValueBoxSelection {
-		return new ValueBoxSelection(Math.min(this.anchor, count), Math.min(this.caret, count));
+	clampedTo(count: number): ValueInputSelection {
+		return new ValueInputSelection(Math.min(this.anchor, count), Math.min(this.caret, count));
 	}
 }

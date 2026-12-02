@@ -15,7 +15,7 @@ import { useRowEditorState } from '../hooks/use-row-editor-state';
 import { StatementServices } from '../hooks/use-statement-services';
 import { LanguageFilter } from '../state/language-filter';
 import { DefaultValueType, getDefaultAnnotation, getDefaultValueType, startsLiteral } from '../state/new-value-type';
-import { PendingPlace } from '../state/pending-place';
+import { ValueInputTarget } from '../state/value-input-target';
 import { RowValue } from '../state/row-value';
 import { useFormEditorContext } from '../state/form-editor-context';
 import { CommentDraft, CommentScope } from '../state/comment-scope';
@@ -786,8 +786,8 @@ function _resourceBox(edited: EditedRow, resources: readonly ShownValue[], optio
 	const isType = header !== undefined;
 	const { editor, state, defaultType } = edited;
 	const awaitsPredicate = editor.isNew && state.draft.predicate === undefined;
-	const placeAt = (at: number): PendingPlace | undefined => _pendingPlaceAt(entries, at, state.pendingPlace);
-	const editing = entries.findIndex(entry => state.pendingPlace?.kind === 'replace' && entry.index === state.pendingPlace.index);
+	const targetAt = (at: number): ValueInputTarget | undefined => _pendingTargetAt(entries, at, state.pendingTarget);
+	const editing = entries.findIndex(entry => state.pendingTarget?.kind === 'replace' && entry.index === state.pendingTarget.index);
 	// After literals the input shows once it has the focus.
 	const onIntent = entries.length === 0 && state.draft.values.length > 0 && state.pendingText === '';
 	const classes = ['statement-value', 'is-adder', ...(resources.length === 0 ? ['is-after-values'] : []), ...(onIntent ? ['is-on-intent'] : [])];
@@ -807,12 +807,12 @@ function _resourceBox(edited: EditedRow, resources: readonly ShownValue[], optio
 				pendingText={state.pendingText}
 				placeholder={awaitsPredicate ? 'Pick a property first' : ''}
 				readOnly={awaitsPredicate}
-				onPendingInput={(text, caret, at) => _inputPending(edited, text, caret, placeAt(at))}
-				onPick={(option, at) => editor.pickValue(option, placeAt(at))}
+				onPendingInput={(text, caret, at) => _inputPending(edited, text, caret, targetAt(at))}
+				onPick={(option, at) => editor.pickValue(option, targetAt(at))}
 				onCreate={() => editor.commitPending()}
 				onRemove={indexes => editor.removeValues(indexes)}
 				onMove={(from, to) => editor.moveValue(from, to)}
-				onStartNode={!header && defaultType.type === 'resource' ? at => editor.addNode(placeAt(at)?.index) : undefined}
+				onStartNode={!header && defaultType.type === 'resource' ? at => editor.addNode(targetAt(at)?.index) : undefined}
 				editing={editing >= 0 ? editing : undefined}
 				onEdit={position => _editInPlace(edited, entries[position])}
 				onCancelEdit={() => editor.cancelPending()}
@@ -831,13 +831,13 @@ function _resourceBox(edited: EditedRow, resources: readonly ShownValue[], optio
  * @param edited The row.
  * @param text The text.
  * @param caret Where the caret stands in the text.
- * @param place Where the text goes.
+ * @param target Where the text goes.
  */
-function _inputPending(edited: EditedRow, text: string, caret: number, place: PendingPlace | undefined): void {
-	if (place?.kind !== 'replace' && startsLiteral(text, edited.defaultType)) {
+function _inputPending(edited: EditedRow, text: string, caret: number, target: ValueInputTarget | undefined): void {
+	if (target?.kind !== 'replace' && startsLiteral(text, edited.defaultType)) {
 		edited.focusValue(edited.editor.startLiteral(text, getDefaultAnnotation(edited.defaultType)), caret);
 	} else {
-		edited.editor.inputPending(text, place);
+		edited.editor.inputPending(text, target);
 	}
 }
 
@@ -847,9 +847,9 @@ function _inputPending(edited: EditedRow, text: string, caret: number, place: Pe
  * @param entries The values of the box, in order.
  * @param at The gap.
  * @param current Where the text goes now.
- * @returns The place.
+ * @returns The target.
  */
-function _pendingPlaceAt(entries: readonly ShownValue[], at: number, current: PendingPlace | undefined): PendingPlace | undefined {
+function _pendingTargetAt(entries: readonly ShownValue[], at: number, current: ValueInputTarget | undefined): ValueInputTarget | undefined {
 	if (current?.kind === 'replace') {
 		return current;
 	}

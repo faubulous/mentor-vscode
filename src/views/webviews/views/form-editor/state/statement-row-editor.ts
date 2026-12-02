@@ -9,7 +9,7 @@ import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { EditWriter } from './edit-writer';
 import { IEditingController } from './editing-controller.interface';
 import { LiteralAnnotation } from './literal-annotation';
-import { PendingPlace } from './pending-place';
+import { ValueInputTarget } from './value-input-target';
 import { PrefixProposal } from './prefix-proposal';
 import { ListItemValue, RowValue } from './row-value';
 import { StatementDraft } from './statement-draft';
@@ -361,10 +361,10 @@ export class StatementRowEditor implements EditWriter {
 	/**
 	 * Take the text of the field for a new value as it is typed, and where it goes.
 	 * @param text The text.
-	 * @param place Where the text goes; after the values when absent.
+	 * @param target Where the text goes; after the values when absent.
 	 */
-	inputPending(text: string, place?: PendingPlace): void {
-		this._update(this._state.withPendingText(text, place));
+	inputPending(text: string, target?: ValueInputTarget): void {
+		this._update(this._state.withPendingText(text, target));
 	}
 
 	/**
@@ -399,11 +399,11 @@ export class StatementRowEditor implements EditWriter {
 	 * the document declares no prefix for its namespace, the edit writing it declares the one
 	 * proposed.
 	 * @param option The option picked.
-	 * @param place Where the term goes; where the text typed goes when absent.
+	 * @param target Where the term goes; where the text typed goes when absent.
 	 */
-	pickValue(option: ResourceOptionData, place?: PendingPlace): void {
+	pickValue(option: ResourceOptionData, target?: ValueInputTarget): void {
 		this._proposePrefixOf(option);
-		this._update(this._state.withPendingText(this._state.pendingText, place ?? this._state.pendingPlace).withPendingTaken(option.subject));
+		this._update(this._state.withPendingText(this._state.pendingText, target ?? this._state.pendingTarget).withPendingTaken(option.subject));
 	}
 
 	/**
@@ -465,7 +465,7 @@ export class StatementRowEditor implements EditWriter {
 			this._update(this._state.withPendingTaken(reading.term));
 		} else if (reading) {
 			this._update(this._state.withProblem(reading.problem));
-		} else if (this._state.pendingPlace?.kind === 'replace') {
+		} else if (this._state.pendingTarget?.kind === 'replace') {
 			this._update(this._state.withPendingCleared(true));
 		}
 	}
