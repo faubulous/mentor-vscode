@@ -2,6 +2,7 @@ import { FocusEvent, KeyboardEvent, MouseEvent, ReactNode, useEffect, useRef, us
 import { NamedNode } from '@rdfjs/types';
 import { RDF } from '@faubulous/mentor-rdf/ontologies';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
+import { StatementValue } from '@src/services/editing/statement-value';
 import { ScopeKey } from '@src/utilities/config-scope';
 import { NamespaceData, PredicateData, TermData, TermSearchTargetType } from '../form-editor-model';
 import { MenuControl, useMenu } from '../hooks/use-menu';
@@ -328,6 +329,7 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 
 	// A row of nothing but inferred values has no statement to rename or remove.
 	const written = property !== undefined && property.values.length > 0;
+	const onlyInferred = !written && !editor?.isNew && inferred.length > 0;
 	const removeProperty = edited && !edited.editor.isNew && !header && written
 		? (): void => {
 			edited.editor.removeProperty();
@@ -402,7 +404,7 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 				{header && !folded && _headerPredicate()}
 				{!header && (
 					<span className={`statement-predicate${_isIriLabel(predicateView, label) ? ' is-iri' : ''}`} {...getResourceTooltipAttributes(predicateView?.term)}>
-						{edited && renameProperty ? <PredicateField editor={edited.editor} state={edited.state} label={label} autoFocus={autoFocus} onPredicateTaken={() => setNewValueFocus(true)} /> : _predicateText(label, !written && inferred.length > 0)}
+						{edited && (renameProperty || onlyInferred) ? <PredicateField editor={edited.editor} state={edited.state} label={label} autoFocus={autoFocus} onPredicateTaken={() => setNewValueFocus(true)} inferred={onlyInferred} /> : _predicateText(label, onlyInferred)}
 						{wholes.length > 0 && <span className="statement-predicate-count">{wholes.length}</span>}
 						<PredicateAnnotations
 							annotations={_annotationsOf(literals, edited, namespaces)}
@@ -812,7 +814,7 @@ function _resourceBox(edited: EditedRow, resources: readonly ShownValue[], optio
 				onCreate={() => editor.commitPending()}
 				onRemove={indexes => editor.removeValues(indexes)}
 				onMove={(from, to) => editor.moveValues(from, to)}
-				onCopy={services.clipboard ? positions => services.clipboard?.copy(editor.copiedValuesOf(positions.map(position => entries[position].index)), editor.version) : undefined}
+				onCopy={services.clipboard ? positions => services.clipboard?.copy(_copiedValuesOf(editor, entries, inferred, positions), editor.version) : undefined}
 				onPaste={services.clipboard ? (text, at) => void _pasteValues(edited, text, targetAt(at)) : undefined}
 				onStartNode={!header && defaultType.type === 'resource' ? at => editor.addNode(targetAt(at)?.index) : undefined}
 				editing={editing >= 0 ? editing : undefined}
@@ -823,6 +825,22 @@ function _resourceBox(edited: EditedRow, resources: readonly ShownValue[], optio
 			/>
 		</span>
 	);
+}
+
+/**
+ * The values of the box of a row put on the clipboard: those the row edits as its editor copies
+ * them, and those the reasoner infers, which follow them, as their terms.
+ * @param editor The editor of the row.
+ * @param entries The values the box edits, in order.
+ * @param inferred The values inferred, after them.
+ * @param positions The places of the values among the values of the box, in order.
+ * @returns The values to copy, in order.
+ */
+function _copiedValuesOf(editor: StatementRowEditor, entries: readonly ShownValue[], inferred: readonly TermData[], positions: readonly number[]): StatementValue[] {
+	const edited = positions.filter(position => position < entries.length).map(position => entries[position].index);
+	const inferredValues = positions.filter(position => position >= entries.length).map((position): StatementValue => ({ kind: 'term', term: inferred[position - entries.length].term }));
+
+	return [...editor.copiedValuesOf(edited), ...inferredValues];
 }
 
 /**

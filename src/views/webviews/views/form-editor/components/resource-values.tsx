@@ -30,6 +30,12 @@ interface ResourceValueEntry {
 }
 
 /**
+ * A value of a box: a resource it edits, by its index among the values of the statement, or one
+ * the reasoner infers, which has no index there and only reads.
+ */
+type BoxValue = Omit<ResourceValueEntry, 'index'> & { index?: number };
+
+/**
  * The state of the pills being dragged, from the start of the drag to the drop: the pill pressed,
  * with the other values selected along with it, and where they would drop.
  */
@@ -77,7 +83,9 @@ export interface ResourceValuesProps {
 
 	/**
 	 * The resources the reasoner infers for the statement, shown after the others as pills that
-	 * only read: they cannot be selected, removed or moved, and the caret stays before them.
+	 * only read: the caret and the selection take them as they take the others, and Copy copies
+	 * them, but nothing removes, moves or edits them. A value typed among them goes in after the
+	 * values the box edits.
 	 */
 	inferred?: readonly TermData[];
 
@@ -249,16 +257,21 @@ export function ResourceValues(props: ResourceValuesProps): React.JSX.Element {
 	// The caret a press on a selected pill puts down once the press ends without a drag.
 	const deferredCaret = useRef<ValueInputSelection>(undefined);
 	const present = useMemo(() => _presentOf(resources), [resources]);
-	const count = resources.length;
+	// The values the box edits come first, those inferred after them; the caret goes among them all.
+	const editable = resources.length;
+	const values: readonly BoxValue[] = useMemo(() => [...resources, ...inferred.map(view => ({ view }))], [resources, inferred]);
+	const count = values.length;
 	const blocks = resources.map(({ view }, position) => renderBlock?.(view, position));
 	const current = (selection ?? ValueInputSelection.at(count)).clampedTo(count);
 	const insertion = editing ?? current.caret;
+	// A value typed among the inferred values goes in after the values the box edits.
+	const at = Math.min(insertion, editable);
 
-	useCaretFollowing({ count, editing, boxRef, setSelection });
+	useCaretFollowing({ count: editable, editing, boxRef, setSelection });
 	useAutoFocus(props.autoFocus === true, fieldRef);
 	useFocusAtGap(boxRef, fieldRef, setSelection);
 
-	const actions: BoxActionContext = { props, current, count, setSelection, announce: setAnnouncement };
+	const actions: BoxActionContext = { props, values, editable, current, count, setSelection, announce: setAnnouncement };
 
 	const handleFieldKeyDown = (event: KeyboardEvent<VscodeTextfield>): void => {
 		_handleFieldKey(event, { ...actions, blocks, items: items.current });
@@ -343,21 +356,18 @@ export function ResourceValues(props: ResourceValuesProps): React.JSX.Element {
 	};
 
 	const editOnDoubleClick = (position: number) => (): void => {
-		if (props.onEdit && !readOnly && pendingText === '' && editing === undefined && resources[position].view.term.termType === 'NamedNode') {
+		if (props.onEdit && !readOnly && pendingText === '' && editing === undefined && position < editable && resources[position].view.term.termType === 'NamedNode') {
 			props.onEdit(position);
 		}
 	};
 
 	const dragHandlersOf = (position: number) => _dragHandlersOf({ ...actions, position, drag, setDrag, startDrag: () => { deferredCaret.current = undefined; } });
 
-	const ownLines = resources.map((entry, position) => blocks[position] !== undefined || entry.comment !== undefined);
-	// At the end the input stands after the inferred values, away from the values the caret is put after.
-	const caretBeside = insertion < count || inferred.length === 0;
+	const ownLines = values.map((entry, position) => blocks[position] !== undefined || entry.comment !== undefined);
 
 	const style = {
 		'--input-order': insertion >= count ? 2 * count + 1 : 2 * insertion - 1,
-		'--input-chars': pendingText.length,
-		'--inferred-order': 2 * count
+		'--input-chars': pendingText.length
 	} as CSSProperties;
 
 	return (
@@ -382,7 +392,7 @@ export function ResourceValues(props: ResourceValuesProps): React.JSX.Element {
 				}
 
 				const pill = (
-					<span key={index} {...indexAttribute} className={[_dropClassOf(drag, position, count), selected.trim(), ..._selectionBandClassesOf(current, position, ownLines, caretBeside), drag && position >= drag.start && position < drag.end ? 'is-dragged' : ''].filter(Boolean).join(' ') || undefined} style={comment ? undefined : order} ref={element => { items.current[position] = element; }} onDoubleClick={editOnDoubleClick(position)} {...dragHandlersOf(position)}>
+					<span key={index} {...indexAttribute} className={[_dropClassOf(drag, position, editable), selected.trim(), ..._selectionBandClassesOf(current, position, ownLines), drag && position >= drag.start && position < drag.end ? 'is-dragged' : ''].filter(Boolean).join(' ') || undefined} style={comment ? undefined : order} ref={element => { items.current[position] = element; }} onDoubleClick={editOnDoubleClick(position)} {...dragHandlersOf(position)}>
 						<ValuePill view={view} />
 					</span>
 				);
@@ -390,15 +400,24 @@ export function ResourceValues(props: ResourceValuesProps): React.JSX.Element {
 				// A pill with a comment takes a line of its own, under its comment, which is not dragged with it.
 				return comment ? <span key={index} className="value-pill-line" style={order} data-position={position}>{comment}{pill}</span> : pill;
 			})}
-			{inferred.map(view => <ValuePill key={`inferred-${view.term.value}`} view={view} />)}
+			{inferred.map((view, offset) => {
+				const position = editable + offset;
+				const classes = [current.includes(position) ? 'is-selected' : '', ..._selectionBandClassesOf(current, position, ownLines)].filter(Boolean);
+
+				return (
+					<span key={`inferred-${view.term.value}`} className={classes.join(' ') || undefined} style={{ order: 2 * position }} data-inferred-index={offset} ref={element => { items.current[position] = element; }}>
+						<ValuePill view={view} />
+					</span>
+				);
+			})}
 			<TermPicker
 				targetType={targetType}
 				statement={statement}
 				exclude={present}
 				text={pendingText}
-				onTextChange={text => onPendingInput(text, fieldRef.current?.wrappedElement?.selectionStart ?? text.length, insertion)}
-				onPick={option => onPick(option, insertion)}
-				onCreate={() => onCreate(insertion)}
+				onTextChange={text => onPendingInput(text, fieldRef.current?.wrappedElement?.selectionStart ?? text.length, at)}
+				onPick={option => onPick(option, at)}
+				onCreate={() => onCreate(at)}
 				onKeyDown={handleFieldKeyDown}
 				label="New value"
 				placeholder={placeholder}
@@ -422,12 +441,22 @@ interface BoxActionContext {
 	props: ResourceValuesProps;
 
 	/**
+	 * The values of the box, those it edits before those inferred.
+	 */
+	values: readonly BoxValue[];
+
+	/**
+	 * The number of values the box edits, which stand before those inferred.
+	 */
+	editable: number;
+
+	/**
 	 * The caret and the selection.
 	 */
 	current: ValueInputSelection;
 
 	/**
-	 * The number of values.
+	 * The number of values, inferred ones included.
 	 */
 	count: number;
 
@@ -485,7 +514,7 @@ function _handleFieldKey(event: KeyboardEvent<VscodeTextfield>, context: FieldKe
 	if (props.onStartNode && event.key === '[') {
 		event.preventDefault();
 		setSelection(collapsed);
-		props.onStartNode(collapsed.caret);
+		props.onStartNode(Math.min(collapsed.caret, context.editable));
 	} else if (props.onStartText && event.key === '"') {
 		event.preventDefault();
 		props.onStartText();
@@ -545,18 +574,23 @@ function _handleCaretKey(event: KeyboardEvent<VscodeTextfield>, context: FieldKe
  * @param direction `-1` for the value before the caret, `1` for the value after it.
  */
 function _removeAtCaret(context: FieldKeyContext, direction: -1 | 1): void {
-	const { props, current, count, blocks, setSelection } = context;
+	const { props, current, editable, count, blocks, setSelection } = context;
 
 	if (!current.isEmpty) {
-		props.onRemove(props.resources.slice(current.start, current.end).map(entry => entry.index));
-		setSelection(ValueInputSelection.at(current.start));
+		const indexes = _editedIndexesOf(context, current.start, current.end);
+
+		if (indexes.length > 0) {
+			props.onRemove(indexes);
+			setSelection(ValueInputSelection.at(current.start));
+		}
 
 		return;
 	}
 
 	const position = direction < 0 ? current.caret - 1 : current.caret;
 
-	if (position < 0 || position >= count) {
+	// An inferred value only reads.
+	if (position < 0 || position >= editable) {
 		return;
 	}
 
@@ -571,20 +605,33 @@ function _removeAtCaret(context: FieldKeyContext, direction: -1 | 1): void {
 }
 
 /**
- * Move the selected values one place, as Alt with an arrow does, the selection going with them.
+ * The indexes among the values of the statement of the values of a range of a box that it edits,
+ * leaving out those inferred.
+ * @param context The box.
+ * @param start The place of the first value.
+ * @param end The place after the last value.
+ * @returns The indexes, in order.
+ */
+function _editedIndexesOf(context: BoxActionContext, start: number, end: number): number[] {
+	return context.values.slice(start, end).flatMap(entry => entry.index !== undefined ? [entry.index] : []);
+}
+
+/**
+ * Move the selected values one place, as Alt with an arrow does, the selection going with them;
+ * the values inferred stay where they are, and the values edited do not pass them.
  * @param context What the key acts on.
  * @param step `-1` back, `1` forward.
  */
 function _moveSelection(context: FieldKeyContext, step: -1 | 1): void {
-	const { props, current, count, setSelection } = context;
+	const { props, current, editable, setSelection } = context;
 	// The value beside the selection goes to its other side.
 	const position = step > 0 ? current.end : current.start - 1;
-	const move = !current.isEmpty && position >= 0 && position < count ? _moveOf(props.resources, position, position + 1, step > 0 ? current.start : current.end) : undefined;
+	const move = !current.isEmpty && position >= 0 && position < editable ? _moveOf(props.resources, position, position + 1, step > 0 ? current.start : current.end) : undefined;
 
 	if (props.onMove && move) {
 		props.onMove(move.from, move.to);
 		setSelection(current.shiftedBy(step));
-		context.announce(`Moved ${_namesOf(props.resources, current.start, current.end)} to place ${current.start + step + 1} of ${count}`);
+		context.announce(`Moved ${_namesOf(context.values, current.start, current.end)} to place ${current.start + step + 1} of ${editable}`);
 	}
 }
 
@@ -608,7 +655,7 @@ function _handleClipboard(event: ClipboardEvent<HTMLSpanElement>, context: BoxAc
 		if (props.onPaste && !props.readOnly) {
 			event.preventDefault();
 			setSelection(ValueInputSelection.at(current.end));
-			props.onPaste(event.clipboardData.getData('text/plain'), current.end);
+			props.onPaste(event.clipboardData.getData('text/plain'), Math.min(current.end, context.editable));
 		}
 
 		return;
@@ -619,13 +666,15 @@ function _handleClipboard(event: ClipboardEvent<HTMLSpanElement>, context: BoxAc
 	}
 
 	const positions = Array.from({ length: current.end - current.start }, (_, offset) => current.start + offset);
-	const names = _namesOf(props.resources, current.start, current.end);
+	const names = _namesOf(context.values, current.start, current.end);
+	// Cut takes only the values the box edits: those inferred only read.
+	const removed = event.type === 'cut' && !props.readOnly ? _editedIndexesOf(context, current.start, current.end) : [];
 
 	event.preventDefault();
 	props.onCopy(positions);
 
-	if (event.type === 'cut' && !props.readOnly) {
-		props.onRemove(positions.map(position => props.resources[position].index));
+	if (removed.length > 0) {
+		props.onRemove(removed);
 		setSelection(ValueInputSelection.at(current.start));
 		context.announce(`Cut ${names}`);
 	} else {
@@ -635,17 +684,17 @@ function _handleClipboard(event: ClipboardEvent<HTMLSpanElement>, context: BoxAc
 
 /**
  * Name values for a screen reader: one value by its label, several by their number.
- * @param resources The resources of the box.
+ * @param values The values of the box.
  * @param start The place of the first value.
  * @param end The place after the last value.
  * @returns The name.
  */
-function _namesOf(resources: readonly ResourceValueEntry[], start: number, end: number): string {
+function _namesOf(values: readonly BoxValue[], start: number, end: number): string {
 	if (end - start !== 1) {
 		return `${end - start} values`;
 	}
 
-	const { view } = resources[start];
+	const { view } = values[start];
 
 	return view.label ?? view.prefixedName ?? view.term.value;
 }
@@ -786,7 +835,7 @@ function useFocusAtGap(boxRef: React.RefObject<HTMLSpanElement | null>, fieldRef
  * @returns The handlers, or none where the values cannot be moved.
  */
 function _dragHandlersOf(context: BoxActionContext & { position: number; drag: PillDragState | undefined; setDrag: (drag: PillDragState | undefined) => void; startDrag: () => void }) {
-	const { props, current, count, position, drag, setDrag, setSelection } = context;
+	const { props, current, editable, position, drag, setDrag, setSelection } = context;
 	const { resources, onMove } = props;
 
 	if (!onMove) {
@@ -795,7 +844,7 @@ function _dragHandlersOf(context: BoxActionContext & { position: number; drag: P
 
 	return {
 		// The selection is dragged, as selected text is; a press on any other pill puts the caret beside it.
-		draggable: current.includes(position),
+		draggable: current.includes(position) && current.end <= editable,
 		// The pill holds the focus while it is pressed, so the focus stays in the box.
 		tabIndex: -1,
 		onDragStart: (event: DragEvent<HTMLSpanElement>): void => {
@@ -831,7 +880,7 @@ function _dragHandlersOf(context: BoxActionContext & { position: number; drag: P
 				event.preventDefault();
 				onMove(move.from, move.to);
 				setSelection(new ValueInputSelection(start, start + length));
-				context.announce(`Moved ${_namesOf(resources, drag.start, drag.end)} to place ${start + 1} of ${count}`);
+				context.announce(`Moved ${_namesOf(resources, drag.start, drag.end)} to place ${start + 1} of ${editable}`);
 			}
 
 			setDrag(undefined);
@@ -959,10 +1008,9 @@ function _gapAt(items: readonly (HTMLElement | null)[], target: Element, x: numb
  * @param selection The caret and the selection.
  * @param position The place of the pill.
  * @param ownLines Whether each value takes a line of its own, as a block or a pill with a comment does.
- * @param caretBeside Whether the caret stands right beside the values around its gap.
  * @returns The classes.
  */
-function _selectionBandClassesOf(selection: ValueInputSelection, position: number, ownLines: readonly boolean[], caretBeside: boolean): string[] {
+function _selectionBandClassesOf(selection: ValueInputSelection, position: number, ownLines: readonly boolean[]): string[] {
 	const joins = (other: number): boolean => selection.includes(other) && ownLines[other] === false;
 
 	if (!joins(position)) {
@@ -971,8 +1019,8 @@ function _selectionBandClassesOf(selection: ValueInputSelection, position: numbe
 
 	return [
 		joins(position + 1) ? 'is-selection-joins-next' : '',
-		caretBeside && selection.caret === position ? 'is-selection-reaches-caret-before' : '',
-		caretBeside && selection.caret === position + 1 ? 'is-selection-reaches-caret-after' : ''
+		selection.caret === position ? 'is-selection-reaches-caret-before' : '',
+		selection.caret === position + 1 ? 'is-selection-reaches-caret-after' : ''
 	].filter(Boolean);
 }
 

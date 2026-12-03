@@ -6,7 +6,7 @@ import { StatementValue } from '@src/services/editing/statement-value';
 import { createEditingHostStub } from '@src/utilities/mocks/editing-host-fixtures';
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
 import { EXAMPLE_NAMESPACE, TEST_NAMESPACES, TEST_SUBJECT, createIriView, createListView, createProperty, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
-import { ResourceCardBodyData } from '../form-editor-model';
+import { ResourceCardBodyData, TermData } from '../form-editor-model';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { IValueClipboardService } from '../services/value-clipboard-service.interface';
 import { EditingController } from '../state/editing-controller';
@@ -218,6 +218,31 @@ describe('ResourceValues, the clipboard and selecting by the pointer in a browse
 		expect(bandOf('B').right).toBeCloseTo(bandOf('C').left, 1);
 		expect(pillOf(row, 'C').className).not.toContain('is-selection-reaches-caret');
 		expect(getComputedStyle(pillOf(row, 'C').querySelector('.value-pill')!).borderTopRightRadius).toBe('0px');
+	});
+
+	it('takes inferred pills into the caret and the selection, copies them as terms, removes none of them, and writes a value typed among them after the asserted ones', async () => {
+		const inferred = (name: string): TermData => ({ ...createIriView(`ex:${name}`, name), editable: false, inferred: true });
+		const term = (name: string) => RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}${name}`);
+		const cardBody = withAnchors(createTestCardBody([createProperty('rdfs:seeAlso', [createIriView('ex:A', 'A'), inferred('B'), inferred('C')])]));
+		const { host, copied, row, input } = await renderRow(undefined, cardBody);
+
+		await userEvent.keyboard('{Shift>}{ArrowLeft}{ArrowLeft}{/Shift}');
+
+		expect(selectedOf(row)).toEqual(['B', 'C']);
+
+		clipboardEvent(input, 'copy');
+
+		expect(copied.map(entry => entry.values)).toEqual([[{ kind: 'term', term: term('B') }, { kind: 'term', term: term('C') }]]);
+
+		await userEvent.keyboard('{Backspace}');
+
+		expect(Array.from(row.querySelectorAll('.value-pill'), pill => pill.textContent)).toEqual(['A', 'B', 'C']);
+
+		await userEvent.keyboard('{ArrowLeft}{ArrowRight}ex:D{Enter}');
+		await act(async () => userEvent.click(document.querySelector<HTMLElement>('.outside')!));
+		await expect.poll(() => host.submitted.length).toBe(1);
+
+		expect(host.submitted[0].operations).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.seeAlso, values: [{ kind: 'existing', anchor: 110 }, { kind: 'term', term: term('D') }] }]);
 	});
 
 	it('keeps the pills where they stand while the caret moves among them', async () => {

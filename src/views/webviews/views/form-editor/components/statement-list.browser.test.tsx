@@ -825,11 +825,11 @@ describe('StatementList, edited in a browser', () => {
 		await runCommand('insertPropertyBelow');
 
 		const row = rows()[2];
-		const value = within(row).getByLabelText('New value') as unknown as { placeholder: string; readonly: boolean };
+		const value = within(row).getByLabelText('New value') as unknown as HTMLElement & { placeholder: string };
 
 		await expect.poll(() => within(row).queryByRole('option', { name: /preferred label/ })).not.toBeNull();
 		expect(value.placeholder).toBe('Pick a property first');
-		expect(value.readonly).toBe(true);
+		expect(value.getAttribute('aria-readonly')).toBe('true');
 
 		await userEvent.keyboard('pref');
 		await expect.poll(() => searched[searched.length - 1]).toBe('pref');
@@ -838,7 +838,7 @@ describe('StatementList, edited in a browser', () => {
 		// The pick goes on to the value, and the field shows the label of the predicate.
 		await expect.poll(() => document.activeElement).toBe(within(row).getByLabelText('New value'));
 		expect((within(row).getByLabelText('Predicate') as HTMLInputElement).value).toBe('preferred label');
-		expect(value.readonly).toBe(false);
+		expect(value.getAttribute('aria-readonly')).toBeNull();
 
 		// Nothing tells the range of the predicate, so its new value starts as text.
 		await userEvent.keyboard('Oak');
@@ -2221,7 +2221,7 @@ describe('StatementList, Ctrl+↑ and Ctrl+↓ through the fields in a browser',
 		expect(menuOf('_:restriction')).toBe('0');
 	});
 
-	it('stops at the predicate of a row of nothing but inferred values, set in italics, which takes no key', async () => {
+	it('stops at the predicate field of a row of nothing but inferred values, set in italics, which shows its caret and takes no typing', async () => {
 		const inferred = { ...createIriView('ex:Agreement', 'Agreement'), editable: false, inferred: true };
 
 		await renderList(withAnchors(createTestCardBody([createProperty('rdfs:label', [createLiteralView('Tree')]), createProperty('rdfs:seeAlso', [inferred]), createProperty('rdfs:comment', [createLiteralView('A tree')])])));
@@ -2232,12 +2232,19 @@ describe('StatementList, Ctrl+↑ and Ctrl+↓ through the fields in a browser',
 
 		await runCommand('focusPreviousRow');
 
-		expect(getComputedStyle(document.activeElement!).fontStyle).toBe('italic');
-		expect(getComputedStyle(document.activeElement!).outlineStyle).toBe('solid');
+		const field = document.activeElement as HTMLElement & { value: string };
 
-		await userEvent.keyboard('{Enter}x');
+		expect(field.getAttribute('aria-label')).toBe('Predicate');
+		expect(field.getAttribute('aria-readonly')).toBe('true');
+		await expect.poll(() => getComputedStyle(field.shadowRoot!.querySelector('input')!).fontStyle).toBe('italic');
+
+		// The field is written as any predicate while it has the focus, and keeps its text.
+		const text = field.value;
+
+		await userEvent.keyboard('{Enter}x{Backspace}{Backspace}');
 
 		expect(focusedStop()).toBe('predicate rdfs:seeAlso');
+		expect(field.value).toBe(text);
 	});
 
 	it('moves between the predicate and the values of a row by Ctrl+← and Ctrl+→, into a nested card the values start with, and Ctrl+↓ goes on in the column moved to', async () => {

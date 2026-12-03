@@ -785,11 +785,6 @@ body {
 	order: var(--input-order, 0);
 }
 
-/* The inferred values stand after the values, before the input at their end. */
-.resource-values > .value-pill.is-inferred {
-	order: var(--inferred-order, 0);
-}
-
 .resource-values.is-input-inside > .combobox,
 .resource-values.is-input-inside > .combobox:focus-within {
 	flex: 0 0 auto;
@@ -2358,7 +2353,7 @@ body {
 }
 
 /* A pill stands in a wrapper of its own height, so the box centres it with an even space around it, and gives way like the pill does. */
-.resource-values > [data-value-index] {
+.resource-values > :is([data-value-index], [data-inferred-index]) {
 	display: flex;
 	min-width: 0;
 }
@@ -2368,7 +2363,7 @@ body {
  * selection, which is dragged as selected text is, it is the arrow. While pills are dragged, an
  * accent bar in the gap before a pill, or after the last one, shows where they are dropped.
  */
-.resource-values > :is([data-value-index], [data-list-item-index]):not(.resource-values-block) {
+.resource-values > :is([data-value-index], [data-list-item-index], [data-inferred-index]):not(.resource-values-block) {
 	position: relative;
 }
 

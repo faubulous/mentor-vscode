@@ -114,16 +114,21 @@ describe('ResourceCard, with the statements the reasoner infers', () => {
 		expect(inferred.classList.contains('is-inferred')).toBe(true);
 		expect(inferred.closest('.resource-values')).toBe(types.querySelector('.resource-values'));
 
-		// The caret selects the asserted pill; the inferred one stands after the values and is never selected.
+		// The caret and the selection take the inferred pill as they take the asserted one, but only the asserted one is removed.
 		await act(async () => field.focus());
 		await pressKeys(field, { key: 'Home', shiftKey: true });
 
 		expect(within(types).getByText('Class').closest('.is-selected')).not.toBeNull();
-		expect(inferred.closest('.is-selected')).toBeNull();
+		expect(inferred.closest('.is-selected')).not.toBeNull();
+
+		await pressKeys(field, { key: 'Backspace' });
+
+		expect(within(types).queryByText('Class')).toBeNull();
+		expect(within(types).getByText('Named individual')).toBeTruthy();
 		expect(rowOf('rdfs:seeAlso').classList.contains('is-editable')).toBe(true);
 		expect(within(rowOf('rdfs:seeAlso')).getByLabelText('New value')).toBeTruthy();
-		// Its predicate stands as it is read, as it has no statement to rename, and it has no grip.
-		expect(within(rowOf('rdfs:seeAlso')).queryByLabelText('Predicate')).toBeNull();
+		// Its predicate is a field that only reads, as it has no statement to rename, and it has no grip.
+		expect(within(rowOf('rdfs:seeAlso')).getByLabelText('Predicate').getAttribute('aria-readonly')).toBe('true');
 		expect(rowOf('rdfs:seeAlso').querySelector('.row-grip')).toBeNull();
 	});
 

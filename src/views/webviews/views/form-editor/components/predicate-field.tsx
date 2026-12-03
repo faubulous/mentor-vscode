@@ -34,6 +34,12 @@ export interface PredicateFieldProps {
 	 * value can be typed next.
 	 */
 	onPredicateTaken?: () => void;
+
+	/**
+	 * Whether the row has nothing but inferred values, which no statement of the document writes:
+	 * the field only reads, set in italics as the values are, as there is no statement to rename.
+	 */
+	inferred?: boolean;
 }
 
 /**
@@ -43,12 +49,13 @@ export interface PredicateFieldProps {
  * the predicates of the document and the workspace that match the typed text, those of a new
  * statement as soon as it takes the focus. The predicate picked or typed is taken when the field
  * is left or Enter is pressed in it. The field has no tooltip of its own: the cell of the row
- * gives it the card of the predicate, as for a row that only reads.
- * @param props The row, the label of its predicate, whether the field takes the focus and what
- * follows once a new statement takes its predicate.
+ * gives it the card of the predicate, as for a row that only reads. The field of a row of nothing
+ * but inferred values only reads, though it takes the focus and the caret as the others do.
+ * @param props The row, the label of its predicate, whether the field takes the focus, what
+ * follows once a new statement takes its predicate, and whether the row is only inferred.
  * @returns The field.
  */
-export function PredicateField({ editor, state, label, autoFocus = false, onPredicateTaken }: PredicateFieldProps): React.JSX.Element {
+export function PredicateField({ editor, state, label, autoFocus = false, onPredicateTaken, inferred = false }: PredicateFieldProps): React.JSX.Element {
 	const fieldRef = useRef<VscodeTextfield>(null);
 	const [focused, setFocused] = useState(false);
 
@@ -76,7 +83,7 @@ export function PredicateField({ editor, state, label, autoFocus = false, onPred
 	const handleBlur = (): void => {
 		setFocused(false);
 
-		if (state.predicateText.trim() !== '') {
+		if (!inferred && state.predicateText.trim() !== '') {
 			editor.commitPredicate();
 		}
 	};
@@ -89,12 +96,13 @@ export function PredicateField({ editor, state, label, autoFocus = false, onPred
 			onTextChange={text => editor.inputPredicate(text)}
 			openOnFocus={editor.isNew}
 			onPick={option => take(() => editor.pickPredicate(option))}
-			onCreate={() => take(() => editor.commitPredicate())}
+			onCreate={inferred ? undefined : () => take(() => editor.commitPredicate())}
 			onFocus={() => setFocused(true)}
 			onBlur={handleBlur}
 			label="Predicate"
 			placeholder="predicate"
-			className="is-predicate"
+			className={inferred ? 'is-predicate is-inferred' : 'is-predicate'}
+			readOnly={inferred}
 			fieldRef={fieldRef}
 			tabIndex={-1}
 		/>
