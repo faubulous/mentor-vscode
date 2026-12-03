@@ -784,7 +784,7 @@ function _resourceBox(edited: EditedRow, resources: readonly ShownValue[], optio
 	const entries = [...resources, ...wholes].sort((first, second) => first.index - second.index);
 	const blocks = new Map(wholes.map(entry => [entry.index, entry]));
 	const isType = header !== undefined;
-	const { editor, state, defaultType } = edited;
+	const { editor, state, defaultType, services } = edited;
 	const awaitsPredicate = editor.isNew && state.draft.predicate === undefined;
 	const targetAt = (at: number): ValueInputTarget | undefined => _pendingTargetAt(entries, at, state.pendingTarget);
 	const editing = entries.findIndex(entry => state.pendingTarget?.kind === 'replace' && entry.index === state.pendingTarget.index);
@@ -811,7 +811,9 @@ function _resourceBox(edited: EditedRow, resources: readonly ShownValue[], optio
 				onPick={(option, at) => editor.pickValue(option, targetAt(at))}
 				onCreate={() => editor.commitPending()}
 				onRemove={indexes => editor.removeValues(indexes)}
-				onMove={(from, to) => editor.moveValue(from, to)}
+				onMove={(from, to) => editor.moveValues(from, to)}
+				onCopy={services.clipboard ? positions => services.clipboard?.copy(editor.copiedValuesOf(positions.map(position => entries[position].index)), editor.version) : undefined}
+				onPaste={services.clipboard ? (text, at) => void _pasteValues(edited, text, targetAt(at)) : undefined}
 				onStartNode={!header && defaultType.type === 'resource' ? at => editor.addNode(targetAt(at)?.index) : undefined}
 				editing={editing >= 0 ? editing : undefined}
 				onEdit={position => _editInPlace(edited, entries[position])}
@@ -838,6 +840,23 @@ function _inputPending(edited: EditedRow, text: string, caret: number, target: V
 		edited.focusValue(edited.editor.startLiteral(text, getDefaultAnnotation(edited.defaultType)), caret);
 	} else {
 		edited.editor.inputPending(text, target);
+	}
+}
+
+/**
+ * Add the values pasted text states where the caret stands, or take the text as typed into the
+ * input where it states none, as plain words do.
+ * @param edited The row.
+ * @param text The text.
+ * @param target Where the values go.
+ */
+async function _pasteValues(edited: EditedRow, text: string, target: ValueInputTarget | undefined): Promise<void> {
+	const values = await edited.services.clipboard?.readPasted(text);
+
+	if (values) {
+		edited.editor.pasteValues(values, target?.index);
+	} else {
+		_inputPending(edited, text, text.length, target);
 	}
 }
 

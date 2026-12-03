@@ -85,7 +85,7 @@ export function StatementValueCell({ value, view, index, edited, comment, scope,
 
 /**
  * A value of an edited row: a literal as its field, a new blank node as the card that asks for its
- * type, a copy on its way as the value it copies, a blank node as its nested card with the ⋯ menu,
+ * type, a copy or a pasted node on its way as the value it stands for, a blank node as its nested card with the ⋯ menu,
  * a list as the box of its items, which are edited in place, and anything else, a list holding
  * another list too, as it is read with a button that removes it.
  * @param value The value.
@@ -98,7 +98,7 @@ export function StatementValueCell({ value, view, index, edited, comment, scope,
  * @returns The value.
  */
 function _editedValue(value: RowValue, view: TermData, index: number, edited: EditedRow, context: StatementRowContext, scope: CommentScope, reorder: ValueReorder | undefined): React.JSX.Element {
-	if (value.kind === 'term' && value.node?.copyOf) {
+	if (value.kind === 'term' && (value.node?.copyOf || value.node?.pasted)) {
 		return <TermValue view={view} {...context} />;
 	}
 

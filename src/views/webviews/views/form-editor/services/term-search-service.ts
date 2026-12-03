@@ -1,6 +1,7 @@
 import { FormEditorMessages, FormEditorWebviewMessage } from '../form-editor-messages';
 import { BlankNode, NamedNode } from '@rdfjs/types';
 import { PredicateRangeData, ResourceOptionData, TermSearchStatement, TermSearchTargetType } from '../form-editor-model';
+import { HostRequestChannel } from './host-request-channel';
 import { ITermSearchService } from './term-search-service.interface';
 
 /**
@@ -8,26 +9,26 @@ import { ITermSearchService } from './term-search-service.interface';
  * with an identifier of its own, which the host answers it by.
  */
 export class TermSearchService implements ITermSearchService {
-	private readonly _pending = new Map<number, (answer: unknown) => void>();
-
-	private _nextRequestId = 1;
+	private readonly _channel: HostRequestChannel;
 
 	/**
 	 * Create the service over the message channel.
-	 * @param _post Posts a message to the extension host.
+	 * @param post Posts a message to the extension host.
 	 */
-	constructor(private readonly _post: (message: FormEditorWebviewMessage) => void) { }
+	constructor(post: (message: FormEditorWebviewMessage) => void) {
+		this._channel = new HostRequestChannel(post);
+	}
 
 	search(targetType: TermSearchTargetType, text: string, limit: number, statement?: TermSearchStatement): Promise<ResourceOptionData[]> {
-		return this._request<ResourceOptionData[]>(requestId => ({ id: 'TermSearch', requestId, targetType, text, limit, statement }));
+		return this._channel.request<ResourceOptionData[]>(requestId => ({ id: 'TermSearch', requestId, targetType, text, limit, statement }));
 	}
 
 	getWorkspaceLanguages(): Promise<string[]> {
-		return this._request<string[]>(requestId => ({ id: 'WorkspaceLanguagesRequest', requestId }));
+		return this._channel.request<string[]>(requestId => ({ id: 'WorkspaceLanguagesRequest', requestId }));
 	}
 
 	getPredicateRange(subject: NamedNode | BlankNode, predicate: string): Promise<PredicateRangeData | undefined> {
-		return this._request<PredicateRangeData | undefined>(requestId => ({ id: 'PredicateRangeRequest', requestId, subject, predicate }));
+		return this._channel.request<PredicateRangeData | undefined>(requestId => ({ id: 'PredicateRangeRequest', requestId, subject, predicate }));
 	}
 
 	/**
@@ -38,42 +39,16 @@ export class TermSearchService implements ITermSearchService {
 	accept(message: FormEditorMessages): boolean {
 		switch (message.id) {
 			case 'TermSearchResult':
-				this._answer(message.requestId, message.options);
+				this._channel.answer(message.requestId, message.options);
 				return true;
 			case 'WorkspaceLanguagesResponse':
-				this._answer(message.requestId, message.languages);
+				this._channel.answer(message.requestId, message.languages);
 				return true;
 			case 'PredicateRangeResponse':
-				this._answer(message.requestId, message.range);
+				this._channel.answer(message.requestId, message.range);
 				return true;
 			default:
 				return false;
 		}
-	}
-
-	/**
-	 * Send a request under an identifier of its own, and wait for the answer to it.
-	 * @param messageOf Builds the request for its identifier.
-	 * @returns The answer.
-	 */
-	private _request<T>(messageOf: (requestId: number) => FormEditorWebviewMessage): Promise<T> {
-		const requestId = this._nextRequestId++;
-
-		return new Promise(resolve => {
-			this._pending.set(requestId, answer => resolve(answer as T));
-			this._post(messageOf(requestId));
-		});
-	}
-
-	/**
-	 * Hand an answer to the request it is for.
-	 * @param requestId The request.
-	 * @param answer The answer.
-	 */
-	private _answer(requestId: number, answer: unknown): void {
-		const resolve = this._pending.get(requestId);
-
-		this._pending.delete(requestId);
-		resolve?.(answer);
 	}
 }

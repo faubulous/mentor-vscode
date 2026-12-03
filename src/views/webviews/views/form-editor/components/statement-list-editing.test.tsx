@@ -161,10 +161,19 @@ describe('StatementList, edited', () => {
 		expect(rows()[0].querySelector('.is-selected')?.textContent).toBe('C');
 	});
 
-	it('moves a pill dragged to another place among the pills, and shows where it is dropped', async () => {
+	it('moves a selected pill dragged to another place among the pills, and shows where it is dropped', async () => {
 		const { host } = renderList(withAnchors(createTestCardBody([createProperty('rdfs:subClassOf', [createIriView('ex:A', 'A'), createIriView('ex:B', 'B'), createIriView('ex:C', 'C')])])));
 		const wrapperOf = (label: string) => within(rows()[0]).getByText(label).closest<HTMLElement>('[data-value-index]')!;
 		const dataTransfer = { effectAllowed: '', dropEffect: '', setData: () => undefined };
+		const field = within(rows()[0]).getByLabelText('New value');
+
+		// Only the selection is dragged, as selected text is.
+		expect(wrapperOf('A').getAttribute('draggable')).toBe('false');
+
+		await act(async () => field.focus());
+		await pressKeys(field, { key: 'ArrowLeft' }, { key: 'ArrowLeft' }, { key: 'ArrowLeft', shiftKey: true });
+
+		expect(wrapperOf('A').getAttribute('draggable')).toBe('true');
 
 		fireEvent.dragStart(wrapperOf('A'), { dataTransfer });
 		// Without a pointer position in jsdom, the drop goes into the gap before the pill under it.

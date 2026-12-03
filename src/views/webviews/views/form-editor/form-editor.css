@@ -735,9 +735,44 @@ body {
 	outline-offset: 1px;
 }
 
+/*
+ * Selected text takes the selection colour of the editor, as a selected pill does, in place of the
+ * colour of the system. The inputs of the VS Code elements take it as well, as the selection
+ * colour is inherited into their shadow trees.
+ */
+.form-editor ::selection {
+	background-color: var(--vscode-editor-selectionBackground);
+}
+
 /* A selected pill takes the background of selected text, as in a text input. */
 .resource-values .is-selected > .value-pill {
 	background: var(--vscode-editor-selectionBackground);
+}
+
+/*
+ * Selected pills show as one band, as selected text does: square, running over the gap to the
+ * selected pill after them on their line, and over the gap to the caret where the caret stands
+ * beside them, half a gap between two values. A pill reaches over a gap itself, by a padding that
+ * its margin takes back, so it meets the pill or the caret beyond edge to edge and nothing else
+ * moves.
+ */
+.resource-values .is-selected > .value-pill {
+	max-width: calc(min(100%, 260px) + var(--selection-reach-start, 0px) + var(--selection-reach-end, 0px));
+	margin-inline: calc(-1 * var(--selection-reach-start, 0px)) calc(-1 * var(--selection-reach-end, 0px));
+	padding-inline: calc(var(--chip-pad-start) + var(--selection-reach-start, 0px)) calc(var(--chip-pad-end) + var(--selection-reach-end, 0px));
+	border-radius: 0;
+}
+
+.resource-values :is(.is-selection-joins-next, .is-selection-reaches-caret-after) > .value-pill {
+	--selection-reach-end: var(--chip-gap);
+}
+
+.resource-values.is-input-inside > .is-selection-reaches-caret-after > .value-pill {
+	--selection-reach-end: calc(var(--chip-gap) / 2);
+}
+
+.resource-values .is-selection-reaches-caret-before > .value-pill {
+	--selection-reach-start: calc(var(--chip-gap) / 2);
 }
 
 /* A pill that can be dragged holds the focus while it is pressed, which shows no outline. */
@@ -760,12 +795,13 @@ body {
 	flex: 0 0 auto;
 	min-width: 0;
 	/*
-	 * The caret of the empty input stands at its start, with just the room it is drawn in, which the
-	 * input gives back after it: the pill after the caret is a gap away, as the caret is after a pill.
+	 * The caret of the empty input stands at its start, in the middle of the gap between two values,
+	 * with just the room it is drawn in. The input gives that room back, and the gap the box puts
+	 * after it, so the values stand where they stood without it and only typed text moves them.
 	 */
 	--caret-room: 6px;
 	width: calc(var(--input-chars, 0) * 1ch + var(--caret-room));
-	margin-right: calc(-1 * var(--caret-room));
+	margin-inline: calc(var(--chip-gap) / -2) calc(-1 * (var(--caret-room) + var(--chip-gap) / 2));
 }
 
 /* Before the card of a node, with nothing before it on its line, the input takes the line before the card, as the card keeps a line of its own. */
@@ -773,7 +809,7 @@ body {
 .resource-values.is-input-before-block > .combobox:focus-within {
 	flex: 0 0 100%;
 	width: auto;
-	margin-right: 0;
+	margin-inline: 0;
 }
 
 /* After the card of a node the input of the next item or value would take a line of its own: it shows only while it has the focus itself. */
@@ -2328,12 +2364,16 @@ body {
 }
 
 /*
- * A pill that can be moved is dragged by the pointer; while one is dragged, an accent bar in the gap
- * before a pill, or after the last one, shows where it is dropped.
+ * A pill takes the caret as text does, so the pointer is the text cursor over it; over the
+ * selection, which is dragged as selected text is, it is the arrow. While pills are dragged, an
+ * accent bar in the gap before a pill, or after the last one, shows where they are dropped.
  */
-.resource-values > [draggable="true"] {
+.resource-values > :is([data-value-index], [data-list-item-index]):not(.resource-values-block) {
 	position: relative;
-	cursor: grab;
+}
+
+.resource-values > [draggable="true"] {
+	cursor: default;
 }
 
 .resource-values > .is-drop-before::before,
@@ -2354,6 +2394,11 @@ body {
 
 .resource-values > .is-drop-after::after {
 	right: calc(var(--chip-gap) / -2 - 1px);
+}
+
+/* The pills being dragged stay faded where they are until they are dropped. */
+.resource-values > .is-dragged {
+	opacity: 0.5;
 }
 
 /*
@@ -2536,7 +2581,9 @@ body {
 	color: inherit;
 }
 
-.combobox-status {
+/* What a list of options or a box of values tells screen readers is read out, not shown. */
+.combobox-status,
+.resource-values-status {
 	position: absolute;
 	width: 1px;
 	height: 1px;

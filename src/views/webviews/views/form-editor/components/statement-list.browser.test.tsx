@@ -1084,9 +1084,13 @@ describe('StatementList, edited in a browser', () => {
 		expect(document.querySelector('.is-comment-drop')).toBeNull();
 	});
 
-	it('moves a pill dragged onto the right half of another to after it, and writes the new order', async () => {
+	it('moves a selected pill dragged onto the right half of another to after it, and writes the new order', async () => {
 		const { host } = await renderList(withAnchors(createTestCardBody([createProperty('rdfs:subClassOf', [createIriView('ex:A', 'A'), createIriView('ex:B', 'B'), createIriView('ex:C', 'C')])])));
 		const wrapperOf = (label: string) => within(document.body).getByText(label).closest<HTMLElement>('[data-value-index]')!;
+
+		await userEvent.click(within(rows()[0]).getAllByLabelText('New value')[0]);
+		await userEvent.keyboard('{ArrowLeft}{ArrowLeft}{Shift>}{ArrowLeft}{/Shift}');
+
 		const source = wrapperOf('A').getBoundingClientRect();
 		const target = wrapperOf('C').getBoundingClientRect();
 

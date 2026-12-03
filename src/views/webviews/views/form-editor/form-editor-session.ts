@@ -13,6 +13,7 @@ import { IDocumentTokenSource } from '@src/services/document/document-token-sour
 import { TurtleDocument } from '@src/languages/turtle/turtle-document';
 import { EditOperation } from '@src/services/editing/edit-operation';
 import { StatementValue } from '@src/services/editing/statement-value';
+import { ValueClipboard } from '@src/services/editing/value-clipboard';
 import { LocalPartCase, getLocalPartFromLabel } from '@src/utilities/uri';
 import { getLog } from '@src/utilities/vscode/log';
 import { getConfig, toConfigurationTarget } from '@src/utilities/vscode/config';
@@ -549,6 +550,12 @@ export class FormEditorSession implements vscode.Disposable {
 			case 'PredicateRangeRequest':
 				this._answerPredicateRange(message);
 				break;
+			case 'CopyValues':
+				await this._copyValues(message.version, message.values);
+				break;
+			case 'ReadPastedValues':
+				this._answerPastedValues(message.requestId, message.text);
+				break;
 			case 'FocusChanged':
 				this._setFocused(message.focused);
 				break;
@@ -952,6 +959,46 @@ export class FormEditorSession implements vscode.Disposable {
 		const options = catalogue && context ? await catalogue.search(search, context, entry ? this._typesOf(entry) : undefined) : [];
 
 		this._postMessage({ id: 'TermSearchResult', requestId: search.requestId, options });
+	}
+
+	/**
+	 * Put values on the clipboard as the document writes them. Values referred to by their anchors
+	 * in another version than the document's, or no longer there, leave the clipboard as it is.
+	 * @param version The version the anchors of the values are of.
+	 * @param values The values.
+	 */
+	private async _copyValues(version: number, values: StatementValue[]): Promise<void> {
+		const clipboard = version === this._document.version ? this._valueClipboard() : undefined;
+
+		try {
+			if (clipboard) {
+				await vscode.env.clipboard.writeText(clipboard.writeValues(values));
+			}
+		} catch (error) {
+			getLog().info(`Form editor could not copy values in ${this._documentUri}: ${String(error)}`);
+		}
+	}
+
+	/**
+	 * Answer a request to read pasted text as values, with the prefixes the document declares.
+	 * @param requestId The request.
+	 * @param text The text.
+	 */
+	private _answerPastedValues(requestId: number, text: string): void {
+		const values = this._valueClipboard()?.readValues(text);
+
+		this._postMessage({ id: 'PastedValues', requestId, values });
+	}
+
+	/**
+	 * The clipboard of the values of the document, read as an edit reads it.
+	 * @returns The clipboard, or `undefined` where the document cannot be edited.
+	 */
+	private _valueClipboard(): ValueClipboard | undefined {
+		const context = this._getTokenizedContext();
+		const input = context ? this._editHandler.readInput({ document: this._document, context, tokenSource: this._tokenSource, quadContexts: this._quadContexts }) : undefined;
+
+		return input && typeof input !== 'string' ? new ValueClipboard(input) : undefined;
 	}
 
 	/**

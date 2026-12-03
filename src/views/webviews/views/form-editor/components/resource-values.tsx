@@ -1,4 +1,4 @@
-import { CSSProperties, DragEvent, FocusEvent, KeyboardEvent, MouseEvent, ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { ClipboardEvent, CSSProperties, DragEvent, FocusEvent, KeyboardEvent, MouseEvent, ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { VscodeTextfield } from '@vscode-elements/elements';
 import { ResourceOptionData, TermData, TermSearchStatement, TermSearchTargetType } from '../form-editor-model';
 import { ValueInputSelection } from '../state/value-input-selection';
@@ -30,14 +30,19 @@ interface ResourceValueEntry {
 }
 
 /**
- * The state of a pill being dragged, from the start of the drag to the drop: which pill it is and
- * where it would drop.
+ * The state of the pills being dragged, from the start of the drag to the drop: the pill pressed,
+ * with the other values selected along with it, and where they would drop.
  */
 interface PillDragState {
 	/**
-	 * The place of the pill among the pills.
+	 * The place of the first value dragged among the values.
 	 */
-	position: number;
+	start: number;
+
+	/**
+	 * The place after the last value dragged.
+	 */
+	end: number;
 
 	/**
 	 * The gap among the pills it would be dropped into, counted from the gap before the first pill.
@@ -123,12 +128,27 @@ export interface ResourceValuesProps {
 	onRemove: (indexes: readonly number[]) => void;
 
 	/**
-	 * Called to move a value to another place among the values; absent where the values cannot be
-	 * moved.
-	 * @param from The index of the value.
-	 * @param to The index the value has afterwards.
+	 * Called to move values together to another place among the values; absent where the values
+	 * cannot be moved.
+	 * @param from The indexes of the values among the values of the statement, in order.
+	 * @param to The index the first of them has afterwards.
 	 */
-	onMove?: (from: number, to: number) => void;
+	onMove?: (from: readonly number[], to: number) => void;
+
+	/**
+	 * Called to put values on the clipboard, as Copy and Cut do; absent where the values are not
+	 * copied as Turtle.
+	 * @param positions The places of the values among the values of the box, in order.
+	 */
+	onCopy?: (positions: readonly number[]) => void;
+
+	/**
+	 * Called with text pasted into the empty input, to add the values it states where the caret
+	 * stands, or else to take it as typed text; absent where pasted text goes into the input as it is.
+	 * @param text The text.
+	 * @param at The gap the input stands in.
+	 */
+	onPaste?: (text: string, at: number) => void;
 
 	/**
 	 * Called when `[` is typed into the empty input, to start a new blank node in the gap the input
@@ -208,9 +228,12 @@ export interface ResourceValuesProps {
  * stop at the end of each line of pills before a block and at the end of the box, as the box tells
  * by `data-stop-gaps`, and pass through the rows of the blocks between them. Text typed into
  * the input keeps the caret until Enter takes it or Escape gives it up; typing on a selection puts
- * the caret after it. A click puts the caret into the gap nearest to it, beside a pill on its
- * nearer side, and a double click on a pill edits it in place. Where the values can be moved, a
- * pill is dragged to another place among the pills, an accent bar showing where it is dropped.
+ * the caret after it. Copy and Cut put the selected values on the clipboard as Turtle, and text
+ * pasted into the empty input goes in as the values it states. A click puts the caret into the gap
+ * nearest to it, beside a pill on its nearer side, dragging from a gap selects the values passed,
+ * and a double click on a pill edits it in place. Where the values can be moved, a pill, or the
+ * selection it belongs to, is dragged to another place among the pills, an accent bar showing where
+ * it is dropped. What a move or the clipboard did is told to screen readers.
  * @param props The resources and their callbacks.
  * @returns The box.
  */
@@ -222,6 +245,9 @@ export function ResourceValues(props: ResourceValuesProps): React.JSX.Element {
 	const [drag, setDrag] = useState<PillDragState>();
 	const [focused, setFocused] = useState(false);
 	const [selection, setSelection] = useState<ValueInputSelection>();
+	const [announcement, setAnnouncement] = useState('');
+	// The caret a press on a selected pill puts down once the press ends without a drag.
+	const deferredCaret = useRef<ValueInputSelection>(undefined);
 	const present = useMemo(() => _presentOf(resources), [resources]);
 	const count = resources.length;
 	const blocks = resources.map(({ view }, position) => renderBlock?.(view, position));
@@ -232,8 +258,14 @@ export function ResourceValues(props: ResourceValuesProps): React.JSX.Element {
 	useAutoFocus(props.autoFocus === true, fieldRef);
 	useFocusAtGap(boxRef, fieldRef, setSelection);
 
+	const actions: BoxActionContext = { props, current, count, setSelection, announce: setAnnouncement };
+
 	const handleFieldKeyDown = (event: KeyboardEvent<VscodeTextfield>): void => {
-		_handleFieldKey(event, { props, current, count, blocks, items: items.current, setSelection });
+		_handleFieldKey(event, { ...actions, blocks, items: items.current });
+	};
+
+	const handleClipboard = (event: ClipboardEvent<HTMLSpanElement>): void => {
+		_handleClipboard(event, actions);
 	};
 
 	// The type shows while the input has the focus, or the annotation picker the type opened.
@@ -256,24 +288,50 @@ export function ResourceValues(props: ResourceValuesProps): React.JSX.Element {
 
 	const handleMouseDown = (event: MouseEvent<HTMLSpanElement>): void => {
 		const target = event.target as Element;
+		// The input takes the room after the pills, so a press there is a press in the gap it stands in.
+		const onField = target === fieldRef.current;
 
-		// The input and the blocks of this box take their own presses, and a box nested in a block takes its own.
-		if (event.button !== 0 || target.closest('.resource-values') !== event.currentTarget || _closestInBox(event.currentTarget, target, '.combobox, .resource-values-block')) {
+		// The list and the type of the input and the blocks of this box take their own presses, and a box nested in a block takes its own.
+		if (event.button !== 0 || target.closest('.resource-values') !== event.currentTarget || (!onField && _closestInBox(event.currentTarget, target, '.combobox, .resource-values-block'))) {
 			return;
 		}
 
+		const draggable = _closestInBox(event.currentTarget, target, '[draggable="true"]') !== null;
+		const gapAt = (x: number, y: number, under: Element): number => _gapAt(items.current.slice(0, count), under, x, y);
+
 		// Typed text keeps the caret, as the arrows do not move it either.
 		if (pendingText === '' && editing === undefined) {
-			setSelection(current.movedTo(_gapAt(items.current.slice(0, count), target, event.clientX, event.clientY), event.shiftKey, count));
+			const pressed = current.movedTo(onField ? insertion : gapAt(event.clientX, event.clientY, target), event.shiftKey, count);
+			const onSelection = draggable && !event.shiftKey && current.includes(items.current.findIndex(item => item?.contains(target)));
+
+			// A press on a selected pill keeps the selection, which a drag moves, until the press ends.
+			deferredCaret.current = onSelection ? pressed : undefined;
+
+			if (!onSelection) {
+				setSelection(pressed);
+			}
+
+			if (!draggable) {
+				_followPointer(pressed, gapAt, setSelection);
+			}
 		}
 
-		// A pill keeps the press, which starts a drag; the pill holds the focus meanwhile and gives it back to the input when the press ends.
-		if (_closestInBox(event.currentTarget, target, '[draggable="true"]')) {
+		// The input takes the focus from its own press. A pill keeps the press, which starts a drag; the pill holds the focus meanwhile and gives it back to the input when the press ends.
+		if (onField || draggable) {
 			return;
 		}
 
 		event.preventDefault();
 		fieldRef.current?.focus();
+	};
+
+	const endPress = (): void => {
+		if (deferredCaret.current) {
+			setSelection(deferredCaret.current);
+			deferredCaret.current = undefined;
+		}
+
+		focusFieldAfterPress();
 	};
 
 	const focusFieldAfterPress = (): void => {
@@ -290,7 +348,11 @@ export function ResourceValues(props: ResourceValuesProps): React.JSX.Element {
 		}
 	};
 
-	const dragHandlersOf = (position: number) => _dragHandlersOf({ resources, position, drag, setDrag, onMove: props.onMove });
+	const dragHandlersOf = (position: number) => _dragHandlersOf({ ...actions, position, drag, setDrag, startDrag: () => { deferredCaret.current = undefined; } });
+
+	const ownLines = resources.map((entry, position) => blocks[position] !== undefined || entry.comment !== undefined);
+	// At the end the input stands after the inferred values, away from the values the caret is put after.
+	const caretBeside = insertion < count || inferred.length === 0;
 
 	const style = {
 		'--input-order': insertion >= count ? 2 * count + 1 : 2 * insertion - 1,
@@ -299,7 +361,7 @@ export function ResourceValues(props: ResourceValuesProps): React.JSX.Element {
 	} as CSSProperties;
 
 	return (
-		<span ref={boxRef} className={`resource-values${_inputPlaceClassOf(insertion, count, resources.map((entry, position) => blocks[position] !== undefined || entry.comment !== undefined), blocks)}`} style={style} data-caret={insertion} data-count={count} data-stop-gaps={_stopGapsOf(blocks, count).join(' ')} onMouseDown={handleMouseDown} onMouseUp={focusFieldAfterPress} onDragEnd={focusFieldAfterPress} onFocus={trackFocus} onBlur={loseFocus}>
+		<span ref={boxRef} className={`resource-values${_inputPlaceClassOf(insertion, count, ownLines, blocks)}`} style={style} data-caret={insertion} data-count={count} data-stop-gaps={_stopGapsOf(blocks, count).join(' ')} onMouseDown={handleMouseDown} onMouseUp={endPress} onDragEnd={focusFieldAfterPress} onFocus={trackFocus} onBlur={loseFocus} onCopy={handleClipboard} onCut={handleClipboard} onPaste={handleClipboard}>
 			{resources.map(({ view, index, comment }, position) => {
 				if (position === editing) {
 					return null;
@@ -320,7 +382,7 @@ export function ResourceValues(props: ResourceValuesProps): React.JSX.Element {
 				}
 
 				const pill = (
-					<span key={index} {...indexAttribute} className={[_dropClassOf(drag, position, count), selected.trim()].filter(Boolean).join(' ') || undefined} style={comment ? undefined : order} ref={element => { items.current[position] = element; }} onDoubleClick={editOnDoubleClick(position)} {...dragHandlersOf(position)}>
+					<span key={index} {...indexAttribute} className={[_dropClassOf(drag, position, count), selected.trim(), ..._selectionBandClassesOf(current, position, ownLines, caretBeside), drag && position >= drag.start && position < drag.end ? 'is-dragged' : ''].filter(Boolean).join(' ') || undefined} style={comment ? undefined : order} ref={element => { items.current[position] = element; }} onDoubleClick={editOnDoubleClick(position)} {...dragHandlersOf(position)}>
 						<ValuePill view={view} />
 					</span>
 				);
@@ -345,14 +407,15 @@ export function ResourceValues(props: ResourceValuesProps): React.JSX.Element {
 				fieldRef={fieldRef}
 				suffix={newValueType && focused && !readOnly && pendingText !== '' ? <NewValueTypeMarker {...newValueType} onDone={() => _focusAtEnd(fieldRef.current)} /> : undefined}
 			/>
+			<span className="resource-values-status" role="status" aria-live="polite">{announcement}</span>
 		</span>
 	);
 }
 
 /**
- * What the keys of the input of a box act on.
+ * What the keys, the clipboard and the drags of a box act on.
  */
-interface FieldKeyContext {
+interface BoxActionContext {
 	/**
 	 * The properties of the box.
 	 */
@@ -369,6 +432,21 @@ interface FieldKeyContext {
 	count: number;
 
 	/**
+	 * Replace the caret and the selection.
+	 */
+	setSelection: (selection: ValueInputSelection) => void;
+
+	/**
+	 * Tell screen readers what was done.
+	 */
+	announce: (message: string) => void;
+}
+
+/**
+ * What the keys of the input of a box act on.
+ */
+interface FieldKeyContext extends BoxActionContext {
+	/**
 	 * The values that stand as blocks, by their place; `undefined` for a pill.
 	 */
 	blocks: readonly ReactNode[];
@@ -377,11 +455,6 @@ interface FieldKeyContext {
 	 * The elements of the values, by their place.
 	 */
 	items: readonly (HTMLElement | null)[];
-
-	/**
-	 * Replace the caret and the selection.
-	 */
-	setSelection: (selection: ValueInputSelection) => void;
 }
 
 /**
@@ -506,12 +579,104 @@ function _moveSelection(context: FieldKeyContext, step: -1 | 1): void {
 	const { props, current, count, setSelection } = context;
 	// The value beside the selection goes to its other side.
 	const position = step > 0 ? current.end : current.start - 1;
-	const move = !current.isEmpty && position >= 0 && position < count ? _moveOf(props.resources, position, step > 0 ? current.start : current.end) : undefined;
+	const move = !current.isEmpty && position >= 0 && position < count ? _moveOf(props.resources, position, position + 1, step > 0 ? current.start : current.end) : undefined;
 
 	if (props.onMove && move) {
 		props.onMove(move.from, move.to);
 		setSelection(current.shiftedBy(step));
+		context.announce(`Moved ${_namesOf(props.resources, current.start, current.end)} to place ${current.start + step + 1} of ${count}`);
 	}
+}
+
+/**
+ * Put the selected values on the clipboard, as Copy does, and remove them, as Cut does, or add the
+ * values pasted text states where the caret stands. Text typed into the input is copied and pasted
+ * as text, as is anything where the box takes no values from the clipboard; a box nested in a block
+ * takes the events of its own input.
+ * @param event The clipboard event.
+ * @param context What the event acts on.
+ */
+function _handleClipboard(event: ClipboardEvent<HTMLSpanElement>, context: BoxActionContext): void {
+	const { props, current, setSelection } = context;
+	const target = event.target as Element;
+
+	if (props.pendingText !== '' || props.editing !== undefined || target.closest('.resource-values') !== event.currentTarget) {
+		return;
+	}
+
+	if (event.type === 'paste') {
+		if (props.onPaste && !props.readOnly) {
+			event.preventDefault();
+			setSelection(ValueInputSelection.at(current.end));
+			props.onPaste(event.clipboardData.getData('text/plain'), current.end);
+		}
+
+		return;
+	}
+
+	if (current.isEmpty || !props.onCopy) {
+		return;
+	}
+
+	const positions = Array.from({ length: current.end - current.start }, (_, offset) => current.start + offset);
+	const names = _namesOf(props.resources, current.start, current.end);
+
+	event.preventDefault();
+	props.onCopy(positions);
+
+	if (event.type === 'cut' && !props.readOnly) {
+		props.onRemove(positions.map(position => props.resources[position].index));
+		setSelection(ValueInputSelection.at(current.start));
+		context.announce(`Cut ${names}`);
+	} else {
+		context.announce(`Copied ${names}`);
+	}
+}
+
+/**
+ * Name values for a screen reader: one value by its label, several by their number.
+ * @param resources The resources of the box.
+ * @param start The place of the first value.
+ * @param end The place after the last value.
+ * @returns The name.
+ */
+function _namesOf(resources: readonly ResourceValueEntry[], start: number, end: number): string {
+	if (end - start !== 1) {
+		return `${end - start} values`;
+	}
+
+	const { view } = resources[start];
+
+	return view.label ?? view.prefixedName ?? view.term.value;
+}
+
+/**
+ * Extend a selection as the pointer moves while the press that started it lasts, as dragging over
+ * text selects it: the selection runs from where the press put the caret to the gap nearest to the
+ * pointer.
+ * @param pressed The selection the press made.
+ * @param gapAt The gap nearest to a point, over an element.
+ * @param setSelection Replaces the caret and the selection.
+ */
+function _followPointer(pressed: ValueInputSelection, gapAt: (x: number, y: number, under: Element) => number, setSelection: (selection: ValueInputSelection) => void): void {
+	let caret = pressed.caret;
+
+	const move = (event: globalThis.MouseEvent): void => {
+		const gap = gapAt(event.clientX, event.clientY, event.target as Element);
+
+		if (gap !== caret) {
+			caret = gap;
+			setSelection(new ValueInputSelection(pressed.anchor, gap));
+		}
+	};
+
+	const end = (): void => {
+		document.removeEventListener('mousemove', move);
+		document.removeEventListener('mouseup', end);
+	};
+
+	document.addEventListener('mousemove', move);
+	document.addEventListener('mouseup', end);
 }
 
 /**
@@ -614,26 +779,32 @@ function useFocusAtGap(boxRef: React.RefObject<HTMLSpanElement | null>, fieldRef
 }
 
 /**
- * The handlers that drag a pill to another place among the pills, where the values can be moved.
- * @param context The resources, the place of the pill, the drag under way and its setter, and what
- * moves a value.
+ * The handlers that drag the selected pills to another place among the pills, where the values can
+ * be moved, as selected text is dragged; every pill takes the drop.
+ * @param context The box, the place of the pill, the drag under way and its setter, and what to do
+ * when a drag starts.
  * @returns The handlers, or none where the values cannot be moved.
  */
-function _dragHandlersOf(context: { resources: readonly ResourceValueEntry[]; position: number; drag: PillDragState | undefined; setDrag: (drag: PillDragState | undefined) => void; onMove?: (from: number, to: number) => void }) {
-	const { resources, position, drag, setDrag, onMove } = context;
+function _dragHandlersOf(context: BoxActionContext & { position: number; drag: PillDragState | undefined; setDrag: (drag: PillDragState | undefined) => void; startDrag: () => void }) {
+	const { props, current, count, position, drag, setDrag, setSelection } = context;
+	const { resources, onMove } = props;
 
 	if (!onMove) {
 		return {};
 	}
 
 	return {
-		draggable: true,
+		// The selection is dragged, as selected text is; a press on any other pill puts the caret beside it.
+		draggable: current.includes(position),
 		// The pill holds the focus while it is pressed, so the focus stays in the box.
 		tabIndex: -1,
 		onDragStart: (event: DragEvent<HTMLSpanElement>): void => {
+			const dragged = { start: current.start, end: current.end };
+
 			event.dataTransfer.effectAllowed = 'move';
-			event.dataTransfer.setData('text/plain', resources[position].view.term.value);
-			setDrag({ position });
+			event.dataTransfer.setData('text/plain', resources.slice(dragged.start, dragged.end).map(entry => entry.view.term.value).join(' '));
+			context.startDrag();
+			setDrag(dragged);
 		},
 		onDragOver: (event: DragEvent<HTMLSpanElement>): void => {
 			if (!drag) {
@@ -651,11 +822,16 @@ function _dragHandlersOf(context: { resources: readonly ResourceValueEntry[]; po
 			}
 		},
 		onDrop: (event: DragEvent<HTMLSpanElement>): void => {
-			const move = drag?.slot !== undefined ? _moveOf(resources, drag.position, drag.slot) : undefined;
+			const move = drag?.slot !== undefined ? _moveOf(resources, drag.start, drag.end, drag.slot) : undefined;
 
-			if (move) {
+			if (drag?.slot !== undefined && move) {
+				const length = drag.end - drag.start;
+				const start = drag.slot > drag.end ? drag.slot - length : drag.slot;
+
 				event.preventDefault();
 				onMove(move.from, move.to);
+				setSelection(new ValueInputSelection(start, start + length));
+				context.announce(`Moved ${_namesOf(resources, drag.start, drag.end)} to place ${start + 1} of ${count}`);
 			}
 
 			setDrag(undefined);
@@ -698,35 +874,36 @@ function _presentOf(resources: readonly ResourceValueEntry[]): Set<string> {
 }
 
 /**
- * The move of a value into a gap among the values, as indexes among all the values of the
- * statement, which literals may share with the resources.
+ * The move of values that stand together into a gap among the values, as indexes among all the
+ * values of the statement, which literals may share with the resources.
  * @param resources The resources of the row, in order.
- * @param position The place of the value among the values of the box.
- * @param slot The gap it goes into, counted from the gap before the first value.
- * @returns The index of the value and the index it has afterwards, or `undefined` where the value
- * stays where it is.
+ * @param start The place of the first value among the values of the box.
+ * @param end The place after the last value.
+ * @param slot The gap they go into, counted from the gap before the first value.
+ * @returns The indexes of the values and the index the first of them has afterwards, or
+ * `undefined` where the values stay where they are.
  */
-function _moveOf(resources: readonly ResourceValueEntry[], position: number, slot: number): { from: number; to: number } | undefined {
-	if (slot < 0 || slot > resources.length || slot === position || slot === position + 1) {
+function _moveOf(resources: readonly ResourceValueEntry[], start: number, end: number, slot: number): { from: number[]; to: number } | undefined {
+	if (slot < 0 || slot > resources.length || (slot >= start && slot <= end)) {
 		return undefined;
 	}
 
-	const from = resources[position].index;
+	const from = resources.slice(start, end).map(entry => entry.index);
 	const target = slot < resources.length ? resources[slot].index : resources[resources.length - 1].index + 1;
 
-	return { from, to: target > from ? target - 1 : target };
+	return { from, to: target - from.filter(index => index < target).length };
 }
 
 /**
- * The class that shows where a dragged pill would be dropped: an accent bar before the pill at the
- * gap, or after the last pill. No bar shows where the drop would leave the pill where it is.
- * @param drag The pill being dragged, if any.
+ * The class that shows where dragged pills would be dropped: an accent bar before the pill at the
+ * gap, or after the last pill. No bar shows where the drop would leave the pills where they are.
+ * @param drag The pills being dragged, if any.
  * @param position The place of a pill among the pills.
  * @param count The number of pills.
  * @returns The class, or `undefined`.
  */
 function _dropClassOf(drag: PillDragState | undefined, position: number, count: number): string | undefined {
-	if (!drag || drag.slot === undefined || drag.slot === drag.position || drag.slot === drag.position + 1) {
+	if (!drag || drag.slot === undefined || (drag.slot >= drag.start && drag.slot <= drag.end)) {
 		return undefined;
 	}
 
@@ -772,6 +949,31 @@ function _gapAt(items: readonly (HTMLElement | null)[], target: Element, x: numb
 
 		return bounds !== undefined && (bounds.bottom <= y || (bounds.top <= y && bounds.right <= x));
 	}).length;
+}
+
+/**
+ * The classes that make the selected pills one band, as selected text is: the band runs over the
+ * gap to the selected pill after a pill, and over the gap to the caret where the caret stands
+ * beside it. A pill joins only the pills on its line: a block or a pill with a comment takes a line
+ * of its own.
+ * @param selection The caret and the selection.
+ * @param position The place of the pill.
+ * @param ownLines Whether each value takes a line of its own, as a block or a pill with a comment does.
+ * @param caretBeside Whether the caret stands right beside the values around its gap.
+ * @returns The classes.
+ */
+function _selectionBandClassesOf(selection: ValueInputSelection, position: number, ownLines: readonly boolean[], caretBeside: boolean): string[] {
+	const joins = (other: number): boolean => selection.includes(other) && ownLines[other] === false;
+
+	if (!joins(position)) {
+		return [];
+	}
+
+	return [
+		joins(position + 1) ? 'is-selection-joins-next' : '',
+		caretBeside && selection.caret === position ? 'is-selection-reaches-caret-before' : '',
+		caretBeside && selection.caret === position + 1 ? 'is-selection-reaches-caret-after' : ''
+	].filter(Boolean);
 }
 
 /**

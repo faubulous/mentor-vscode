@@ -3,6 +3,7 @@ import { BlankNode, NamedNode } from '@rdfjs/types';
 import { DocumentPosition, NamespaceData, ResourceListItemData } from '../form-editor-model';
 import { ScopeKey } from '@src/utilities/config-scope';
 import { ITermSearchService } from '../services/term-search-service.interface';
+import { IValueClipboardService } from '../services/value-clipboard-service.interface';
 import { IEditingController } from './editing-controller.interface';
 import { LanguageFilter } from './language-filter';
 
@@ -27,6 +28,12 @@ export interface FormEditorContextValue {
 	 * statement. Absent where only the terms of the document are offered.
 	 */
 	termSearch?: ITermSearchService;
+
+	/**
+	 * Puts the values of the boxes on the clipboard and reads pasted text as values. Absent where
+	 * values are neither copied nor pasted as Turtle.
+	 */
+	clipboard?: IValueClipboardService;
 
 	/**
 	 * The namespace declarations of the document.
