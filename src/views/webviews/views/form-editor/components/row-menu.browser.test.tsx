@@ -12,9 +12,9 @@ import { FormEditorContext } from '../state/form-editor-context';
 import { ResourceCard } from './resource-card';
 
 /**
- * Render an expanded card whose blank node has several rows, each with a pin.
+ * Render an expanded card whose blank node has several rows, some of them pinned.
  * @param pins The pins of the blank node.
- * @param edited Whether the form edits the document, so the rows have grips, or only reads it.
+ * @param edited Whether the form edits the document, so the rows can be moved and removed, or only reads it.
  * @param valueCount How many values each row has, each on a line of its own.
  */
 function renderCard(pins: PinnedProperty[] = [], edited = false, valueCount = 1) {
@@ -41,91 +41,122 @@ function renderCard(pins: PinnedProperty[] = [], edited = false, valueCount = 1)
 }
 
 describe('RowMenu, in a browser', () => {
-	it('opens its menu over the rows after it in a nested card, with only the choices the pin can switch to', async () => {
+	it('opens its menu under the handle on a right-click on a row, over the rows after it in a nested card, with the pins first', async () => {
 		const box = renderCard();
 
 		await userEvent.click(within(box).getByRole('button', { name: 'Expand' }));
 
 		const row = within(box).getByRole('group', { name: 'ex:q' });
+		const handle = row.querySelector<HTMLElement>('.row-handle')!;
 
-		// A row shows no ⋮ button: a right-click on it opens its menu.
 		await userEvent.click(row.querySelector<HTMLElement>('.row-gutter.is-start')!, { button: 'right' });
 
 		await expect.poll(() => document.querySelector('.form-menu')).not.toBeNull();
 
 		const menu = document.querySelector<HTMLElement>('.form-menu')!;
-		const items = within(menu).getAllByRole('menuitem');
-		const labels = items.filter(item => !(item as HTMLButtonElement).disabled).map(item => item.querySelector('.form-menu-label')?.textContent);
+		const items = Array.from(menu.querySelectorAll<HTMLButtonElement>('.form-menu-item'));
+		const labels = items.filter(item => !item.disabled).map(item => item.querySelector('.form-menu-label')?.textContent);
 		const rect = items[items.length - 1].getBoundingClientRect();
 		const top = document.elementFromPoint(rect.left + rect.width / 2, rect.bottom - 2);
+		const icon = handle.querySelector('vscode-icon')!.getBoundingClientRect();
+		const menuBox = menu.getBoundingClientRect();
 
 		// The document only reads: what changes it is dimmed, and the pin switches.
 		expect(labels).toEqual(['Pin for me', 'Pin for everyone']);
 		expect(top === menu || menu.contains(top)).toBe(true);
+		// The menu hangs under the line of the handle, from the start of its gutter.
+		expect(Math.round(menuBox.left)).toBe(Math.round(handle.getBoundingClientRect().left));
+		expect(menuBox.top).toBeGreaterThan(icon.bottom);
+		expect(menuBox.top - icon.bottom).toBeLessThanOrEqual(8);
 	});
 
-	it('shows the pin of a pinned property at the start of its row, before the predicate, also while the pointer is in a row that only reads, which shows no ⋮ button', async () => {
-		const box = renderCard([{ predicate: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}q`), scope: 'workspace' }]);
+	it('marks a pinned property with a bar on the inner edge of its card along the whole row, which joins the bar of the next pinned row', async () => {
+		const box = renderCard([
+			{ predicate: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}q`), scope: 'workspace' },
+			{ predicate: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}r`), scope: 'user' }
+		]);
+
+		await userEvent.click(within(box).getByRole('button', { name: 'Expand' }));
+
+		const rowOf = (name: string): HTMLElement => within(box).getByRole('group', { name });
+		const barOf = (name: string): HTMLElement => rowOf(name).querySelector<HTMLElement>('.row-pin-bar')!;
+		const shared = barOf('ex:q').getBoundingClientRect();
+		const own = barOf('ex:r').getBoundingClientRect();
+		const inner = box.getBoundingClientRect().left + box.clientLeft;
+
+		expect(rowOf('ex:s').querySelector('.row-pin-bar')).toBeNull();
+		expect(Math.round(shared.left)).toBe(Math.round(inner));
+		expect(Math.round(shared.top)).toBe(Math.round(rowOf('ex:q').getBoundingClientRect().top));
+		expect(Math.round(shared.bottom)).toBe(Math.round(own.top));
+		expect(getComputedStyle(barOf('ex:q'), '::before').width).toBe('2px');
+		expect(getComputedStyle(barOf('ex:q'), '::before').backgroundImage).toBe('none');
+		expect(getComputedStyle(barOf('ex:r'), '::before').backgroundImage).toMatch(/^repeating-linear-gradient/);
+		expect(barOf('ex:q').title).toBe('Pinned for everyone: shown when the card is collapsed');
+	});
+
+	it('opens the menu of a row under its handle with a click on its pin bar, which leaves the focus where it was', async () => {
+		const box = renderCard([{ predicate: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}q`), scope: 'workspace' }], true);
 
 		await userEvent.click(within(box).getByRole('button', { name: 'Expand' }));
 
 		const row = within(box).getByRole('group', { name: 'ex:q' });
-		const pin = row.querySelector<HTMLElement>('.row-gutter.is-start > .row-pin')!;
-		const button = row.querySelector<HTMLElement>('.row-menu > .icon-button')!;
+		const field = within(row).getByLabelText('Value 1');
 
-		expect(getComputedStyle(pin).visibility).toBe('visible');
-		expect(pin.getBoundingClientRect().right).toBeLessThanOrEqual(row.querySelector('.statement-predicate')!.getBoundingClientRect().left);
+		await userEvent.click(field);
+		await userEvent.click(row.querySelector<HTMLElement>('.row-pin-bar')!);
 
-		await userEvent.hover(row);
-		await new Promise(resolve => setTimeout(resolve, 200));
+		await expect.poll(() => document.querySelector('.form-menu')?.getAttribute('aria-label')).toBe('Actions for ex:q');
 
-		// A row without a grip keeps its pin, and a row never shows its ⋮ button.
-		expect(getComputedStyle(button).visibility).toBe('hidden');
-		expect(getComputedStyle(pin).visibility).toBe('visible');
+		const checked = document.querySelector('.form-menu-item.is-checked')!;
+
+		expect(checked.textContent).toMatch(/^Pin for everyone/);
+		expect(getComputedStyle(checked.querySelector('.form-menu-label')!).color).not.toBe(getComputedStyle(document.querySelector('.form-menu-item:not(.is-checked) .form-menu-label')!).color);
+
+		await userEvent.keyboard('{Escape}');
+
+		expect(document.activeElement?.closest('.literal-field')).toBe(field.closest('.literal-field'));
 	});
 
-	it('gives the place of the pin to the grip of an edited row while the pointer is in the row', async () => {
+	it('fades in the handle and the × of a row while the pointer is in the row, and keeps its pin bar', async () => {
 		const box = renderCard([{ predicate: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}q`), scope: 'user' }], true);
 
 		await userEvent.click(within(box).getByRole('button', { name: 'Expand' }));
 
 		const row = within(box).getByRole('group', { name: 'ex:q' });
-		const pin = row.querySelector<HTMLElement>('.row-gutter.is-start > .row-pin')!;
-		const grip = row.querySelector<HTMLElement>('.row-gutter.is-start > .row-grip')!;
-		const centreOf = (element: Element): number => Math.round(element.getBoundingClientRect().left + element.getBoundingClientRect().width / 2);
-		const middleOf = (element: Element): number => Math.round(element.getBoundingClientRect().top + element.getBoundingClientRect().height / 2);
+		const handle = row.querySelector<HTMLElement>('.row-gutter.is-start > .row-handle')!;
+		const remove = row.querySelector<HTMLElement>('.row-gutter.is-end > .row-remove')!;
+		const bar = row.querySelector<HTMLElement>('.row-pin-bar')!;
 
-		expect(getComputedStyle(pin).visibility).toBe('visible');
-		expect(getComputedStyle(grip).visibility).toBe('hidden');
-		expect(centreOf(pin)).toBe(centreOf(grip));
-		expect(middleOf(pin)).toBe(middleOf(grip));
+		expect(getComputedStyle(handle).visibility).toBe('hidden');
+		expect(getComputedStyle(remove).visibility).toBe('hidden');
 
 		await userEvent.hover(row);
 
-		// Both change places after the pointer dwells on the row a moment.
-		await expect.poll(() => getComputedStyle(grip).visibility).toBe('visible');
-		expect(getComputedStyle(pin).visibility).toBe('hidden');
+		// Both show after the pointer dwells on the row a moment.
+		await expect.poll(() => getComputedStyle(handle).opacity).toBe('1');
+		await expect.poll(() => getComputedStyle(remove).opacity).toBe('1');
+		expect(getComputedStyle(bar).visibility).toBe('visible');
+		expect(handle.getAttribute('aria-label')).toBe('ex:q: actions. Drag or arrow up and down to move, Delete to remove, P to change the pin, pinned for you');
 	});
 
-	it('keeps the pin on the first line of a row of several lines, and its grip in the middle of the row', async () => {
-		const box = renderCard([{ predicate: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}q`), scope: 'user' }], true, 3);
+	it('puts the icons of the handle and the × of a row of several lines on its first line, the handle filling the gutter', async () => {
+		const box = renderCard([], true, 3);
 
 		await userEvent.click(within(box).getByRole('button', { name: 'Expand' }));
 
 		const row = within(box).getByRole('group', { name: 'ex:q' });
-		const pin = row.querySelector<HTMLElement>('.row-gutter.is-start > .row-pin')!;
-		const grip = row.querySelector<HTMLElement>('.row-gutter.is-start > .row-grip')!;
+		const handle = row.querySelector<HTMLElement>('.row-gutter.is-start > .row-handle')!;
+		const remove = row.querySelector<HTMLElement>('.row-gutter.is-end > .row-remove')!;
 		const firstValue = row.querySelector<HTMLElement>('.literal-field')!.getBoundingClientRect();
-
-		expect(row.getBoundingClientRect().height).toBeGreaterThan(firstValue.height * 2);
+		const middleOf = (bounds: DOMRect): number => bounds.top + bounds.height / 2;
 		const rowBox = row.getBoundingClientRect();
-		const gripBox = grip.getBoundingClientRect();
+		const handleBox = handle.getBoundingClientRect();
 
-		expect(Math.abs(pin.getBoundingClientRect().top - firstValue.top)).toBeLessThanOrEqual(1);
-		expect(Math.abs(gripBox.top + gripBox.height / 2 - (rowBox.top + (rowBox.height - 1) / 2))).toBeLessThanOrEqual(0.5);
-		// The grip fills the gutter from the top of the row down to its line.
-		expect(Math.round(gripBox.top)).toBe(Math.round(rowBox.top));
-		expect(Math.round(gripBox.bottom)).toBe(Math.round(rowBox.bottom - 1));
+		expect(rowBox.height).toBeGreaterThan(firstValue.height * 2);
+		expect(Math.abs(middleOf(handle.querySelector('vscode-icon')!.getBoundingClientRect()) - middleOf(firstValue))).toBeLessThanOrEqual(1);
+		expect(Math.abs(middleOf(remove.getBoundingClientRect()) - middleOf(firstValue))).toBeLessThanOrEqual(1);
+		expect(Math.round(handleBox.top)).toBe(Math.round(rowBox.top));
+		expect(Math.round(handleBox.bottom)).toBe(Math.round(rowBox.bottom - 1));
 	});
 
 	it('fills a row of several lines with its predicate field, which ends on the line of the row, and draws the line solid and brighter while the pointer is on the grip', async () => {
@@ -160,19 +191,24 @@ describe('RowMenu, in a browser', () => {
 		expect(Math.round(firstRow.getBoundingClientRect().top)).toBe(Math.round(titleBar.getBoundingClientRect().bottom));
 	});
 
-	it('keeps the chevron and the ⋮ of the card as far from its sides as from its top, and keeps no room for the menu of a row, which opens at its right end', async () => {
-		renderCard();
+	it('keeps the chevron and the ⋮ of the card as far from its sides as from its top, and the × of a row in a gutter at its end as wide as that of its handle', async () => {
+		renderCard([], true);
 
 		const card = document.querySelector<HTMLElement>('.resource-card:not(.is-nested)')!;
 		const bounds = card.getBoundingClientRect();
 		const chevron = within(card).getAllByRole('button', { name: 'Collapse' })[0].getBoundingClientRect();
 		const cardMenu = card.querySelector('.resource-card-menu .icon-button')!.getBoundingClientRect();
 		const row = card.querySelector<HTMLElement>(':scope > .resource-card-body .statement-line:not(.is-types-row)')!;
-		const rowMenu = row.querySelector('.row-menu')!.getBoundingClientRect();
+		const rowBox = row.getBoundingClientRect();
+		const startGutter = row.querySelector(':scope > .row-gutter.is-start')!.getBoundingClientRect();
+		const endGutter = row.querySelector(':scope > .row-gutter.is-end')!.getBoundingClientRect();
+		const cells = row.querySelector(':scope > .statement-cells')!.getBoundingClientRect();
 
 		expect(Math.round(chevron.left - bounds.left - card.clientLeft)).toBe(Math.round(chevron.top - bounds.top - card.clientTop));
 		expect(Math.round(bounds.right - card.clientLeft - cardMenu.right)).toBe(Math.round(chevron.left - bounds.left - card.clientLeft));
-		expect(rowMenu.width).toBe(0);
-		expect(Math.round(rowMenu.right)).toBe(Math.round(row.getBoundingClientRect().right));
+		expect(endGutter.width).toBe(startGutter.width);
+		expect(Math.round(endGutter.right)).toBe(Math.round(rowBox.right));
+		expect(Math.round(endGutter.left - cells.right)).toBe(Math.round(cells.left - startGutter.right));
+		expect(row.querySelector(':scope > .row-gutter.is-end > .row-remove')).not.toBeNull();
 	});
 });

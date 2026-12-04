@@ -166,9 +166,7 @@ describe('useMenu, in a browser', () => {
 
 	it.each([
 		['the title bar of the card', (card: HTMLElement) => card.querySelector<HTMLElement>('.resource-card-title-bar')!, 'middle'],
-		['the gutter of a row of the card', (card: HTMLElement) => _gutterOf(_ownRowsOf(card).slice(-1)[0]), 'middle'],
 		['the type label in the header of the nested card', (_card: HTMLElement, nested: HTMLElement) => nested.querySelector<HTMLElement>('.statement-line.is-card-header > .statement-cells > .statement-predicate')!, 'middle'],
-		['the gutter of a row of the nested card', (_card: HTMLElement, nested: HTMLElement) => _gutterOf(_ownRowsOf(nested)[1]), 'middle'],
 		['the gutter of the nested card', (_card: HTMLElement, nested: HTMLElement) => nested, 'left']
 	] as const)('opens the menu at the pointer on a right-click on %s', async (_name, targetOf, column) => {
 		const { card, nested } = await renderCard();
@@ -182,6 +180,26 @@ describe('useMenu, in a browser', () => {
 			// The menu starts at the pointer, or ends there where it would run past the edge of the view.
 			expect(Math.min(Math.abs(menu.left - pointer.x), Math.abs(menu.right - pointer.x))).toBeLessThanOrEqual(1);
 			expect(Math.abs(menu.top - pointer.y)).toBeLessThanOrEqual(1);
+		}
+	});
+
+	it.each([
+		['the card', (card: HTMLElement) => _ownRowsOf(card).slice(-1)[0]],
+		['the nested card', (_card: HTMLElement, nested: HTMLElement) => _ownRowsOf(nested)[1]]
+	] as const)('opens the menu of a row of %s under its handle on a right-click wherever the row has no text field', async (_name, rowOf) => {
+		const { card, nested } = await renderCard();
+		const row = rowOf(card, nested);
+		const gutter = _gutterOf(row);
+		const handle = row.querySelector<HTMLElement>(':scope > .row-gutter > .row-handle')!;
+		const { width, height } = gutter.getBoundingClientRect();
+
+		for (const y of [2, Math.round(height / 2)]) {
+			const { menu } = await rightClick(gutter, Math.round(width / 2), y);
+			const icon = handle.querySelector('vscode-icon')!.getBoundingClientRect();
+
+			expect(Math.abs(menu.left - handle.getBoundingClientRect().left)).toBeLessThanOrEqual(1);
+			expect(menu.top).toBeGreaterThan(icon.bottom);
+			expect(menu.top - icon.bottom).toBeLessThanOrEqual(8);
 		}
 	});
 

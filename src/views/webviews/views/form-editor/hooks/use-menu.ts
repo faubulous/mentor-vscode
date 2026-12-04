@@ -36,8 +36,9 @@ export interface MenuControl {
 	toggleAtButton: () => void;
 
 	/**
-	 * Open the menu at the pointer on a right-click, unless the click is in a text field, which keeps
-	 * the menu of the browser; the event then goes on to the menu of what holds the element.
+	 * Open the menu on a right-click, at the pointer or under its button, unless the click is in a
+	 * text field, which keeps the menu of the browser; the event then goes on to the menu of what
+	 * holds the element.
 	 * @param event The right-click.
 	 */
 	openOnContextMenu: (event: MouseEvent<Element>) => void;
@@ -50,6 +51,17 @@ export interface MenuControl {
 }
 
 /**
+ * Options of the {@link useMenu} hook.
+ */
+export interface MenuOptions {
+	/**
+	 * Whether a right-click opens the menu under its button rather than at the pointer, as for a row,
+	 * whose menu hangs from its handle.
+	 */
+	contextMenuAtButton?: boolean;
+}
+
+/**
  * Closes the menu that is open, so that opening another closes it: one menu is open at a time.
  */
 let closeOpenMenu: (() => void) | undefined;
@@ -59,9 +71,10 @@ let closeOpenMenu: (() => void) | undefined;
  * element with a menu takes the click, so a nested card goes before its row and a row before its
  * card. Only one menu is open at a time, and closing it with the keyboard returns the focus to the
  * element that had it when the menu opened.
+ * @param options Where a right-click opens the menu.
  * @returns The menu.
  */
-export function useMenu(): MenuControl {
+export function useMenu({ contextMenuAtButton = false }: MenuOptions = {}): MenuControl {
 	const [placement, setPlacement] = useState<MenuPlacement>();
 	const buttonRef = useRef<HTMLButtonElement | null>(null);
 	const returnTarget = useRef<HTMLElement | null>(null);
@@ -118,8 +131,8 @@ export function useMenu(): MenuControl {
 
 		event.preventDefault();
 		event.stopPropagation();
-		open({ kind: 'point', x: event.clientX, y: event.clientY });
-	}, [open]);
+		open(contextMenuAtButton ? { kind: 'button' } : { kind: 'point', x: event.clientX, y: event.clientY });
+	}, [open, contextMenuAtButton]);
 
 	return useMemo(() => ({ placement, buttonRef, openAtButton, toggleAtButton, openOnContextMenu, close }), [placement, openAtButton, toggleAtButton, openOnContextMenu, close]);
 }

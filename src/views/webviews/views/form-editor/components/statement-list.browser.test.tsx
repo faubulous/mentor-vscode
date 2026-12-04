@@ -36,10 +36,10 @@ const GUTTER_ROOM = (36 - 28) / 2;
 const CONTENT_EDGE = GUTTER_ROOM + 28 + GUTTER_ROOM;
 
 /**
- * Where the content of a card ends, from the inside of its border: a row keeps no room for a menu,
- * only the room before the border and a gap.
+ * Where the content of a card ends, from the inside of its border: before the gap, the gutter of the
+ * × of a row and the room after it, as far as it starts.
  */
-const CONTENT_END = GUTTER_ROOM + GUTTER_ROOM;
+const CONTENT_END = CONTENT_EDGE;
 
 /**
  * The height of a line of a text, which wraps single spaced in the line box of a row: the line
@@ -171,6 +171,18 @@ async function pressFreshAnnotation(annotation: HTMLElement): Promise<void> {
  */
 function rows(): HTMLElement[] {
 	return Array.from(document.querySelectorAll<HTMLElement>('.statement-line:not(.is-types-row)'));
+}
+
+/**
+ * Open the menu of a row with a click on its handle, and close it with Escape, which gives the
+ * handle the focus.
+ * @param row The row.
+ */
+async function openAndCloseMenu(row: HTMLElement): Promise<void> {
+	await userEvent.hover(row);
+	await userEvent.click(row.querySelector<HTMLElement>('.row-grip')!);
+	await expect.poll(() => document.querySelector('.form-menu')).not.toBeNull();
+	await userEvent.keyboard('{Escape}');
 }
 
 /**
@@ -743,7 +755,7 @@ describe('StatementList, edited in a browser', () => {
 		expect(parseFloat(getComputedStyle(predicateInput).paddingRight)).toBeGreaterThan(0);
 	});
 
-	it('runs the line of a row under its gutter and its cells, as far from the border at both ends, with the grip in the gutter and no room for a menu', async () => {
+	it('runs the line of a row under its gutters and its cells, as far from the border at both ends, with the handle and the × in the gutters', async () => {
 		await renderList();
 
 		const card = document.querySelector<HTMLElement>('.resource-card')!;
@@ -751,7 +763,7 @@ describe('StatementList, edited in a browser', () => {
 		const right = card.getBoundingClientRect().right - card.clientLeft;
 		const cells = rows()[0].querySelector('.statement-cells')!.getBoundingClientRect();
 		const grip = rows()[0].querySelector('.row-grip')!.getBoundingClientRect();
-		const menu = rows()[0].querySelector('.row-menu')!.getBoundingClientRect();
+		const remove = rows()[0].querySelector('.row-remove')!.getBoundingClientRect();
 
 		expect(Math.round(cells.left - left)).toBe(CONTENT_EDGE);
 		expect(Math.round(right - cells.right)).toBe(CONTENT_END);
@@ -765,10 +777,11 @@ describe('StatementList, edited in a browser', () => {
 		expect(line.right).toBe('0px');
 		expect(Math.round(row.left - left)).toBe(GUTTER_ROOM);
 		expect(Math.round(right - row.right)).toBe(GUTTER_ROOM);
-		// The grip stands as far from the border as from the content; the menu opens at the end of the row, which keeps no room for it.
+		// The handle and the × stand as far from the border as from the content.
 		expect(Math.round(grip.left - left)).toBe(GUTTER_ROOM);
 		expect(Math.round(cells.left - grip.right)).toBe(GUTTER_ROOM);
-		expect(menu.width).toBe(0);
+		expect(Math.round(right - remove.right)).toBe(GUTTER_ROOM);
+		expect(Math.round(remove.left - cells.right)).toBe(GUTTER_ROOM);
 	});
 
 	it('leaves the focus where the user put it when the edit of the row left is applied', async () => {
@@ -1156,24 +1169,22 @@ describe('StatementList, edited in a browser', () => {
 		expect(host.submitted[0].operations).toEqual([{ op: 'moveProperty', subject: node, predicate: `${EXAMPLE_NAMESPACE}maxCount`, target: `${EXAMPLE_NAMESPACE}class`, placement: 'before' }]);
 	});
 
-	it('shows the focus ring of a grip clicked with the mouse, whose arrows then move its row', async () => {
+	it('opens the menu of a row under its handle with a click, and gives the focus back to the handle, with its ring, on Escape', async () => {
 		await renderList();
 
 		const grip = rows()[0].querySelector<HTMLElement>('.row-grip')!;
 
-		await userEvent.hover(rows()[0]);
-		await userEvent.click(grip);
+		await openAndCloseMenu(rows()[0]);
 
 		expect(document.activeElement).toBe(grip);
 		expect(getComputedStyle(grip).outlineStyle).toBe('solid');
+		expect(getComputedStyle(grip).visibility).toBe('visible');
 	});
 
 	it('keeps the focus on the grip of a row moved down by its arrows, which is put in its new place and loses the focus on the way', async () => {
 		const { host, deliver } = await renderList();
-		const grip = rows()[0].querySelector<HTMLElement>('.row-grip')!;
 
-		await userEvent.hover(rows()[0]);
-		await userEvent.click(grip);
+		await openAndCloseMenu(rows()[0]);
 		await userEvent.keyboard('{ArrowDown}');
 		await expect.poll(() => host.submitted.length).toBe(1);
 		await act(async () => host.settle({ ok: true, version: 2 }));
@@ -1185,24 +1196,10 @@ describe('StatementList, edited in a browser', () => {
 		await expect.poll(() => document.activeElement).toBe(rows()[1].querySelector('.row-grip'));
 	});
 
-	it('shows the focus ring of a grip clicked with the mouse, whose arrows then move its row', async () => {
-		await renderList();
-
-		const grip = rows()[0].querySelector<HTMLElement>('.row-grip')!;
-
-		await userEvent.hover(rows()[0]);
-		await userEvent.click(grip);
-
-		expect(document.activeElement).toBe(grip);
-		expect(getComputedStyle(grip).outlineStyle).toBe('solid');
-	});
-
 	it('keeps the focus on the grip of a row moved by its arrows, once the row stands in its new place', async () => {
 		const { host, deliver } = await renderList();
-		const grip = rows()[1].querySelector<HTMLElement>('.row-grip')!;
 
-		await userEvent.hover(rows()[1]);
-		await userEvent.click(grip);
+		await openAndCloseMenu(rows()[1]);
 		await userEvent.keyboard('{ArrowUp}');
 		await expect.poll(() => host.submitted.length).toBe(1);
 		await act(async () => host.settle({ ok: true, version: 2 }));
@@ -1542,7 +1539,7 @@ describe('StatementList, edited in a browser', () => {
 		expect(typeRoom).toBeLessThan(30);
 	});
 
-	it('moves the icon of the grip, the predicate and the menu of a row that starts with a collapsed box down to the middle of the box', async () => {
+	it('moves the icon of the handle, the predicate and the × of a row that starts with a collapsed box down to the middle of the box', async () => {
 		const node = RdfDataFactory.blankNode('b1');
 		const cardBody = withAnchors(createTestCardBody([createProperty('rdfs:comment', [{ term: node, editable: true, nested: { term: node, propertyCount: 1 } }])]));
 		const nodeCardBody = withAnchors({ subject: node, predicates: [createProperty('rdfs:label', [createLiteralView('Leaf')])] });
@@ -1565,7 +1562,7 @@ describe('StatementList, edited in a browser', () => {
 		expect(Math.round(bounds.height)).toBe(36);
 		expect(Math.round(row.getBoundingClientRect().height)).toBe(3 + 36 + 3 + 1);
 		// The field of the predicate reaches a pixel further down than up, for its underline.
-		for (const element of [box, row.querySelector('.row-grip > vscode-icon')!, row.querySelector('.row-menu')!]) {
+		for (const element of [box, row.querySelector('.row-grip > vscode-icon')!, row.querySelector('.row-remove')!]) {
 			expect(Math.abs(centreOf(element) - centre)).toBeLessThanOrEqual(0.5);
 		}
 	});
@@ -2208,8 +2205,9 @@ describe('StatementList, Ctrl+↑ and Ctrl+↓ through the fields in a browser',
 
 		expect(focusedStop()).toBe('ex:someValuesFrom @1');
 		expect(gripOf('ex:someValuesFrom')).toBe('visible');
-		expect(gripOf('ex:intersectionOf')).toBe('hidden');
-		expect(gripOf('ex:equivalentClass')).toBe('hidden');
+		// The grips the focus passed fade out before they are hidden.
+		await expect.poll(() => gripOf('ex:intersectionOf')).toBe('hidden');
+		await expect.poll(() => gripOf('ex:equivalentClass')).toBe('hidden');
 		expect(menuOf('_:restriction')).toBe('1');
 		expect(menuOf('_:class')).toBe('0');
 

@@ -954,10 +954,8 @@ body {
 }
 
 /*
- * A row: the gutter of its grip and its cells, which end a gap before the room of the card. The
- * gutter keeps its width whether its buttons show or not, so nothing moves when they appear. A row
- * shows no menu button, so no room is kept for one: the place its menu opens under lies over the
- * right end of the row.
+ * A row: the gutter of its handle, its cells, and the gutter of its × at the end. The gutters keep
+ * their width whether their buttons show or not, so nothing moves when they appear.
  */
 /* A row, and the Add property row that ends a card in the same layout. */
 .statement-line,
@@ -970,7 +968,6 @@ body {
 	display: flex;
 	gap: var(--gutter-gap);
 	min-width: 0;
-	padding-right: var(--gutter-gap);
 }
 
 /*
@@ -985,25 +982,6 @@ body {
 	inset: auto 0 0;
 	border-bottom: 1px var(--row-line-style) var(--row-line-color);
 	pointer-events: none;
-}
-
-.statement-line > .row-gutter.is-end {
-	position: absolute;
-	top: 0;
-	right: 0;
-	width: 0;
-	padding: 0;
-}
-
-.statement-line > .row-gutter.is-end > .row-menu {
-	position: absolute;
-	right: 0;
-	width: 0;
-}
-
-/* The header of a box keeps the room of the ⋮ button of the box, which stands over its right end. */
-.statement-line.is-card-header {
-	padding-right: calc(var(--gutter) + var(--gutter-gap));
 }
 
 .row-gutter {
@@ -1576,30 +1554,35 @@ body {
 }
 
 /*
- * The grip of a row fills the gutter on its left from the top of the row down to its line, its
- * icon in the middle of the row, or on the first line of the box a row starts with: hidden until
- * the pointer or the focus is in the row. While the pointer is on it, its icon and the line of its
+ * The handle of a row fills the gutter on its left from the top of the row down to its line, its
+ * icon on the first line of the values, or of the box a row starts with, as the predicate is. It
+ * and the × at the end of the row fade in while the pointer or the focus is in the row, and the
+ * handle while its menu is open. While the pointer is on the handle, its icon and the line of its
  * row are drawn in the highlight of the line, the line solid, so it shows which row it moves; the
- * grip takes no tint of its own. A line along the top or the bottom of
- * the cells of a row marks where the dragged row drops, over the rows next to it, which would
- * otherwise cover the half of it that reaches into them.
+ * handle takes no tint of its own. A line along the top or the bottom of the cells of a row marks
+ * where the dragged row drops, over the rows next to it, which would otherwise cover the half of it
+ * that reaches into them.
  */
 .row-gutter > .row-grip {
 	position: absolute;
 	top: 0;
 	bottom: 1px;
+	align-items: flex-start;
 	width: var(--gutter);
 	height: auto;
+	padding-top: calc(var(--grip-line-top, var(--row-pad)) + (var(--line-box) - var(--grip-icon-size)) / 2);
 	color: var(--form-muted);
-	visibility: hidden;
 	cursor: grab;
-	transition: visibility 0s;
 }
 
-/* The icon of the grip of a row a box starts with stands on the first line of the box, as the predicate does. */
-.statement-line.is-nested-row > .row-gutter > .row-grip {
-	align-items: flex-start;
-	padding-top: calc(var(--grip-line-top) + (var(--line-box) - var(--grip-icon-size)) / 2);
+.row-gutter > .row-grip:not([draggable="true"]) {
+	cursor: pointer;
+}
+
+.row-gutter > :is(.row-grip, .row-remove) {
+	opacity: 0;
+	visibility: hidden;
+	transition: opacity 120ms, visibility 0s 120ms;
 }
 
 .statement-list > .statement-line:has(> .row-gutter > .row-grip:hover) {
@@ -1611,12 +1594,15 @@ body {
  * The controls of a row show after the pointer dwells on the row a moment, and at once on focus;
  * a row whose nested card has the pointer or the focus leaves them to the rows of that card.
  */
-.statement-line:hover:not(:has(.resource-card.is-nested:hover)) > .row-gutter > .row-grip {
+.statement-line:hover:not(:has(.resource-card.is-nested:hover)) > .row-gutter > :is(.row-grip, .row-remove) {
+	opacity: 1;
 	visibility: visible;
 	transition-delay: var(--control-dwell);
 }
 
-.statement-line:focus-within:not(:has(.resource-card.is-nested:focus-within)) > .row-gutter > .row-grip {
+.statement-line:focus-within:not(:has(.resource-card.is-nested:focus-within)) > .row-gutter > :is(.row-grip, .row-remove),
+.row-gutter > .row-grip[aria-expanded="true"] {
+	opacity: 1;
 	visibility: visible;
 	transition-delay: 0s;
 }
@@ -1665,60 +1651,73 @@ body {
 }
 
 /*
- * The pin of a pinned property, in the gutter at the start of its row: at rest the gutter shows
- * the pin, and in a row that can be moved the grip takes its place while the pointer or the focus
- * is in the row, as the grip shows. Both share one place on the first line of the row.
+ * The × at the end of a row, in the gutter on its right, on the first line of the values as the
+ * handle is: muted, and in the colour of the text while the pointer is on it.
  */
-.row-gutter:has(> .row-pin) {
-	display: grid;
-	align-content: start;
-	align-items: start;
-	justify-items: center;
-}
-
-.row-gutter > .row-pin {
-	grid-area: 1 / 1;
-	display: flex;
-	align-items: center;
+.row-remove {
+	flex: none;
+	width: var(--gutter);
 	height: var(--line-box);
 	color: var(--vscode-descriptionForeground);
-	transition: visibility 0s;
 }
 
-.row-gutter:has(> .row-pin) > .row-grip {
-	grid-area: 1 / 1;
+.icon-button.row-remove:hover {
+	background: var(--vscode-toolbar-hoverBackground);
+	color: var(--vscode-foreground);
 }
 
-.statement-line:hover:not(:has(.resource-card.is-nested:hover)) > .row-gutter:has(> .row-grip) > .row-pin {
-	visibility: hidden;
-	transition-delay: var(--control-dwell);
-}
-
-.statement-line:focus-within:not(:has(.resource-card.is-nested:focus-within)) > .row-gutter:has(> .row-grip) > .row-pin {
-	visibility: hidden;
-	transition-delay: 0s;
+.row-remove > vscode-icon {
+	color: inherit;
 }
 
 /*
- * The ⋮ menu of a row opens by a right-click on the row or the key of the menu, under the place of
- * its button in the gutter on the right, at the right edge of the row. The button itself is never
- * shown: only cards and nested cards show theirs.
+ * The bar of a pinned property, on the inner edge of the card, in the room the card keeps at its
+ * side, along the whole row with its line, so the bars of pinned rows next to each other join:
+ * solid where the property is pinned for everyone, dotted where it is pinned for you. The whole
+ * room takes the click; the bar is drawn at its outer edge, and brightens under the pointer.
  */
-.row-menu {
-	position: relative;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	width: var(--gutter);
-	height: var(--line-box);
+.statement-line > .row-pin-bar {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: calc(-1 * var(--card-pad-x));
+	width: var(--card-pad-x);
+	cursor: pointer;
 }
 
-.row-menu > .icon-button {
+.statement-line > .row-pin-bar::before {
+	content: '';
 	position: absolute;
-	inset: 0;
-	width: 100%;
-	height: 100%;
-	visibility: hidden;
+	inset: 0 auto 0 0;
+	width: 2px;
+	background: var(--vscode-descriptionForeground);
+}
+
+.statement-line > .row-pin-bar.is-user::before {
+	background: repeating-linear-gradient(to bottom, var(--vscode-descriptionForeground) 0 3px, transparent 3px 6px);
+}
+
+.statement-line > .row-pin-bar:hover::before {
+	filter: brightness(1.45);
+}
+
+/*
+ * The menu of a row opens under the icon of its handle, aligned with the start of the gutter, or
+ * above it where there is no room below.
+ */
+.statement-line > .row-gutter.is-start {
+	anchor-scope: --row-handle;
+}
+
+.row-handle > vscode-icon {
+	anchor-name: --row-handle;
+}
+
+.statement-line > .row-gutter.is-start > .form-menu {
+	position-anchor: --row-handle;
+	top: calc(anchor(bottom) + (var(--line-box) - var(--grip-icon-size)) / 2);
+	right: auto;
+	left: calc(anchor(left) - (var(--gutter) - var(--grip-icon-size)) / 2);
 }
 
 /*
@@ -2776,7 +2775,7 @@ body {
  * where there is no room below; a right-click places it at the pointer. Its items name their keys on
  * the right; an item that cannot be chosen is dimmed.
  */
-:is(.resource-card-menu, .nested-card-menu, .row-menu, .comment-menu) {
+:is(.resource-card-menu, .nested-card-menu, .comment-menu) {
 	anchor-name: --menu-button;
 	anchor-scope: --menu-button;
 }
@@ -2851,6 +2850,11 @@ body {
 
 .form-menu-item:disabled > .form-menu-key {
 	color: inherit;
+}
+
+/* The current choice of a choice, such as the pin of a property, is drawn in the accent, unless the highlight of the focus is under it. */
+.form-menu-item.is-checked:not(:focus) > .form-menu-label {
+	color: var(--vscode-focusBorder);
 }
 
 /*
@@ -3017,6 +3021,7 @@ body {
 
 .statement-property-comment {
 	flex: 0 0 100%;
+	padding-right: calc(var(--gutter) + var(--gutter-gap));
 }
 
 .statement-property-comment,
@@ -3026,7 +3031,7 @@ body {
 
 /* A comment at the end of a card ends where the cells of the rows end. */
 .statement-end-comment {
-	padding-right: var(--gutter-gap);
+	padding-right: calc(var(--gutter) + var(--gutter-gap));
 }
 
 /* The line that marks where a dragged row drops runs above the comment of the row. */

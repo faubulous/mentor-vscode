@@ -26,8 +26,9 @@ import { StatementRowState } from '../state/statement-row-state';
 import { PinnedProperties, usePinnedProperties } from '../state/pinned-properties-context';
 import { getLiteralAnnotation, getPrefixedNameIn, PrefixedNameOf } from './datatype-labels';
 import { EditedRow } from './edited-row';
-import { RowGrip } from './row-grip';
-import { RowMenu, RowMenuActions } from './row-menu';
+import { RowHandle } from './row-handle';
+import { RowMenu, RowMenuActions, RowMenuProps, nextPinScopeOf } from './row-menu';
+import { RowPinBar } from './row-pin-bar';
 import { focusRowField, focusRowNeighbour } from './row-focus';
 import { PredicateField } from './predicate-field';
 import { PredicateAnnotations } from './predicate-annotations';
@@ -221,9 +222,10 @@ interface ShownValue {
  * row shows the same layout as fields that are plain at rest and draw their box on intent: the
  * predicate field, a field per literal with the label of its language tag or datatype after the
  * text, and one box of the resources as pills and the blank nodes as their nested cards, in the
- * order the document writes them, with the input of the next value after them. Its
- * ⋮ menu pins the property and removes it with all its values, as its shortcut does in the row, and
- * the grip before it moves it among the rows of its card. A header row without a value
+ * order the document writes them, with the input of the next value after them. The handle
+ * before it moves it among the rows of its card and opens its menu, which pins the property and
+ * removes it; the × at its end removes it with all its values, as its shortcut does in the row, and
+ * a bar on the edge of the card marks a pinned property. A header row without a value
  * asks for it with a link that turns into the input in place. The row is written when the focus
  * leaves it or Enter is pressed in a literal; Escape gives up what was typed. Keys pressed in the
  * rows of a blank node shown in the row are theirs. While the form shows one language, the
@@ -243,7 +245,7 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 		? { editor, state, services, defaultType, focusNewValue: () => _focusNewValueField(rowRef.current), focusValue: (index, caret) => setValueFocus({ index, caret }) }
 		: undefined;
 	const { languageFilter = LanguageFilter.ALL, pinScopes = [], namespaces } = useFormEditorContext();
-	const menu = useMenu();
+	const menu = useMenu({ contextMenuAtButton: true });
 	const cardPins = usePinnedProperties();
 	const values = _shownValues(state?.draft.values ?? property?.values.map(view => ({ kind: 'written' as const, view })) ?? [], services, languageFilter);
 	const literals = [...values.filter(entry => _kindOf(entry.view) === 'literal'), ..._missingLanguageField(edited, languageFilter)];
@@ -359,8 +361,8 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 		return _runRowCommand(command, target, { header, editor, menu, actions: menuActions, setDraftComment });
 	} : undefined);
 
-	const rowMenu = header ? null : _rowMenuOf(predicateView, label, cardPins, pinScopes, edited, menu, menuActions);
-	const pinScope = header ? undefined : _pinScopeOf(predicateView, cardPins, edited);
+	const rowMenu = header ? undefined : _rowMenuOf(predicateView, label, cardPins, pinScopes, edited, menu, menuActions);
+	const removeRow = removeProperty ?? (editor?.isNew && !header ? (): void => _revert(editor, onInsertCancelled) : undefined);
 
 	// A click on what is no field of the row puts the focus into its values.
 	const handleClick = (event: MouseEvent<HTMLElement>): void => {
@@ -395,9 +397,10 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 			{...(valueDrop.onDragOver ? valueDrop : commentMoving.rowDrop)}
 		>
 			{propertyComment && <CommentLine className="statement-property-comment">{propertyComment}</CommentLine>}
+			{rowMenu?.scope && <RowPinBar scope={rowMenu.scope} control={menu} />}
 			<span className="row-gutter is-start">
-				{pinScope && <vscode-icon className="row-pin" name={pinScope === 'workspace' ? 'pinned' : 'pin'} size={13} title={pinScope === 'workspace' ? 'Pinned for everyone' : 'Pinned for you'}></vscode-icon>}
-				{reorder?.grip && <RowGrip label={label} {...reorder.grip} />}
+				{rowMenu && _rowHandleOf(rowMenu, reorder)}
+				{rowMenu && <RowMenu {...rowMenu} />}
 				{header?.kind === 'type' && _chevron(header)}
 			</span>
 			<div className="statement-cells">
@@ -422,8 +425,8 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 				</span>
 				{error && <RowError message={error} onDismiss={state?.rejection ? () => editor?.dismissRejection() : undefined} />}
 			</div>
-			<span className="row-gutter is-end statement-actions">
-				{rowMenu}
+			<span className="row-gutter is-end">
+				{removeRow && _removeButtonOf(label, editor?.isNew === true, removeRow)}
 			</span>
 		</div>
 	);
@@ -452,7 +455,7 @@ function _collapsedSummaryOf(header: NestedCardHeader): React.JSX.Element | null
 }
 
 /**
- * The ⋮ menu of a row: what the row does with its property, where it is edited, and the pin of its
+ * The menu of a row: what the row does with its property, where it is edited, and the pin of its
  * predicate, for a predicate other than the type where the resource of its card, or the blank node
  * of its nested card, can pin. A row for a new statement has none, and neither has a row that only
  * reads and pins nothing.
@@ -461,34 +464,77 @@ function _collapsedSummaryOf(header: NestedCardHeader): React.JSX.Element | null
  * @param cardPins The pins of the card.
  * @param pinScopes The settings a property can be pinned in.
  * @param edited The row, where it is edited.
- * @param menu The menu, which a right-click on the row opens as well.
+ * @param menu The menu, which the handle of the row opens.
  * @param actions What the menu does with the row.
- * @returns The menu, or nothing.
+ * @returns The properties of the menu, or `undefined` where the row has none.
  */
-function _rowMenuOf(predicateView: TermData | undefined, label: string, cardPins: PinnedProperties, pinScopes: readonly ScopeKey[], edited: EditedRow | undefined, menu: MenuControl, actions: RowMenuActions): React.JSX.Element | null {
+function _rowMenuOf(predicateView: TermData | undefined, label: string, cardPins: PinnedProperties, pinScopes: readonly ScopeKey[], edited: EditedRow | undefined, menu: MenuControl, actions: RowMenuActions): RowMenuProps | undefined {
 	const predicate = predicateView?.term;
 	const onPin = cardPins.onPin;
 
 	if (predicate?.termType !== 'NamedNode' || edited?.editor.isNew) {
-		return null;
+		return undefined;
 	}
 
 	const pinnable = onPin !== undefined && _isPinnable(predicate, cardPins);
 
 	// A row that only reads and pins nothing would have a menu of dimmed items only.
 	if (!edited && !pinnable) {
-		return null;
+		return undefined;
 	}
 
+	return {
+		label,
+		scope: _pinScopeOf(predicateView, cardPins, edited),
+		pinScopes,
+		onPin: pinnable ? next => onPin(predicate, next) : undefined,
+		actions,
+		control: menu
+	};
+}
+
+/**
+ * The handle of a row with a menu, which moves the row where it can be moved.
+ * @param rowMenu The menu of the row.
+ * @param reorder How the row moves, where it takes part.
+ * @returns The handle.
+ */
+function _rowHandleOf(rowMenu: RowMenuProps, reorder: RowReorder | undefined): React.JSX.Element {
+	const { label, scope, pinScopes, onPin, actions, control } = rowMenu;
+
 	return (
-		<RowMenu
+		<RowHandle
 			label={label}
-			scope={_pinScopeOf(predicateView, cardPins, edited)}
-			pinScopes={pinScopes}
-			onPin={pinnable ? next => onPin(predicate, next) : undefined}
-			actions={actions}
-			control={menu}
+			control={control}
+			scope={scope}
+			onCyclePin={onPin ? () => onPin(nextPinScopeOf(scope, pinScopes)) : undefined}
+			onRemove={actions.onRemove}
+			{...reorder?.grip}
 		/>
+	);
+}
+
+/**
+ * The × at the end of a row, which removes the property with all its values, or gives up a row for
+ * a new statement. Pressing it leaves the focus where it is.
+ * @param label The label of the property.
+ * @param isNew Whether the row is for a new statement.
+ * @param onRemove Removes the row.
+ * @returns The button.
+ */
+function _removeButtonOf(label: string, isNew: boolean, onRemove: () => void): React.JSX.Element {
+	return (
+		<button
+			type="button"
+			className="icon-button row-remove"
+			tabIndex={-1}
+			aria-label={isNew ? 'Remove new statement' : `Remove ${label}`}
+			title={isNew ? 'Remove' : 'Remove property'}
+			onMouseDown={event => event.preventDefault()}
+			onClick={onRemove}
+		>
+			<vscode-icon name="close" size={14}></vscode-icon>
+		</button>
 	);
 }
 
