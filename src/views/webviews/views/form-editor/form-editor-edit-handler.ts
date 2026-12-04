@@ -10,6 +10,7 @@ import { StyleFallback } from '@src/services/editing/local-style';
 import { SynthesisInput } from '@src/services/editing/synthesis-context';
 import { getConfig } from '@src/utilities/vscode/config';
 import { toWorkspaceEdit } from '@src/utilities/vscode/edit';
+import { ReadOnlyReason } from './form-editor-model';
 import { getFormReadOnlyReason } from './form-editor-read-only';
 import { QuadContextCache } from './quad-context-cache';
 
@@ -79,32 +80,18 @@ export class FormEditorEditHandler {
 	 * @returns The outcome of the request.
 	 */
 	async handle(request: EditRequest, handlerContext: EditHandlerContext): Promise<EditOutcome> {
-		const { document, context, quadContexts } = handlerContext;
+		const { document } = handlerContext;
 
 		if (request.baseVersion !== document.version) {
 			return _reject({ kind: 'staleVersion' }, 'The document changed before the edit was applied.');
 		}
 
-		const text = document.getText();
+		const input = this.readInput(handlerContext);
 
-		this._ensureFreshTokens(handlerContext, text);
-
-		// Decided on the parse of the text the edit is applied to, not on the diagnostics, which
-		// may still describe an earlier text.
-		const readOnly = getFormReadOnlyReason(text, context.getSyntaxErrors(text));
-
-		if (readOnly) {
-			return _reject({ kind: readOnly === 'syntaxErrors' ? 'syntaxErrors' : 'readOnly' });
+		if (typeof input === 'string') {
+			return _reject({ kind: input === 'syntaxErrors' ? 'syntaxErrors' : 'readOnly' });
 		}
 
-		const input: SynthesisInput = {
-			text,
-			tokens: context.tokens,
-			quadContexts: quadContexts ? quadContexts.get(context) : context.getQuadContexts(),
-			namespaces: context.namespaces,
-			syntax: context.syntax,
-			style: _styleFallback(document)
-		};
 		const plan = new EditSynthesizer(input).synthesize(request.operations);
 
 		if (isEditRejection(plan)) {
@@ -134,6 +121,35 @@ export class FormEditorEditHandler {
 		this._refreshTokens(handlerContext, verification.text);
 
 		return { ok: true, version: document.version };
+	}
+
+	/**
+	 * Read the document as an edit reads it, from tokens of its current text.
+	 * @param handlerContext The document and its context.
+	 * @returns The input of an edit, or why the document cannot be edited.
+	 */
+	readInput(handlerContext: EditHandlerContext): SynthesisInput | ReadOnlyReason {
+		const { document, context, quadContexts } = handlerContext;
+		const text = document.getText();
+
+		this._ensureFreshTokens(handlerContext, text);
+
+		// Decided on the parse of the text the edit is applied to, not on the diagnostics, which
+		// may still describe an earlier text.
+		const readOnly = getFormReadOnlyReason(text, context.getSyntaxErrors(text));
+
+		if (readOnly) {
+			return readOnly;
+		}
+
+		return {
+			text,
+			tokens: context.tokens,
+			quadContexts: quadContexts ? quadContexts.get(context) : context.getQuadContexts(),
+			namespaces: context.namespaces,
+			syntax: context.syntax,
+			style: _styleFallback(document)
+		};
 	}
 
 	/**

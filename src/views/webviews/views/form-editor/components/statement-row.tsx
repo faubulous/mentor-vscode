@@ -2,6 +2,7 @@ import { FocusEvent, KeyboardEvent, MouseEvent, ReactNode, useEffect, useRef, us
 import { NamedNode } from '@rdfjs/types';
 import { RDF } from '@faubulous/mentor-rdf/ontologies';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
+import { StatementValue } from '@src/services/editing/statement-value';
 import { ScopeKey } from '@src/utilities/config-scope';
 import { NamespaceData, PredicateData, TermData, TermSearchTargetType } from '../form-editor-model';
 import { MenuControl, useMenu } from '../hooks/use-menu';
@@ -25,8 +26,9 @@ import { StatementRowState } from '../state/statement-row-state';
 import { PinnedProperties, usePinnedProperties } from '../state/pinned-properties-context';
 import { getLiteralAnnotation, getPrefixedNameIn, PrefixedNameOf } from './datatype-labels';
 import { EditedRow } from './edited-row';
-import { RowGrip } from './row-grip';
-import { RowMenu, RowMenuActions } from './row-menu';
+import { RowHandle } from './row-handle';
+import { RowMenu, RowMenuActions, RowMenuProps, nextPinScopeOf } from './row-menu';
+import { RowPinBar } from './row-pin-bar';
 import { focusRowField, focusRowNeighbour } from './row-focus';
 import { PredicateField } from './predicate-field';
 import { PredicateAnnotations } from './predicate-annotations';
@@ -220,9 +222,10 @@ interface ShownValue {
  * row shows the same layout as fields that are plain at rest and draw their box on intent: the
  * predicate field, a field per literal with the label of its language tag or datatype after the
  * text, and one box of the resources as pills and the blank nodes as their nested cards, in the
- * order the document writes them, with the input of the next value after them. Its
- * ⋮ menu pins the property and removes it with all its values, as its shortcut does in the row, and
- * the grip before it moves it among the rows of its card. A header row without a value
+ * order the document writes them, with the input of the next value after them. The handle
+ * before it moves it among the rows of its card and opens its menu, which pins the property and
+ * removes it; the × at its end removes it with all its values, as its shortcut does in the row, and
+ * a bar on the edge of the card marks a pinned property. A header row without a value
  * asks for it with a link that turns into the input in place. The row is written when the focus
  * leaves it or Enter is pressed in a literal; Escape gives up what was typed. Keys pressed in the
  * rows of a blank node shown in the row are theirs. While the form shows one language, the
@@ -234,6 +237,8 @@ interface ShownValue {
 export function StatementRow({ property, editor, inferredValues = [], services, autoFocus = false, commentRequest, onTypeComment, onInsert, onInsertCancelled, header, titled = false, reorder, ...context }: StatementRowProps): React.JSX.Element {
 	const state = useRowEditorState(editor);
 	const rowRef = useRef<HTMLDivElement>(null);
+	// Where the last press of the pointer in the row started, which tells a click on the row from the end of a selection dragged out of a field.
+	const pressRef = useRef<Element | null>(null);
 	const [valueFocus, setValueFocus] = useState<{ index: number; caret?: number }>();
 	const [newValueFocus, setNewValueFocus] = useState(false);
 	const range = usePredicateRange(editor?.subject, state?.draft.predicate, property);
@@ -242,7 +247,7 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 		? { editor, state, services, defaultType, focusNewValue: () => _focusNewValueField(rowRef.current), focusValue: (index, caret) => setValueFocus({ index, caret }) }
 		: undefined;
 	const { languageFilter = LanguageFilter.ALL, pinScopes = [], namespaces } = useFormEditorContext();
-	const menu = useMenu();
+	const menu = useMenu({ contextMenuAtButton: true });
 	const cardPins = usePinnedProperties();
 	const values = _shownValues(state?.draft.values ?? property?.values.map(view => ({ kind: 'written' as const, view })) ?? [], services, languageFilter);
 	const literals = [...values.filter(entry => _kindOf(entry.view) === 'literal'), ..._missingLanguageField(edited, languageFilter)];
@@ -328,6 +333,7 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 
 	// A row of nothing but inferred values has no statement to rename or remove.
 	const written = property !== undefined && property.values.length > 0;
+	const onlyInferred = !written && !editor?.isNew && inferred.length > 0;
 	const removeProperty = edited && !edited.editor.isNew && !header && written
 		? (): void => {
 			edited.editor.removeProperty();
@@ -357,15 +363,16 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 		return _runRowCommand(command, target, { header, editor, menu, actions: menuActions, setDraftComment });
 	} : undefined);
 
-	const rowMenu = header ? null : _rowMenuOf(predicateView, label, cardPins, pinScopes, edited, menu, menuActions);
-	const pinScope = header ? undefined : _pinScopeOf(predicateView, cardPins, edited);
+	const rowMenu = header ? undefined : _rowMenuOf(predicateView, label, cardPins, pinScopes, edited, menu, menuActions);
+	const removeRow = removeProperty ?? (editor?.isNew && !header ? (): void => _revert(editor, onInsertCancelled) : undefined);
 
 	// A click on what is no field of the row puts the focus into its values.
 	const handleClick = (event: MouseEvent<HTMLElement>): void => {
 		const row = event.currentTarget;
-		const hit = event.target instanceof Element ? event.target.closest(INTERACTIVE_SELECTOR) : null;
+		const onRow = event.target instanceof Element && event.target.closest('.statement-line') === row;
 
-		if (edited && event.target instanceof Element && event.target.closest('.statement-line') === row && (!hit || hit.contains(row))) {
+		// A press that started in a field and ended on the row, as a selection dragged out of the field does, leaves the field as it is.
+		if (edited && onRow && !_isInFieldOf(event.target, row) && !_isInFieldOf(pressRef.current, row)) {
 			focusRowField(row, 'value');
 		}
 	};
@@ -388,21 +395,23 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 			tabIndex={edited ? -1 : undefined}
 			onKeyDown={edited ? handleKeyDown : undefined}
 			onBlur={edited ? handleBlur : undefined}
+			onMouseDownCapture={event => { pressRef.current = event.target as Element; }}
 			onClick={handleClick}
 			onContextMenu={rowMenu ? menu.openOnContextMenu : undefined}
 			{...(valueDrop.onDragOver ? valueDrop : commentMoving.rowDrop)}
 		>
 			{propertyComment && <CommentLine className="statement-property-comment">{propertyComment}</CommentLine>}
+			{rowMenu?.scope && <RowPinBar scope={rowMenu.scope} control={menu} />}
 			<span className="row-gutter is-start">
-				{pinScope && <vscode-icon className="row-pin" name={pinScope === 'workspace' ? 'pinned' : 'pin'} size={13} title={pinScope === 'workspace' ? 'Pinned for everyone' : 'Pinned for you'}></vscode-icon>}
-				{reorder?.grip && <RowGrip label={label} {...reorder.grip} />}
+				{rowMenu && _rowHandleOf(rowMenu, reorder)}
+				{rowMenu && <RowMenu {...rowMenu} />}
 				{header?.kind === 'type' && _chevron(header)}
 			</span>
 			<div className="statement-cells">
 				{header && !folded && _headerPredicate()}
 				{!header && (
 					<span className={`statement-predicate${_isIriLabel(predicateView, label) ? ' is-iri' : ''}`} {...getResourceTooltipAttributes(predicateView?.term)}>
-						{edited && renameProperty ? <PredicateField editor={edited.editor} state={edited.state} label={label} autoFocus={autoFocus} onPredicateTaken={() => setNewValueFocus(true)} /> : _predicateText(label, !written && inferred.length > 0)}
+						{edited && (renameProperty || onlyInferred) ? <PredicateField editor={edited.editor} state={edited.state} label={label} autoFocus={autoFocus} onPredicateTaken={() => setNewValueFocus(true)} inferred={onlyInferred} /> : _predicateText(label, onlyInferred)}
 						{wholes.length > 0 && <span className="statement-predicate-count">{wholes.length}</span>}
 						<PredicateAnnotations
 							annotations={_annotationsOf(literals, edited, namespaces)}
@@ -420,8 +429,8 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 				</span>
 				{error && <RowError message={error} onDismiss={state?.rejection ? () => editor?.dismissRejection() : undefined} />}
 			</div>
-			<span className="row-gutter is-end statement-actions">
-				{rowMenu}
+			<span className="row-gutter is-end">
+				{removeRow && _removeButtonOf(label, editor?.isNew === true, removeRow)}
 			</span>
 		</div>
 	);
@@ -450,7 +459,7 @@ function _collapsedSummaryOf(header: NestedCardHeader): React.JSX.Element | null
 }
 
 /**
- * The ⋮ menu of a row: what the row does with its property, where it is edited, and the pin of its
+ * The menu of a row: what the row does with its property, where it is edited, and the pin of its
  * predicate, for a predicate other than the type where the resource of its card, or the blank node
  * of its nested card, can pin. A row for a new statement has none, and neither has a row that only
  * reads and pins nothing.
@@ -459,34 +468,77 @@ function _collapsedSummaryOf(header: NestedCardHeader): React.JSX.Element | null
  * @param cardPins The pins of the card.
  * @param pinScopes The settings a property can be pinned in.
  * @param edited The row, where it is edited.
- * @param menu The menu, which a right-click on the row opens as well.
+ * @param menu The menu, which the handle of the row opens.
  * @param actions What the menu does with the row.
- * @returns The menu, or nothing.
+ * @returns The properties of the menu, or `undefined` where the row has none.
  */
-function _rowMenuOf(predicateView: TermData | undefined, label: string, cardPins: PinnedProperties, pinScopes: readonly ScopeKey[], edited: EditedRow | undefined, menu: MenuControl, actions: RowMenuActions): React.JSX.Element | null {
+function _rowMenuOf(predicateView: TermData | undefined, label: string, cardPins: PinnedProperties, pinScopes: readonly ScopeKey[], edited: EditedRow | undefined, menu: MenuControl, actions: RowMenuActions): RowMenuProps | undefined {
 	const predicate = predicateView?.term;
 	const onPin = cardPins.onPin;
 
 	if (predicate?.termType !== 'NamedNode' || edited?.editor.isNew) {
-		return null;
+		return undefined;
 	}
 
 	const pinnable = onPin !== undefined && _isPinnable(predicate, cardPins);
 
 	// A row that only reads and pins nothing would have a menu of dimmed items only.
 	if (!edited && !pinnable) {
-		return null;
+		return undefined;
 	}
 
+	return {
+		label,
+		scope: _pinScopeOf(predicateView, cardPins, edited),
+		pinScopes,
+		onPin: pinnable ? next => onPin(predicate, next) : undefined,
+		actions,
+		control: menu
+	};
+}
+
+/**
+ * The handle of a row with a menu, which moves the row where it can be moved.
+ * @param rowMenu The menu of the row.
+ * @param reorder How the row moves, where it takes part.
+ * @returns The handle.
+ */
+function _rowHandleOf(rowMenu: RowMenuProps, reorder: RowReorder | undefined): React.JSX.Element {
+	const { label, scope, pinScopes, onPin, actions, control } = rowMenu;
+
 	return (
-		<RowMenu
+		<RowHandle
 			label={label}
-			scope={_pinScopeOf(predicateView, cardPins, edited)}
-			pinScopes={pinScopes}
-			onPin={pinnable ? next => onPin(predicate, next) : undefined}
-			actions={actions}
-			control={menu}
+			control={control}
+			scope={scope}
+			onCyclePin={onPin ? () => onPin(nextPinScopeOf(scope, pinScopes)) : undefined}
+			onRemove={actions.onRemove}
+			{...reorder?.grip}
 		/>
+	);
+}
+
+/**
+ * The × at the end of a row, which removes the property with all its values, or gives up a row for
+ * a new statement. Pressing it leaves the focus where it is.
+ * @param label The label of the property.
+ * @param isNew Whether the row is for a new statement.
+ * @param onRemove Removes the row.
+ * @returns The button.
+ */
+function _removeButtonOf(label: string, isNew: boolean, onRemove: () => void): React.JSX.Element {
+	return (
+		<button
+			type="button"
+			className="icon-button row-remove"
+			tabIndex={-1}
+			aria-label={isNew ? 'Remove new statement' : `Remove ${label}`}
+			title={isNew ? 'Remove' : 'Remove property'}
+			onMouseDown={event => event.preventDefault()}
+			onClick={onRemove}
+		>
+			<vscode-icon name="close" size={14}></vscode-icon>
+		</button>
 	);
 }
 
@@ -684,6 +736,19 @@ function _isIriLabel(predicateView: TermData | undefined, label: string): boolea
 }
 
 /**
+ * Indicate whether an element is in a field or another element of a row that takes its own presses,
+ * rather than in the row itself or around it.
+ * @param element The element.
+ * @param row The row.
+ * @returns `true` when the closest element that takes presses is inside the row.
+ */
+function _isInFieldOf(element: EventTarget | null, row: Element): boolean {
+	const hit = element instanceof Element ? element.closest(INTERACTIVE_SELECTOR) : null;
+
+	return hit !== null && !hit.contains(row);
+}
+
+/**
  * Indicate whether an event comes from the fields of a row itself rather than from the rows of a
  * blank node shown in it.
  * @param event The event.
@@ -784,7 +849,7 @@ function _resourceBox(edited: EditedRow, resources: readonly ShownValue[], optio
 	const entries = [...resources, ...wholes].sort((first, second) => first.index - second.index);
 	const blocks = new Map(wholes.map(entry => [entry.index, entry]));
 	const isType = header !== undefined;
-	const { editor, state, defaultType } = edited;
+	const { editor, state, defaultType, services } = edited;
 	const awaitsPredicate = editor.isNew && state.draft.predicate === undefined;
 	const targetAt = (at: number): ValueInputTarget | undefined => _pendingTargetAt(entries, at, state.pendingTarget);
 	const editing = entries.findIndex(entry => state.pendingTarget?.kind === 'replace' && entry.index === state.pendingTarget.index);
@@ -811,7 +876,9 @@ function _resourceBox(edited: EditedRow, resources: readonly ShownValue[], optio
 				onPick={(option, at) => editor.pickValue(option, targetAt(at))}
 				onCreate={() => editor.commitPending()}
 				onRemove={indexes => editor.removeValues(indexes)}
-				onMove={(from, to) => editor.moveValue(from, to)}
+				onMove={(from, to) => editor.moveValues(from, to)}
+				onCopy={services.clipboard ? positions => services.clipboard?.copy(_copiedValuesOf(editor, entries, inferred, positions), editor.version) : undefined}
+				onPaste={services.clipboard ? (text, at) => void _pasteValues(edited, text, targetAt(at)) : undefined}
 				onStartNode={!header && defaultType.type === 'resource' ? at => editor.addNode(targetAt(at)?.index) : undefined}
 				editing={editing >= 0 ? editing : undefined}
 				onEdit={position => _editInPlace(edited, entries[position])}
@@ -821,6 +888,22 @@ function _resourceBox(edited: EditedRow, resources: readonly ShownValue[], optio
 			/>
 		</span>
 	);
+}
+
+/**
+ * The values of the box of a row put on the clipboard: those the row edits as its editor copies
+ * them, and those the reasoner infers, which follow them, as their terms.
+ * @param editor The editor of the row.
+ * @param entries The values the box edits, in order.
+ * @param inferred The values inferred, after them.
+ * @param positions The places of the values among the values of the box, in order.
+ * @returns The values to copy, in order.
+ */
+function _copiedValuesOf(editor: StatementRowEditor, entries: readonly ShownValue[], inferred: readonly TermData[], positions: readonly number[]): StatementValue[] {
+	const edited = positions.filter(position => position < entries.length).map(position => entries[position].index);
+	const inferredValues = positions.filter(position => position >= entries.length).map((position): StatementValue => ({ kind: 'term', term: inferred[position - entries.length].term }));
+
+	return [...editor.copiedValuesOf(edited), ...inferredValues];
 }
 
 /**
@@ -838,6 +921,23 @@ function _inputPending(edited: EditedRow, text: string, caret: number, target: V
 		edited.focusValue(edited.editor.startLiteral(text, getDefaultAnnotation(edited.defaultType)), caret);
 	} else {
 		edited.editor.inputPending(text, target);
+	}
+}
+
+/**
+ * Add the values pasted text states where the caret stands, or take the text as typed into the
+ * input where it states none, as plain words do.
+ * @param edited The row.
+ * @param text The text.
+ * @param target Where the values go.
+ */
+async function _pasteValues(edited: EditedRow, text: string, target: ValueInputTarget | undefined): Promise<void> {
+	const values = await edited.services.clipboard?.readPasted(text);
+
+	if (values) {
+		edited.editor.pasteValues(values, target?.index);
+	} else {
+		_inputPending(edited, text, text.length, target);
 	}
 }
 

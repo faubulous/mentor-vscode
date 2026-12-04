@@ -1,4 +1,5 @@
 import { FocusEvent, useState } from 'react';
+import { StatementValue } from '@src/services/editing/statement-value';
 import { TermData } from '../form-editor-model';
 import { ListItemValue, RowValue } from '../state/row-value';
 import { EditedRow } from './edited-row';
@@ -95,6 +96,18 @@ export function ListValueField({ value, view, index, edited, ...context }: ListV
 		}
 	};
 
+	// Pasted IRIs and literals go in as items where the caret stands; text that states anything else goes into the input.
+	const pasteItems = async (text: string, at: number): Promise<void> => {
+		const values = await services.clipboard?.readPasted(text);
+		const pasted = values?.flatMap(value => value.kind === 'term' && value.term.termType !== 'BlankNode' ? [value.term] : []);
+
+		if (values && pasted && pasted.length === values.length) {
+			write([...items.slice(0, at), ...pasted.map((term): ListItemValue => ({ kind: 'term', term })), ...items.slice(at)]);
+		} else {
+			setPendingText(text);
+		}
+	};
+
 	return (
 		<span className="list-value-field" onBlur={leave}>
 			<ResourceValues
@@ -114,6 +127,8 @@ export function ListValueField({ value, view, index, edited, ...context }: ListV
 				onEdit={edit}
 				onCancelEdit={endEdit}
 				onMove={(from, to) => write(_movedItems(items, from, to))}
+				onCopy={services.clipboard ? positions => services.clipboard?.copy(_copiedItemsOf(items, positions), editor.version) : undefined}
+				onPaste={services.clipboard ? (text, at) => void pasteItems(text, at) : undefined}
 				renderBlock={(item, position) => item.nested && (
 					<NestedResourceCard
 						nested={item.nested}
@@ -121,8 +136,8 @@ export function ListValueField({ value, view, index, edited, ...context }: ListV
 						depth={context.depth + 1}
 						visited={context.visited}
 						actions={{
-							onMoveUp: position > 0 ? () => write(_movedItems(items, position, position - 1)) : undefined,
-							onMoveDown: position < items.length - 1 ? () => write(_movedItems(items, position, position + 1)) : undefined,
+							onMoveUp: position > 0 ? () => write(_movedItems(items, [position], position - 1)) : undefined,
+							onMoveDown: position < items.length - 1 ? () => write(_movedItems(items, [position], position + 1)) : undefined,
 							onRemove: () => write(without([position]))
 						}}
 					/>
@@ -157,18 +172,37 @@ export function canEditListItems(view: TermData): boolean {
 }
 
 /**
- * The items with one moved to another place.
+ * The items with some moved together to another place.
  * @param items The items.
- * @param from The index of the item.
- * @param to The index the item has afterwards.
+ * @param from The indexes of the items, in order.
+ * @param to The index the first of them has afterwards.
  * @returns The items in their new order.
  */
-function _movedItems(items: readonly ListItemValue[], from: number, to: number): ListItemValue[] {
-	const moved = items.filter((_, position) => position !== from);
+function _movedItems(items: readonly ListItemValue[], from: readonly number[], to: number): ListItemValue[] {
+	const moved = items.filter((_, position) => !from.includes(position));
 
-	moved.splice(to, 0, items[from]);
+	moved.splice(to, 0, ...from.map(position => items[position]));
 
 	return moved;
+}
+
+/**
+ * Some items as the clipboard takes them: an item the document writes as a copy of it, and a new
+ * one as its term.
+ * @param items The items.
+ * @param positions The places of the items, in order.
+ * @returns The values.
+ */
+function _copiedItemsOf(items: readonly ListItemValue[], positions: readonly number[]): StatementValue[] {
+	return positions.flatMap((position): StatementValue[] => {
+		const item = items[position];
+
+		if (item?.kind === 'written') {
+			return item.view.anchor !== undefined ? [{ kind: 'copy', anchor: item.view.anchor }] : [];
+		}
+
+		return item ? [{ kind: 'term', term: item.term }] : [];
+	});
 }
 
 /**

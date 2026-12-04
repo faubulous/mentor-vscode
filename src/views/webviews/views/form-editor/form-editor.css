@@ -735,9 +735,44 @@ body {
 	outline-offset: 1px;
 }
 
+/*
+ * Selected text takes the selection colour of the editor, as a selected pill does, in place of the
+ * colour of the system. The inputs of the VS Code elements take it as well, as the selection
+ * colour is inherited into their shadow trees.
+ */
+.form-editor ::selection {
+	background-color: var(--vscode-editor-selectionBackground);
+}
+
 /* A selected pill takes the background of selected text, as in a text input. */
 .resource-values .is-selected > .value-pill {
 	background: var(--vscode-editor-selectionBackground);
+}
+
+/*
+ * Selected pills show as one band, as selected text does: square, running over the gap to the
+ * selected pill after them on their line, and over the gap to the caret where the caret stands
+ * beside them, half a gap between two values. A pill reaches over a gap itself, by a padding that
+ * its margin takes back, so it meets the pill or the caret beyond edge to edge and nothing else
+ * moves.
+ */
+.resource-values .is-selected > .value-pill {
+	max-width: calc(min(100%, 260px) + var(--selection-reach-start, 0px) + var(--selection-reach-end, 0px));
+	margin-inline: calc(-1 * var(--selection-reach-start, 0px)) calc(-1 * var(--selection-reach-end, 0px));
+	padding-inline: calc(var(--chip-pad-start) + var(--selection-reach-start, 0px)) calc(var(--chip-pad-end) + var(--selection-reach-end, 0px));
+	border-radius: 0;
+}
+
+.resource-values :is(.is-selection-joins-next, .is-selection-reaches-caret-after) > .value-pill {
+	--selection-reach-end: var(--chip-gap);
+}
+
+.resource-values.is-input-inside > .is-selection-reaches-caret-after > .value-pill {
+	--selection-reach-end: calc(var(--chip-gap) / 2);
+}
+
+.resource-values .is-selection-reaches-caret-before > .value-pill {
+	--selection-reach-start: calc(var(--chip-gap) / 2);
 }
 
 /* A pill that can be dragged holds the focus while it is pressed, which shows no outline. */
@@ -750,22 +785,18 @@ body {
 	order: var(--input-order, 0);
 }
 
-/* The inferred values stand after the values, before the input at their end. */
-.resource-values > .value-pill.is-inferred {
-	order: var(--inferred-order, 0);
-}
-
 .resource-values.is-input-inside > .combobox,
 .resource-values.is-input-inside > .combobox:focus-within {
 	flex: 0 0 auto;
 	min-width: 0;
 	/*
-	 * The caret of the empty input stands at its start, with just the room it is drawn in, which the
-	 * input gives back after it: the pill after the caret is a gap away, as the caret is after a pill.
+	 * The caret of the empty input stands at its start, in the middle of the gap between two values,
+	 * with just the room it is drawn in. The input gives that room back, and the gap the box puts
+	 * after it, so the values stand where they stood without it and only typed text moves them.
 	 */
 	--caret-room: 6px;
 	width: calc(var(--input-chars, 0) * 1ch + var(--caret-room));
-	margin-right: calc(-1 * var(--caret-room));
+	margin-inline: calc(var(--chip-gap) / -2) calc(-1 * (var(--caret-room) + var(--chip-gap) / 2));
 }
 
 /* Before the card of a node, with nothing before it on its line, the input takes the line before the card, as the card keeps a line of its own. */
@@ -773,7 +804,7 @@ body {
 .resource-values.is-input-before-block > .combobox:focus-within {
 	flex: 0 0 100%;
 	width: auto;
-	margin-right: 0;
+	margin-inline: 0;
 }
 
 /* After the card of a node the input of the next item or value would take a line of its own: it shows only while it has the focus itself. */
@@ -923,10 +954,8 @@ body {
 }
 
 /*
- * A row: the gutter of its grip and its cells, which end a gap before the room of the card. The
- * gutter keeps its width whether its buttons show or not, so nothing moves when they appear. A row
- * shows no menu button, so no room is kept for one: the place its menu opens under lies over the
- * right end of the row.
+ * A row: the gutter of its handle, its cells, and the gutter of its × at the end. The gutters keep
+ * their width whether their buttons show or not, so nothing moves when they appear.
  */
 /* A row, and the Add property row that ends a card in the same layout. */
 .statement-line,
@@ -939,7 +968,6 @@ body {
 	display: flex;
 	gap: var(--gutter-gap);
 	min-width: 0;
-	padding-right: var(--gutter-gap);
 }
 
 /*
@@ -954,25 +982,6 @@ body {
 	inset: auto 0 0;
 	border-bottom: 1px var(--row-line-style) var(--row-line-color);
 	pointer-events: none;
-}
-
-.statement-line > .row-gutter.is-end {
-	position: absolute;
-	top: 0;
-	right: 0;
-	width: 0;
-	padding: 0;
-}
-
-.statement-line > .row-gutter.is-end > .row-menu {
-	position: absolute;
-	right: 0;
-	width: 0;
-}
-
-/* The header of a box keeps the room of the ⋮ button of the box, which stands over its right end. */
-.statement-line.is-card-header {
-	padding-right: calc(var(--gutter) + var(--gutter-gap));
 }
 
 .row-gutter {
@@ -1545,30 +1554,35 @@ body {
 }
 
 /*
- * The grip of a row fills the gutter on its left from the top of the row down to its line, its
- * icon in the middle of the row, or on the first line of the box a row starts with: hidden until
- * the pointer or the focus is in the row. While the pointer is on it, its icon and the line of its
- * row are drawn in the highlight of the line, the line solid, so it shows which row it moves; the
- * grip takes no tint of its own. A line along the top or the bottom of
- * the cells of a row marks where the dragged row drops, over the rows next to it, which would
- * otherwise cover the half of it that reaches into them.
+ * The handle of a row fills the gutter on its left from the top of the row down to its line, its
+ * icon on the first line of the values, or of the box a row starts with, as the predicate is. It
+ * and the × at the end of the row fade in while the pointer or the focus is in the row, and the
+ * handle while its menu is open. While the pointer is on the handle, its icon brightens to the colour
+ * of the text and the line of its row is drawn solid in the highlight of the line, so it shows which
+ * row it moves; the handle takes no tint of its own. A line along the top or the bottom of the cells of a row marks
+ * where the dragged row drops, over the rows next to it, which would otherwise cover the half of it
+ * that reaches into them.
  */
 .row-gutter > .row-grip {
 	position: absolute;
 	top: 0;
 	bottom: 1px;
+	align-items: flex-start;
 	width: var(--gutter);
 	height: auto;
+	padding-top: calc(var(--grip-line-top, var(--row-pad)) + (var(--line-box) - var(--grip-icon-size)) / 2);
 	color: var(--form-muted);
-	visibility: hidden;
 	cursor: grab;
-	transition: visibility 0s;
 }
 
-/* The icon of the grip of a row a box starts with stands on the first line of the box, as the predicate does. */
-.statement-line.is-nested-row > .row-gutter > .row-grip {
-	align-items: flex-start;
-	padding-top: calc(var(--grip-line-top) + (var(--line-box) - var(--grip-icon-size)) / 2);
+.row-gutter > .row-grip:not([draggable="true"]) {
+	cursor: pointer;
+}
+
+.row-gutter > :is(.row-grip, .row-remove) {
+	opacity: 0;
+	visibility: hidden;
+	transition: opacity 120ms, visibility 0s 120ms;
 }
 
 .statement-list > .statement-line:has(> .row-gutter > .row-grip:hover) {
@@ -1580,19 +1594,22 @@ body {
  * The controls of a row show after the pointer dwells on the row a moment, and at once on focus;
  * a row whose nested card has the pointer or the focus leaves them to the rows of that card.
  */
-.statement-line:hover:not(:has(.resource-card.is-nested:hover)) > .row-gutter > .row-grip {
+.statement-line:hover:not(:has(.resource-card.is-nested:hover)) > .row-gutter > :is(.row-grip, .row-remove) {
+	opacity: 1;
 	visibility: visible;
 	transition-delay: var(--control-dwell);
 }
 
-.statement-line:focus-within:not(:has(.resource-card.is-nested:focus-within)) > .row-gutter > .row-grip {
+.statement-line:focus-within:not(:has(.resource-card.is-nested:focus-within)) > .row-gutter > :is(.row-grip, .row-remove),
+.row-gutter > .row-grip[aria-expanded="true"] {
+	opacity: 1;
 	visibility: visible;
 	transition-delay: 0s;
 }
 
 .icon-button.row-grip:hover {
 	background: transparent;
-	color: var(--form-row-border-highlight);
+	color: var(--vscode-foreground);
 }
 
 /* The icon of a grip takes the colour of the grip, not the icon colour of the theme it sets itself. */
@@ -1634,60 +1651,73 @@ body {
 }
 
 /*
- * The pin of a pinned property, in the gutter at the start of its row: at rest the gutter shows
- * the pin, and in a row that can be moved the grip takes its place while the pointer or the focus
- * is in the row, as the grip shows. Both share one place on the first line of the row.
+ * The × at the end of a row, in the gutter on its right, on the first line of the values as the
+ * handle is: muted, and in the colour of the text while the pointer is on it.
  */
-.row-gutter:has(> .row-pin) {
-	display: grid;
-	align-content: start;
-	align-items: start;
-	justify-items: center;
-}
-
-.row-gutter > .row-pin {
-	grid-area: 1 / 1;
-	display: flex;
-	align-items: center;
+.row-remove {
+	flex: none;
+	width: var(--gutter);
 	height: var(--line-box);
 	color: var(--vscode-descriptionForeground);
-	transition: visibility 0s;
 }
 
-.row-gutter:has(> .row-pin) > .row-grip {
-	grid-area: 1 / 1;
+.icon-button.row-remove:hover {
+	background: var(--vscode-toolbar-hoverBackground);
+	color: var(--vscode-foreground);
 }
 
-.statement-line:hover:not(:has(.resource-card.is-nested:hover)) > .row-gutter:has(> .row-grip) > .row-pin {
-	visibility: hidden;
-	transition-delay: var(--control-dwell);
-}
-
-.statement-line:focus-within:not(:has(.resource-card.is-nested:focus-within)) > .row-gutter:has(> .row-grip) > .row-pin {
-	visibility: hidden;
-	transition-delay: 0s;
+.row-remove > vscode-icon {
+	color: inherit;
 }
 
 /*
- * The ⋮ menu of a row opens by a right-click on the row or the key of the menu, under the place of
- * its button in the gutter on the right, at the right edge of the row. The button itself is never
- * shown: only cards and nested cards show theirs.
+ * The bar of a pinned property, on the inner edge of the card, in the room the card keeps at its
+ * side, along the whole row with its line, so the bars of pinned rows next to each other join:
+ * solid where the property is pinned for everyone, dotted where it is pinned for you. The whole
+ * room takes the click; the bar is drawn at its outer edge, and brightens under the pointer.
  */
-.row-menu {
-	position: relative;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	width: var(--gutter);
-	height: var(--line-box);
+.statement-line > .row-pin-bar {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: calc(-1 * var(--card-pad-x));
+	width: var(--card-pad-x);
+	cursor: pointer;
 }
 
-.row-menu > .icon-button {
+.statement-line > .row-pin-bar::before {
+	content: '';
 	position: absolute;
-	inset: 0;
-	width: 100%;
-	height: 100%;
-	visibility: hidden;
+	inset: 0 auto 0 0;
+	width: 2px;
+	background: var(--vscode-descriptionForeground);
+}
+
+.statement-line > .row-pin-bar.is-user::before {
+	background: repeating-linear-gradient(to bottom, var(--vscode-descriptionForeground) 0 3px, transparent 3px 6px);
+}
+
+.statement-line > .row-pin-bar:hover::before {
+	filter: brightness(1.45);
+}
+
+/*
+ * The menu of a row opens under the icon of its handle, aligned with the start of the gutter, or
+ * above it where there is no room below.
+ */
+.statement-line > .row-gutter.is-start {
+	anchor-scope: --row-handle;
+}
+
+.row-handle > vscode-icon {
+	anchor-name: --row-handle;
+}
+
+.statement-line > .row-gutter.is-start > .form-menu {
+	position-anchor: --row-handle;
+	top: calc(anchor(bottom) + (var(--line-box) - var(--grip-icon-size)) / 2);
+	right: auto;
+	left: calc(anchor(left) - (var(--gutter) - var(--grip-icon-size)) / 2);
 }
 
 /*
@@ -2106,9 +2136,15 @@ body {
 	color: var(--form-muted);
 }
 
-/* The annotation: the language or datatype of the literal, muted and small, which opens its picker. */
+/*
+ * The annotation: the language or datatype of the literal, muted and small, which opens its picker.
+ * It stands at the bottom right of its field, as far in from the end of the field as from its
+ * bottom, which centres it on a field of one line.
+ */
 .literal-field-annotation {
 	--annotation-pad: 4px;
+	--annotation-height: 16px;
+	--annotation-end: calc((var(--row-min-h) - var(--annotation-height)) / 2 - var(--form-field-text-inset));
 	position: relative;
 	z-index: 2;
 	display: inline-block;
@@ -2121,7 +2157,7 @@ body {
 	font-family: inherit;
 	font-size: 11px;
 	font-weight: normal;
-	line-height: 16px;
+	line-height: var(--annotation-height);
 	white-space: nowrap;
 	cursor: pointer;
 }
@@ -2135,7 +2171,7 @@ body {
 
 /* An annotation that just appeared ignores the pointer for a moment, looking the same, so a click meant for the text does not land on it. */
 .literal-field-annotation.is-guarded,
-.combobox-suffix > .literal-field-annotation.is-guarded {
+:is(.combobox-suffix, .resource-values-end) > .literal-field-annotation.is-guarded {
 	pointer-events: none;
 }
 
@@ -2163,16 +2199,19 @@ body {
 }
 
 /*
- * With the focus, the annotation stands at the bottom right of the field: at the end of the last
- * line of the text where the line leaves room for it, else on a line of its own under the text,
- * which the field grows by. Its text ends a little in from the end of the field. It stays there
- * while the focus is in its picker, which the top layer holds apart from the field.
+ * The annotation stands at the bottom right of the field: at the end of the last line of the text
+ * where the line leaves room for it, else on a line of its own under the text, which the field
+ * grows by. With the focus it anchors its picker, and it stays there while the focus is in the
+ * picker, which the top layer holds apart from the field.
  */
+.literal-field .literal-field-annotation {
+	float: right;
+	margin-top: calc((var(--literal-text-line) - var(--annotation-height)) / 2);
+	margin-inline: 8px var(--annotation-end);
+}
+
 .literal-field.is-focused .literal-field-annotation {
 	anchor-name: --literal-field-annotation;
-	float: right;
-	margin-top: calc((var(--literal-text-line) - 16px) / 2);
-	margin-inline: 8px 0;
 }
 
 /*
@@ -2322,18 +2361,22 @@ body {
 }
 
 /* A pill stands in a wrapper of its own height, so the box centres it with an even space around it, and gives way like the pill does. */
-.resource-values > [data-value-index] {
+.resource-values > :is([data-value-index], [data-inferred-index]) {
 	display: flex;
 	min-width: 0;
 }
 
 /*
- * A pill that can be moved is dragged by the pointer; while one is dragged, an accent bar in the gap
- * before a pill, or after the last one, shows where it is dropped.
+ * A pill takes the caret as text does, so the pointer is the text cursor over it; over the
+ * selection, which is dragged as selected text is, it is the arrow. While pills are dragged, an
+ * accent bar in the gap before a pill, or after the last one, shows where they are dropped.
  */
-.resource-values > [draggable="true"] {
+.resource-values > :is([data-value-index], [data-list-item-index], [data-inferred-index]):not(.resource-values-block) {
 	position: relative;
-	cursor: grab;
+}
+
+.resource-values > [draggable="true"] {
+	cursor: default;
 }
 
 .resource-values > .is-drop-before::before,
@@ -2354,6 +2397,11 @@ body {
 
 .resource-values > .is-drop-after::after {
 	right: calc(var(--chip-gap) / -2 - 1px);
+}
+
+/* The pills being dragged stay faded where they are until they are dropped. */
+.resource-values > .is-dragged {
+	opacity: 0.5;
 }
 
 /*
@@ -2377,9 +2425,23 @@ body {
  * wraps an empty input onto a line of its own; a box without pills shows its input in full, as a
  * row for a new statement does.
  */
-.resource-values:has([data-value-index]):not(:focus-within) > .combobox {
+/*
+ * While the input stands among the values with the focus, the type of its text or the kind of the
+ * values stands at the end of the box in the room the input keeps there at rest, so the values stay
+ * where they stood.
+ */
+.resource-values:has([data-value-index]):not(:focus-within) > .combobox,
+.resource-values > .resource-values-end {
 	flex: 1 1 60px;
 	min-width: 60px;
+}
+
+.resource-values > .resource-values-end {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	min-height: var(--line-box);
+	pointer-events: none;
 }
 
 /* A blank node or a list of an edited statement, whole, with the button that removes it. */
@@ -2442,17 +2504,28 @@ body {
 	padding-inline-start: 0;
 }
 
-.combobox-suffix > .literal-field-annotation,
-.combobox .literal-annotation-picker {
+:is(.combobox-suffix, .resource-values-end) > .literal-field-annotation,
+:is(.combobox, .resource-values-end) .literal-annotation-picker {
 	pointer-events: auto;
 }
 
 /* The annotation picker of the type of a new value opens under its annotation and ends where it ends, as the picker of a literal does. */
-.combobox-suffix > .literal-field-annotation {
+:is(.combobox-suffix, .resource-values-end) > .literal-field-annotation {
 	anchor-name: --combobox-annotation;
+	margin-inline-end: var(--annotation-end);
 }
 
-.combobox .literal-annotation-picker {
+/*
+ * The kind of the values of a box of resources while its input has the focus, after the text of the
+ * input at the end of the line, or at the end of the box, as the annotation of a literal is, where
+ * the type of the text typed into the input takes its place. It only shows: a press on it is a press
+ * on the input, or on the box.
+ */
+:is(.combobox-suffix, .resource-values-end) > .resource-values-type {
+	pointer-events: none;
+}
+
+:is(.combobox, .resource-values-end) .literal-annotation-picker {
 	position-anchor: --combobox-annotation;
 	left: auto;
 	right: anchor(right);
@@ -2536,7 +2609,9 @@ body {
 	color: inherit;
 }
 
-.combobox-status {
+/* What a list of options or a box of values tells screen readers is read out, not shown. */
+.combobox-status,
+.resource-values-status {
 	position: absolute;
 	width: 1px;
 	height: 1px;
@@ -2734,7 +2809,7 @@ body {
  * where there is no room below; a right-click places it at the pointer. Its items name their keys on
  * the right; an item that cannot be chosen is dimmed.
  */
-:is(.resource-card-menu, .nested-card-menu, .row-menu, .comment-menu) {
+:is(.resource-card-menu, .nested-card-menu, .comment-menu) {
 	anchor-name: --menu-button;
 	anchor-scope: --menu-button;
 }
@@ -2809,6 +2884,11 @@ body {
 
 .form-menu-item:disabled > .form-menu-key {
 	color: inherit;
+}
+
+/* The current choice of a choice, such as the pin of a property, is drawn in the accent, unless the highlight of the focus is under it. */
+.form-menu-item.is-checked:not(:focus) > .form-menu-label {
+	color: var(--vscode-focusBorder);
 }
 
 /*
@@ -2975,6 +3055,7 @@ body {
 
 .statement-property-comment {
 	flex: 0 0 100%;
+	padding-right: calc(var(--gutter) + var(--gutter-gap));
 }
 
 .statement-property-comment,
@@ -2984,7 +3065,7 @@ body {
 
 /* A comment at the end of a card ends where the cells of the rows end. */
 .statement-end-comment {
-	padding-right: var(--gutter-gap);
+	padding-right: calc(var(--gutter) + var(--gutter-gap));
 }
 
 /* The line that marks where a dragged row drops runs above the comment of the row. */

@@ -352,7 +352,8 @@ function _gripOf(list: HTMLElement | null, predicate: string): HTMLElement | nul
 
 /**
  * Give a grip the focus. A grip is hidden until its row is pointed at or holds the focus, and a
- * hidden element takes no focus, so it shows while it takes the focus, which then keeps it shown.
+ * hidden element takes no focus, so it shows at once, without the delay of its fade, while it takes
+ * the focus, which then keeps it shown.
  * @param grip The grip, if the row shows one.
  */
 function _focusGrip(grip: HTMLElement | null | undefined): void {
@@ -360,7 +361,9 @@ function _focusGrip(grip: HTMLElement | null | undefined): void {
 		return;
 	}
 
+	grip.style.transition = 'none';
 	grip.style.visibility = 'visible';
 	grip.focus();
 	grip.style.removeProperty('visibility');
+	grip.style.removeProperty('transition');
 }

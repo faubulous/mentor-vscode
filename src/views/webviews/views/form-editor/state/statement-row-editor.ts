@@ -520,8 +520,38 @@ export class StatementRowEditor implements EditWriter {
 	 * @param to The index the value has afterwards.
 	 */
 	moveValue(from: number, to: number): void {
-		this._update(this._state.withValueMoved(from, to));
+		this.moveValues([from], to);
+	}
+
+	/**
+	 * Move values to another place among the values, together in their order, and write the new
+	 * order, as dropping a dragged selection of pills does.
+	 * @param from The indexes of the values.
+	 * @param to The index the first of them has afterwards.
+	 */
+	moveValues(from: readonly number[], to: number): void {
+		this._update(this._state.withValuesMoved(from, to));
 		this._requestValues();
+	}
+
+	/**
+	 * Add values read from pasted text where the caret stands and write them, as pasting into a box
+	 * of values does: terms as they are, nodes and lists with all they hold.
+	 * @param values The values, in order.
+	 * @param at The index the first value has among the values; after them when absent.
+	 */
+	pasteValues(values: readonly StatementValue[], at: number = this._state.draft.values.length): void {
+		this._update(this._state.withDraft(this._state.draft.withValuesPasted(values, at)));
+		this._requestValues();
+	}
+
+	/**
+	 * Some of the values as the clipboard takes them, as copying a selection of values does.
+	 * @param indexes The indexes of the values, in order.
+	 * @returns The values.
+	 */
+	copiedValuesOf(indexes: readonly number[]): StatementValue[] {
+		return this._state.draft.toCopiedValues(indexes);
 	}
 
 	/**

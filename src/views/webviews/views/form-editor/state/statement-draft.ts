@@ -121,6 +121,26 @@ export class StatementDraft {
 	}
 
 	/**
+	 * Add values read from pasted text before the value at a place, or after the others: terms as
+	 * they are, nodes and lists as new blank nodes written with all they hold.
+	 * @param pasted The values, in order.
+	 * @param at The index the first value has afterwards; after the others when it is past them.
+	 * @returns The draft with the values.
+	 */
+	withValuesPasted(pasted: readonly StatementValue[], at: number): StatementDraft {
+		const index = Math.max(0, Math.min(at, this.values.length));
+		const added = pasted.flatMap((value): RowValue[] => {
+			if (value.kind === 'term') {
+				return [{ kind: 'term', term: value.term }];
+			}
+
+			return value.kind === 'node' || value.kind === 'list' ? [{ kind: 'term', term: RdfDataFactory.blankNode(), node: { pasted: value } }] : [];
+		});
+
+		return new StatementDraft(this.predicate, [...this.values.slice(0, index), ...added, ...this.values.slice(index)]);
+	}
+
+	/**
 	 * Add a value at a place among the others.
 	 * @param value The value.
 	 * @param at The index the value has afterwards, kept within the values.
@@ -207,17 +227,27 @@ export class StatementDraft {
 	 * @returns The draft with the value moved, the draft itself where it stays where it is.
 	 */
 	withValueMoved(from: number, to: number): StatementDraft {
-		const value = this.values[from];
+		return this.withValuesMoved([from], to);
+	}
 
-		if (!value || from === to || to < 0 || to >= this.values.length) {
+	/**
+	 * Move values to another place among the values, together in their order, which changes the
+	 * order of the values only.
+	 * @param from The indexes of the values.
+	 * @param to The index the first of them has afterwards.
+	 * @returns The draft with the values moved, the draft itself where they stay where they are.
+	 */
+	withValuesMoved(from: readonly number[], to: number): StatementDraft {
+		const moved = [...new Set(from)].sort((first, second) => first - second);
+		const rest = this.values.filter((_, position) => !moved.includes(position));
+
+		if (moved.length === 0 || moved.some(index => !this.values[index]) || to < 0 || to > rest.length) {
 			return this;
 		}
 
-		const values = this.values.filter((_, position) => position !== from);
+		rest.splice(to, 0, ...moved.map(index => this.values[index]));
 
-		values.splice(to, 0, value);
-
-		return new StatementDraft(this.predicate, values);
+		return rest.every((value, position) => value === this.values[position]) ? this : new StatementDraft(this.predicate, rest);
 	}
 
 	/**
@@ -385,36 +415,70 @@ export class StatementDraft {
 	 * @throws {Error} If a written value has no anchor, which a row that can be edited never has.
 	 */
 	toStatementValues(): StatementValue[] {
-		return this._writtenValues.map((value): StatementValue => {
-			if (value.kind === 'term' && value.node?.copyOf?.anchor !== undefined) {
-				return { kind: 'copy', anchor: value.node.copyOf.anchor };
+		return this._writtenValues.map(_statementValueOf);
+	}
+
+	/**
+	 * Some of the values as the clipboard takes them: as the edit contract states them, except that
+	 * a written value is a copy of it, which the clipboard writes as the document writes it.
+	 * @param indexes The indexes of the values, in order.
+	 * @returns The values; a new blank node without a type is left out.
+	 */
+	toCopiedValues(indexes: readonly number[]): StatementValue[] {
+		return indexes.flatMap(index => {
+			const value = this.values[index];
+
+			if (!value || _isUntypedNode(value)) {
+				return [];
 			}
 
-			if (value.kind === 'term' && value.node?.type) {
-				return { kind: 'node', statements: [{ predicate: RDF.type, values: [{ kind: 'term', term: value.node.type }] }] };
-			}
+			const stated = _statementValueOf(value);
 
-			if (value.kind === 'term') {
-				return { kind: 'term', term: value.term };
-			}
-
-			if (value.items) {
-				return { kind: 'list', items: value.items.map(_listItemValueOf) };
-			}
-
-			return { kind: 'existing', anchor: _anchorOf(value.view) };
+			return [stated.kind === 'existing' ? { kind: 'copy', anchor: stated.anchor } : stated];
 		});
 	}
 }
 
 /**
+ * A value as the edit contract states it: a written one by its anchor, a typed one as its term, a
+ * new blank node with its type, a copy by the anchor of the value it copies, a pasted node or list
+ * with all it holds, and a list whose items are edited as a new list of them.
+ * @param value The value.
+ * @returns The value as the contract states it.
+ * @throws {Error} If a written value has no anchor, which a row that can be edited never has.
+ */
+function _statementValueOf(value: RowValue): StatementValue {
+	if (value.kind === 'term' && value.node?.copyOf?.anchor !== undefined) {
+		return { kind: 'copy', anchor: value.node.copyOf.anchor };
+	}
+
+	if (value.kind === 'term' && value.node?.pasted) {
+		return value.node.pasted;
+	}
+
+	if (value.kind === 'term' && value.node?.type) {
+		return { kind: 'node', statements: [{ predicate: RDF.type, values: [{ kind: 'term', term: value.node.type }] }] };
+	}
+
+	if (value.kind === 'term') {
+		return { kind: 'term', term: value.term };
+	}
+
+	if (value.items) {
+		return { kind: 'list', items: value.items.map(_listItemValueOf) };
+	}
+
+	return { kind: 'existing', anchor: _anchorOf(value.view) };
+}
+
+/**
  * Indicate whether a value is a new blank node no type was chosen for yet, which a copy of a
- * written value is not.
+ * written value or a pasted node is not.
  * @param value The value.
  * @returns `true` for such a node.
  */
 function _isUntypedNode(value: RowValue): boolean {
-	return value.kind === 'term' && value.node !== undefined && value.node.type === undefined && value.node.copyOf === undefined;
+	return value.kind === 'term' && value.node !== undefined && value.node.type === undefined && value.node.copyOf === undefined && value.node.pasted === undefined;
 }
 
 /**

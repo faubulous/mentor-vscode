@@ -1,5 +1,11 @@
 import { Literal, NamedNode } from '@rdfjs/types';
+import { StatementValue } from '@src/services/editing/statement-value';
 import { TermData } from '../form-editor-model';
+
+/**
+ * A blank node or a list read from pasted text, with all it holds.
+ */
+export type PastedNodeValue = Extract<StatementValue, { kind: 'node' | 'list' }>;
 
 /**
  * One value of a statement row while it is edited: a value as it is written in the document,
@@ -8,13 +14,14 @@ import { TermData } from '../form-editor-model';
  * A new blank node the row is to write in place, as `[` starts one, is a term of a blank node with
  * its type, once one is chosen; it is written with its type, and not at all without one. A copy of
  * a written value, as Duplicate makes, is a new blank node too, written as a copy of the value's
- * text. Once an edit writing a new node is sent, it is found among the blank nodes the document
- * then writes. A list the document writes whose items are edited keeps its place and carries the
+ * text. A pasted node or list is a new blank node too, written with all the pasted text states.
+ * Once an edit writing a new node is sent, it is found among the blank nodes the document then
+ * writes. A list the document writes whose items are edited keeps its place and carries the
  * items it is to be written with.
  */
 export type RowValue =
 	| { kind: 'written'; view: TermData; items?: readonly ListItemValue[] }
-	| { kind: 'term'; term: TermData['term']; replaces?: TermData; node?: { type?: NamedNode; copyOf?: TermData; sent?: boolean } };
+	| { kind: 'term'; term: TermData['term']; replaces?: TermData; node?: { type?: NamedNode; copyOf?: TermData; pasted?: PastedNodeValue; sent?: boolean } };
 
 /**
  * An item of a list whose items are edited: an item as the document writes it, kept by its

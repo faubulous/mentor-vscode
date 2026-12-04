@@ -62,8 +62,9 @@ export interface ComboboxProps<T> {
 	openOnFocus?: boolean;
 
 	/**
-	 * Whether the field shows its placeholder and takes no typing, as while something else must be
-	 * chosen first. It still takes the focus.
+	 * Whether the field only reads: it takes no typing, as while something else must be chosen
+	 * first, and opens no list. It still takes the focus and shows its caret, which moves and
+	 * selects in its text as in any other field.
 	 */
 	readOnly?: boolean;
 
@@ -162,26 +163,37 @@ export function Combobox<T>(props: ComboboxProps<T>): React.JSX.Element {
 	const setField = useCallback<RefCallback<VscodeTextfield>>(element => {
 		ownField.current = element;
 		_assignRef(fieldRef, element);
+
+		// The input the field wraps sets its text as the field is set, as the italics of what is
+		// inferred, which the style browsers give inputs would keep from it.
+		void element?.updateComplete.then(() => element.wrappedElement?.style.setProperty('font-style', 'inherit'));
 	}, [fieldRef]);
 
 	// The field shows the text it is given after every render, before anything moves the focus, as
 	// starting a literal does: the field renders a new value later, and a blur in between would read
 	// the old one back; and text its owner took elsewhere, which leaves the text as it was, goes.
 	useLayoutEffect(() => {
-		const field = ownField.current;
-		const input = field?.wrappedElement;
-
-		if (field && field.value !== text) {
-			field.value = text;
-		}
-
-		if (input && input.value !== text) {
-			input.value = text;
-		}
+		_showText(ownField.current, text);
 	});
 
 	// The best match is highlighted while typing and as the options arrive, so Enter picks it.
 	useEffect(() => setActive(0), [text, options]);
+
+	// A field that only reads turns away what would change its text, rather than being read-only to
+	// the browser, which would hide its caret.
+	useEffect(() => {
+		const field = ownField.current;
+
+		if (!readOnly || !field) {
+			return;
+		}
+
+		const refuse = (event: Event): void => event.preventDefault();
+
+		field.addEventListener('beforeinput', refuse);
+
+		return () => field.removeEventListener('beforeinput', refuse);
+	}, [readOnly]);
 
 	const pick = (option: ComboboxOption<T>): void => {
 		setOpen(false);
@@ -262,6 +274,13 @@ export function Combobox<T>(props: ComboboxProps<T>): React.JSX.Element {
 	};
 
 	const handleInput = (event: FormEvent<VscodeTextfield>): void => {
+		// What could not be turned away, as the text of an input method, goes again.
+		if (readOnly) {
+			_showText(event.currentTarget, text);
+
+			return;
+		}
+
 		setOpen(true);
 		onTextChange(event.currentTarget.value);
 	};
@@ -284,7 +303,7 @@ export function Combobox<T>(props: ComboboxProps<T>): React.JSX.Element {
 				value={text}
 				placeholder={placeholder}
 				title={title}
-				readonly={readOnly}
+				aria-readonly={readOnly ? 'true' : undefined}
 				tabIndex={tabIndex}
 				aria-label={label}
 				role="combobox"
@@ -350,5 +369,22 @@ function _assignRef<T>(ref: Ref<T> | undefined, element: T | null): void {
 		ref(element);
 	} else if (ref) {
 		ref.current = element;
+	}
+}
+
+/**
+ * Show a text in a field, and in the input it wraps, where they show another.
+ * @param field The field.
+ * @param text The text.
+ */
+function _showText(field: VscodeTextfield | null, text: string): void {
+	const input = field?.wrappedElement;
+
+	if (field && field.value !== text) {
+		field.value = text;
+	}
+
+	if (input && input.value !== text) {
+		input.value = text;
 	}
 }

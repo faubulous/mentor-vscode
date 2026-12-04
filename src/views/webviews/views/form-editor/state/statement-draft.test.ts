@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { RDF, RDFS, XSD } from '@faubulous/mentor-rdf';
 import { EXAMPLE_NAMESPACE as EX, createIriView, createListView, createLiteralView, createProperty, withAnchors, createTestCardBody } from '@src/utilities/mocks/statement-fixtures';
+import { StatementValue } from '@src/services/editing/statement-value';
 import { PredicateData, TermData } from '../form-editor-model';
 import { StatementDraft } from './statement-draft';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
@@ -60,6 +61,34 @@ describe('StatementDraft', () => {
 		expect(stored.withValueMoved(2, 0).hasSameValues(stored)).toBe(false);
 		expect(stored.withValueMoved(1, 1)).toBe(stored);
 		expect(stored.withValueMoved(0, 3)).toBe(stored);
+	});
+
+	it('moves several values together, in their order, to another place among the values', () => {
+		const stored = StatementDraft.fromProperty(createLabelProperty());
+		const anchorsOf = (draft: StatementDraft) => draft.toStatementValues().map(value => value.kind === 'existing' ? value.anchor : undefined);
+
+		expect(anchorsOf(stored.withValuesMoved([1, 2], 0))).toEqual([120, 130, 110]);
+		expect(anchorsOf(stored.withValuesMoved([2, 0], 1))).toEqual([120, 110, 130]);
+		expect(stored.withValuesMoved([0, 1], 0)).toBe(stored);
+		expect(stored.withValuesMoved([0, 1], 2)).toBe(stored);
+		expect(stored.withValuesMoved([], 0)).toBe(stored);
+	});
+
+	it('adds pasted values where the caret stands, nodes and lists as new blank nodes that keep all they hold', () => {
+		const stored = StatementDraft.fromProperty(createLabelProperty());
+		const node: StatementValue = { kind: 'node', statements: [{ predicate: RDF.type, values: [{ kind: 'term', term: RdfDataFactory.namedNode(`${EX}C`) }] }] };
+		const list: StatementValue = { kind: 'list', items: [] };
+		const pasted = stored.withValuesPasted([{ kind: 'term', term: RdfDataFactory.namedNode(`${EX}A`) }, node, list], 1);
+
+		expect(pasted.toStatementValues()).toEqual([{ kind: 'existing', anchor: 110 }, { kind: 'term', term: RdfDataFactory.namedNode(`${EX}A`) }, node, list, { kind: 'existing', anchor: 120 }, { kind: 'existing', anchor: 130 }]);
+		// A pasted node is written as it is, though no type was chosen for it in the row.
+		expect(pasted.withoutUntypedNodes()).toBe(pasted);
+	});
+
+	it('gives values to the clipboard as copies of those written, and new ones as they are written', () => {
+		const stored = StatementDraft.fromProperty(createLabelProperty()).withValueAppended(RdfDataFactory.namedNode(`${EX}New`)).withNodeAppended();
+
+		expect(stored.toCopiedValues([1, 3, 4])).toEqual([{ kind: 'copy', anchor: 120 }, { kind: 'term', term: RdfDataFactory.namedNode(`${EX}New`) }]);
 	});
 
 	it('adds and removes values and takes a predicate', () => {
