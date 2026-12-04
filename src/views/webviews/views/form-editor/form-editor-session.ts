@@ -13,7 +13,7 @@ import { IDocumentTokenSource } from '@src/services/document/document-token-sour
 import { TurtleDocument } from '@src/languages/turtle/turtle-document';
 import { EditOperation } from '@src/services/editing/edit-operation';
 import { StatementValue } from '@src/services/editing/statement-value';
-import { ValueClipboard } from '@src/services/editing/value-clipboard';
+import { StatementValueSerializer } from '@src/services/editing/statement-value-serializer';
 import { LocalPartCase, getLocalPartFromLabel } from '@src/utilities/uri';
 import { getLog } from '@src/utilities/vscode/log';
 import { getConfig, toConfigurationTarget } from '@src/utilities/vscode/config';
@@ -968,11 +968,11 @@ export class FormEditorSession implements vscode.Disposable {
 	 * @param values The values.
 	 */
 	private async _copyValues(version: number, values: StatementValue[]): Promise<void> {
-		const clipboard = version === this._document.version ? this._valueClipboard() : undefined;
+		const serializer = version === this._document.version ? this._valueSerializer() : undefined;
 
 		try {
-			if (clipboard) {
-				await vscode.env.clipboard.writeText(clipboard.writeValues(values));
+			if (serializer) {
+				await vscode.env.clipboard.writeText(serializer.serialize(values));
 			}
 		} catch (error) {
 			getLog().info(`Form editor could not copy values in ${this._documentUri}: ${String(error)}`);
@@ -985,20 +985,20 @@ export class FormEditorSession implements vscode.Disposable {
 	 * @param text The text.
 	 */
 	private _answerPastedValues(requestId: number, text: string): void {
-		const values = this._valueClipboard()?.readValues(text);
+		const values = this._valueSerializer()?.deserialize(text);
 
 		this._postMessage({ id: 'PastedValues', requestId, values });
 	}
 
 	/**
-	 * The clipboard of the values of the document, read as an edit reads it.
-	 * @returns The clipboard, or `undefined` where the document cannot be edited.
+	 * The serializer of the values of the document, over the document as an edit reads it.
+	 * @returns The serializer, or `undefined` where the document cannot be edited.
 	 */
-	private _valueClipboard(): ValueClipboard | undefined {
+	private _valueSerializer(): StatementValueSerializer | undefined {
 		const context = this._getTokenizedContext();
 		const input = context ? this._editHandler.readInput({ document: this._document, context, tokenSource: this._tokenSource, quadContexts: this._quadContexts }) : undefined;
 
-		return input && typeof input !== 'string' ? new ValueClipboard(input) : undefined;
+		return input && typeof input !== 'string' ? new StatementValueSerializer(input) : undefined;
 	}
 
 	/**

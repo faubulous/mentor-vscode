@@ -11,36 +11,37 @@ import { StatementValueWriter } from './statement-value-writer';
 import { SynthesisInput } from './synthesis-context';
 
 /**
- * The subject the values of a pasted text are read as the objects of.
+ * The subject the values of a read text are the objects of.
  */
-const PASTE_SUBJECT = RdfDataFactory.namedNode('urn:mentor:clipboard:subject');
+const LIST_SUBJECT = RdfDataFactory.namedNode('urn:mentor:object-list:subject');
 
 /**
- * The predicate the values of a pasted text are read as the objects of.
+ * The predicate the values of a read text are the objects of.
  */
-const PASTE_PREDICATE = RdfDataFactory.namedNode('urn:mentor:clipboard:predicate');
+const LIST_PREDICATE = RdfDataFactory.namedNode('urn:mentor:object-list:predicate');
 
 /**
- * Turns the values of statements into the text the clipboard holds, and pasted text back into
- * values, in the syntax of a document: values are written as Turtle joined by `, `, as an object
- * list writes them, so they can be pasted into a document as they are.
+ * Serializes the values of statements as an object list in Turtle, joined by `, `, and deserializes
+ * such a text back into values, in the terms of a document, so values copied from one place can be
+ * pasted into a document as they are. It holds no text itself: the clipboard of the form editor
+ * uses it to write what it copies and to read what is pasted.
  */
-export class ValueClipboard {
+export class StatementValueSerializer {
 	/**
-	 * Create the clipboard for a document.
+	 * Create the serializer for a document.
 	 * @param _input The document, as an edit reads it.
 	 */
 	constructor(private readonly _input: SynthesisInput) { }
 
 	/**
-	 * Write values as the text the clipboard holds: a value the document writes as it is written,
+	 * Serialize values as an object list: a value the document writes as it is written,
 	 * the nested statements and comments of a blank node included, and any other value as the
 	 * document would write it.
 	 * @param values The values, in order.
 	 * @returns The text.
 	 * @throws {EditRejectionError} If a value refers to nothing written in the document.
 	 */
-	writeValues(values: readonly StatementValue[]): string {
+	serialize(values: readonly StatementValue[]): string {
 		const context = new EditSynthesizer(this._input).createContext();
 		const items = new Map<number, CollectionItemSpan>();
 		const written = new Map<number, CollectionItemSpan | ObjectSpan>();
@@ -64,36 +65,36 @@ export class ValueClipboard {
 	}
 
 	/**
-	 * Read a pasted text as values: an object list in Turtle, read with the prefixes the document
+	 * Deserialize a text into values: an object list in Turtle, read with the prefixes the document
 	 * declares, whose blank nodes written `[ … ]` and lists become new nodes and lists with all
 	 * they hold.
 	 * @param text The text.
 	 * @returns The values, in order, or `undefined` where the text is no object list.
 	 */
-	readValues(text: string): StatementValue[] | undefined {
+	deserialize(text: string): StatementValue[] | undefined {
 		const quads = _readObjectList(text, this._input.namespaces);
 
 		if (!quads) {
 			return undefined;
 		}
 
-		const reading = new PastedQuads(quads);
-		const values = reading.objectsOf(PASTE_SUBJECT, PASTE_PREDICATE.value).map(object => reading.valueOf(object));
+		const reading = new ObjectListQuads(quads);
+		const values = reading.objectsOf(LIST_SUBJECT, LIST_PREDICATE.value).map(object => reading.valueOf(object));
 
-		// Statements beside the object list, as `;` or `.` would add, are not values to paste.
+		// Statements beside the object list, as `;` or `.` would add, are not values of it.
 		return values.length > 0 && reading.allRead ? values : undefined;
 	}
 }
 
 /**
- * Read a text as the object list of a statement about the subject of the clipboard.
+ * Read a text as the object list of a statement about the subject of the serializer.
  * @param text The text.
  * @param namespaces The prefixes the text may use, by their namespace.
  * @returns The quads the text states, or `undefined` where it does not parse.
  */
 function _readObjectList(text: string, namespaces: Record<string, string>): Quad[] | undefined {
 	const prefixes = Object.entries(namespaces).map(([prefix, namespace]) => `@prefix ${prefix}: <${namespace}> .\n`).join('');
-	const document = `${prefixes}<${PASTE_SUBJECT.value}> <${PASTE_PREDICATE.value}> ${text}\n.`;
+	const document = `${prefixes}<${LIST_SUBJECT.value}> <${LIST_PREDICATE.value}> ${text}\n.`;
 	const lexer = ParserFactory.getLexer(RdfSyntax.Turtle);
 
 	// The blank nodes of the text are its own, numbered from its tokens rather than those of a file.
@@ -115,9 +116,9 @@ function _readObjectList(text: string, namespaces: Record<string, string>): Quad
 }
 
 /**
- * The quads of a pasted text, read into values from the objects of the clipboard's statement on.
+ * The quads of a deserialized text, read into values from the objects of the statement of the serializer on.
  */
-class PastedQuads {
+class ObjectListQuads {
 	private readonly _bySubject = new Map<string, Quad[]>();
 
 	private readonly _read = new Set<Quad>();

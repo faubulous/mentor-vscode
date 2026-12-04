@@ -3,7 +3,7 @@ import { RDF } from '@faubulous/mentor-rdf';
 import { createSynthesisInput, EX } from '@src/utilities/mocks/edit-synthesis-fixtures';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { EditRejectionError } from './edit-rejection';
-import { ValueClipboard } from './value-clipboard';
+import { StatementValueSerializer } from './statement-value-serializer';
 
 /**
  * The document the tests copy from and paste into.
@@ -11,20 +11,20 @@ import { ValueClipboard } from './value-clipboard';
 const BODY = `ex:s ex:p ex:a, [\n    ex:q ex:b ; # the node\n    ex:r "x"@en\n], ( ex:c ex:d ) .\n`;
 
 /**
- * Create the clipboard of the test document.
- * @returns The clipboard and the text of the document.
+ * Create the serializer of the test document.
+ * @returns The serializer and the text of the document.
  */
-function createClipboard(): { clipboard: ValueClipboard; text: string } {
+function createSerializer(): { serializer: StatementValueSerializer; text: string } {
 	const input = createSynthesisInput(BODY);
 
-	return { clipboard: new ValueClipboard(input), text: input.text };
+	return { serializer: new StatementValueSerializer(input), text: input.text };
 }
 
-describe('ValueClipboard', () => {
+describe('StatementValueSerializer', () => {
 	it('copies written values as they are written, a blank node with its statements and comments, joined as an object list', () => {
-		const { clipboard, text } = createClipboard();
+		const { serializer, text } = createSerializer();
 
-		const copied = clipboard.writeValues([
+		const copied = serializer.serialize([
 			{ kind: 'copy', anchor: text.indexOf('ex:a') },
 			{ kind: 'copy', anchor: text.indexOf('[') },
 			{ kind: 'copy', anchor: text.indexOf('ex:d') }
@@ -34,21 +34,21 @@ describe('ValueClipboard', () => {
 	});
 
 	it('copies new terms as the document writes them', () => {
-		const { clipboard } = createClipboard();
+		const { serializer } = createSerializer();
 
-		expect(clipboard.writeValues([{ kind: 'term', term: RdfDataFactory.namedNode(`${EX}new`) }, { kind: 'term', term: RdfDataFactory.literal('7') }])).toBe('ex:new, "7"');
+		expect(serializer.serialize([{ kind: 'term', term: RdfDataFactory.namedNode(`${EX}new`) }, { kind: 'term', term: RdfDataFactory.literal('7') }])).toBe('ex:new, "7"');
 	});
 
 	it('refuses to copy a value the document no longer writes', () => {
-		const { clipboard } = createClipboard();
+		const { serializer } = createSerializer();
 
-		expect(() => clipboard.writeValues([{ kind: 'copy', anchor: 1 }])).toThrow(EditRejectionError);
+		expect(() => serializer.serialize([{ kind: 'copy', anchor: 1 }])).toThrow(EditRejectionError);
 	});
 
 	it('reads pasted terms, nodes and lists as values, with the prefixes of the document', () => {
-		const { clipboard } = createClipboard();
+		const { serializer } = createSerializer();
 
-		expect(clipboard.readValues('ex:a, [ ex:q ex:b, [ a ex:C ] ; ex:r "x"@en ], ( ex:c ( ) ), <http://other.org/z>')).toEqual([
+		expect(serializer.deserialize('ex:a, [ ex:q ex:b, [ a ex:C ] ; ex:r "x"@en ], ( ex:c ( ) ), <http://other.org/z>')).toEqual([
 			{ kind: 'term', term: RdfDataFactory.namedNode(`${EX}a`) },
 			{
 				kind: 'node',
@@ -63,12 +63,12 @@ describe('ValueClipboard', () => {
 	});
 
 	it('reads no values from text that is no object list', () => {
-		const { clipboard } = createClipboard();
+		const { serializer } = createSerializer();
 
-		expect(clipboard.readValues('just some words')).toBeUndefined();
-		expect(clipboard.readValues('unknown:prefix')).toBeUndefined();
-		expect(clipboard.readValues('ex:a ; ex:q ex:b')).toBeUndefined();
-		expect(clipboard.readValues('ex:a . ex:b ex:c ex:d')).toBeUndefined();
-		expect(clipboard.readValues('   ')).toBeUndefined();
+		expect(serializer.deserialize('just some words')).toBeUndefined();
+		expect(serializer.deserialize('unknown:prefix')).toBeUndefined();
+		expect(serializer.deserialize('ex:a ; ex:q ex:b')).toBeUndefined();
+		expect(serializer.deserialize('ex:a . ex:b ex:c ex:d')).toBeUndefined();
+		expect(serializer.deserialize('   ')).toBeUndefined();
 	});
 });
