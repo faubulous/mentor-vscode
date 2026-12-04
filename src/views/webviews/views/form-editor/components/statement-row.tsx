@@ -237,6 +237,8 @@ interface ShownValue {
 export function StatementRow({ property, editor, inferredValues = [], services, autoFocus = false, commentRequest, onTypeComment, onInsert, onInsertCancelled, header, titled = false, reorder, ...context }: StatementRowProps): React.JSX.Element {
 	const state = useRowEditorState(editor);
 	const rowRef = useRef<HTMLDivElement>(null);
+	// Where the last press of the pointer in the row started, which tells a click on the row from the end of a selection dragged out of a field.
+	const pressRef = useRef<Element | null>(null);
 	const [valueFocus, setValueFocus] = useState<{ index: number; caret?: number }>();
 	const [newValueFocus, setNewValueFocus] = useState(false);
 	const range = usePredicateRange(editor?.subject, state?.draft.predicate, property);
@@ -367,9 +369,10 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 	// A click on what is no field of the row puts the focus into its values.
 	const handleClick = (event: MouseEvent<HTMLElement>): void => {
 		const row = event.currentTarget;
-		const hit = event.target instanceof Element ? event.target.closest(INTERACTIVE_SELECTOR) : null;
+		const onRow = event.target instanceof Element && event.target.closest('.statement-line') === row;
 
-		if (edited && event.target instanceof Element && event.target.closest('.statement-line') === row && (!hit || hit.contains(row))) {
+		// A press that started in a field and ended on the row, as a selection dragged out of the field does, leaves the field as it is.
+		if (edited && onRow && !_isInFieldOf(event.target, row) && !_isInFieldOf(pressRef.current, row)) {
 			focusRowField(row, 'value');
 		}
 	};
@@ -392,6 +395,7 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 			tabIndex={edited ? -1 : undefined}
 			onKeyDown={edited ? handleKeyDown : undefined}
 			onBlur={edited ? handleBlur : undefined}
+			onMouseDownCapture={event => { pressRef.current = event.target as Element; }}
 			onClick={handleClick}
 			onContextMenu={rowMenu ? menu.openOnContextMenu : undefined}
 			{...(valueDrop.onDragOver ? valueDrop : commentMoving.rowDrop)}
@@ -729,6 +733,19 @@ function _annotationsOf(literals: readonly ShownValue[], edited: EditedRow | und
  */
 function _isIriLabel(predicateView: TermData | undefined, label: string): boolean {
 	return predicateView?.term.termType === 'NamedNode' && label === predicateView.term.value;
+}
+
+/**
+ * Indicate whether an element is in a field or another element of a row that takes its own presses,
+ * rather than in the row itself or around it.
+ * @param element The element.
+ * @param row The row.
+ * @returns `true` when the closest element that takes presses is inside the row.
+ */
+function _isInFieldOf(element: EventTarget | null, row: Element): boolean {
+	const hit = element instanceof Element ? element.closest(INTERACTIVE_SELECTOR) : null;
+
+	return hit !== null && !hit.contains(row);
 }
 
 /**

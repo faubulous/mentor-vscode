@@ -10,6 +10,21 @@ import { TermPicker } from './term-picker';
 import { ValuePill } from './value-pill';
 
 /**
+ * Where the input of a box stands among its values.
+ */
+type InputPlace = 'inside' | 'before-block' | 'after-block' | 'end';
+
+/**
+ * The classes of a box that tell where its input stands, with their leading space.
+ */
+const INPUT_PLACE_CLASSES: Readonly<Record<InputPlace, string>> = {
+	'inside': ' is-input-inside',
+	'before-block': ' is-input-inside is-input-before-block',
+	'after-block': ' is-input-after-block',
+	'end': ''
+};
+
+/**
  * A resource value of a row, with its index among the values of the statement.
  */
 interface ResourceValueEntry {
@@ -289,13 +304,13 @@ export function ResourceValues(props: ResourceValuesProps): React.JSX.Element {
 	const trackFocus = (event: FocusEvent<HTMLSpanElement>): void => {
 		const target = event.target as Element;
 
-		setFocused(target === fieldRef.current || _closestInBox(event.currentTarget, target, '.combobox-suffix') !== null);
+		setFocused(target === fieldRef.current || _closestInBox(event.currentTarget, target, '.combobox-suffix, .resource-values-end') !== null);
 	};
 
 	// The caret and the selection stay only while a pill is pressed or the list of the input has the focus; anywhere else, also in a block, they go.
 	const loseFocus = (event: FocusEvent<HTMLSpanElement>): void => {
 		const next = event.relatedTarget;
-		const staysInField = next instanceof Element && (_closestInBox(event.currentTarget, next, '.combobox') !== null || (_isPressedPill(next) && next.closest('.resource-values') === event.currentTarget));
+		const staysInField = next instanceof Element && (_closestInBox(event.currentTarget, next, '.combobox, .resource-values-end') !== null || (_isPressedPill(next) && next.closest('.resource-values') === event.currentTarget));
 
 		if (!staysInField) {
 			setFocused(false);
@@ -309,7 +324,7 @@ export function ResourceValues(props: ResourceValuesProps): React.JSX.Element {
 		const onField = target === fieldRef.current;
 
 		// The list and the type of the input and the blocks of this box take their own presses, and a box nested in a block takes its own.
-		if (event.button !== 0 || target.closest('.resource-values') !== event.currentTarget || (!onField && _closestInBox(event.currentTarget, target, '.combobox, .resource-values-block'))) {
+		if (event.button !== 0 || target.closest('.resource-values') !== event.currentTarget || (!onField && _closestInBox(event.currentTarget, target, '.combobox, .resource-values-block, .resource-values-end > *'))) {
 			return;
 		}
 
@@ -369,13 +384,18 @@ export function ResourceValues(props: ResourceValuesProps): React.JSX.Element {
 
 	const ownLines = values.map((entry, position) => blocks[position] !== undefined || entry.comment !== undefined);
 
+	const place = _inputPlaceOf(insertion, count, ownLines, blocks);
+	// The type of the typed text, or the kind of the values, stands at the end of the text of the input, or at the end of the box where the input stands among the values and takes no more room than its text.
+	const kind = typing ? <NewValueTypeMarker {...newValueType} onDone={() => _focusAtEnd(fieldRef.current)} /> : showsKind && <span className="literal-field-annotation resource-values-type" aria-hidden="true">resource</span>;
+	const kindAtEnd = place === 'inside';
+
 	const style = {
 		'--input-order': insertion >= count ? 2 * count + 1 : 2 * insertion - 1,
 		'--input-chars': pendingText.length
 	} as CSSProperties;
 
 	return (
-		<span ref={boxRef} className={`resource-values${_inputPlaceClassOf(insertion, count, ownLines, blocks)}`} style={style} data-caret={insertion} data-count={count} data-stop-gaps={_stopGapsOf(blocks, count).join(' ')} onMouseDown={handleMouseDown} onMouseUp={endPress} onDragEnd={focusFieldAfterPress} onFocus={trackFocus} onBlur={loseFocus} onCopy={handleClipboard} onCut={handleClipboard} onPaste={handleClipboard}>
+		<span ref={boxRef} className={`resource-values${INPUT_PLACE_CLASSES[place]}`} style={style} data-caret={insertion} data-count={count} data-stop-gaps={_stopGapsOf(blocks, count).join(' ')} onMouseDown={handleMouseDown} onMouseUp={endPress} onDragEnd={focusFieldAfterPress} onFocus={trackFocus} onBlur={loseFocus} onCopy={handleClipboard} onCut={handleClipboard} onPaste={handleClipboard}>
 			{resources.map(({ view, index, comment }, position) => {
 				if (position === editing) {
 					return null;
@@ -428,8 +448,9 @@ export function ResourceValues(props: ResourceValuesProps): React.JSX.Element {
 				readOnly={readOnly}
 				className="is-new"
 				fieldRef={fieldRef}
-				suffix={typing ? <NewValueTypeMarker {...newValueType} onDone={() => _focusAtEnd(fieldRef.current)} /> : showsKind && <span className="literal-field-annotation resource-values-type" aria-hidden="true">resource</span>}
+				suffix={kindAtEnd ? undefined : kind}
 			/>
+			{kindAtEnd && kind && <span className="resource-values-end" style={{ order: 2 * count + 1 }}>{kind}</span>}
 			<span className="resource-values-status" role="status" aria-live="polite">{announcement}</span>
 		</span>
 	);
@@ -1029,22 +1050,21 @@ function _selectionBandClassesOf(selection: ValueInputSelection, position: numbe
 }
 
 /**
- * The classes that tell where the input stands: among the values, where it takes no more room than
- * its text, on a line of its own before the card of a node where nothing stands before it on its
- * line, else after the value before it, or at the end after the card of a node, where it shows only
- * with the focus.
+ * Where the input of a box stands: among the values, where it takes no more room than its text; on a
+ * line of its own before the card of a node where nothing stands before it on its line; at the end
+ * after the card of a node, where it shows only with the focus; or at the end after a pill.
  * @param insertion The gap the input stands in.
  * @param count The number of values.
  * @param ownLines Whether each value takes a line of its own, as a block or a pill with a comment does.
  * @param blocks The values that stand as blocks, by their place.
- * @returns The classes, with their leading space, or nothing.
+ * @returns The place.
  */
-function _inputPlaceClassOf(insertion: number, count: number, ownLines: readonly boolean[], blocks: readonly ReactNode[]): string {
+function _inputPlaceOf(insertion: number, count: number, ownLines: readonly boolean[], blocks: readonly ReactNode[]): InputPlace {
 	if (insertion < count) {
 		const startsLine = insertion === 0 || ownLines[insertion - 1];
 
-		return blocks[insertion] !== undefined && startsLine ? ' is-input-inside is-input-before-block' : ' is-input-inside';
+		return blocks[insertion] !== undefined && startsLine ? 'before-block' : 'inside';
 	}
 
-	return insertion > 0 && blocks[insertion - 1] !== undefined ? ' is-input-after-block' : '';
+	return insertion > 0 && blocks[insertion - 1] !== undefined ? 'after-block' : 'end';
 }

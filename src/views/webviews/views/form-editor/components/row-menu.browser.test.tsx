@@ -159,10 +159,11 @@ describe('RowMenu, in a browser', () => {
 		expect(Math.round(handleBox.bottom)).toBe(Math.round(rowBox.bottom - 1));
 	});
 
-	it('fills a row of several lines with its predicate field, which ends on the line of the row, and draws the line solid and brighter while the pointer is on the grip', async () => {
+	it('fills a row of several lines with its predicate field, which ends on the line of the row, and draws the line solid and brighter and the grip in the colour of the text while the pointer is on the grip', async () => {
 		const box = renderCard([{ predicate: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}q`), scope: 'user' }], true, 3);
 
 		box.style.setProperty('--form-row-border-highlight', 'rgb(1, 2, 3)');
+		box.style.setProperty('--vscode-foreground', 'rgb(4, 5, 6)');
 		await userEvent.click(within(box).getByRole('button', { name: 'Expand' }));
 
 		const row = within(box).getByRole('group', { name: 'ex:q' });
@@ -179,6 +180,7 @@ describe('RowMenu, in a browser', () => {
 
 		expect(getComputedStyle(row, '::after').borderBottomColor).toBe('rgb(1, 2, 3)');
 		expect(getComputedStyle(row, '::after').borderBottomStyle).toBe('solid');
+		expect(getComputedStyle(grip).color).toBe('rgb(4, 5, 6)');
 	});
 
 	it('starts the rows of an expanded card where its title bar ends', async () => {

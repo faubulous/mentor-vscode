@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { userEvent } from 'vitest/browser';
+import { cdp, userEvent } from 'vitest/browser';
 import { act, fireEvent, render, within } from '@testing-library/react';
 import { RDF, RDFS, XSD } from '@faubulous/mentor-rdf';
 import { createEditingHostStub } from '@src/utilities/mocks/editing-host-fixtures';
@@ -171,6 +171,17 @@ async function pressFreshAnnotation(annotation: HTMLElement): Promise<void> {
  */
 function rows(): HTMLElement[] {
 	return Array.from(document.querySelectorAll<HTMLElement>('.statement-line:not(.is-types-row)'));
+}
+
+/**
+ * Press, move or release the left mouse button at a point of the page, as the pointer does, so the
+ * browser selects text and picks the targets of the clicks itself.
+ * @param type What the button does.
+ * @param x The horizontal position in the page.
+ * @param y The vertical position in the page.
+ */
+async function sendMouse(type: 'mousePressed' | 'mouseMoved' | 'mouseReleased', x: number, y: number): Promise<void> {
+	await cdp().send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
 }
 
 /**
@@ -663,6 +674,50 @@ describe('StatementList, edited in a browser', () => {
 
 		expect(pickerBox.right).toBeCloseTo(annotationBox.right, 0);
 		expect(pickerBox.top).toBeGreaterThanOrEqual(annotationBox.bottom);
+	});
+
+	it('shows the language of a literal at rest, and its datatype only while its field has the focus', async () => {
+		const cardBody = withAnchors(createTestCardBody([
+			createProperty('rdfs:comment', [{ term: RdfDataFactory.literal('Short', 'en'), editable: true }]),
+			createProperty('ex:count', [{ term: RdfDataFactory.literal('42', RdfDataFactory.namedNode(XSD.integer)), editable: true }])
+		]));
+
+		await renderList(cardBody, [], RESOURCES, 600);
+
+		const [comment, count] = rows();
+
+		expect(within(comment).getByRole('button', { name: 'Language en, change' })).toBeTruthy();
+		expect(count.querySelector('.literal-field-annotation')).toBeNull();
+
+		await userEvent.click(within(count).getByLabelText('Value 1'));
+
+		expect(count.querySelector('.literal-field-annotation')?.textContent).toMatch(/integer/);
+
+		await userEvent.click(document.querySelector<HTMLElement>('.outside')!);
+
+		expect(count.querySelector('.literal-field-annotation')).toBeNull();
+	});
+
+	it('keeps the text selected by a drag out of a literal field that ends over the predicate of its row', async () => {
+		const text = 'An agreement having a balance';
+		const cardBody = withAnchors(createTestCardBody([createProperty('rdfs:comment', [{ term: RdfDataFactory.literal(text, 'en'), editable: true }])]));
+
+		await renderList(cardBody, [], RESOURCES, 600);
+
+		const field = within(rows()[0]).getByLabelText<HTMLTextAreaElement>('Value 1');
+		const fieldBox = field.getBoundingClientRect();
+		const predicate = rows()[0].querySelector('.statement-predicate')!.getBoundingClientRect();
+		const y = fieldBox.top + fieldBox.height / 2;
+
+		// From after the end of the text back over its start onto the predicate, where the press ends in a click on the row.
+		await sendMouse('mouseMoved', fieldBox.left + 250, y);
+		await sendMouse('mousePressed', fieldBox.left + 250, y);
+		await sendMouse('mouseMoved', fieldBox.left + 100, y);
+		await sendMouse('mouseMoved', predicate.left + 20, y);
+		await sendMouse('mouseReleased', predicate.left + 20, y);
+
+		expect(document.activeElement).toBe(field);
+		expect([field.selectionStart, field.selectionEnd]).toEqual([0, text.length]);
 	});
 
 	it('puts the annotation of a focused literal on a line of its own under the text where the last line leaves no room for it', async () => {
@@ -1348,23 +1403,26 @@ describe('StatementList, edited in a browser', () => {
 		expect(getComputedStyle(grip).outlineStyle).toBe('none');
 	});
 
-	it('draws the icon of the grip of a row under the pointer and the line of its row in the underline of a field under the pointer, without a tint', async () => {
+	it('draws the icon of the grip of a row under the pointer in the colour of the text and the line of its row in the underline of a field under the pointer, without a tint', async () => {
 		await renderList();
 
 		const grip = rows()[0].querySelector<HTMLElement>('.row-grip')!;
 		const icon = grip.querySelector('vscode-icon')!;
 		const guide = 'rgb(112, 113, 114)';
+		const foreground = 'rgb(230, 231, 232)';
+		const editor = document.querySelector<HTMLElement>('.form-editor')!;
 
-		document.querySelector<HTMLElement>('.form-editor')!.style.setProperty('--vscode-input-border', guide);
+		editor.style.setProperty('--vscode-input-border', guide);
+		editor.style.setProperty('--vscode-foreground', foreground);
 		await userEvent.hover(rows()[0]);
 
-		expect(getComputedStyle(icon).color).not.toBe(guide);
+		expect(getComputedStyle(icon).color).not.toBe(foreground);
 		expect(getComputedStyle(rows()[0], '::after').borderBottomColor).not.toBe(guide);
 
 		await userEvent.hover(grip);
 
 		expect(getComputedStyle(grip).backgroundColor).toBe('rgba(0, 0, 0, 0)');
-		expect(getComputedStyle(icon).color).toBe(guide);
+		expect(getComputedStyle(icon).color).toBe(foreground);
 		expect(getComputedStyle(rows()[0], '::after').borderBottomColor).toBe(guide);
 
 		// The same colour as the underline of a field under the pointer.
@@ -1636,6 +1694,37 @@ describe('StatementList, edited in a browser', () => {
 
 		expect(within(row).getByLabelText<HTMLInputElement>('New value').value).toBe('Tall oak');
 		expect(within(row).queryByLabelText('Value 3')).toBeNull();
+	});
+
+	it('shows the kind of the values at the end of the box while the caret stands before a pill, and the type of typed text there', async () => {
+		const cardBody = withAnchors(createTestCardBody([createProperty('rdfs:seeAlso', [createIriView('ex:A', 'Agreement')])]));
+
+		await renderList(cardBody);
+
+		const row = rows()[0];
+		const box = row.querySelector<HTMLElement>('.resource-values')!;
+
+		await userEvent.click(within(row).getByLabelText('New value'));
+
+		const atEnd = row.querySelector('.resource-values-type')!.getBoundingClientRect();
+		const height = box.getBoundingClientRect().height;
+
+		await userEvent.keyboard('{Home}');
+
+		const beforePill = row.querySelector('.resource-values-type')!.getBoundingClientRect();
+
+		// The values stay where they stood, and the kind where it stood with the caret at the end.
+		expect(box.getAttribute('data-caret')).toBe('0');
+		expect(beforePill.right).toBeCloseTo(atEnd.right, 0);
+		expect(beforePill.bottom).toBeCloseTo(atEnd.bottom, 0);
+		expect(box.getBoundingClientRect().height).toBe(height);
+
+		await userEvent.keyboard('x');
+
+		const marker = within(row).getByRole('button', { name: /^New value/ }).getBoundingClientRect();
+
+		expect(marker.right).toBeCloseTo(atEnd.right, 0);
+		expect(row.querySelector('.resource-values-type')).toBeNull();
 	});
 
 	it('shows the kind of the values of a focused box of resources on the line of its input, also in the row of the types, and none at rest', async () => {

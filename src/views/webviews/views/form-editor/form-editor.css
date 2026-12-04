@@ -1557,9 +1557,9 @@ body {
  * The handle of a row fills the gutter on its left from the top of the row down to its line, its
  * icon on the first line of the values, or of the box a row starts with, as the predicate is. It
  * and the × at the end of the row fade in while the pointer or the focus is in the row, and the
- * handle while its menu is open. While the pointer is on the handle, its icon and the line of its
- * row are drawn in the highlight of the line, the line solid, so it shows which row it moves; the
- * handle takes no tint of its own. A line along the top or the bottom of the cells of a row marks
+ * handle while its menu is open. While the pointer is on the handle, its icon brightens to the colour
+ * of the text and the line of its row is drawn solid in the highlight of the line, so it shows which
+ * row it moves; the handle takes no tint of its own. A line along the top or the bottom of the cells of a row marks
  * where the dragged row drops, over the rows next to it, which would otherwise cover the half of it
  * that reaches into them.
  */
@@ -1609,7 +1609,7 @@ body {
 
 .icon-button.row-grip:hover {
 	background: transparent;
-	color: var(--form-row-border-highlight);
+	color: var(--vscode-foreground);
 }
 
 /* The icon of a grip takes the colour of the grip, not the icon colour of the theme it sets itself. */
@@ -2171,7 +2171,7 @@ body {
 
 /* An annotation that just appeared ignores the pointer for a moment, looking the same, so a click meant for the text does not land on it. */
 .literal-field-annotation.is-guarded,
-.combobox-suffix > .literal-field-annotation.is-guarded {
+:is(.combobox-suffix, .resource-values-end) > .literal-field-annotation.is-guarded {
 	pointer-events: none;
 }
 
@@ -2425,9 +2425,23 @@ body {
  * wraps an empty input onto a line of its own; a box without pills shows its input in full, as a
  * row for a new statement does.
  */
-.resource-values:has([data-value-index]):not(:focus-within) > .combobox {
+/*
+ * While the input stands among the values with the focus, the type of its text or the kind of the
+ * values stands at the end of the box in the room the input keeps there at rest, so the values stay
+ * where they stood.
+ */
+.resource-values:has([data-value-index]):not(:focus-within) > .combobox,
+.resource-values > .resource-values-end {
 	flex: 1 1 60px;
 	min-width: 60px;
+}
+
+.resource-values > .resource-values-end {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	min-height: var(--line-box);
+	pointer-events: none;
 }
 
 /* A blank node or a list of an edited statement, whole, with the button that removes it. */
@@ -2490,27 +2504,28 @@ body {
 	padding-inline-start: 0;
 }
 
-.combobox-suffix > .literal-field-annotation,
-.combobox .literal-annotation-picker {
+:is(.combobox-suffix, .resource-values-end) > .literal-field-annotation,
+:is(.combobox, .resource-values-end) .literal-annotation-picker {
 	pointer-events: auto;
 }
 
 /* The annotation picker of the type of a new value opens under its annotation and ends where it ends, as the picker of a literal does. */
-.combobox-suffix > .literal-field-annotation {
+:is(.combobox-suffix, .resource-values-end) > .literal-field-annotation {
 	anchor-name: --combobox-annotation;
 	margin-inline-end: var(--annotation-end);
 }
 
 /*
  * The kind of the values of a box of resources while its input has the focus, after the text of the
- * input at the end of the line, as the annotation of a literal is, where the type of the text typed
- * into the input takes its place. It only shows: a press on it is a press on the input.
+ * input at the end of the line, or at the end of the box, as the annotation of a literal is, where
+ * the type of the text typed into the input takes its place. It only shows: a press on it is a press
+ * on the input, or on the box.
  */
-.combobox-suffix > .resource-values-type {
+:is(.combobox-suffix, .resource-values-end) > .resource-values-type {
 	pointer-events: none;
 }
 
-.combobox .literal-annotation-picker {
+:is(.combobox, .resource-values-end) .literal-annotation-picker {
 	position-anchor: --combobox-annotation;
 	left: auto;
 	right: anchor(right);
