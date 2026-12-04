@@ -266,6 +266,10 @@ export function ResourceValues(props: ResourceValuesProps): React.JSX.Element {
 	const insertion = editing ?? current.caret;
 	// A value typed among the inferred values goes in after the values the box edits.
 	const at = Math.min(insertion, editable);
+	// The kind of the value the typed text makes, which the input offers to change while text is typed into it.
+	const typing = newValueType !== undefined && focused && !readOnly && pendingText !== '';
+	// While the input has the focus, a box that adds resources shows that kind, which the type of typed text then takes over.
+	const showsKind = focused && !typing && !listItems && targetType !== undefined;
 
 	useCaretFollowing({ count: editable, editing, boxRef, setSelection });
 	useAutoFocus(props.autoFocus === true, fieldRef);
@@ -424,7 +428,7 @@ export function ResourceValues(props: ResourceValuesProps): React.JSX.Element {
 				readOnly={readOnly}
 				className="is-new"
 				fieldRef={fieldRef}
-				suffix={newValueType && focused && !readOnly && pendingText !== '' ? <NewValueTypeMarker {...newValueType} onDone={() => _focusAtEnd(fieldRef.current)} /> : undefined}
+				suffix={typing ? <NewValueTypeMarker {...newValueType} onDone={() => _focusAtEnd(fieldRef.current)} /> : showsKind && <span className="literal-field-annotation resource-values-type" aria-hidden="true">resource</span>}
 			/>
 			<span className="resource-values-status" role="status" aria-live="polite">{announcement}</span>
 		</span>

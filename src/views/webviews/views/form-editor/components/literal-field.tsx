@@ -114,10 +114,10 @@ export interface LiteralFieldProps {
 
 /**
  * A literal being edited: a text area laid over a hidden copy of its text, which gives the area its
- * height and at rest puts the annotation of the literal after the last character, so the annotation
- * wraps with the text. The whole text shows, at rest as with the focus, so no text is cut without a
- * hint; with the focus the annotation stands at the bottom right of the field, on a line of its own
- * where the last line of the text leaves no room for it. A plain string shows no annotation at rest and `string` while it
+ * height and puts the annotation of the literal at the bottom right of the field, at the end of the
+ * last line of the text, or on a line of its own where that line leaves no room for it. The whole
+ * text shows, at rest as with the focus, so no text is cut without a hint, and the annotation stays
+ * where it is as the field takes the focus. A plain string shows no annotation at rest and `string` while it
  * has the focus and text, or the datatype its text looks like a value of, such as `date?`, which
  * Tab or a click accepts and nothing applies by itself; both ignore the pointer for a moment as
  * they appear, so a click meant for the text does not land on them. A text that does not fit the datatype shows the annotation and the reason

@@ -633,21 +633,26 @@ describe('StatementList, edited in a browser', () => {
 		expect(within(rows()[1]).getByRole('button', { name: 'Datatype string, change' })).toBeTruthy();
 	});
 
-	it('puts the annotation of a focused literal at the bottom right of its field, moving nothing, and opens the picker from the annotation, ending where it ends', async () => {
+	it('puts the annotation of a literal at the bottom right of its field, as far from its end as from its bottom, moving nothing on focus, and opens the picker from the annotation, ending where it ends', async () => {
 		const cardBody = withAnchors(createTestCardBody([createProperty('rdfs:comment', [{ term: RdfDataFactory.literal('Short', 'en'), editable: true }])]));
 
 		await renderList(cardBody, [], RESOURCES, 600);
 
 		const field = within(rows()[0]).getByLabelText('Value 1');
 		const heightAtRest = rows()[0].getBoundingClientRect().height;
+		const annotation = within(rows()[0]).getByRole('button', { name: 'Language en, change' });
+		const boxAtRest = rows()[0].querySelector('.literal-field-box')!.getBoundingClientRect();
+		const annotationAtRest = annotation.getBoundingClientRect();
+
+		expect(Math.abs((boxAtRest.right - annotationAtRest.right) - (boxAtRest.bottom - annotationAtRest.bottom))).toBeLessThanOrEqual(1);
 
 		await userEvent.click(field);
 
-		const annotation = within(rows()[0]).getByRole('button', { name: 'Language en, change' });
 		const annotationBox = annotation.getBoundingClientRect();
 		const fieldBox = field.getBoundingClientRect();
 
-		expect(annotationBox.right).toBeCloseTo(fieldBox.right, 0);
+		expect(annotationBox.right).toBeCloseTo(annotationAtRest.right, 0);
+		expect(annotationBox.top).toBeCloseTo(annotationAtRest.top, 0);
 		expect(annotationBox.top).toBeGreaterThanOrEqual(fieldBox.top);
 		expect(annotationBox.bottom).toBeLessThanOrEqual(fieldBox.bottom);
 		expect(rows()[0].getBoundingClientRect().height).toBe(heightAtRest);
@@ -681,10 +686,12 @@ describe('StatementList, edited in a browser', () => {
 		const annotationBox = annotation.getBoundingClientRect();
 		const fieldBox = field.getBoundingClientRect();
 
+		const box = rows()[0].querySelector('.literal-field-box')!.getBoundingClientRect();
+
 		expect(copy.getClientRects()).toHaveLength(1);
 		expect(fieldBox.height).toBeGreaterThan(lineHeight);
 		expect(annotationBox.bottom).toBeLessThanOrEqual(fieldBox.bottom + 1);
-		expect(annotationBox.right).toBeCloseTo(fieldBox.right, 0);
+		expect(Math.abs((box.right - annotationBox.right) - (box.bottom - annotationBox.bottom))).toBeLessThanOrEqual(1);
 	});
 
 	it('breaks the line with Enter and Shift+Enter, goes on to the field of a new value with Ctrl+Enter, and removes an emptied value with Backspace', async () => {
@@ -1582,15 +1589,23 @@ describe('StatementList, edited in a browser', () => {
 		expect(Math.round(textStart - pills[1].getBoundingClientRect().right)).toBe(Math.round(pillGap));
 	});
 
-	it('keeps text typed into the input of a row of resources, with resource at the end of the field, and shows no type before the first character', async () => {
+	it('keeps text typed into the input of a row of resources, with resource at the end of the field, which shows with the focus and becomes a button with the first character', async () => {
 		await renderList(MIXED);
 
 		const row = rows()[0];
 		const input = within(row).getByLabelText('New value');
 
+		// At rest the box shows no kind.
+		expect(row.querySelector('.resource-values-type')).toBeNull();
+
 		await userEvent.click(input);
 
-		// Focusing the empty input shows no type: it comes with the first character.
+		// The focused empty input shows the kind of its values where the type of typed text will stand, only to show it.
+		const shown = row.querySelector<HTMLElement>('.resource-values-type')!;
+		const shownBox = shown.getBoundingClientRect();
+
+		expect(shown.textContent).toBe('resource');
+		expect(getComputedStyle(shown).pointerEvents).toBe('none');
 		expect(within(row).queryByRole('button', { name: /^New value/ })).toBeNull();
 
 		await userEvent.keyboard('Tall');
@@ -1609,13 +1624,57 @@ describe('StatementList, edited in a browser', () => {
 
 		range.selectNodeContents(copy);
 
-		expect(marker.getBoundingClientRect().left).toBeGreaterThan(range.getBoundingClientRect().right + 12);
-		expect(Math.round(marker.getBoundingClientRect().right)).toBe(Math.round(row.querySelector('.resource-values > .combobox')!.getBoundingClientRect().right));
+		const box = row.querySelector('.resource-values')!.getBoundingClientRect();
+		const markerBox = marker.getBoundingClientRect();
+
+		expect(markerBox.left).toBeGreaterThan(range.getBoundingClientRect().right + 12);
+		expect(Math.abs((box.right - markerBox.right) - (box.bottom - markerBox.bottom))).toBeLessThanOrEqual(1);
+		expect(markerBox.right).toBeCloseTo(shownBox.right, 0);
+		expect(row.querySelector('.resource-values-type')).toBeNull();
 
 		await userEvent.keyboard(' oak');
 
 		expect(within(row).getByLabelText<HTMLInputElement>('New value').value).toBe('Tall oak');
 		expect(within(row).queryByLabelText('Value 3')).toBeNull();
+	});
+
+	it('shows the kind of the values of a focused box of resources on the line of its input, also in the row of the types, and none at rest', async () => {
+		const node = RdfDataFactory.blankNode('b1');
+		const labels = ['Agreement', 'Balance', 'Contract', 'Deposit', 'Equity', 'Forward', 'Guarantee', 'Hedge', 'Instrument'];
+		const cardBody = withAnchors(createTestCardBody([
+			createProperty('rdfs:seeAlso', labels.map((label, index) => createIriView(`ex:N${index}`, label))),
+			createProperty('ex:part', [{ term: node, editable: true, nested: { term: node, propertyCount: 1 } }])
+		]));
+		const nodeCardBody = withAnchors({ subject: node, predicates: [createProperty('rdfs:label', [createLiteralView('Leaf')])] });
+
+		await renderList(cardBody, [nodeCardBody], RESOURCES, 480);
+
+		const row = rows().find(candidate => candidate.getAttribute('aria-label') === 'rdfs:seeAlso')!;
+
+		expect(document.querySelector('.resource-values-type')).toBeNull();
+
+		const input = within(row).getByLabelText('New value');
+
+		await userEvent.click(input);
+
+		const shown = row.querySelector('.resource-values-type')!.getBoundingClientRect();
+		const field = input.getBoundingClientRect();
+		const box = row.querySelector('.resource-values')!.getBoundingClientRect();
+		const part = rows().find(candidate => candidate.getAttribute('aria-label') === 'ex:part')!;
+		const card = part.querySelector('.resource-card.is-nested')!.getBoundingClientRect();
+
+		// It stands on the line of the input, the last of the box, at its end.
+		expect(Math.abs((shown.top + shown.height / 2) - (field.top + field.height / 2))).toBeLessThanOrEqual(1);
+		expect(Math.abs((box.right - shown.right) - (box.bottom - shown.bottom))).toBeLessThanOrEqual(1);
+		// A box ending in the card of a node keeps no line for its input at rest.
+		expect(Math.round(part.getBoundingClientRect().bottom - card.bottom)).toBeLessThanOrEqual(4);
+
+		const types = document.querySelector<HTMLElement>('.statement-line.is-types-row')!;
+
+		await userEvent.click(within(types).getByLabelText('New value'));
+
+		expect(types.querySelector('.resource-values-type')?.textContent).toBe('resource');
+		expect(row.querySelector('.resource-values-type')).toBeNull();
 	});
 
 	it('starts a literal at the first character typed into the input of a row of literals, keeping the caret', async () => {

@@ -2136,9 +2136,15 @@ body {
 	color: var(--form-muted);
 }
 
-/* The annotation: the language or datatype of the literal, muted and small, which opens its picker. */
+/*
+ * The annotation: the language or datatype of the literal, muted and small, which opens its picker.
+ * It stands at the bottom right of its field, as far in from the end of the field as from its
+ * bottom, which centres it on a field of one line.
+ */
 .literal-field-annotation {
 	--annotation-pad: 4px;
+	--annotation-height: 16px;
+	--annotation-end: calc((var(--row-min-h) - var(--annotation-height)) / 2 - var(--form-field-text-inset));
 	position: relative;
 	z-index: 2;
 	display: inline-block;
@@ -2151,7 +2157,7 @@ body {
 	font-family: inherit;
 	font-size: 11px;
 	font-weight: normal;
-	line-height: 16px;
+	line-height: var(--annotation-height);
 	white-space: nowrap;
 	cursor: pointer;
 }
@@ -2193,16 +2199,19 @@ body {
 }
 
 /*
- * With the focus, the annotation stands at the bottom right of the field: at the end of the last
- * line of the text where the line leaves room for it, else on a line of its own under the text,
- * which the field grows by. Its text ends a little in from the end of the field. It stays there
- * while the focus is in its picker, which the top layer holds apart from the field.
+ * The annotation stands at the bottom right of the field: at the end of the last line of the text
+ * where the line leaves room for it, else on a line of its own under the text, which the field
+ * grows by. With the focus it anchors its picker, and it stays there while the focus is in the
+ * picker, which the top layer holds apart from the field.
  */
+.literal-field .literal-field-annotation {
+	float: right;
+	margin-top: calc((var(--literal-text-line) - var(--annotation-height)) / 2);
+	margin-inline: 8px var(--annotation-end);
+}
+
 .literal-field.is-focused .literal-field-annotation {
 	anchor-name: --literal-field-annotation;
-	float: right;
-	margin-top: calc((var(--literal-text-line) - 16px) / 2);
-	margin-inline: 8px 0;
 }
 
 /*
@@ -2489,6 +2498,16 @@ body {
 /* The annotation picker of the type of a new value opens under its annotation and ends where it ends, as the picker of a literal does. */
 .combobox-suffix > .literal-field-annotation {
 	anchor-name: --combobox-annotation;
+	margin-inline-end: var(--annotation-end);
+}
+
+/*
+ * The kind of the values of a box of resources while its input has the focus, after the text of the
+ * input at the end of the line, as the annotation of a literal is, where the type of the text typed
+ * into the input takes its place. It only shows: a press on it is a press on the input.
+ */
+.combobox-suffix > .resource-values-type {
+	pointer-events: none;
 }
 
 .combobox .literal-annotation-picker {
