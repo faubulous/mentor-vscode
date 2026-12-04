@@ -9,6 +9,7 @@ import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { EditWriter } from './edit-writer';
 import { IEditingController } from './editing-controller.interface';
 import { LiteralAnnotation } from './literal-annotation';
+import { ValueInputTarget } from './value-input-target';
 import { PrefixProposal } from './prefix-proposal';
 import { ListItemValue, RowValue } from './row-value';
 import { StatementDraft } from './statement-draft';
@@ -358,11 +359,30 @@ export class StatementRowEditor implements EditWriter {
 	}
 
 	/**
-	 * Take the text of the field for a new value as it is typed.
+	 * Take the text of the field for a new value as it is typed, and where it goes.
 	 * @param text The text.
+	 * @param target Where the text goes; after the values when absent.
 	 */
-	inputPending(text: string): void {
-		this._update(this._state.withPendingText(text));
+	inputPending(text: string, target?: ValueInputTarget): void {
+		this._update(this._state.withPendingText(text, target));
+	}
+
+	/**
+	 * Edit a resource value in place: its text goes into the field of a new value, and taking the
+	 * text puts what it reads as in the place of the value.
+	 * @param index The index of the value.
+	 * @param text The text the value is written as.
+	 */
+	editValue(index: number, text: string): void {
+		this._update(this._state.withPendingText(text, { kind: 'replace', index }));
+	}
+
+	/**
+	 * Give up the text typed for a new value, or the edit of a value in place, which keeps the value
+	 * as it was.
+	 */
+	cancelPending(): void {
+		this._update(this._state.withPendingCleared());
 	}
 
 	/**
@@ -374,14 +394,16 @@ export class StatementRowEditor implements EditWriter {
 	}
 
 	/**
-	 * Add a term picked from the options of the field for a new value, and empty the field. Where
+	 * Add a term picked from the options of the field for a new value where it goes, in the place of
+	 * the value edited in place or into the gap of the caret, and empty the field. Where
 	 * the document declares no prefix for its namespace, the edit writing it declares the one
 	 * proposed.
 	 * @param option The option picked.
+	 * @param target Where the term goes; where the text typed goes when absent.
 	 */
-	pickValue(option: ResourceOptionData): void {
+	pickValue(option: ResourceOptionData, target?: ValueInputTarget): void {
 		this._proposePrefixOf(option);
-		this.addValue(option.subject);
+		this._update(this._state.withPendingText(this._state.pendingText, target ?? this._state.pendingTarget).withPendingTaken(option.subject));
 	}
 
 	/**
@@ -432,16 +454,19 @@ export class StatementRowEditor implements EditWriter {
 	}
 
 	/**
-	 * Add the resource the text typed for a new value names, or show why it names none. Text for a
-	 * literal never stays in the input: it starts a literal of its own.
+	 * Add the resource the text typed for a new value names where the text goes, or show why it
+	 * names none; the emptied text of a value edited in place removes the value. Text for a literal
+	 * never stays in the input: it starts a literal of its own.
 	 */
 	commitPending(): void {
 		const reading = this._readPending();
 
 		if (reading?.term) {
-			this._update(this._state.withValueAppended(reading.term));
+			this._update(this._state.withPendingTaken(reading.term));
 		} else if (reading) {
 			this._update(this._state.withProblem(reading.problem));
+		} else if (this._state.pendingTarget?.kind === 'replace') {
+			this._update(this._state.withPendingCleared(true));
 		}
 	}
 
@@ -451,6 +476,14 @@ export class StatementRowEditor implements EditWriter {
 	 */
 	removeValue(index: number): void {
 		this._update(this._state.withoutValue(index));
+	}
+
+	/**
+	 * Remove several values at once, as removing a selection of values does.
+	 * @param indexes The indexes of the values.
+	 */
+	removeValues(indexes: readonly number[]): void {
+		this._update(this._state.withoutValues(indexes));
 	}
 
 	/**
@@ -541,11 +574,12 @@ export class StatementRowEditor implements EditWriter {
 	}
 
 	/**
-	 * Start a new blank node after the values, as `[` in the empty input of a new value does. It is
-	 * written once its type is chosen.
+	 * Start a new blank node where the caret of the values stands, as `[` in the empty input of a
+	 * new value does. It is written once its type is chosen.
+	 * @param at The index the node has among the values; after them when absent.
 	 */
-	addNode(): void {
-		this._update(this._state.withDraft(this._state.draft.withNodeAppended()));
+	addNode(at: number = this._state.draft.values.length): void {
+		this._update(this._state.withDraft(this._state.draft.withNodeInserted(at)));
 	}
 
 	/**
@@ -621,11 +655,8 @@ export class StatementRowEditor implements EditWriter {
 
 			return;
 		}
-		const reading = this._readPending();
-		const withPending = reading?.term ? draft.withValueAppended(reading.term) : draft;
-		const next = this._state.withDraft(_withUnfittingLiteralsReverted(withPending));
 
-		this._update(reading?.term ? next.withPendingText('') : reading ? next.withProblem(reading.problem) : next);
+		this._update(_leftPending(this._state, this._readPending()));
 		this._requestValues();
 	}
 
@@ -951,6 +982,29 @@ function _unfittingLiteralsOf(draft: StatementDraft): Set<number> {
 	});
 
 	return unfitting;
+}
+
+/**
+ * The state of a row as the focus leaves it: the text typed for a new value is taken where it goes,
+ * an emptied value edited in place goes, and text that reads as no term stays with its problem.
+ * New blank nodes no type was chosen for go, as do literals whose text was emptied, and literals
+ * whose text their datatype does not take go back to what is stored.
+ * @param state The state of the row.
+ * @param reading What the text typed for a new value reads as; `undefined` when nothing was typed.
+ * @returns The state that can be written.
+ */
+function _leftPending(state: StatementRowState, reading: IriReading | undefined): StatementRowState {
+	let next: StatementRowState;
+
+	if (reading?.term) {
+		next = state.withPendingTaken(reading.term);
+	} else if (reading) {
+		next = state.withProblem(reading.problem);
+	} else {
+		next = state.withPendingCleared(true);
+	}
+
+	return next.withDraft(_withUnfittingLiteralsReverted(next.draft.withoutUntypedNodes().withoutEmptiedLiterals()));
 }
 
 /**

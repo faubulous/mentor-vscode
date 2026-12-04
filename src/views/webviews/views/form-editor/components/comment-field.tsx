@@ -6,7 +6,7 @@ import { FormEditorCommand } from '../form-editor-command';
 import { CommentMenu } from './comment-menu';
 import { RowGrip } from './row-grip';
 import type { ValueCommentMoves } from '../hooks/use-value-comment-moves';
-import { focusRowField, getAddPropertyButtonOf } from './row-focus';
+import { focusRowField, getAddPropertyFieldOf } from './row-focus';
 import { CommentEditorData, CommentTarget } from '../state/comment-editor';
 import { getEditProblemMessage } from './edit-problem-message';
 import { AutoSizeTextarea } from './auto-size-textarea';
@@ -180,6 +180,10 @@ export function CommentField({ target, className, label, autoFocus = false, onLe
 			event.stopPropagation();
 			keepFocus.current = true;
 			event.currentTarget.blur();
+		} else if (event.key === 'Enter' && event.altKey) {
+			// Alt+Enter adds a property after the row as a command of the form, which writes the
+			// comment as the new row takes the focus; it breaks no line.
+			event.preventDefault();
 		} else if (event.key === 'Enter' && event.shiftKey) {
 			event.preventDefault();
 			event.stopPropagation();
@@ -278,7 +282,7 @@ function _runCommentCommand(command: FormEditorCommand, context: CommentCommandC
 
 /**
  * Move the focus on from a comment: into the values of the row it stands above or in, else to the
- * Add property button of the card it ends, else where the caller sends it.
+ * Add property row of the card it ends, else where the caller sends it.
  * @param field The element of the comment.
  * @param onGoOn Moves the focus on from a comment of its own.
  */
@@ -289,7 +293,7 @@ function _goOnFrom(field: HTMLElement | null, onGoOn: (() => void) | undefined):
 	if (row) {
 		focusRowField(row, 'value');
 	} else if (list) {
-		getAddPropertyButtonOf(list)?.focus();
+		getAddPropertyFieldOf(list)?.focus();
 	} else {
 		onGoOn?.();
 	}

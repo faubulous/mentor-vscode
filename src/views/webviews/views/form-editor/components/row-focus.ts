@@ -5,10 +5,10 @@ export type RowColumn = 'predicate' | 'value';
 
 /**
  * The fields among the values of a row that take the focus, the kinds in the order they are tried:
- * the text of a literal, the input of a new value and a link that asks for a value, before a
- * rendered comment above a value.
+ * the text of a literal, the input of a list and the input of a new value, before a rendered
+ * comment above a value.
  */
-const VALUE_FIELD_SELECTORS = ['.literal-field-input, .is-adder .input-field, .add-link', '.comment-body[tabindex="0"]'];
+const VALUE_FIELD_SELECTORS = ['.literal-field-input, .list-value-field .input-field, .is-adder .input-field', '.comment-body[tabindex="0"]'];
 
 /**
  * The rows of a list of statements, leaving out those of the lists nested in it.
@@ -20,12 +20,12 @@ export function getRowsOf(list: Element): HTMLElement[] {
 }
 
 /**
- * The Add property button that ends a list of statements.
+ * The field of the Add property row that ends a list of statements.
  * @param list The element of the list.
- * @returns The button, or `null` where the list has none.
+ * @returns The field, or `null` where the list has none.
  */
-export function getAddPropertyButtonOf(list: Element): HTMLElement | null {
-	return list.querySelector<HTMLElement>(':scope > .property-actions-row');
+export function getAddPropertyFieldOf(list: Element): HTMLElement | null {
+	return list.querySelector<HTMLElement>(':scope > .add-property-row .input-field');
 }
 
 /**
@@ -39,7 +39,8 @@ export function getRowColumnOf(target: Element): RowColumn {
 
 /**
  * Move the focus into a column of a row: the field of its predicate, or the first field among its
- * values that takes the focus.
+ * own values that takes the focus, not one of a nested card among them. The caret goes to the end
+ * of the text of the field, wherever it stood before.
  * @param row The element of the row.
  * @param column The column.
  * @returns Whether a field of the row took the focus.
@@ -55,39 +56,33 @@ export function focusRowField(row: HTMLElement, column: RowColumn): boolean {
 		? Array.from(cells.querySelectorAll<HTMLElement>(':scope > .statement-predicate .input-field'))
 		: VALUE_FIELD_SELECTORS.flatMap(selector => Array.from(cells.querySelectorAll<HTMLElement>(`:scope > .statement-values :is(${selector})`)));
 
-	return candidates.some(_takesFocus) || (column === 'predicate' && focusRowField(row, 'value'));
-}
+	const field = candidates.filter(candidate => candidate.closest('.statement-line') === row).find(_takesFocus);
 
-/**
- * Move the focus from a row to the next or the previous row of its list that takes it, in the same
- * column; past the last row, to the Add property button of the list.
- * @param row The element of the row.
- * @param column The column the focus goes to.
- * @param step `1` for the next row, `-1` for the previous one.
- * @returns Whether a row, or the button, took the focus.
- */
-export function focusSiblingRow(row: HTMLElement, column: RowColumn, step: 1 | -1): boolean {
-	const list = row.parentElement;
+	if (field) {
+		putCaretAtEnd(field);
 
-	if (!list) {
-		return false;
-	}
-
-	const rows = getRowsOf(list);
-	const others = step > 0 ? rows.slice(rows.indexOf(row) + 1) : rows.slice(0, rows.indexOf(row)).reverse();
-
-	if (others.some(other => focusRowField(other, column))) {
 		return true;
 	}
 
-	const button = step > 0 ? getAddPropertyButtonOf(list) : null;
+	return column === 'predicate' && focusRowField(row, 'value');
+}
 
-	return button !== null && _takesFocus(button);
+/**
+ * Put the caret at the end of the text of a field: a text area, or the input a VS Code text field
+ * wraps; any other field is left as it is.
+ * @param field The field.
+ */
+export function putCaretAtEnd(field: HTMLElement): void {
+	const input = field instanceof HTMLTextAreaElement || field instanceof HTMLInputElement
+		? field
+		: (field as HTMLElement & { wrappedElement?: HTMLInputElement | null }).wrappedElement;
+
+	input?.setSelectionRange(input.value.length, input.value.length);
 }
 
 /**
  * Move the focus from a row that goes to the row after it, else to the row before it, else to the
- * Add property button of its list.
+ * Add property row of its list.
  * @param row The element of the row.
  * @returns Whether an element took the focus.
  */
@@ -102,9 +97,9 @@ export function focusRowNeighbour(row: HTMLElement): boolean {
 		return true;
 	}
 
-	const button = list ? getAddPropertyButtonOf(list) : null;
+	const field = list ? getAddPropertyFieldOf(list) : null;
 
-	return button !== null && _takesFocus(button);
+	return field !== null && _takesFocus(field);
 }
 
 /**
@@ -122,7 +117,7 @@ function _takesFocus(element: HTMLElement): boolean {
 
 /**
  * Move the focus to the start of a card of the list: into the values of its first row that takes
- * it, else to its Add property button, or to its chevron while it is collapsed.
+ * it, else to its Add property row, or to its chevron while it is collapsed.
  * @param card The element of the card.
  * @returns Whether the focus is there, or `false` while the statements of an expanded card are not
  * drawn yet.
@@ -141,7 +136,7 @@ export function focusCardStart(card: HTMLElement): boolean {
 	}
 
 	if (!getRowsOf(list).some(row => focusRowField(row, 'value'))) {
-		getAddPropertyButtonOf(list)?.focus();
+		getAddPropertyFieldOf(list)?.focus();
 	}
 
 	return true;

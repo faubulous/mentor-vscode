@@ -34,6 +34,8 @@ const IS_MAC = typeof navigator !== 'undefined' && /Mac/i.test(navigator.platfor
 const KEY_LABELS: Readonly<Record<string, string>> = {
 	arrowup: '↑',
 	arrowdown: '↓',
+	arrowleft: '←',
+	arrowright: '→',
 	enter: 'Enter'
 };
 
@@ -43,7 +45,9 @@ const KEY_LABELS: Readonly<Record<string, string>> = {
  */
 const KEYBINDING_KEYS: Readonly<Record<string, string>> = {
 	arrowup: 'up',
-	arrowdown: 'down'
+	arrowdown: 'down',
+	arrowleft: 'left',
+	arrowright: 'right'
 };
 
 /**

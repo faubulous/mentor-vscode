@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import { RDFS } from '@faubulous/mentor-rdf';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { createEditingHostStub } from '@src/utilities/mocks/editing-host-fixtures';
-import { renderWebview } from '@src/utilities/mocks/webview-test-utils';
+import { pressKeys, renderWebview } from '@src/utilities/mocks/webview-test-utils';
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
 import { createResourceListItem, createTypePills } from '@src/utilities/mocks/resource-list-item-fixtures';
 import { TEST_NAMESPACES, TEST_SUBJECT, createIriView, createProperty, createSampleCardBody, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
@@ -100,7 +100,7 @@ describe('ResourceCard, with the statements the reasoner infers', () => {
 		expect(rowOf('rdfs:seeAlso').querySelector('.value-pill.is-inferred')?.textContent).toBe('Oak');
 	});
 
-	it('edits the asserted values of a row next to an inferred one, which only reads, and adds asserted values to a property only inferred', () => {
+	it('edits the asserted values of a row next to an inferred one, which only reads, and adds asserted values to a property only inferred', async () => {
 		const editing = new EditingController(createEditingHostStub());
 
 		renderCard({ readOnly: false, editing, resources: [] });
@@ -108,12 +108,18 @@ describe('ResourceCard, with the statements the reasoner infers', () => {
 		const types = titleTypes();
 		const inferred = within(types).getByText('Named individual').closest('.value-pill')!;
 
+		const field = within(types).getByLabelText('New value');
+
 		expect(types.classList.contains('is-editable')).toBe(true);
-		expect(within(types).getByText('Class').closest('.value-pill')?.getAttribute('tabindex')).toBe('-1');
 		expect(inferred.classList.contains('is-inferred')).toBe(true);
-		// The asserted pill takes the keys of the row, which remove it; the inferred one does not.
-		expect(inferred.getAttribute('tabindex')).toBeNull();
 		expect(inferred.closest('.resource-values')).toBe(types.querySelector('.resource-values'));
+
+		// The caret selects the asserted pill; the inferred one stands after the values and is never selected.
+		await act(async () => field.focus());
+		await pressKeys(field, { key: 'Home', shiftKey: true });
+
+		expect(within(types).getByText('Class').closest('.is-selected')).not.toBeNull();
+		expect(inferred.closest('.is-selected')).toBeNull();
 		expect(rowOf('rdfs:seeAlso').classList.contains('is-editable')).toBe(true);
 		expect(within(rowOf('rdfs:seeAlso')).getByLabelText('New value')).toBeTruthy();
 		// Its predicate stands as it is read, as it has no statement to rename, and it has no grip.

@@ -4,6 +4,7 @@ import { RDF } from '@faubulous/mentor-rdf/ontologies';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { PredicateData, TermData } from '../form-editor-model';
 import { LiteralAnnotation } from './literal-annotation';
+import { ValueInputTarget } from './value-input-target';
 import { ListItemValue, RowValue } from './row-value';
 
 /**
@@ -73,7 +74,32 @@ export class StatementDraft {
 	 * @returns The draft with the value.
 	 */
 	withValueAppended(term: TermData['term']): StatementDraft {
-		return new StatementDraft(this.predicate, [...this.values, { kind: 'term', term }]);
+		return this.withValueInserted(term, this.values.length);
+	}
+
+	/**
+	 * Add a value before the value at a place, or after the others.
+	 * @param term The term of the value.
+	 * @param at The index the value has afterwards; after the others when it is past them.
+	 * @returns The draft with the value.
+	 */
+	withValueInserted(term: TermData['term'], at: number): StatementDraft {
+		return this._withValueAt({ kind: 'term', term }, at);
+	}
+
+	/**
+	 * Put a term typed for a new value where it goes: into a gap among the values, in the place of
+	 * the value it was edited from, or after the values.
+	 * @param term The term.
+	 * @param target Where it goes; after the values when absent.
+	 * @returns The draft with the term.
+	 */
+	withValuePlaced(term: NamedNode, target: ValueInputTarget | undefined): StatementDraft {
+		if (target?.kind === 'replace') {
+			return this.withValueReplaced(target.index, term);
+		}
+
+		return this.withValueInserted(term, target?.index ?? this.values.length);
 	}
 
 	/**
@@ -81,7 +107,29 @@ export class StatementDraft {
 	 * @returns The draft with the node.
 	 */
 	withNodeAppended(): StatementDraft {
-		return new StatementDraft(this.predicate, [...this.values, { kind: 'term', term: RdfDataFactory.blankNode(), node: {} }]);
+		return this.withNodeInserted(this.values.length);
+	}
+
+	/**
+	 * Add a new blank node before the value at a place, or after the others; it is written once its
+	 * type is chosen.
+	 * @param at The index the node has afterwards; after the others when it is past them.
+	 * @returns The draft with the node.
+	 */
+	withNodeInserted(at: number): StatementDraft {
+		return this._withValueAt({ kind: 'term', term: RdfDataFactory.blankNode(), node: {} }, at);
+	}
+
+	/**
+	 * Add a value at a place among the others.
+	 * @param value The value.
+	 * @param at The index the value has afterwards, kept within the values.
+	 * @returns The draft with the value.
+	 */
+	private _withValueAt(value: RowValue, at: number): StatementDraft {
+		const index = Math.max(0, Math.min(at, this.values.length));
+
+		return new StatementDraft(this.predicate, [...this.values.slice(0, index), value, ...this.values.slice(index)]);
 	}
 
 	/**
@@ -194,7 +242,18 @@ export class StatementDraft {
 	 * @returns The draft without the value.
 	 */
 	withoutValue(index: number): StatementDraft {
-		return new StatementDraft(this.predicate, this.values.filter((_, position) => position !== index));
+		return this.withoutValues([index]);
+	}
+
+	/**
+	 * Remove several values at once, as removing a selection of values does.
+	 * @param indexes The indexes of the values.
+	 * @returns The draft without the values.
+	 */
+	withoutValues(indexes: readonly number[]): StatementDraft {
+		const removed = new Set(indexes);
+
+		return new StatementDraft(this.predicate, this.values.filter((_, position) => !removed.has(position)));
 	}
 
 	/**

@@ -3,6 +3,7 @@ import { RDF } from '@faubulous/mentor-rdf/ontologies';
 import { ReactNode, useRef, useState } from 'react';
 import { PinnedProperty, ResourceCardBodyData, TermData } from '../form-editor-model';
 import { useNestedCollapse } from '../hooks/use-nested-collapse';
+import { useNestedHeaderKeys } from '../hooks/use-nested-header-keys';
 import { useRowReorder } from '../hooks/use-row-reorder';
 import { useStatementRows } from '../hooks/use-statement-rows';
 import { useFormEditorCommand } from '../hooks/use-form-editor-command';
@@ -16,8 +17,9 @@ import { PropertyPosition } from '../state/property-position';
 import { getCommentTarget } from '../state/comment-editor';
 import { CommentField } from './comment-field';
 import { CommentLine } from './comment-line';
-import { PropertyActionsRow } from './property-actions-row';
-import { focusRowField, focusSiblingRow, getAddPropertyButtonOf, getRowColumnOf, getRowsOf } from './row-focus';
+import { AddPropertyRow } from './add-property-row';
+import { leaveNestedCard, moveFocusAcrossRow, moveFocusInReadingOrder } from './focus-stops';
+import { getAddPropertyFieldOf } from './row-focus';
 import { RowHeader, StatementRow } from './statement-row';
 import { getLabelPredicateOf, getTermLabel } from '@src/services/resource/term-labels';
 
@@ -111,10 +113,18 @@ export function StatementList({ cardBody, stale = false, dataService, depth, vis
 	const [commentRequest, setCommentRequest] = useState<{ key: string; count: number }>();
 	const [endCommentAsked, setEndCommentAsked] = useState(false);
 	const insertOrigin = useRef<HTMLElement | null>(null);
+	const runHeaderCommand = useNestedHeaderKeys(listRef, collapsed);
 
-	const insertProperty = (position: PropertyPosition | undefined): void => {
+	const insertProperty = (position: PropertyPosition | undefined, text = ''): void => {
+		const editor = addRow?.(position);
+
 		insertOrigin.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-		setFocusedRowId(addRow?.(position)?.id);
+
+		if (editor && text !== '') {
+			editor.inputPredicate(text);
+		}
+
+		setFocusedRowId(editor?.id);
 	};
 
 	// A row given up with Escape returns the focus to where it was asked for, else to Add property.
@@ -126,7 +136,7 @@ export function StatementList({ cardBody, stale = false, dataService, depth, vis
 		if (origin?.isConnected) {
 			origin.focus();
 		} else if (listRef.current) {
-			getAddPropertyButtonOf(listRef.current)?.focus();
+			getAddPropertyFieldOf(listRef.current)?.focus();
 		}
 	};
 
@@ -160,7 +170,11 @@ export function StatementList({ cardBody, stale = false, dataService, depth, vis
 	useFormEditorCommand(listRef, (command: FormEditorCommand, target: Element): boolean => {
 		const list = listRef.current;
 
-		return list !== null && _runListCommand(command, target, list, addRow ? () => insertProperty(undefined) : undefined);
+		if (!list) {
+			return false;
+		}
+
+		return (nested && runHeaderCommand(command, target)) || (depth === 0 && _runFocusCommand(command, target, list)) || _runListCommand(command, target, list, addRow ? () => insertProperty(undefined) : undefined);
 	});
 
 	const rowOf = (entry: StatementRowEntry | undefined, rowHeader?: RowHeader): React.JSX.Element => (
@@ -203,15 +217,15 @@ export function StatementList({ cardBody, stale = false, dataService, depth, vis
 					/>
 				</CommentLine>
 			)}
-			{!collapsed.value && addRow && <PropertyActionsRow onAddProperty={() => insertProperty(undefined)} />}
+			{!collapsed.value && addRow && <AddPropertyRow onAddProperty={text => insertProperty(undefined, text)} onTypeComment={() => setEndCommentAsked(true)} />}
 		</div>
 	);
 }
 
 /**
  * Act on a command of the form editor run in a list of statements where none of its rows took it:
- * Ctrl+↑ and Ctrl+↓ move between the rows of the list, in the same column, and between the last
- * row and the Add property row; the keys of an insert add a property from the Add property row.
+ * the keys of an insert add a property from the Add property row, and Alt+Enter from a comment
+ * that ends the list too.
  * @param command The command.
  * @param target The element that had the focus.
  * @param list The element of the list.
@@ -219,31 +233,45 @@ export function StatementList({ cardBody, stale = false, dataService, depth, vis
  * @returns Whether the list acted on the command.
  */
 function _runListCommand(command: FormEditorCommand, target: Element, list: HTMLElement, append: (() => void) | undefined): boolean {
-	const button = getAddPropertyButtonOf(list);
+	const fromEndComment = command === 'insertPropertyAfterField' && target.closest('.statement-end-comment')?.parentElement === list;
+	const fromAddRow = target === getAddPropertyFieldOf(list) && (command === 'insertPropertyBelow' || command === 'insertPropertyAbove' || command === 'insertPropertyAfterField');
 
-	if (button && target === button) {
-		if (command === 'insertPropertyBelow' || command === 'insertPropertyAbove') {
-			append?.();
-			return append !== undefined;
-		}
-
-		if (command === 'focusPreviousRow') {
-			getRowsOf(list).reverse().some(row => focusRowField(row, 'value'));
-			return true;
-		}
-
-		return command === 'focusNextRow';
-	}
-
-	const row = target.closest('.statement-line');
-
-	if (!(row instanceof HTMLElement) || row.parentElement !== list || (command !== 'focusPreviousRow' && command !== 'focusNextRow')) {
+	if (!fromEndComment && !fromAddRow) {
 		return false;
 	}
 
-	focusSiblingRow(row, getRowColumnOf(target), command === 'focusNextRow' ? 1 : -1);
+	append?.();
 
-	return true;
+	return append !== undefined;
+}
+
+/**
+ * Move the focus through the list of a card, where it is not nested: Ctrl+↑ and Ctrl+↓ to the
+ * previous or the next field of the column, nested or not, in the order the fields are read;
+ * Ctrl+Shift+↑ and Ctrl+Shift+↓ out of the nested card the focus is in, to the field before or
+ * after it; Ctrl+← and Ctrl+→ between the predicate and the values of a row.
+ * @param command The command.
+ * @param target The element with the focus.
+ * @param list The element of the list.
+ * @returns Whether the command moved the focus; a move past the first or the last field of the card,
+ * or out of the type of the card, is left to the card and the list of the cards. Ctrl+Shift+↑ and
+ * Ctrl+Shift+↓ keep the focus where there is nowhere to go.
+ */
+function _runFocusCommand(command: FormEditorCommand, target: Element, list: HTMLElement): boolean {
+	switch (command) {
+		case 'focusPreviousRow':
+		case 'focusNextRow':
+			return moveFocusInReadingOrder(list, target, command === 'focusNextRow' ? 1 : -1);
+		case 'focusBeforeNestedCard':
+		case 'focusAfterNestedCard':
+			leaveNestedCard(list, target, command === 'focusAfterNestedCard' ? 1 : -1);
+			return true;
+		case 'focusPreviousCell':
+		case 'focusNextCell':
+			return moveFocusAcrossRow(list, target, command === 'focusNextCell' ? 1 : -1);
+		default:
+			return false;
+	}
 }
 
 /**

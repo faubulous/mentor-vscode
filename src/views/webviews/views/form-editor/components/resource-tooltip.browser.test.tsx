@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from '@testing-library/react';
+import { RDFS } from '@faubulous/mentor-rdf';
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
+import { createLiteralView, createProperty, createTestCardBody } from '@src/utilities/mocks/statement-fixtures';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { FormEditorContext } from '../state/form-editor-context';
 import { createResourceListItem, createTypePills } from '@src/utilities/mocks/resource-list-item-fixtures';
@@ -90,5 +92,23 @@ describe('ResourceTooltip, in a browser', () => {
 		expect(alpha).toBeLessThan(1);
 		expect(card.querySelector('.compact-card-title-bar .value-pill')?.textContent).toBe('Property');
 	});
-});
 
+	it('wraps a pinned description at the text line of the card, not at the line box of a row', async () => {
+		const cardBody = createTestCardBody([createProperty('rdfs:comment', [createLiteralView(Array.from({ length: 40 }, (_, index) => `word${index}`).join(' '))])]);
+		const header = createResourceListItem('card', { subject: cardBody.subject, pins: [{ predicate: RdfDataFactory.namedNode(RDFS.comment), scope: 'workspace' }] });
+
+		render(
+			<div className="form-editor">
+				<FormEditorContext.Provider value={{ readOnly: true, namespaces: [], languageTags: {}, labelPredicates: [], descriptionPredicates: [RdfDataFactory.namedNode(RDFS.comment)] }}>
+					<CompactResourceCard cardHeader={header} dataService={createResourceDataServiceStub([cardBody])} />
+				</FormEditorContext.Provider>
+			</div>
+		);
+
+		await expect.poll(() => document.querySelector('.pinned-property.is-description > .pinned-property-values')).not.toBeNull();
+
+		const style = getComputedStyle(document.querySelector('.pinned-property.is-description > .pinned-property-values')!);
+
+		expect(parseFloat(style.lineHeight)).toBeCloseTo(1.3 * parseFloat(style.fontSize), 1);
+	});
+});

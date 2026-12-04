@@ -1,5 +1,5 @@
 import { RDF } from '@faubulous/mentor-rdf/ontologies';
-import { getIriFromText, splitPrefixedName } from '@src/utilities/prefixed-name';
+import { getIriFromText, getPrefixedName, splitPrefixedName } from '@src/utilities/prefixed-name';
 import { Literal, NamedNode } from '@rdfjs/types';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { TermProblem } from './term-problem';
@@ -25,6 +25,7 @@ const BARE_IRI = /^([A-Za-z][A-Za-z\d+.-]*:\/\/|urn:)[^\s<>"{}|\\^`]+$/i;
  * Reads what is typed into a field of a statement row as the resource it names: a prefixed name, an
  * `<iri>`, or, for the text of a literal turned into a resource, an IRI without angle brackets. Text
  * for a literal is never read: a literal is the text as typed, never parsed as Turtle.
+ * It also writes a resource as the text that reads as it again, as editing a value in place does.
  */
 export class TypedTermReader {
 	/**
@@ -74,6 +75,16 @@ export class TypedTermReader {
 		}
 
 		return { problem: { kind: 'undeclaredPrefix', prefix: splitPrefixedName(trimmed)?.prefix ?? '' } };
+	}
+
+	/**
+	 * The text a resource is typed as, which reads as the resource again: its prefixed name where
+	 * the document declares a namespace for it, else its `<iri>`.
+	 * @param resource The resource.
+	 * @returns The text.
+	 */
+	writeResource(resource: NamedNode): string {
+		return getPrefixedName(this._namespaces, resource.value) ?? `<${resource.value}>`;
 	}
 
 	/**

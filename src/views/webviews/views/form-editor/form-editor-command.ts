@@ -7,18 +7,24 @@
 export const FORM_EDITOR_COMMANDS = [
 	'insertPropertyBelow',
 	'insertPropertyAbove',
+	'insertPropertyAfterField',
 	'insertCommentAbove',
 	'moveUp',
 	'moveDown',
 	'focusPreviousRow',
 	'focusNextRow',
+	'focusBeforeNestedCard',
+	'focusAfterNestedCard',
+	'focusPreviousCell',
+	'focusNextCell',
 	'focusPreviousCard',
 	'focusNextCard',
 	'collapseCard',
 	'expandCard',
 	'remove',
 	'renameProperty',
-	'openMenu'
+	'openMenu',
+	'openAnnotationPicker'
 ] as const;
 
 /**

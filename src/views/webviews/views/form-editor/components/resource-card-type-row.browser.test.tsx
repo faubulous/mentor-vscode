@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { RDFS } from '@faubulous/mentor-rdf';
 import { userEvent } from 'vitest/browser';
-import { render } from '@testing-library/react';
+import { render, within } from '@testing-library/react';
 import { createEditingHostStub } from '@src/utilities/mocks/editing-host-fixtures';
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
 import { createResourceListItem, createTypePills } from '@src/utilities/mocks/resource-list-item-fixtures';
 import { TEST_NAMESPACES, createIriView, createLiteralView, createProperty, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
+import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { EditingController } from '../state/editing-controller';
 import { FormEditorContext } from '../state/form-editor-context';
 import { ResourceCard } from './resource-card';
@@ -12,7 +14,8 @@ import { ResourceCard } from './resource-card';
 const NAMESPACES = Object.entries(TEST_NAMESPACES).map(([prefix, iri]) => ({ prefix, iri }));
 
 /**
- * Render the expanded, edited card of a resource of two types with a label and a resource value.
+ * Render the expanded, edited card of a resource of two types with a label, which titles it, and a
+ * resource value.
  * @returns The row of the types, its box and the row of the resource value.
  */
 async function renderCard(): Promise<{ row: HTMLElement; box: HTMLElement; other: HTMLElement }> {
@@ -25,7 +28,7 @@ async function renderCard(): Promise<{ row: HTMLElement; box: HTMLElement; other
 
 	render(
 		<div className="form-editor" style={{ height: 'auto', overflow: 'visible', '--form-context-bar-height': '0px', '--form-toolbar-height': '0px' } as React.CSSProperties}>
-			<FormEditorContext.Provider value={{ readOnly: false, editing: new EditingController(createEditingHostStub()), namespaces: NAMESPACES, languageTags: {}, resources: [] }}>
+			<FormEditorContext.Provider value={{ readOnly: false, editing: new EditingController(createEditingHostStub()), namespaces: NAMESPACES, languageTags: {}, resources: [], labelPredicates: [RdfDataFactory.namedNode(RDFS.label)] }}>
 				<div className="form-block is-resource" style={{ width: 760 }}>
 					<ResourceCard cardHeader={listItem} dataService={createResourceDataServiceStub([cardBody])} expanded onToggle={() => undefined} />
 				</div>
@@ -80,6 +83,31 @@ describe('ResourceCard, the row of its types in a browser', () => {
 		await userEvent.click(box);
 
 		expect(getComputedStyle(box).getPropertyValue('--underline-accent').trim()).not.toBe('');
-		expect(getComputedStyle(box).getPropertyValue('--underline-width').trim()).toBe('2px');
+		expect(getComputedStyle(box).getPropertyValue('--field-fill').trim()).toBe(getComputedStyle(box).getPropertyValue('--form-field-focus-background').trim());
+	});
+});
+
+describe('ResourceCard, the label it is titled by in a browser', () => {
+	it('opens the annotation picker of the label under its annotation, which stays in its place while the picker has the focus', async () => {
+		await renderCard();
+
+		const row = document.querySelector<HTMLElement>('.statement-line.is-card-label')!;
+
+		await userEvent.click(within(row).getByLabelText('Value 1'));
+
+		const annotation = within(row).getByRole('button', { name: 'Language en, change' });
+		const before = annotation.getBoundingClientRect();
+
+		await userEvent.click(annotation);
+
+		const picker = row.querySelector<HTMLElement>('.literal-annotation-picker')!.getBoundingClientRect();
+		const after = annotation.getBoundingClientRect();
+
+		expect(document.activeElement?.closest('.literal-annotation-picker')).not.toBeNull();
+		expect(getComputedStyle(annotation).display).not.toBe('none');
+		expect(after.right).toBeCloseTo(before.right, 0);
+		expect(after.top).toBeCloseTo(before.top, 0);
+		expect(picker.right).toBeCloseTo(after.right, 0);
+		expect(picker.top).toBeGreaterThanOrEqual(after.bottom);
 	});
 });

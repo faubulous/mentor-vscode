@@ -157,7 +157,7 @@ describe('ResourceCard', () => {
 	it('marks the revealed card', () => {
 		const { container } = renderCard({ revealedResource: TREE.subject });
 
-		expect(container.querySelector('.resource-card')?.classList.contains('is-current')).toBe(true);
+		expect(container.querySelector('.resource-card')?.classList.contains('is-revealed')).toBe(true);
 	});
 
 	it('keeps the statements of a collapsed card mounted, hidden, while their writes are not done', () => {

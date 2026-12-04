@@ -19,16 +19,22 @@ export const FormEditorShortcuts = {
 export const FormEditorCommandShortcuts: Readonly<Record<FormEditorCommand, KeyboardShortcut>> = {
 	insertPropertyBelow: new KeyboardShortcut('enter'),
 	insertPropertyAbove: new KeyboardShortcut('enter', { shift: true }),
+	insertPropertyAfterField: new KeyboardShortcut('enter', { primary: false, alt: true }),
 	insertCommentAbove: new KeyboardShortcut('/'),
 	moveUp: new KeyboardShortcut('arrowup', { primary: false, alt: true }),
 	moveDown: new KeyboardShortcut('arrowdown', { primary: false, alt: true }),
 	focusPreviousRow: new KeyboardShortcut('arrowup'),
 	focusNextRow: new KeyboardShortcut('arrowdown'),
+	focusBeforeNestedCard: new KeyboardShortcut('arrowup', { shift: true }),
+	focusAfterNestedCard: new KeyboardShortcut('arrowdown', { shift: true }),
+	focusPreviousCell: new KeyboardShortcut('arrowleft'),
+	focusNextCell: new KeyboardShortcut('arrowright'),
 	focusPreviousCard: new KeyboardShortcut('arrowup', { alt: true }),
 	focusNextCard: new KeyboardShortcut('arrowdown', { alt: true }),
 	collapseCard: new KeyboardShortcut('[', { shift: true }),
 	expandCard: new KeyboardShortcut(']', { shift: true }),
 	remove: new KeyboardShortcut('k', { shift: true }),
 	renameProperty: new KeyboardShortcut('f2', { primary: false }),
-	openMenu: new KeyboardShortcut('f10', { primary: false, shift: true })
+	openMenu: new KeyboardShortcut('f10', { primary: false, shift: true }),
+	openAnnotationPicker: new KeyboardShortcut('.')
 };

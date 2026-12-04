@@ -246,6 +246,11 @@
         "when": "mentor.formEditor.focused"
       },
       {
+        "command": "mentor.command.formEditor.insertPropertyAfterField",
+        "key": "alt+enter",
+        "when": "mentor.formEditor.focused"
+      },
+      {
         "command": "mentor.command.formEditor.insertCommentAbove",
         "key": "ctrl+/",
         "mac": "cmd+/",
@@ -271,6 +276,30 @@
         "command": "mentor.command.formEditor.focusNextRow",
         "key": "ctrl+down",
         "mac": "cmd+down",
+        "when": "mentor.formEditor.focused"
+      },
+      {
+        "command": "mentor.command.formEditor.focusBeforeNestedCard",
+        "key": "ctrl+shift+up",
+        "mac": "cmd+shift+up",
+        "when": "mentor.formEditor.focused"
+      },
+      {
+        "command": "mentor.command.formEditor.focusAfterNestedCard",
+        "key": "ctrl+shift+down",
+        "mac": "cmd+shift+down",
+        "when": "mentor.formEditor.focused"
+      },
+      {
+        "command": "mentor.command.formEditor.focusPreviousCell",
+        "key": "ctrl+left",
+        "mac": "cmd+left",
+        "when": "mentor.formEditor.focused"
+      },
+      {
+        "command": "mentor.command.formEditor.focusNextCell",
+        "key": "ctrl+right",
+        "mac": "cmd+right",
         "when": "mentor.formEditor.focused"
       },
       {
@@ -311,6 +340,12 @@
       {
         "command": "mentor.command.formEditor.openMenu",
         "key": "shift+f10",
+        "when": "mentor.formEditor.focused"
+      },
+      {
+        "command": "mentor.command.formEditor.openAnnotationPicker",
+        "key": "ctrl+.",
+        "mac": "cmd+.",
         "when": "mentor.formEditor.focused"
       }
     ],
@@ -1172,6 +1207,11 @@
         "category": "Mentor Form Editor"
       },
       {
+        "command": "mentor.command.formEditor.insertPropertyAfterField",
+        "title": "Insert Property After Field",
+        "category": "Mentor Form Editor"
+      },
+      {
         "command": "mentor.command.formEditor.insertCommentAbove",
         "title": "Add Comment Above",
         "category": "Mentor Form Editor"
@@ -1194,6 +1234,26 @@
       {
         "command": "mentor.command.formEditor.focusNextRow",
         "title": "Focus Next Row",
+        "category": "Mentor Form Editor"
+      },
+      {
+        "command": "mentor.command.formEditor.focusBeforeNestedCard",
+        "title": "Focus Field Before Nested Card",
+        "category": "Mentor Form Editor"
+      },
+      {
+        "command": "mentor.command.formEditor.focusAfterNestedCard",
+        "title": "Focus Field After Nested Card",
+        "category": "Mentor Form Editor"
+      },
+      {
+        "command": "mentor.command.formEditor.focusPreviousCell",
+        "title": "Focus Predicate Cell or Collapse Nested Card",
+        "category": "Mentor Form Editor"
+      },
+      {
+        "command": "mentor.command.formEditor.focusNextCell",
+        "title": "Focus Value Cell or Expand Nested Card",
         "category": "Mentor Form Editor"
       },
       {
@@ -1229,6 +1289,11 @@
       {
         "command": "mentor.command.formEditor.openMenu",
         "title": "Open Menu",
+        "category": "Mentor Form Editor"
+      },
+      {
+        "command": "mentor.command.formEditor.openAnnotationPicker",
+        "title": "Change Datatype or Language",
         "category": "Mentor Form Editor"
       }
     ],
@@ -1552,6 +1617,10 @@
           "when": "activeCustomEditorId == 'mentor.formEditor'"
         },
         {
+          "command": "mentor.command.formEditor.insertPropertyAfterField",
+          "when": "activeCustomEditorId == 'mentor.formEditor'"
+        },
+        {
           "command": "mentor.command.formEditor.insertCommentAbove",
           "when": "activeCustomEditorId == 'mentor.formEditor'"
         },
@@ -1569,6 +1638,22 @@
         },
         {
           "command": "mentor.command.formEditor.focusNextRow",
+          "when": "activeCustomEditorId == 'mentor.formEditor'"
+        },
+        {
+          "command": "mentor.command.formEditor.focusBeforeNestedCard",
+          "when": "activeCustomEditorId == 'mentor.formEditor'"
+        },
+        {
+          "command": "mentor.command.formEditor.focusAfterNestedCard",
+          "when": "activeCustomEditorId == 'mentor.formEditor'"
+        },
+        {
+          "command": "mentor.command.formEditor.focusPreviousCell",
+          "when": "activeCustomEditorId == 'mentor.formEditor'"
+        },
+        {
+          "command": "mentor.command.formEditor.focusNextCell",
           "when": "activeCustomEditorId == 'mentor.formEditor'"
         },
         {
@@ -1597,6 +1682,10 @@
         },
         {
           "command": "mentor.command.formEditor.openMenu",
+          "when": "activeCustomEditorId == 'mentor.formEditor'"
+        },
+        {
+          "command": "mentor.command.formEditor.openAnnotationPicker",
           "when": "activeCustomEditorId == 'mentor.formEditor'"
         }
       ],

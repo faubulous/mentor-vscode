@@ -6,7 +6,7 @@ import { createEditingHostStub } from '@src/utilities/mocks/editing-host-fixture
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
 import { createResourceListItem, createTypePills } from '@src/utilities/mocks/resource-list-item-fixtures';
 import { EXAMPLE_NAMESPACE, TEST_NAMESPACES, TEST_SUBJECT, createIriView, createLiteralView, createProperty, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
-import { renderWebview, typeInto } from '@src/utilities/mocks/webview-test-utils';
+import { pressKeys, renderWebview, typeInto } from '@src/utilities/mocks/webview-test-utils';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { PinnedProperty, PredicateData } from '../form-editor-model';
 import { EditingController } from '../state/editing-controller';
@@ -87,15 +87,15 @@ describe('ResourceCard, its types', () => {
 		expect(titleBar.querySelector('.resource-card-label')).toBeNull();
 	});
 
-	it('removes a type by Delete on its pill, which has no remove button, and writes the types as the row is left', async () => {
+	it('removes the type after the caret by Delete, as its pill has no remove button, and writes the types as the row is left', async () => {
 		const { host } = renderCard(OAK);
 		const types = typesRow();
 		const field = within(types).getByLabelText('New value');
 
 		typeInto(field, 'ex:Plant');
-		fireEvent.keyDown(field, { key: 'Enter' });
+		await pressKeys(field, 'Enter');
 		expect(within(types).queryByLabelText('Remove Tree')).toBeNull();
-		fireEvent.keyDown(within(types).getByText('Tree').closest('.value-pill')!, { key: 'Delete' });
+		await pressKeys(field, 'Home', 'Delete');
 		await act(async () => {
 			fireEvent.focusOut(types, { relatedTarget: null });
 		});

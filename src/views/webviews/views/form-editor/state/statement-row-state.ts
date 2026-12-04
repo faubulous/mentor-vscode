@@ -2,15 +2,16 @@ import { Literal, NamedNode } from '@rdfjs/types';
 import { TermData } from '../form-editor-model';
 import { TermProblem } from '../services/statement/term-problem';
 import { LiteralAnnotation } from './literal-annotation';
+import { ValueInputTarget } from './value-input-target';
 import { ListItemValue } from './row-value';
 import { RowRejection } from './row-rejection';
 import { StatementDraft } from './statement-draft';
 
 /**
  * The state of one statement row while it is edited: the statement as stored and as edited, the
- * text of the predicate field and of the field a new value is typed into, why the last thing
- * typed could not be read, and why the row was last not written. Immutable: every transition
- * returns the next state.
+ * text of the predicate field and of the field a new value is typed into with the target the text
+ * goes to, why the last thing typed could not be read, and why the row was last not written.
+ * Immutable: every transition returns the next state.
  */
 export class StatementRowState {
 	/**
@@ -21,6 +22,7 @@ export class StatementRowState {
 	 * @param pendingText The text typed for a new value.
 	 * @param problem Why the last thing typed could not be read.
 	 * @param rejection Why the row was last not written, until it is dismissed or written again.
+	 * @param pendingTarget Where the text typed for a new value goes; after the values when absent.
 	 */
 	constructor(
 		readonly stored: StatementDraft,
@@ -28,7 +30,8 @@ export class StatementRowState {
 		readonly predicateText: string,
 		readonly pendingText = '',
 		readonly problem?: TermProblem,
-		readonly rejection?: RowRejection
+		readonly rejection?: RowRejection,
+		readonly pendingTarget?: ValueInputTarget
 	) { }
 
 	/**
@@ -61,7 +64,7 @@ export class StatementRowState {
 	 * @returns The next state.
 	 */
 	withPredicateText(text: string): StatementRowState {
-		return new StatementRowState(this.stored, this.draft, text, this.pendingText, undefined, this.rejection);
+		return new StatementRowState(this.stored, this.draft, text, this.pendingText, undefined, this.rejection, this.pendingTarget);
 	}
 
 	/**
@@ -70,25 +73,49 @@ export class StatementRowState {
 	 * @returns The next state.
 	 */
 	withPredicate(iri: string): StatementRowState {
-		return new StatementRowState(this.stored, this.draft.withPredicate(iri), this.predicateText, this.pendingText, undefined, this.rejection);
+		return new StatementRowState(this.stored, this.draft.withPredicate(iri), this.predicateText, this.pendingText, undefined, this.rejection, this.pendingTarget);
 	}
 
 	/**
-	 * Replace the text typed for a new value.
+	 * Replace the text typed for a new value, and where it goes.
 	 * @param text The text.
+	 * @param target Where the text goes; the target it had when absent.
 	 * @returns The next state.
 	 */
-	withPendingText(text: string): StatementRowState {
-		return new StatementRowState(this.stored, this.draft, this.predicateText, text, undefined, this.rejection);
+	withPendingText(text: string, target: ValueInputTarget | undefined = this.pendingTarget): StatementRowState {
+		return new StatementRowState(this.stored, this.draft, this.predicateText, text, undefined, this.rejection, target);
 	}
 
 	/**
-	 * Add the value the text typed for a new value reads as, and empty its field.
+	 * Add a value after the others, and empty the field of a new value.
 	 * @param term The term.
 	 * @returns The next state.
 	 */
 	withValueAppended(term: TermData['term']): StatementRowState {
 		return new StatementRowState(this.stored, this.draft.withValueAppended(term), this.predicateText, '', undefined, this.rejection);
+	}
+
+	/**
+	 * Put the term the text typed for a new value reads as where the text goes, and empty the field.
+	 * @param term The term.
+	 * @returns The next state.
+	 */
+	withPendingTaken(term: NamedNode): StatementRowState {
+		return new StatementRowState(this.stored, this.draft.withValuePlaced(term, this.pendingTarget), this.predicateText, '', undefined, this.rejection);
+	}
+
+	/**
+	 * Empty the field of a new value and forget where its text went, as giving up the edit of a
+	 * value in place does; with `removeEdited` the value edited in place goes too, as taking its
+	 * emptied text does.
+	 * @param removeEdited Whether the value edited in place is removed.
+	 * @returns The next state.
+	 */
+	withPendingCleared(removeEdited = false): StatementRowState {
+		const target = this.pendingTarget;
+		const draft = removeEdited && target?.kind === 'replace' ? this.draft.withoutValue(target.index) : this.draft;
+
+		return new StatementRowState(this.stored, draft, this.predicateText, '', undefined, this.rejection);
 	}
 
 	/**
@@ -131,6 +158,15 @@ export class StatementRowState {
 	}
 
 	/**
+	 * Remove several values at once.
+	 * @param indexes The indexes of the values.
+	 * @returns The next state.
+	 */
+	withoutValues(indexes: readonly number[]): StatementRowState {
+		return this.withDraft(this.draft.withoutValues(indexes));
+	}
+
+	/**
 	 * Give a list the document writes the items it is to be written with.
 	 * @param index The index of the list among the values.
 	 * @param items The items.
@@ -156,7 +192,7 @@ export class StatementRowState {
 	 * @returns The next state.
 	 */
 	withDraft(draft: StatementDraft): StatementRowState {
-		return new StatementRowState(this.stored, draft, this.predicateText, this.pendingText, this.problem, this.rejection);
+		return new StatementRowState(this.stored, draft, this.predicateText, this.pendingText, this.problem, this.rejection, this.pendingTarget);
 	}
 
 	/**
@@ -169,7 +205,7 @@ export class StatementRowState {
 	rebasedOnto(stored: StatementDraft, predicateText: string): StatementRowState {
 		const text = stored.predicate !== this.stored.predicate ? predicateText : this.predicateText;
 
-		return new StatementRowState(stored, this.draft.rebasedOnto(stored), text, this.pendingText, this.problem, this.rejection);
+		return new StatementRowState(stored, this.draft.rebasedOnto(stored), text, this.pendingText, this.problem, this.rejection, this.pendingTarget);
 	}
 
 	/**
@@ -178,7 +214,7 @@ export class StatementRowState {
 	 * @returns The next state.
 	 */
 	withProblem(problem: TermProblem): StatementRowState {
-		return new StatementRowState(this.stored, this.draft, this.predicateText, this.pendingText, problem, this.rejection);
+		return new StatementRowState(this.stored, this.draft, this.predicateText, this.pendingText, problem, this.rejection, this.pendingTarget);
 	}
 
 	/**
@@ -187,6 +223,6 @@ export class StatementRowState {
 	 * @returns The next state.
 	 */
 	withRejection(rejection: RowRejection | undefined): StatementRowState {
-		return new StatementRowState(this.stored, this.draft, this.predicateText, this.pendingText, this.problem, rejection);
+		return new StatementRowState(this.stored, this.draft, this.predicateText, this.pendingText, this.problem, rejection, this.pendingTarget);
 	}
 }

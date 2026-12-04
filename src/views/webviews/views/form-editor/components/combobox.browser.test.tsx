@@ -75,6 +75,26 @@ describe('Combobox', () => {
 		expect(shown(container)).toEqual([]);
 	});
 
+	it('opens the list by Ctrl+Space, as the completions of VS Code, and not by the arrows, which move the highlight only while it is open', async () => {
+		const { container } = await renderCombobox();
+
+		await userEvent.keyboard('{ArrowDown}');
+
+		expect(shown(container)).toEqual([]);
+
+		await userEvent.keyboard('{Control>} {/Control}');
+
+		expect(shown(container)).toEqual(['>Tree', 'Apple tree', 'Plant']);
+
+		await userEvent.keyboard('{ArrowDown}');
+
+		expect(shown(container)).toEqual(['Tree', '>Apple tree', 'Plant']);
+
+		await userEvent.keyboard('{Escape}{ArrowDown}{ArrowUp}');
+
+		expect(shown(container)).toEqual([]);
+	});
+
 	it('takes the typed text with Enter when nothing matches it', async () => {
 		const { onCreate, onPick } = await renderCombobox();
 

@@ -38,12 +38,19 @@ body {
 	--form-nested-background: var(--vscode-editor-background);
 	/* The line between the rows of a card. */
 	--form-row-border: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+	/*
+	 * The line of the row whose grip the pointer is on, and the icon of the grip: the underline of a
+	 * field under the pointer.
+	 */
+	--form-row-border-highlight: var(--form-field-border);
 	/* The text that stands back: datatype labels, add links, captions. */
 	--form-muted: var(--vscode-disabledForeground, var(--vscode-descriptionForeground));
 	--form-error: var(--vscode-errorForeground, #f2555a);
 	/* The box a field draws on intent: the border and the background of a VS Code input. */
 	--form-field-border: var(--vscode-input-border, var(--vscode-widget-border, #3a3d43));
 	--form-field-background: var(--vscode-input-background, #141517);
+	/* The shade a field in a row takes while it has the focus: sunk into the card, darker in any theme. */
+	--form-field-focus-background: color-mix(in srgb, black 15%, transparent);
 	/* The pills of resources, and the ring that leads a pill, in the colour the definition tree gives classes unless the kind of the resource gives it another. */
 	--form-pill-background: color-mix(in srgb, var(--vscode-foreground) 9%, transparent);
 	--form-ring: var(--vscode-mentor-color-class, #569cd6);
@@ -473,6 +480,8 @@ body {
 	--card-pad-y: 6px;
 	--head-h: 36px;
 	--gutter: 28px;
+	/* The size of the icon of a grip, which the grip of a row a box starts with puts on the first line of the box. */
+	--grip-icon-size: 14px;
 	/* The gap after a gutter is as wide as the room before it, so its button stands midway between the border and the content. */
 	--gutter-gap: var(--card-pad-x);
 	--content-edge: calc(var(--card-pad-x) + var(--gutter) + var(--gutter-gap));
@@ -480,7 +489,7 @@ body {
 	--col-gap: 24px;
 	--line-box: 26px;
 	/* The lines of a text that wraps or breaks, and the room above and under them that fills the line box of the row. */
-	--text-line: 20px;
+	--text-line: 1.3em;
 	--text-pad: calc((var(--line-box) - var(--text-line)) / 2);
 	/*
 	 * A row of one line, its line under it included, and the space above and under the line box that
@@ -520,13 +529,13 @@ body {
 	--content-edge: 10px;
 	--col-gap: 8px;
 	--line-box: 18px;
-	--text-line: 18px;
 	--chip-h: 18px;
 	--chip-pad-start: 5px;
 	--chip-pad-end: 5px;
 	--chip-gap: 4px;
 	--ring-size: 8px;
 	--title-size: 13px;
+	--text-line: 1.3em;
 	--clamp: none;
 	max-width: 360px;
 	font-size: 12px;
@@ -562,9 +571,12 @@ body {
 	padding-top: 12px;
 }
 
-/* The card the context bar names, the one the definition tree revealed, or the one being edited. */
-.resource-card.is-current,
-.resource-card:focus-within {
+/*
+ * The card the definition tree revealed, and the card that has the focus itself, by its chevron; a
+ * field or another part of the card with the focus does not mark it.
+ */
+.resource-card.is-revealed,
+.resource-card:has(> .resource-card-title-bar .resource-card-chevron:focus) {
 	border-color: var(--vscode-focusBorder);
 }
 
@@ -686,7 +698,7 @@ body {
 
 /*
  * A list of an edited row is the box of its items: pills, and the nested card of a blank node
- * item on a line of its own, which holds the focus as a pill does, and the input of the next item.
+ * item on a line of its own, and the input at the caret among them.
  */
 .list-value-field {
 	display: flex;
@@ -694,21 +706,53 @@ body {
 	min-width: 0;
 }
 
+/*
+ * A block in a box is no text: it shows the pointer of the page, not the text cursor of the box,
+ * which shows only where a click puts the caret, on the free room of the box.
+ */
 .resource-values > .resource-values-block {
-	flex-basis: 100%;
+	/* A block keeps a line of its own, so the caret beside it stands on the line before or after it. */
+	flex: 0 0 100%;
 	min-width: 0;
 	border-radius: var(--card-radius);
 	outline: none;
+	cursor: default;
 }
 
-.resource-values > .resource-values-block:focus-visible {
+/* The blank node of a row in its box takes the width of the box, as it takes the width of the values without it. */
+.resource-values > .resource-values-block > .statement-value {
+	flex: 1 1 auto;
+}
+
+/* A nested card in the box of a row ends where the column ends, past the inset the box keeps inside its end. */
+.statement-cells .resource-values > .resource-values-block {
+	margin-inline-end: calc(-1 * var(--form-field-text-inset));
+}
+
+/* A selected block is outlined, as the selection of a box marks its values. */
+.resource-values > .resource-values-block.is-selected {
 	outline: 1px solid var(--vscode-focusBorder);
 	outline-offset: 1px;
 }
 
-/* The input of a list stands where its caret is put among the items; between them it takes no more room than its text, so nothing after it moves. */
+/* A selected pill takes the background of selected text, as in a text input. */
+.resource-values .is-selected > .value-pill {
+	background: var(--vscode-editor-selectionBackground);
+}
+
+/* A pill that can be dragged holds the focus while it is pressed, which shows no outline. */
+.resource-values [draggable="true"] {
+	outline: none;
+}
+
+/* The input stands where its caret is put among the values; between them it takes no more room than its text, so nothing after it moves. */
 .resource-values > .combobox {
 	order: var(--input-order, 0);
+}
+
+/* The inferred values stand after the values, before the input at their end. */
+.resource-values > .value-pill.is-inferred {
+	order: var(--inferred-order, 0);
 }
 
 .resource-values.is-input-inside > .combobox,
@@ -724,7 +768,15 @@ body {
 	margin-right: calc(-1 * var(--caret-room));
 }
 
-/* After the card of a node the input of the next item would take a line of its own: it shows only while it has the focus itself. */
+/* Before the card of a node, with nothing before it on its line, the input takes the line before the card, as the card keeps a line of its own. */
+.resource-values.is-input-before-block > .combobox,
+.resource-values.is-input-before-block > .combobox:focus-within {
+	flex: 0 0 100%;
+	width: auto;
+	margin-right: 0;
+}
+
+/* After the card of a node the input of the next item or value would take a line of its own: it shows only while it has the focus itself. */
 .resource-values.is-input-after-block > .combobox:not(:focus-within) {
 	position: absolute;
 	width: 1px;
@@ -865,18 +917,43 @@ body {
 	padding: var(--card-pad-y) var(--card-pad-x);
 }
 
+/* The first row of a card follows its title bar at once, so its field starts where the title bar ends. */
+.resource-card:not(.is-nested) > .resource-card-body > .statement-list {
+	padding-top: 0;
+}
+
 /*
  * A row: the gutter of its grip and its cells, which end a gap before the room of the card. The
  * gutter keeps its width whether its buttons show or not, so nothing moves when they appear. A row
  * shows no menu button, so no room is kept for one: the place its menu opens under lies over the
  * right end of the row.
  */
-.statement-line {
+/* A row, and the Add property row that ends a card in the same layout. */
+.statement-line,
+.add-property-row {
+	/* Each row draws its line afresh, so the rows of a nested card do not take the line of the row around them. */
+	--row-line-style: dotted;
+	--row-line-color: var(--form-row-border);
 	position: relative;
+	isolation: isolate;
 	display: flex;
 	gap: var(--gutter-gap);
 	min-width: 0;
 	padding-right: var(--gutter-gap);
+}
+
+/*
+ * The line of a row runs under the whole row, its gutter too, from one side of the content of the
+ * card to the other, so it stands as far from the border at both ends. It lies on the room the
+ * cells keep under them and behind the content of the row, so the underline of a field covers it.
+ */
+.statement-line::after {
+	content: '';
+	position: absolute;
+	z-index: -1;
+	inset: auto 0 0;
+	border-bottom: 1px var(--row-line-style) var(--row-line-color);
+	pointer-events: none;
 }
 
 .statement-line > .row-gutter.is-end {
@@ -910,8 +987,8 @@ body {
 /*
  * The cells of a row: the predicate in its column and the values after the gap, each a line box
  * high after the space above the row and with the same space under it, so labels, chips and text
- * share their first line. The line of the row runs under the cells only, from content edge to
- * content edge; the rules of the title bar and the footer span the card.
+ * share their first line. The cells keep the room of the line of the row under them, which the row
+ * draws; the rules of the title bar and the footer span the card.
  */
 .statement-cells {
 	position: relative;
@@ -922,20 +999,27 @@ body {
 	align-items: start;
 	min-width: 0;
 	padding-top: var(--row-pad);
-	border-bottom: 1px dotted var(--form-row-border);
+	border-bottom: 1px solid transparent;
 }
 
-/* The row that ends a card shows no line under it, but keeps its height; one a comment ends the card after keeps it. */
-.statement-list > .statement-line:not(:has(~ .statement-line, ~ .comment-line)) > .statement-cells {
-	border-bottom-color: transparent;
+/*
+ * The row that ends a card shows no line under it, but keeps its height; one a comment or the Add
+ * property row follows keeps it.
+ */
+.statement-list > .statement-line:not(:has(~ .statement-line, ~ .comment-line, ~ .add-property-row)) {
+	--row-line-color: transparent;
 }
 
-/* The predicate, by its label on one line, cut with an ellipsis where it is longer than its column. */
+/*
+ * The predicate, by its label on one line, cut with an ellipsis where it is longer than its column.
+ * A label that is no field shows the pointer of the page, not a text cursor, as it cannot be edited.
+ */
 .statement-predicate {
 	grid-column: 1;
 	min-width: 0;
 	padding-bottom: var(--row-pad);
 	color: var(--vscode-descriptionForeground);
+	cursor: default;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -947,17 +1031,46 @@ body {
 }
 
 /*
+ * The predicate field fills the height of its row, its text on the first line, so it ends on the
+ * line of the row however many lines the values take.
+ */
+.statement-predicate:has(> .combobox > .input-field) {
+	align-self: stretch;
+	display: flex;
+	flex-direction: column;
+}
+
+.statement-predicate > .combobox:has(> .input-field) {
+	flex: 1 1 auto;
+	display: flex;
+	flex-direction: column;
+}
+
+.statement-cells .statement-predicate > .combobox > vscode-textfield.input-field:not(.is-new) {
+	flex: 1 1 auto;
+	height: auto;
+}
+
+/*
  * A row that starts with the box of a blank node has its first line in the middle of the box: the
  * grip, the predicate and the menu move down to it, and the predicate keeps the space under it its
  * field reaches down into, so the field still ends on the line of the row.
  */
 .statement-line.is-nested-row > .row-gutter {
-	padding-top: calc(var(--row-pad) + var(--box-line-offset));
+	--grip-line-top: calc(var(--row-pad) + var(--box-line-offset));
+	padding-top: var(--grip-line-top);
 }
 
 .statement-line.is-nested-row > .statement-cells > .statement-predicate {
 	--row-pad: calc(var(--box-line-offset) + (var(--row-min-h) - var(--line-box) - 1px) / 2);
 	padding-top: var(--box-line-offset);
+}
+
+/* A predicate that only reads but takes the focus shows it by the focus colour of the theme around its label. */
+:is(.statement-predicate, .statement-predicate-text)[tabindex]:focus {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+	border-radius: 2px;
 }
 
 /* A predicate named by its IRI is cut at its start, so its local name stays in view. */
@@ -1052,12 +1165,18 @@ body {
 	transition: visibility 0s;
 }
 
-.statement-value-movable:hover > .value-grip > .row-grip {
+/*
+ * The grip of a value is the grip of its own card, where the value is a blank node; a card nested in
+ * the value with the pointer or the focus leaves it to the controls of that card.
+ */
+.statement-value.is-node > .statement-value-movable:hover:not(:has(.resource-card.is-nested .resource-card.is-nested:hover)) > .value-grip > .row-grip,
+.statement-value:not(.is-node) > .statement-value-movable:hover:not(:has(.resource-card.is-nested:hover)) > .value-grip > .row-grip {
 	visibility: visible;
 	transition-delay: var(--control-dwell);
 }
 
-.statement-value-movable:focus-within > .value-grip > .row-grip {
+.statement-value.is-node > .statement-value-movable:focus-within:not(:has(.resource-card.is-nested .resource-card.is-nested:focus-within)) > .value-grip > .row-grip,
+.statement-value:not(.is-node) > .statement-value-movable:focus-within:not(:has(.resource-card.is-nested:focus-within)) > .value-grip > .row-grip {
 	visibility: visible;
 	transition-delay: 0s;
 }
@@ -1123,6 +1242,11 @@ body {
 	min-width: 0;
 	padding-block: var(--text-pad);
 	line-height: var(--text-line);
+}
+
+/* The rows of an expanded card show their texts whole; only the previews of a collapsed card are cut after a few lines. */
+.resource-card-body {
+	--clamp: none;
 }
 
 .literal-text {
@@ -1273,8 +1397,7 @@ body {
 	grid-column: 1 / -1;
 }
 
-.statement-line.is-card-header:not(.is-folded) > .statement-cells > .statement-values > .statement-value.is-adder,
-.statement-line.is-card-header:not(.is-folded) > .statement-cells > .statement-values > .statement-value-add {
+.statement-line.is-card-header:not(.is-folded) > .statement-cells > .statement-values > .statement-value.is-adder {
 	flex: 1 1 auto;
 	text-align: left;
 }
@@ -1316,7 +1439,12 @@ body {
 	flex-wrap: wrap;
 }
 
-:is(.statement-line.is-card-header, .nested-card-header) .resource-values > .combobox:focus-within {
+/*
+ * The header of a new blank node keeps its types on one line, so its input asks for less room than
+ * that of a row while it has the focus after the chips; between the chips it takes no more room
+ * than its text, as in a row. The header of an expanded box lays out its types as a row does.
+ */
+.nested-card-header .resource-values:not(.is-input-inside) > .combobox:focus-within {
 	flex-basis: 100px;
 	min-width: 100px;
 }
@@ -1356,8 +1484,9 @@ body {
 	opacity: 0;
 }
 
-.resource-card.is-nested:hover > .nested-card-menu > .nested-card-more,
-.resource-card.is-nested:focus-within > .nested-card-menu > .nested-card-more {
+/* Only the innermost nested card under the pointer or with the focus shows its ⋮ button, not the cards around it. */
+.resource-card.is-nested:hover:not(:has(.resource-card.is-nested:hover)) > .nested-card-menu > .nested-card-more,
+.resource-card.is-nested:focus-within:not(:has(.resource-card.is-nested:focus-within)) > .nested-card-menu > .nested-card-more {
 	opacity: 1;
 }
 
@@ -1416,29 +1545,59 @@ body {
 }
 
 /*
- * The grip of a row stands in the gutter on its left, on the first line: hidden until the pointer
- * or the focus is in the row. A line along the top or the bottom of the cells of a row marks where
- * the dragged row drops, over the rows next to it, which would otherwise cover the half of it that
- * reaches into them.
+ * The grip of a row fills the gutter on its left from the top of the row down to its line, its
+ * icon in the middle of the row, or on the first line of the box a row starts with: hidden until
+ * the pointer or the focus is in the row. While the pointer is on it, its icon and the line of its
+ * row are drawn in the highlight of the line, the line solid, so it shows which row it moves; the
+ * grip takes no tint of its own. A line along the top or the bottom of
+ * the cells of a row marks where the dragged row drops, over the rows next to it, which would
+ * otherwise cover the half of it that reaches into them.
  */
 .row-gutter > .row-grip {
+	position: absolute;
+	top: 0;
+	bottom: 1px;
 	width: var(--gutter);
-	height: var(--line-box);
+	height: auto;
 	color: var(--form-muted);
 	visibility: hidden;
 	cursor: grab;
 	transition: visibility 0s;
 }
 
-/* The controls of a row show after the pointer dwells on the row a moment, and at once on focus. */
-.statement-line:hover > .row-gutter > .row-grip {
+/* The icon of the grip of a row a box starts with stands on the first line of the box, as the predicate does. */
+.statement-line.is-nested-row > .row-gutter > .row-grip {
+	align-items: flex-start;
+	padding-top: calc(var(--grip-line-top) + (var(--line-box) - var(--grip-icon-size)) / 2);
+}
+
+.statement-list > .statement-line:has(> .row-gutter > .row-grip:hover) {
+	--row-line-style: solid;
+	--row-line-color: var(--form-row-border-highlight);
+}
+
+/*
+ * The controls of a row show after the pointer dwells on the row a moment, and at once on focus;
+ * a row whose nested card has the pointer or the focus leaves them to the rows of that card.
+ */
+.statement-line:hover:not(:has(.resource-card.is-nested:hover)) > .row-gutter > .row-grip {
 	visibility: visible;
 	transition-delay: var(--control-dwell);
 }
 
-.statement-line:focus-within > .row-gutter > .row-grip {
+.statement-line:focus-within:not(:has(.resource-card.is-nested:focus-within)) > .row-gutter > .row-grip {
 	visibility: visible;
 	transition-delay: 0s;
+}
+
+.icon-button.row-grip:hover {
+	background: transparent;
+	color: var(--form-row-border-highlight);
+}
+
+/* The icon of a grip takes the colour of the grip, not the icon colour of the theme it sets itself. */
+.row-grip > vscode-icon {
+	color: inherit;
 }
 
 /* The grip shows its focus ring however it took the focus, as a click on it leaves its arrows working. */
@@ -1499,12 +1658,12 @@ body {
 	grid-area: 1 / 1;
 }
 
-.statement-line:hover > .row-gutter:has(> .row-grip) > .row-pin {
+.statement-line:hover:not(:has(.resource-card.is-nested:hover)) > .row-gutter:has(> .row-grip) > .row-pin {
 	visibility: hidden;
 	transition-delay: var(--control-dwell);
 }
 
-.statement-line:focus-within > .row-gutter:has(> .row-grip) > .row-pin {
+.statement-line:focus-within:not(:has(.resource-card.is-nested:focus-within)) > .row-gutter:has(> .row-grip) > .row-pin {
 	visibility: hidden;
 	transition-delay: 0s;
 }
@@ -1595,7 +1754,7 @@ body {
 	align-items: center;
 	gap: 6px;
 	min-width: 0;
-	line-height: 20px;
+	line-height: var(--text-line);
 }
 
 .pinned-property:hover .pinned-property-values {
@@ -1607,7 +1766,23 @@ body {
 	-webkit-line-clamp: var(--clamp);
 	-webkit-box-orient: vertical;
 	overflow: hidden;
-	line-height: 21px;
+}
+
+/* A description shown whole by Show more. */
+.pinned-property.is-description.is-whole > .pinned-property-values {
+	-webkit-line-clamp: none;
+}
+
+/* Show more and Show less take the line under the description they act on, starting at its start. */
+.pinned-property-more {
+	flex-basis: 100%;
+	display: flex;
+	margin-top: -4px;
+}
+
+.pinned-property-more > .add-link {
+	height: auto;
+	line-height: 20px;
 }
 
 .pinned-property-value {
@@ -1654,11 +1829,7 @@ body {
 	outline: 1px solid var(--vscode-focusBorder);
 }
 
-/*
- * The links that add something turn into an input in place: text only, muted until the pointer is
- * on them. Add property ends the rows of a card, at the content edge; Add value, Choose type and Add
- * label stand where the value they ask for goes, flush with the edge of the value column.
- */
+/* A link that acts on the list, such as Clear filter: text only, muted until the pointer is on it. */
 .add-link {
 	height: var(--line-box);
 	padding: 0;
@@ -1678,11 +1849,6 @@ body {
 .add-link:focus-visible {
 	outline: 2px solid var(--vscode-focusBorder);
 	outline-offset: 1px;
-}
-
-/* Add value stands under the last value, a row apart as the values of an edited row are. */
-.statement-value-add {
-	align-self: flex-start;
 }
 
 .nested-placeholder {
@@ -1713,10 +1879,6 @@ body {
  * The row of the label a card is titled by shows the label in the size and weight of a title on
  * the line box of every row, with its annotation shown only while it is edited.
  */
-.statement-line.is-card-label .literal-field {
-	--clamp: 1;
-}
-
 .statement-line.is-card-label .literal-field-text {
 	font-size: var(--title-size);
 	font-weight: 600;
@@ -1726,7 +1888,7 @@ body {
 	display: none;
 }
 
-.statement-line.is-card-label .literal-field:focus-within .literal-field-annotation {
+.statement-line.is-card-label .literal-field.is-focused .literal-field-annotation {
 	display: inline-block;
 }
 
@@ -1734,9 +1896,6 @@ body {
 	display: block;
 	font-size: var(--title-size);
 	font-weight: 600;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
 }
 
 /* ---------- Edited statements ---------- */
@@ -1762,28 +1921,39 @@ body {
 
 /*
  * The fields of a row, and the box of its chips, reach up and down by the space of the row, so they
- * are as high as the row and their bottom edge lies on the line of the row. In the row being edited,
- * the edited row with the focus in it and not in the row of a nested box, that edge is drawn as an
- * underline over the line, and in the accent for the field with the focus; a field that is pointed
- * at draws the quiet underline too. The underline is painted, not a border, so it takes no room and
- * nothing moves in any state, and it spans the column of the field, not the inset its box reaches
- * out into.
+ * are as high as the row and their bottom edge lies on the line of the row. They reach back before
+ * their column by the inset of the text and keep that inset inside its end, so their content keeps
+ * off their edges while it stands where plain text would, and they end where the line of the row
+ * ends. In the row being edited, the edited row with the focus in it and not in the row of a
+ * nested box, that edge is drawn as an underline over the line, and in the accent for the field
+ * with the focus, which is shaded as well; a field that is pointed at draws the quiet underline
+ * too. The underline and the shade are painted, not a border, so they take no room and nothing
+ * moves in any state.
  */
 .statement-cells :is(.input-field:not(.is-new), .resource-values) {
 	--underline-color: transparent;
 	--underline-accent: initial;
-	--underline-width: 1px;
-	--underline-inset: 0px;
+	--field-fill: initial;
 	box-sizing: content-box;
 	min-height: var(--line-box);
 	margin-block: calc(-1 * var(--row-pad)) calc(-1 * (var(--row-pad) + 1px));
 	padding-block: var(--row-pad) calc(var(--row-pad) + 1px);
-	background: linear-gradient(var(--underline-accent, var(--underline-color)), var(--underline-accent, var(--underline-color))) no-repeat right bottom / calc(100% - var(--underline-inset)) var(--underline-width);
+	border-radius: 2px 2px 0 0;
+	background:
+		linear-gradient(var(--underline-accent, var(--underline-color)), var(--underline-accent, var(--underline-color))) no-repeat left bottom / 100% 1px,
+		var(--field-fill, transparent);
 }
 
-.statement-line.is-editable:focus-within:not(:has(.statement-line:focus-within)) > .statement-cells > .statement-predicate > .combobox > .input-field,
-.statement-line.is-editable:focus-within:not(:has(.statement-line:focus-within)) > .statement-cells > .statement-values > .statement-value > .literal-field > .input-field,
-.statement-line.is-editable:focus-within:not(:has(.statement-line:focus-within)) > .statement-cells > .statement-values > .statement-value > .resource-values,
+/* The literal and the box of chips take the inset by padding of their own; a text field has it inside. */
+.statement-cells :is(.literal-field-box.input-field, .resource-values) {
+	width: calc(100% - var(--form-field-text-inset));
+	margin-inline-start: calc(-1 * var(--form-field-text-inset));
+	padding-inline: var(--form-field-text-inset);
+}
+
+.statement-line.is-editable:focus-within:not(:has(.statement-line:focus-within, .add-property-row:focus-within)) > .statement-cells > .statement-predicate > .combobox > .input-field,
+.statement-line.is-editable:focus-within:not(:has(.statement-line:focus-within, .add-property-row:focus-within)) > .statement-cells > .statement-values > .statement-value > .literal-field > .input-field,
+.statement-line.is-editable:focus-within:not(:has(.statement-line:focus-within, .add-property-row:focus-within)) > .statement-cells > .statement-values > .statement-value > .resource-values,
 .statement-cells :is(.input-field:not(.is-new), .resource-values):hover {
 	--underline-color: var(--form-field-border);
 }
@@ -1800,12 +1970,18 @@ body {
  */
 .statement-cells :is(.input-field:not(.is-new), .resource-values):focus-within {
 	--underline-accent: var(--form-accent);
-	--underline-width: 2px;
+	--field-fill: var(--form-field-focus-background);
+}
+
+/* The input of the box of chips is shaded and underlined by the box; the fields of a card nested in the box keep their own. */
+.statement-cells .resource-values > .combobox > .input-field:focus-within {
+	--underline-accent: initial;
+	--field-fill: initial;
 }
 
 .statement-cells .resource-values:has(.resource-values-block :focus-within) {
 	--underline-accent: initial;
-	--underline-width: 1px;
+	--field-fill: initial;
 }
 
 /* The values of a row stand a row apart, so each field reaches its own line. */
@@ -1817,15 +1993,21 @@ body {
  * The text of a field stands after its border and padding, so the field starts before its column,
  * or after the pill before it, by that inset: the text stands where plain text would.
  */
-.statement-cells .statement-predicate > .combobox > .input-field {
-	--underline-inset: var(--field-text-inset);
-}
-
 .statement-predicate > .combobox > .input-field,
 .resource-values > .combobox > .input-field {
 	--field-text-inset: var(--form-field-text-inset);
 	width: calc(100% + var(--field-text-inset));
 	margin-left: calc(-1 * var(--field-text-inset));
+}
+
+/*
+ * The field of the predicate reaches over the gap between the columns to the field of the values,
+ * which starts the inset of its text before its column, so no gap stands between them; the padding
+ * of the field keeps its text off the values. Where the predicate stands above its values, it ends
+ * with its column.
+ */
+.statement-cells .statement-predicate > .combobox > .input-field {
+	width: calc(100% + var(--predicate-field-reach, var(--col-gap)));
 }
 
 .input-field.is-predicate {
@@ -1842,15 +2024,22 @@ body {
  * annotation follows the text onto its last line. The annotation stands over the area, so the
  * pointer reaches it.
  */
+/*
+ * The height of a line of the text of a literal, taken in the font of the text, as a length, so the
+ * annotation, set smaller, stands on the line of the text rather than on a line of its own font.
+ */
+@property --literal-text-line {
+	syntax: '<length>';
+	inherits: true;
+	initial-value: 0px;
+}
+
 .literal-field {
-	anchor-scope: --literal-field;
+	--literal-text-line: var(--text-line);
+	anchor-scope: --literal-field-annotation;
 	position: relative;
 	display: block;
 	width: 100%;
-}
-
-.literal-field-box {
-	anchor-name: --literal-field;
 }
 
 /* The room the lines of the text leave in the line box of the row lies on the box, so a text cut at rest shows no part of the line after the cut. */
@@ -1867,26 +2056,26 @@ body {
 	font-family: var(--form-mono);
 }
 
-/* At rest a long text shows the lines its card allows; with the focus it shows whole. */
-.literal-field:not(:focus-within) > .literal-field-box > .literal-field-text {
-	max-height: calc(var(--clamp) * var(--text-line));
-	overflow: hidden;
-}
-
 .literal-field-input {
 	color: var(--vscode-foreground);
 }
 
-/* A text area as high as its text: it lies over a hidden copy of the text, which sizes the box. */
+/* A text area as high as its text: it lies over a hidden copy of the text, which sizes the box, with what floats after the copy. */
 .auto-size-text {
 	position: relative;
-	display: block;
+	display: flow-root;
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
 }
 
 .auto-size-copy {
 	visibility: hidden;
+}
+
+/* The marks of the matches of the find show behind the text of the text area, which draws the text. */
+.auto-size-copy > .filter-match {
+	visibility: visible;
+	color: transparent;
 }
 
 .auto-size-input {
@@ -1919,16 +2108,17 @@ body {
 
 /* The annotation: the language or datatype of the literal, muted and small, which opens its picker. */
 .literal-field-annotation {
+	--annotation-pad: 4px;
 	position: relative;
 	z-index: 2;
 	display: inline-block;
 	margin-inline-start: 8px;
-	padding: 0 4px;
+	padding: 0 var(--annotation-pad);
 	border: 0;
 	border-radius: 3px;
 	background: none;
 	color: var(--form-muted);
-	font-family: var(--form-mono);
+	font-family: inherit;
 	font-size: 11px;
 	font-weight: normal;
 	line-height: 16px;
@@ -1955,16 +2145,6 @@ body {
 	font-style: italic;
 }
 
-/* A text cut at rest shows the annotation over the end of its last line, the text fading out before it. */
-.literal-field.is-clamped .literal-field-annotation {
-	position: absolute;
-	right: 0;
-	bottom: calc((var(--text-line) - 16px) / 2);
-	padding-inline-start: 28px;
-	border-radius: 0;
-	background: linear-gradient(to right, transparent, var(--card-surface) 20px);
-}
-
 /* A text that does not fit its datatype: the annotation, the reason under the value and the underline of the field in the colour of errors. */
 .literal-field.is-problem .literal-field-annotation {
 	color: var(--form-error);
@@ -1983,7 +2163,20 @@ body {
 }
 
 /*
- * The annotation picker: a pop-up in the top layer under the value, from its start, with a tab for the
+ * With the focus, the annotation stands at the bottom right of the field: at the end of the last
+ * line of the text where the line leaves room for it, else on a line of its own under the text,
+ * which the field grows by. Its text ends a little in from the end of the field. It stays there
+ * while the focus is in its picker, which the top layer holds apart from the field.
+ */
+.literal-field.is-focused .literal-field-annotation {
+	anchor-name: --literal-field-annotation;
+	float: right;
+	margin-top: calc((var(--literal-text-line) - 16px) / 2);
+	margin-inline: 8px 0;
+}
+
+/*
+ * The annotation picker: a pop-up in the top layer at the annotation that opens it, with a tab for the
  * datatypes and one for the languages, a filter, and the list of the items of the tab that match
  * it, each its code and what it is. It keeps its width on both tabs; the list scrolls once it is
  * taller than eight items.
@@ -2189,10 +2382,6 @@ body {
 	min-width: 60px;
 }
 
-.resource-values .value-pill:focus {
-	border-color: var(--vscode-focusBorder);
-}
-
 /* A blank node or a list of an edited statement, whole, with the button that removes it. */
 .statement-value-whole {
 	display: flex;
@@ -2222,15 +2411,15 @@ body {
 /* A combobox: its field, and under it the list of the options the typed text matches, anchored to the field. */
 .combobox {
 	anchor-name: --combobox;
-	anchor-scope: --combobox;
+	anchor-scope: --combobox, --combobox-annotation;
 	position: relative;
 	display: block;
 }
 
 /*
- * What follows the text of the field, laid over it: a hidden copy of the text, or of the
- * placeholder, pushes the suffix to the end of the text. Only the suffix takes the pointer, and a
- * text longer than the field hides it.
+ * What follows the text of the field, laid over it, at the end of the field as the annotation of a
+ * literal is: a hidden copy of the text, or of the placeholder, keeps the suffix after the text.
+ * Only the suffix takes the pointer, and a text longer than the field hides it.
  */
 .combobox-suffix {
 	position: absolute;
@@ -2244,6 +2433,7 @@ body {
 }
 
 .combobox-suffix-copy {
+	flex: 1 0 auto;
 	visibility: hidden;
 }
 
@@ -2257,9 +2447,22 @@ body {
 	pointer-events: auto;
 }
 
-/* The annotation picker of the type of a new value opens under the field. */
+/* The annotation picker of the type of a new value opens under its annotation and ends where it ends, as the picker of a literal does. */
+.combobox-suffix > .literal-field-annotation {
+	anchor-name: --combobox-annotation;
+}
+
 .combobox .literal-annotation-picker {
-	position-anchor: --combobox;
+	position-anchor: --combobox-annotation;
+	left: auto;
+	right: anchor(right);
+}
+
+/* The annotation picker of a literal opens under its annotation and ends where it ends, or above it where there is no room under it. */
+.literal-field > .literal-annotation-picker {
+	position-anchor: --literal-field-annotation;
+	left: auto;
+	right: anchor(right);
 }
 
 .combobox-list {
@@ -2394,12 +2597,13 @@ body {
 	 */
 	.resource-card:not(.is-nested) > .resource-card-body > .statement-list > .statement-line > .statement-cells > .statement-predicate {
 		--row-pad: calc((var(--row-min-h) - var(--line-box) - 1px) / 2);
+		--predicate-field-reach: var(--form-field-text-inset);
 		padding-top: 0;
 		padding-bottom: calc(var(--row-pad) + 1px);
 	}
 
 	.resource-card:not(.is-nested) > .resource-card-body > .statement-list > .statement-line.is-nested-row > .row-gutter {
-		padding-top: var(--row-pad);
+		--grip-line-top: var(--row-pad);
 	}
 
 	.resource-card:not(.is-nested) > .resource-card-body > .statement-list > .statement-line > .statement-cells > .statement-values {
@@ -2416,12 +2620,13 @@ body {
 
 	.resource-card.is-nested .statement-line:not(.is-card-header.is-folded) > .statement-cells > .statement-predicate {
 		--row-pad: calc((var(--row-min-h) - var(--line-box) - 1px) / 2);
+		--predicate-field-reach: var(--form-field-text-inset);
 		padding-top: 0;
 		padding-bottom: calc(var(--row-pad) + 1px);
 	}
 
 	.resource-card.is-nested .statement-line.is-nested-row > .row-gutter {
-		padding-top: var(--row-pad);
+		--grip-line-top: var(--row-pad);
 	}
 
 	.resource-card.is-nested .statement-line:not(.is-card-header.is-folded) > .statement-cells > .statement-values {
@@ -2432,62 +2637,44 @@ body {
 /* ---------- Add controls ---------- */
 
 /*
- * The row of the actions on the properties, which ends an expanded card that can be written: Add
- * property as a button across the body, its plus in the gutter where the grips stand, its label
- * where the predicates start and its key at the right edge. It reads as available but stays as
- * quiet as the other links that add something, and tints on hover.
+ * The empty row that ends an expanded card that can be written: the field of its predicate with Add
+ * property as its placeholder. The line above it is the line of the row before it, which a hovered
+ * grip highlights; after a comment that ends the card, or as the only row, it draws the line itself.
  */
-.property-actions-row {
-	display: flex;
-	align-items: center;
-	gap: var(--gutter-gap);
-	box-sizing: border-box;
-	width: 100%;
-	min-height: 32px;
-	padding: 0;
-	border: 0;
-	border-radius: 4px;
-	background: none;
-	color: var(--form-muted);
-	font: inherit;
-	text-align: left;
-	cursor: pointer;
+.add-property-row {
+	cursor: text;
 }
 
-.property-actions-row:hover {
-	background: var(--form-hover);
-	color: var(--vscode-foreground);
+/*
+ * A list that ends with the Add property row keeps no room after it, so the row is as high in a
+ * card as in a nested card, and the line under it, the border of a nested card or the line over the
+ * footer, follows it at once.
+ */
+.statement-list:has(> .add-property-row) {
+	padding-bottom: 0;
 }
 
-.property-actions-row:focus-visible {
-	outline: 2px solid var(--vscode-focusBorder);
-	outline-offset: -2px;
+/*
+ * The field of the Add property row reaches down onto the line under the row, as the field of a row
+ * reaches the line of its row, so its underline lies on that line. The row of a card lies over the
+ * footer while it has the focus, so the underline shows on the line over the footer too.
+ */
+.add-property-row > .statement-cells > .statement-predicate > .combobox > .input-field {
+	margin-bottom: calc(-1 * (var(--row-pad) + 2px));
+	padding-bottom: calc(var(--row-pad) + 2px);
 }
 
-.property-actions-icon {
-	display: inline-flex;
-	flex: none;
-	align-items: center;
-	justify-content: center;
-	width: var(--gutter);
+.resource-card-body > .statement-list > .add-property-row:focus-within {
+	z-index: 7;
 }
 
-.property-actions-label {
-	flex: 1 1 auto;
-}
-
-/* The key keeps its room at rest, so nothing shifts as it shows while the card has the focus. */
-.property-actions-key {
-	flex: none;
-	padding-right: var(--gutter-gap);
-	color: var(--vscode-descriptionForeground);
-	font-size: var(--meta-size);
-	visibility: hidden;
-}
-
-.resource-card:focus-within .property-actions-row > .property-actions-key,
-.property-actions-row:hover > .property-actions-key {
-	visibility: visible;
+.add-property-row:not(.statement-line + .add-property-row)::before {
+	content: '';
+	position: absolute;
+	z-index: -1;
+	inset: 0 0 auto;
+	border-top: 1px var(--row-line-style) var(--row-line-color);
+	pointer-events: none;
 }
 
 .add-icon {

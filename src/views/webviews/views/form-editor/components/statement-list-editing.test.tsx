@@ -5,7 +5,7 @@ import { RDFS, XSD } from '@faubulous/mentor-rdf';
 import { createEditingHostStub, EditingHostStub } from '@src/utilities/mocks/editing-host-fixtures';
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
 import { EXAMPLE_NAMESPACE, TEST_NAMESPACES, TEST_SUBJECT, createIriView, createListView, createLiteralView, createProperty, createSampleCardBody, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
-import { renderWebview, runCommand, typeInto } from '@src/utilities/mocks/webview-test-utils';
+import { pressKeys, renderWebview, runCommand, typeInto } from '@src/utilities/mocks/webview-test-utils';
 import { PredicateData, ResourceCardBodyData } from '../form-editor-model';
 import { EditingController } from '../state/editing-controller';
 import { FormEditorContext, FormEditorContextValue } from '../state/form-editor-context';
@@ -91,23 +91,22 @@ function withValues(index: number, values: PredicateData['values']): ResourceCar
 }
 
 /**
- * Press the Add property row that ends the card.
+ * Open an empty row for a new statement from the Add property row that ends the card, by the key of
+ * an insert.
  */
 async function addProperty(): Promise<void> {
-	await act(async () => {
-		fireEvent.click(screen.getByRole('button', { name: 'Add property' }));
-	});
+	await runCommand('insertPropertyBelow', screen.getByLabelText('Add property'));
 }
 
 /**
- * Open a row for a new statement with Add property, type a statement into it and leave it.
+ * Type a predicate into the Add property row, which opens a row for a new statement with it, type
+ * a value into that row and leave it.
  */
 async function typeNewStatement(predicate: string, value: string): Promise<void> {
-	await addProperty();
+	await act(async () => typeInto(screen.getByLabelText('Add property'), predicate));
 
 	const row = rows()[rows().length - 1];
 
-	typeInto(within(row).getByLabelText('Predicate'), predicate);
 	fireEvent.focusOut(within(row).getByLabelText('Predicate'), { relatedTarget: within(row).getByLabelText('New value') });
 	typeInto(within(row).getByLabelText('New value'), value);
 	await leave(row);
@@ -118,7 +117,8 @@ describe('StatementList, edited', () => {
 		renderList();
 
 		expect(rowLabels()).toEqual(['rdfs:label', 'rdfs:subClassOf']);
-		expect(screen.getByRole('button', { name: 'Add property' }).classList.contains('property-actions-row')).toBe(true);
+		expect(screen.getByLabelText('Add property').closest('.add-property-row')).not.toBeNull();
+		expect((screen.getByLabelText('Add property') as HTMLInputElement).value).toBe('');
 		expect((within(rows()[0]).getByLabelText('Value 1') as HTMLInputElement).value).toBe('Tree');
 		expect(within(rows()[0]).getByText('en', { selector: '.literal-field-annotation' })).toBeTruthy();
 		expect(within(rows()[0]).getByRole('button', { name: 'en' }).classList.contains('statement-predicate-annotation')).toBe(true);
@@ -150,17 +150,15 @@ describe('StatementList, edited', () => {
 		expect(host.submitted).toEqual([]);
 	});
 
-	it('moves a pill one place by Alt and an arrow, writes the new order and keeps the focus on the pill', async () => {
+	it('moves the selected values one place by Alt and an arrow, writes the new order and keeps them selected', async () => {
 		const { host } = renderList(withAnchors(createTestCardBody([createProperty('rdfs:subClassOf', [createIriView('ex:A', 'A'), createIriView('ex:B', 'B'), createIriView('ex:C', 'C')])])));
-		const pill = within(rows()[0]).getByText('C').closest<HTMLElement>('.value-pill')!;
+		const field = within(rows()[0]).getByLabelText('New value');
 
-		pill.focus();
-		await act(async () => {
-			fireEvent.keyDown(pill, { key: 'ArrowLeft', altKey: true });
-		});
+		await act(async () => field.focus());
+		await pressKeys(field, { key: 'ArrowLeft', shiftKey: true }, { key: 'ArrowLeft', altKey: true });
 
 		expect(host.submitted[0].operations).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.subClassOf, values: [{ kind: 'existing', anchor: 110 }, { kind: 'existing', anchor: 130 }, { kind: 'existing', anchor: 120 }] }]);
-		expect(document.activeElement?.textContent).toContain('C');
+		expect(rows()[0].querySelector('.is-selected')?.textContent).toBe('C');
 	});
 
 	it('moves a pill dragged to another place among the pills, and shows where it is dropped', async () => {
@@ -188,8 +186,8 @@ describe('StatementList, edited', () => {
 		const field = within(row).getByLabelText('New value');
 
 		typeInto(field, 'ex:Plant');
-		fireEvent.keyDown(field, { key: 'Enter' });
-		fireEvent.keyDown(within(row).getByText('Thing').closest('.value-pill')!, { key: 'Delete' });
+		// The new value goes after the others, the caret after it, and Backspace removes the value before the caret.
+		await pressKeys(field, 'Enter', 'ArrowLeft', 'Backspace');
 		await leave(row);
 
 		expect(host.submitted[0].operations).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.subClassOf, values: [{ kind: 'term', term: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}Plant`) }] }]);
@@ -222,7 +220,7 @@ describe('StatementList, edited', () => {
 		expect(field.closest('.literal-field')?.classList.contains('is-problem')).toBe(true);
 		expect(field.getAttribute('aria-invalid')).toBe('true');
 
-		fireEvent.keyDown(field, { key: 'Enter' });
+		await runCommand('insertPropertyBelow', field);
 		await leave(rows()[0]);
 
 		expect(host.submitted).toEqual([]);
@@ -510,7 +508,7 @@ describe('StatementList, edited', () => {
 
 		expect(rows()[0].classList.contains('is-editable')).toBe(false);
 		expect(rowLabels()).toEqual(['ex:p']);
-		expect(screen.getByRole('button', { name: 'Add property' })).toBeTruthy();
+		expect(screen.getByLabelText('Add property')).toBeTruthy();
 	});
 
 	it('refuses a new statement of a predicate whose row only reads, rather than replacing its values', async () => {
@@ -675,7 +673,7 @@ describe('StatementList, by its commands', () => {
 	it('inserts a row below and above a row, written next to it, with the focus in its predicate', async () => {
 		const { host } = renderList();
 
-		await runCommand('insertPropertyBelow', await focusLiteral(rows()[0]));
+		await runCommand('insertPropertyBelow', rows()[0]);
 
 		expect(rowLabels()).toEqual(['rdfs:label', 'New statement', 'rdfs:subClassOf']);
 		expect(document.activeElement?.closest('.statement-line')).toBe(rows()[1]);
@@ -689,6 +687,37 @@ describe('StatementList, by its commands', () => {
 		await leave(row);
 
 		expect(host.submitted[0].operations[0]).toMatchObject({ op: 'setValues', predicate: RDFS.comment, position: { target: RDFS.subClassOf, placement: 'before' } });
+	});
+
+	it('keeps the key that inserts a row below from the rows in the text of a literal, where it adds a value', async () => {
+		renderList();
+
+		expect(await runCommand('insertPropertyBelow', await focusLiteral(rows()[0]))).toBe(true);
+		expect(rowLabels()).toEqual(['rdfs:label', 'rdfs:subClassOf']);
+	});
+
+	it('inserts a row below the row of the field with the focus by Alt+Enter, from the text of a literal too', async () => {
+		renderList();
+
+		expect(await runCommand('insertPropertyAfterField', await focusLiteral(rows()[0]))).toBe(true);
+		expect(rowLabels()).toEqual(['rdfs:label', 'New statement', 'rdfs:subClassOf']);
+		expect(document.activeElement?.closest('.statement-line')).toBe(rows()[1]);
+		expect(document.activeElement?.closest('.statement-predicate')).not.toBeNull();
+	});
+
+	it('appends a row by Alt+Enter from the Add property row and from a comment that ends the card', async () => {
+		renderList({ ...SAMPLE, endComments: ['the end'] });
+
+		await runCommand('insertPropertyAfterField', screen.getByLabelText('Add property'));
+
+		expect(rowLabels()).toEqual(['rdfs:label', 'rdfs:subClassOf', 'New statement']);
+
+		await act(async () => {
+			fireEvent.keyDown(within(rows()[2]).getByLabelText('Predicate'), { key: 'Escape' });
+		});
+		await runCommand('insertPropertyAfterField', document.querySelector('.statement-end-comment .comment-body'));
+
+		expect(rowLabels()).toEqual(['rdfs:label', 'rdfs:subClassOf', 'New statement']);
 	});
 
 	it('gives up a row just inserted on Escape and returns the focus to where it was asked for', async () => {
@@ -711,7 +740,7 @@ describe('StatementList, by its commands', () => {
 	it('moves the focus between the rows in the same column, and past the last row to Add property and back', async () => {
 		renderList(LITERALS);
 
-		const addProperty = screen.getByRole('button', { name: 'Add property' });
+		const addProperty = screen.getByLabelText('Add property');
 
 		await runCommand('focusNextRow', await focusLiteral(rows()[1]));
 
@@ -734,8 +763,7 @@ describe('StatementList, by its commands', () => {
 	it('appends a row from the Add property row by the key of an insert', async () => {
 		renderList();
 
-		await act(async () => screen.getByRole('button', { name: 'Add property' }).focus());
-		await runCommand('insertPropertyBelow');
+		await runCommand('insertPropertyBelow', screen.getByLabelText('Add property'));
 
 		expect(rowLabels()).toEqual(['rdfs:label', 'rdfs:subClassOf', 'New statement']);
 	});
@@ -804,15 +832,12 @@ describe('StatementList, editing the items of a list', () => {
 		return host.submitted.map(record => record.operations);
 	}
 
-	it('removes an item by Delete on its pill, which has no remove button, and writes the list at once, its other items kept by their anchor', async () => {
+	it('removes the item after the caret by Delete, as there is no remove button, and writes the list at once, its other items kept by their anchor', async () => {
 		const { host } = renderList(LIST);
-		const pill = within(listBox()).getByText('Agreement').closest<HTMLElement>('.value-pill')!;
 
 		expect(within(listBox()).queryByLabelText('Remove Agreement')).toBeNull();
 
-		await act(async () => {
-			fireEvent.keyDown(pill, { key: 'Delete' });
-		});
+		await pressKeys(within(listBox()).getByLabelText('New value'), 'Home', 'Delete');
 
 		expect(operationsOf(host)).toEqual([[{ op: 'setValues', subject: TEST_SUBJECT, predicate: `${EXAMPLE_NAMESPACE}intersectionOf`, values: [{ kind: 'list', items: [{ kind: 'existing', anchor: 520 }] }] }]]);
 	});
@@ -839,35 +864,24 @@ describe('StatementList, editing the items of a list', () => {
 		expect(operationsOf(host)).toEqual([[{ op: 'setValues', subject: TEST_SUBJECT, predicate: `${EXAMPLE_NAMESPACE}intersectionOf`, values: [{ kind: 'list', items: [{ kind: 'existing', anchor: 510 }] }] }]]);
 	});
 
-	it('selects the item before the input of the list by ←, as the resources of a row do, and removes it by Backspace', async () => {
+	it('selects the item before the caret by Shift and ←, and removes the selection by Backspace', async () => {
 		const { host } = renderList(LIST);
 		const input = within(listBox()).getByLabelText('New value');
 
-		input.focus();
-		await act(async () => {
-			fireEvent.keyDown(input, { key: 'ArrowLeft' });
-		});
+		await pressKeys(input, { key: 'ArrowLeft', shiftKey: true });
 
-		const balance = within(listBox()).getByText('Balance').closest<HTMLElement>('.value-pill')!;
+		expect(listBox().querySelector('.is-selected')?.textContent).toBe('Balance');
 
-		expect(document.activeElement).toBe(balance);
-
-		await act(async () => {
-			fireEvent.keyDown(balance, { key: 'Backspace' });
-		});
+		await pressKeys(input, 'Backspace');
 
 		expect(operationsOf(host)).toEqual([[{ op: 'setValues', subject: TEST_SUBJECT, predicate: `${EXAMPLE_NAMESPACE}intersectionOf`, values: [{ kind: 'list', items: [{ kind: 'existing', anchor: 510 }] }] }]]);
 	});
 
-	it('adds an item where the input of the list stands, after the item typing went on from', async () => {
+	it('adds an item into the gap the caret stands in', async () => {
 		const { host } = renderList(LIST);
-		const agreement = within(listBox()).getByText('Agreement').closest<HTMLElement>('.value-pill')!;
 		const input = within(listBox()).getByLabelText('New value');
 
-		agreement.focus();
-		await act(async () => {
-			fireEvent.keyDown(agreement, { key: 'e' });
-		});
+		await pressKeys(input, 'Home', 'ArrowRight');
 		typeInto(input, 'ex:Account');
 		await act(async () => {
 			fireEvent.keyDown(input, { key: 'Enter' });
@@ -876,13 +890,10 @@ describe('StatementList, editing the items of a list', () => {
 		expect(operationsOf(host)).toEqual([[{ op: 'setValues', subject: TEST_SUBJECT, predicate: `${EXAMPLE_NAMESPACE}intersectionOf`, values: [{ kind: 'list', items: [{ kind: 'existing', anchor: 510 }, { kind: 'term', term: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}Account`) }, { kind: 'existing', anchor: 520 }] }] }]]);
 	});
 
-	it('moves an item by Alt and an arrow on its pill', async () => {
+	it('moves the selected item by Alt and an arrow', async () => {
 		const { host } = renderList(LIST);
-		const pill = within(listBox()).getByText('Agreement').closest<HTMLElement>('.value-pill')!;
 
-		await act(async () => {
-			fireEvent.keyDown(pill, { key: 'ArrowRight', altKey: true });
-		});
+		await pressKeys(within(listBox()).getByLabelText('New value'), 'Home', { key: 'ArrowRight', shiftKey: true }, { key: 'ArrowRight', altKey: true });
 
 		expect(operationsOf(host)).toEqual([[{ op: 'setValues', subject: TEST_SUBJECT, predicate: `${EXAMPLE_NAMESPACE}intersectionOf`, values: [{ kind: 'list', items: [{ kind: 'existing', anchor: 520 }, { kind: 'existing', anchor: 510 }] }] }]]);
 	});
