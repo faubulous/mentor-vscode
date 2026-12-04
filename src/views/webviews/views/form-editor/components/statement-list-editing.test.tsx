@@ -99,6 +99,19 @@ async function addProperty(): Promise<void> {
 }
 
 /**
+ * Put the focus into the text of a literal of a row.
+ * @param row The row.
+ * @returns The text.
+ */
+async function focusLiteral(row: HTMLElement): Promise<HTMLElement> {
+	const field = within(row).getByLabelText('Value 1');
+
+	await act(async () => field.focus());
+
+	return field;
+}
+
+/**
  * Type a predicate into the Add property row, which opens a row for a new statement with it, type
  * a value into that row and leave it.
  */
@@ -538,14 +551,14 @@ describe('StatementList, moving rows', () => {
 	const dataTransfer = { effectAllowed: '', dropEffect: '', setData: () => undefined, setDragImage: () => undefined };
 
 	/**
-	 * The grip of a row.
+	 * The handle of a row.
 	 */
 	function gripOf(row: HTMLElement): HTMLElement {
-		return within(row).getByRole('button', { name: /^Move / });
+		return within(row).getByRole('button', { name: /: actions/ });
 	}
 
 	/**
-	 * Press a key on the grip of a row.
+	 * Press a key on the handle of a row.
 	 */
 	async function pressOnGrip(row: HTMLElement, key: string): Promise<void> {
 		await act(async () => {
@@ -649,14 +662,82 @@ describe('StatementList, moving rows', () => {
 		expect(within(rows()[1]).getByRole('alert').textContent).toMatch(/separate blocks/);
 	});
 
-	it('has no grip in a row of a new statement', async () => {
+	it('has no handle in a row of a new statement, which has only its ×, nor in the row of the types', async () => {
 		renderList();
 
 		await addProperty();
 
-		expect(within(rows()[2]).queryByRole('button', { name: /^Move / })).toBeNull();
-		expect(rows().slice(0, 2).every(row => within(row).queryByRole('button', { name: /^Move / }) !== null)).toBe(true);
-		expect(within(types()).queryByRole('button', { name: /^Move / })).toBeNull();
+		expect(within(rows()[2]).queryByRole('button', { name: /: actions/ })).toBeNull();
+		expect(within(rows()[2]).getByRole('button', { name: 'Remove new statement' })).toBeTruthy();
+		expect(rows().slice(0, 2).every(row => within(row).queryByRole('button', { name: /: actions/ }) !== null)).toBe(true);
+		expect(within(types()).queryByRole('button', { name: /: actions/ })).toBeNull();
+		expect(within(types()).queryByRole('button', { name: /^Remove / })).toBeNull();
+	});
+});
+
+describe('StatementList, the handle and the × of a row', () => {
+	/**
+	 * The handle of a row.
+	 */
+	function handleOf(row: HTMLElement): HTMLElement {
+		return within(row).getByRole('button', { name: /: actions/ });
+	}
+
+	/**
+	 * What the host was asked to write, by its operations.
+	 */
+	function operationsOf(host: EditingHostStub): unknown[] {
+		return host.submitted.map(record => record.operations);
+	}
+
+	it('names the handle after the property and what its keys do, and opens the menu of the row with a click', async () => {
+		renderList();
+
+		const handle = handleOf(rows()[0]);
+
+		expect(handle.getAttribute('aria-label')).toBe('rdfs:label: actions. Drag or arrow up and down to move, Delete to remove');
+		expect(handle.tabIndex).toBe(-1);
+
+		await act(async () => fireEvent.click(handle));
+
+		expect(document.querySelector('.form-menu')?.getAttribute('aria-label')).toBe('Actions for rdfs:label');
+		expect(handle.getAttribute('aria-expanded')).toBe('true');
+
+		await act(async () => fireEvent.click(handle));
+
+		expect(document.querySelector('.form-menu')).toBeNull();
+	});
+
+	it('removes the property of a row with Delete and Backspace on its handle', async () => {
+		const { host } = renderList();
+
+		await pressKeys(handleOf(rows()[0]), { key: 'Delete' });
+
+		expect(operationsOf(host)).toEqual([[{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.label, values: [] }]]);
+	});
+
+	it('removes the property of a row with its ×, which is no Tab stop and leaves the focus where it is', async () => {
+		const { host } = renderList();
+		const field = await focusLiteral(rows()[0]);
+		const remove = within(rows()[1]).getByRole('button', { name: 'Remove rdfs:subClassOf' });
+
+		expect(remove.tabIndex).toBe(-1);
+		expect(fireEvent.mouseDown(remove)).toBe(false);
+
+		await act(async () => fireEvent.click(remove));
+
+		expect(operationsOf(host)).toEqual([[{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.subClassOf, values: [] }]]);
+		expect(document.activeElement).toBe(field);
+	});
+
+	it('gives up a row for a new statement with its ×', async () => {
+		const { host } = renderList();
+
+		await addProperty();
+		await act(async () => fireEvent.click(within(rows()[2]).getByRole('button', { name: 'Remove new statement' })));
+
+		expect(screen.queryByRole('group', { name: 'New statement' })).toBeNull();
+		expect(host.submitted).toEqual([]);
 	});
 });
 
@@ -666,18 +747,6 @@ describe('StatementList, by its commands', () => {
 	 */
 	const LITERALS = withAnchors(createTestCardBody(['rdfs:label', 'rdfs:comment', 'ex:note'].map(predicate => createProperty(predicate, [createLiteralView(`${predicate} text`)]))));
 
-	/**
-	 * Put the focus into the text of a literal of a row.
-	 * @param row The row.
-	 * @returns The text.
-	 */
-	async function focusLiteral(row: HTMLElement): Promise<HTMLElement> {
-		const field = within(row).getByLabelText('Value 1');
-
-		await act(async () => field.focus());
-
-		return field;
-	}
 
 	it('inserts a row below and above a row, written next to it, with the focus in its predicate', async () => {
 		const { host } = renderList();
@@ -802,10 +871,10 @@ describe('StatementList, by its commands', () => {
 		expect(await runCommand('moveUp', within(rows()[0]).getByLabelText('Predicate'))).toBe(true);
 	});
 
-	it('lists the insert, rename, move and removal of a row in its ⋮ menu, with their keys', async () => {
+	it('lists the insert, rename, move and removal of a row in the menu of its handle, with their keys', async () => {
 		renderList();
 
-		await act(async () => fireEvent.click(within(rows()[0]).getByRole('button', { name: 'More actions for rdfs:label' })));
+		await act(async () => fireEvent.click(within(rows()[0]).getByRole('button', { name: /^rdfs:label: actions/ })));
 
 		const items = Array.from(document.querySelectorAll('.form-menu-item')).map(item => `${item.querySelector('.form-menu-label')?.textContent} ${item.querySelector('.form-menu-key')?.textContent ?? ''}`.trim());
 

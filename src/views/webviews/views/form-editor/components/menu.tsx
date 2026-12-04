@@ -17,6 +17,17 @@ export interface MenuItemData {
 	shortcut?: string;
 
 	/**
+	 * A remark on what the item does, shown muted on the right of the item where it has no key.
+	 */
+	detail?: string;
+
+	/**
+	 * Whether the item is the current one of a choice, which it is drawn in the accent of; absent
+	 * for an item that is no choice.
+	 */
+	checked?: boolean;
+
+	/**
 	 * Whether the item cannot be chosen where the menu is opened; it is shown, dimmed.
 	 */
 	disabled?: boolean;
@@ -139,9 +150,19 @@ export function Menu({ control, label, groups }: MenuProps): React.JSX.Element |
 			{shown.map((group, index) => (
 				<div key={index} role="group" className="form-menu-group">
 					{group.map(item => (
-						<button key={item.label} type="button" role="menuitem" className="form-menu-item" disabled={item.disabled} tabIndex={-1} onClick={() => choose(item)}>
+						<button
+							key={item.label}
+							type="button"
+							role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
+							aria-checked={item.checked}
+							className={`form-menu-item${item.checked ? ' is-checked' : ''}`}
+							disabled={item.disabled}
+							tabIndex={-1}
+							onClick={() => choose(item)}
+						>
 							<span className="form-menu-label">{item.label}</span>
 							{item.shortcut && <span className="form-menu-key" aria-hidden="true">{item.shortcut}</span>}
+							{!item.shortcut && item.detail && <span className="form-menu-key" aria-hidden="true">{item.detail}</span>}
 						</button>
 					))}
 				</div>

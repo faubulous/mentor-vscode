@@ -140,14 +140,13 @@ describe('ResourceCard, its pins', () => {
 		expect(onToggle.mock.calls).toEqual([[resource.subject], [resource.subject]]);
 	});
 
-	it('offers to pin the properties of an expanded card but its type in the ⋮ menu of their rows, marks the pinned ones, and pins and unpins them', async () => {
+	it('offers to pin the properties of an expanded card but its type in the menu of their rows, marks the pinned ones, and pins and unpins them', async () => {
 		const { onSetPin, resource } = renderCard({}, true);
 		const row = screen.getByRole('group', { name: 'ex:p' });
-		const button = row.querySelector<HTMLElement>('.row-menu > .icon-button')!;
+		const button = within(row).getByRole('button', { name: /^ex:p: actions.*, pinned for everyone$/ });
 
-		expect(within(row).getByRole('button', { name: 'More actions for ex:p' })).toBeTruthy();
-		expect(within(row).getByTitle('Pinned for everyone')).toBeTruthy();
-		expect(within(screen.getByRole('group', { name: 'ex:count' })).getByTitle('Pinned for you')).toBeTruthy();
+		expect(row.querySelector('.row-pin-bar.is-workspace')?.getAttribute('title')).toBe('Pinned for everyone: shown when the card is collapsed');
+		expect(screen.getByRole('group', { name: 'ex:count' }).querySelector('.row-pin-bar.is-user')?.getAttribute('title')).toBe('Pinned for you: shown when the card is collapsed');
 
 		await chooseMenuItem(button, 'Pin for me');
 		await chooseMenuItem(button, 'Unpin');
@@ -158,10 +157,34 @@ describe('ResourceCard, its pins', () => {
 		]);
 	});
 
-	it('offers no pin for a resource of no known type, and no ⋮ menu for a row of a document that cannot be written then', () => {
+	it('changes the pin of a property with P on the handle of its row, from for you to for everyone and then to none', () => {
+		const { onSetPin, resource } = renderCard({}, true);
+		const handleOf = (name: string): HTMLElement => within(screen.getByRole('group', { name })).getByRole('button', { name: /: actions/ });
+
+		fireEvent.keyDown(handleOf('ex:count'), { key: 'p' });
+		fireEvent.keyDown(handleOf('ex:p'), { key: 'P' });
+
+		expect(onSetPin.mock.calls).toEqual([
+			[resource.subject, RdfDataFactory.namedNode(`${EX}count`), 'workspace'],
+			[resource.subject, RdfDataFactory.namedNode(`${EX}p`), undefined]
+		]);
+	});
+
+	it('shows the pins in the menu of a row first, the scope the property is pinned in as chosen', async () => {
+		renderCard({}, true);
+
+		await userEvent.click(within(screen.getByRole('group', { name: 'ex:count' })).getByRole('button', { name: /: actions/ }));
+
+		const menu = document.querySelector<HTMLElement>('.form-menu')!;
+		const pins = Array.from(menu.querySelector('.form-menu-group')!.querySelectorAll('.form-menu-item')).map(item => [item.textContent, item.getAttribute('aria-checked')]);
+
+		expect(pins).toEqual([['Pin for meonly you', 'true'], ['Pin for everyoneshared', 'false'], ['Unpin', null]]);
+	});
+
+	it('offers no pin for a resource of no known type, and no menu for a row of a document that cannot be written then', () => {
 		renderCard({ pins: undefined }, true);
 
-		expect(within(screen.getByRole('group', { name: 'ex:p' })).queryByRole('button', { name: /More actions/ })).toBeNull();
+		expect(within(screen.getByRole('group', { name: 'ex:p' })).queryByRole('button', { name: /: actions/ })).toBeNull();
 	});
 
 	it('pins the properties of a nested card for the blank node, and names the pinned ones in its collapsed header', async () => {
@@ -191,9 +214,9 @@ describe('ResourceCard, its pins', () => {
 
 		const row = within(box).getByRole('group', { name: 'ex:r' });
 
-		await chooseMenuItem(row.querySelector<HTMLElement>('.row-menu > .icon-button')!, 'Pin for everyone');
+		await chooseMenuItem(row.querySelector<HTMLElement>('.row-handle')!, 'Pin for everyone');
 
-		expect(within(within(box).getByRole('group', { name: 'ex:q' })).getByTitle('Pinned for everyone')).toBeTruthy();
+		expect(within(box).getByRole('group', { name: 'ex:q' }).querySelector('.row-pin-bar.is-workspace')).not.toBeNull();
 		expect(onSetPin).toHaveBeenCalledWith(node, RdfDataFactory.namedNode(`${EX}r`), 'workspace');
 	});
 
