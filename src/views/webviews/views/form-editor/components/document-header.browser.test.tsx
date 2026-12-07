@@ -427,15 +427,35 @@ describe('DocumentHeader, in a real browser', () => {
 		expect(card?.className).toBe('resource-card is-document-header is-expanded');
 	});
 
-	it('gives up the new resource on Escape, writing nothing', async () => {
+	it('gives up the new resource on Escape, writing nothing, and puts the focus into its type row again as it is expanded again', async () => {
 		const { host } = renderHeader({ documentResource: null });
+		const card = header().querySelector('article');
 
 		await userEvent.click(within(header()).getByRole('button', { name: 'Expand gist.ttl' }));
 		await waitFor(() => expect(document.activeElement).toBe(within(header()).getByLabelText('New value')));
 		await userEvent.keyboard('{Escape}');
 
 		expect(within(header()).queryByLabelText('New value')).toBeNull();
+		expect(header().querySelector('.document-header-iri')).toBeNull();
 		expect(host.submitted).toEqual([]);
+
+		await userEvent.click(within(header()).getByRole('button', { name: 'Expand gist.ttl' }));
+		await waitFor(() => expect(document.activeElement).toBe(within(header()).getByLabelText('New value')));
+
+		expect(header().querySelector('article')).toBe(card);
+	});
+
+	it('is the card of the header in the state of a draft, whose menu offers nothing about a resource the document does not describe, but expands it', async () => {
+		renderHeader({ documentResource: null });
+
+		expect(header().querySelector('article')?.className).toBe('resource-card is-document-header is-draft');
+		expect(header().querySelector('.resource-card-types')?.childElementCount).toBe(0);
+
+		await userEvent.click(within(header()).getByRole('button', { name: 'More actions' }));
+
+		expect(screen.queryByText('Copy IRI')).toBeNull();
+		expect(screen.getByText('Remove resource').closest('button')?.disabled).toBe(true);
+		expect(screen.getByText('Expand').closest('button')?.disabled).toBe(false);
 	});
 
 	it('offers no chevron for a read-only document no resource describes', () => {

@@ -98,7 +98,7 @@ export function ResourceCard(props: ResourceCardProps): React.JSX.Element {
 
 	return (
 		<article ref={cardRef} aria-label={draft ? 'New resource' : undefined} onContextMenu={menu.openOnContextMenu} {...cardEvents} className={`resource-card${expanded ? ' is-expanded' : ''}${revealed ? ' is-revealed' : ''}${draft ? ' is-draft' : ''}`} data-resource-id={termToString(cardHeader.subject)}>
-			<ResourceCardTitleBar cardHeader={cardHeader} expanded={expanded} nestedCollapsed={nestedCollapse.collapsed} onToggle={toggle} onToggleNested={toggleNested} actions={draft ? {} : { ...placeActions, onAddProperty: addProperty }} menu={menu} />
+			<ResourceCardTitleBar cardHeader={cardHeader} expanded={expanded} nestedCollapsed={nestedCollapse.collapsed} onToggle={toggle} onToggleNested={toggleNested} actions={draft ? {} : { ...placeActions, onAddProperty: addProperty }} menu={menu} drafted={draft !== undefined} />
 			{!expanded && (
 				<div className="resource-card-heading" onClick={toggle}>
 					<ResourceCardTitle cardHeader={cardHeader} />

@@ -4,8 +4,8 @@ import { ResourceCardHeaderData } from '../form-editor-model';
 import { DocumentHeaderDraft } from '../hooks/use-document-header-draft';
 import { IResourceDataService } from '../services/resource-data-service.interface';
 import { ResourceCardDraft } from '../state/resource-card-draft-context';
+import { useFormEditorContext } from '../state/form-editor-context';
 import { getDraftCardHeader } from '../state/resource-draft';
-import { DocumentFileHeader } from './document-file-header';
 import { DocumentHeaderCard } from './document-header-card';
 import { DocumentHeaderToolsProps } from './document-header-tools';
 import { MenuItemData } from './menu';
@@ -62,24 +62,46 @@ export interface DocumentHeaderProps {
 
 /**
  * The head of the form, on the page above the cards: the card of the resource describing the
- * document, such as its ontology, or where no resource describes it, the header of its file, whose
- * chevron starts a new resource describing it. That resource is shown by the card of the header,
- * expanded, with the focus in its type row, from the start: it stays the card once the document
- * describes the resource.
+ * document, such as its ontology. Where no resource describes the document, the card is in the
+ * state of a draft, titled by the file name: collapsed, it shows the title bar and the title, and
+ * where the document can be written, its chevron expands it into a new resource describing the
+ * document, with the focus in its type row. The card stays the card of the resource once the
+ * document describes it; collapsing the draft gives the resource up.
  * @param props The document, the resource describing it and the tools of the form.
  * @returns The header.
  */
 export function DocumentHeader({ fileName, documentResource, dataService, expanded, onToggle, draft, tools, formMenuItems, titleRef }: DocumentHeaderProps): React.JSX.Element {
+	const { readOnly, editing } = useFormEditorContext();
 	const { subject, close, toggle } = draft;
 	const draftHeader = useMemo(() => subject && getDraftCardHeader(subject, fileName), [subject, fileName]);
 	const cardDraft = useMemo<ResourceCardDraft>(() => ({ onGiveUp: close }), [close]);
 	const cardHeader = documentResource ?? draftHeader;
+	const drafted = !documentResource;
+	// A document that cannot be written is not described from the header.
+	const describable = !readOnly && editing !== undefined;
 
 	return (
 		<header className="document-header">
-			{cardHeader
-				? <DocumentHeaderCard cardHeader={cardHeader} dataService={dataService} expanded={expanded || !documentResource} onToggle={documentResource ? onToggle : toggle} tools={tools} formMenuItems={formMenuItems} titleRef={titleRef} draft={documentResource ? undefined : cardDraft} />
-				: <DocumentFileHeader fileName={fileName} draft={draft} tools={tools} formMenuItems={formMenuItems} titleRef={titleRef} />}
+			{cardHeader && (
+				<DocumentHeaderCard
+					cardHeader={cardHeader}
+					dataService={dataService}
+					expanded={drafted ? draft.expanded : expanded}
+					collapsible={!drafted || describable}
+					onToggle={drafted ? (describable ? toggle : _keepCollapsed) : onToggle}
+					tools={tools}
+					formMenuItems={formMenuItems}
+					titleRef={titleRef}
+					draft={drafted ? cardDraft : undefined}
+				/>
+			)}
 		</header>
 	);
+}
+
+/**
+ * The toggle of a header that is not expanded, as that of a read-only document no resource describes.
+ */
+function _keepCollapsed(): void {
+	// The header has nothing to expand into.
 }

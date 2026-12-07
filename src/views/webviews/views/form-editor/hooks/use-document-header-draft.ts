@@ -1,5 +1,5 @@
 import { NamedNode } from '@rdfjs/types';
-import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { NamespaceData, ResourceListItemData } from '../form-editor-model';
 import { IEditingController } from '../state/editing-controller.interface';
 import { getNewDocumentResourceIri } from '../state/new-resource-iri';
@@ -11,10 +11,16 @@ import { ResourceDraft } from '../state/resource-draft';
  */
 export interface DocumentHeaderDraft {
 	/**
-	 * The resource of the draft, while the header shows it: under an IRI named after the
-	 * namespace of the document, described at its start once its type is written.
+	 * The resource of the draft, while the header shows a resource the document does not describe:
+	 * under an IRI named after the namespace of the document, described at its start once its type
+	 * is written. The IRI is kept while the draft is open, and follows the document while it is not.
 	 */
 	subject?: NamedNode;
+
+	/**
+	 * Whether the draft is open: the header is expanded into the type row of its resource.
+	 */
+	expanded: boolean;
 
 	/**
 	 * Whether the resource of the draft describes the document now, and its card, which the header
@@ -75,6 +81,7 @@ export interface DocumentHeaderDraftOptions {
  */
 export function useDocumentHeaderDraft({ documentResource, resources, namespaces, editing, onOpen }: DocumentHeaderDraftOptions): DocumentHeaderDraft {
 	const [draft, setDraft] = useState<ResourceDraft>();
+	const candidate = useMemo(() => getNewDocumentResourceIri(namespaces, resources), [namespaces, resources]);
 	const subject = draft?.subject;
 	const described = subject !== undefined && resources.some(resource => resource.subject.equals(subject));
 	const opening = described && documentResource?.equals(subject) === true;
@@ -95,9 +102,15 @@ export function useDocumentHeaderDraft({ documentResource, resources, namespaces
 
 	const toggle = useCallback(() => setDraft(current => current
 		? undefined
-		: { subject: getNewDocumentResourceIri(namespaces, resources), position: { before: resources[0]?.subject } }), [namespaces, resources]);
+		: { subject: candidate, position: { before: resources[0]?.subject } }), [candidate, resources]);
 
 	const close = useCallback(() => setDraft(undefined), []);
 
-	return { subject: documentResource === undefined || opening ? subject : undefined, opening, toggle, close };
+	if (opening) {
+		return { subject, expanded: true, opening, toggle, close };
+	}
+
+	return documentResource === undefined
+		? { subject: subject ?? candidate, expanded: subject !== undefined, opening, toggle, close }
+		: { expanded: false, opening, toggle, close };
 }

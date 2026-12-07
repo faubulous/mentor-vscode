@@ -52,14 +52,17 @@ describe('useDocumentHeaderDraft', () => {
 	it('opens a draft under an IRI named after the namespace, which the editing controller describes before the first resource', () => {
 		const { result, editing } = renderDraft();
 
+		expect(result.current).toMatchObject({ subject: ONTOLOGY, expanded: false });
+		expect(editing.isResourceDraft(ONTOLOGY)).toBe(false);
+
 		act(() => result.current.toggle());
 
-		expect(result.current.subject).toEqual(ONTOLOGY);
+		expect(result.current).toMatchObject({ subject: ONTOLOGY, expanded: true });
 		expect(editing.isResourceDraft(ONTOLOGY)).toBe(true);
 
 		act(() => result.current.toggle());
 
-		expect(result.current.subject).toBeUndefined();
+		expect(result.current).toMatchObject({ subject: ONTOLOGY, expanded: false });
 		expect(editing.isResourceDraft(ONTOLOGY)).toBe(false);
 	});
 
@@ -83,6 +86,7 @@ describe('useDocumentHeaderDraft', () => {
 		rerender({ resources: [{ ...createResourceListItem('ns'), subject: ONTOLOGY }, THING] });
 
 		expect(onOpen).not.toHaveBeenCalled();
-		expect(result.current.subject).toBeUndefined();
+		expect(result.current.expanded).toBe(false);
+		expect(result.current.subject).not.toEqual(ONTOLOGY);
 	});
 });

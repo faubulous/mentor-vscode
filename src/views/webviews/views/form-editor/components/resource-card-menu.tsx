@@ -19,9 +19,9 @@ export interface ResourceCardMenuState {
 	prefixedName?: string;
 
 	/**
-	 * Expand the card, or collapse it again.
+	 * Expand the card, or collapse it again; absent where the card does neither.
 	 */
-	onToggle: () => void;
+	onToggle?: () => void;
 
 	/**
 	 * Add a row for a new property at the end of the card.
@@ -133,8 +133,8 @@ function _groupsOf(state: ResourceCardMenuState): (readonly MenuItemData[])[] {
 		],
 		[
 			state.expanded
-				? { label: 'Collapse', shortcut: shortcuts.collapseCard.label, onSelect: state.onToggle }
-				: { label: 'Expand', shortcut: shortcuts.expandCard.label, onSelect: state.onToggle },
+				? { label: 'Collapse', shortcut: shortcuts.collapseCard.label, disabled: !state.onToggle, onSelect: () => state.onToggle?.() }
+				: { label: 'Expand', shortcut: shortcuts.expandCard.label, disabled: !state.onToggle, onSelect: () => state.onToggle?.() },
 			...placeItems([
 				{ label: 'Move up', shortcut: shortcuts.moveUp.label, disabled: !onMoveUp, onSelect: () => onMoveUp?.() },
 				{ label: 'Move down', shortcut: shortcuts.moveDown.label, disabled: !onMoveDown, onSelect: () => onMoveDown?.() }

@@ -168,14 +168,14 @@ export function useResourceCard(props: ResourceCardProps, { keepsStatements = fa
 		}
 	}, [draft, showsStatements, showsPins, keepsStatements, cardBody, stale, dataService, cardHeader.subject]);
 
-	// A draft takes the focus into its type field as it appears.
+	// A draft takes the focus into its type field as it appears expanded, or as its chevron expands it.
 	useEffect(() => {
-		if (draft) {
+		if (draft && expanded) {
 			setFocusRequest('body');
 		}
-		// Only as the card appears.
+		// Only as the card appears or is expanded.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, []);
+	}, [expanded]);
 
 	// A pinned field opens the card at the row of its property, once the rows are there.
 	useEffect(() => {

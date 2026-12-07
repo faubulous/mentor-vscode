@@ -44,6 +44,12 @@ export interface DocumentHeaderCardProps {
 	onToggle: (resource: NamedNode | BlankNode) => void;
 
 	/**
+	 * Whether the chevron expands and collapses the header; a read-only document no resource
+	 * describes has nothing to expand it into.
+	 */
+	collapsible?: boolean;
+
+	/**
 	 * The tools of the title bar.
 	 */
 	tools: DocumentHeaderToolsProps;
@@ -76,7 +82,7 @@ export interface DocumentHeaderCardProps {
  * @returns The header.
  */
 export function DocumentHeaderCard(props: DocumentHeaderCardProps): React.JSX.Element {
-	const { cardHeader, dataService, expanded, tools, formMenuItems, titleRef } = props;
+	const { cardHeader, dataService, expanded, collapsible = true, tools, formMenuItems, titleRef } = props;
 	const { cardRef, cardBody, stale, revealed, draft, cardEvents, toggle, showsStatements, showsPins, pins, nestedCollapse, toggleNested, menu, addProperty, openAt } = useResourceCard(props, { keepsStatements: true });
 	const iri = cardHeader.subject.termType === 'NamedNode' ? cardHeader.subject.value : undefined;
 	// The field of the IRI is as wide as the IRI, which the mono font measures in characters.
@@ -96,18 +102,22 @@ export function DocumentHeaderCard(props: DocumentHeaderCardProps): React.JSX.El
 				tools={<DocumentHeaderTools {...tools} />}
 				keepsTypes
 				inBlockList={false}
+				collapsible={collapsible}
+				drafted={draft !== undefined}
 				trailingMenuGroups={[formMenuItems]}
 			/>
 			<DocumentHeaderTitle cardHeader={cardHeader} cardBody={draft ? undefined : cardBody} onOpen={openAt} titleRef={titleRef} />
 			{showsPins && cardBody && <PinnedPropertiesList cardBody={cardBody} pins={pins.pins} excluded={SHOWN_BY_TITLE} layout="page" onOpen={openAt} />}
-			<div className="document-header-iri" style={iriStyle}>
-				<ResourceIri cardHeader={cardHeader} />
-				{iri && (
-					<button type="button" className="icon-button document-header-copy" aria-label="Copy IRI" title="Copy IRI" onClick={() => void navigator.clipboard.writeText(iri)}>
-						<vscode-icon name="copy" size={14}></vscode-icon>
-					</button>
-				)}
-			</div>
+			{(expanded || !draft) && (
+				<div className="document-header-iri" style={iriStyle}>
+					<ResourceIri cardHeader={cardHeader} />
+					{iri && (
+						<button type="button" className="icon-button document-header-copy" aria-label="Copy IRI" title="Copy IRI" onClick={() => void navigator.clipboard.writeText(iri)}>
+							<vscode-icon name="copy" size={14}></vscode-icon>
+						</button>
+					)}
+				</div>
+			)}
 			{showsStatements && <ResourceCardBody subject={cardHeader.subject} cardBody={cardBody} stale={stale} dataService={dataService} expanded={expanded} pins={pins} nestedCollapse={nestedCollapse} titlesLabel={false} draft={draft} />}
 		</article>
 	);
