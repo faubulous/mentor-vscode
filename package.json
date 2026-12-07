@@ -2736,6 +2736,28 @@
             "default": "",
             "editPresentation": "multilineText"
           },
+          "mentor.formEditor.markdownProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [
+              "http://www.w3.org/2000/01/rdf-schema#comment",
+              "http://www.w3.org/2004/02/skos/core#definition",
+              "http://www.w3.org/2004/02/skos/core#note",
+              "http://www.w3.org/2004/02/skos/core#scopeNote",
+              "http://www.w3.org/2004/02/skos/core#example",
+              "http://www.w3.org/2004/02/skos/core#historyNote",
+              "http://www.w3.org/2004/02/skos/core#editorialNote",
+              "http://www.w3.org/2004/02/skos/core#changeNote",
+              "http://purl.org/dc/terms/description",
+              "http://purl.org/dc/terms/abstract",
+              "http://purl.org/dc/elements/1.1/description",
+              "https://schema.org/description",
+              "http://schema.org/description"
+            ],
+            "markdownDescription": "The properties whose text values the form editor shows and edits as Markdown, by predicate IRI. Their plain and language-tagged strings are rendered formatted and edited with bold, italic, code, links and lists; values of other datatypes stay plain text."
+          },
           "mentor.formEditor.pinnedProperties": {
             "type": "object",
             "default": {

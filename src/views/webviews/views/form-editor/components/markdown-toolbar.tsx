@@ -65,6 +65,11 @@ export interface MarkdownToolbarProps {
 	view: EditorView;
 
 	/**
+	 * Whether the toolbar offers headings.
+	 */
+	headings: boolean;
+
+	/**
 	 * How often the toolbar was hidden, which ends the typing of a link address.
 	 */
 	hides: number;
@@ -72,14 +77,14 @@ export interface MarkdownToolbarProps {
 
 /**
  * The toolbar over the selected text of a Markdown editor: buttons that turn the lines of the
- * selection into headings of a level and back into text, buttons that toggle bold, italic and
+ * selection into headings of a level and back into text, where the text takes headings, buttons that toggle bold, italic and
  * code, each pressed while the selection has what it toggles, and one that links the selection to
  * an address typed in its place, or removes the link of a linked selection. The buttons leave the
  * focus and the selection in the text.
  * @param props The editor and its view.
  * @returns The buttons, or the field of the link address.
  */
-export function MarkdownToolbar({ editor, view, hides }: MarkdownToolbarProps): React.JSX.Element {
+export function MarkdownToolbar({ editor, view, headings, hides }: MarkdownToolbarProps): React.JSX.Element {
 	const [linking, setLinking] = useState(false);
 	const run = <T,>(command: $Command<T>, payload?: T): void => {
 		editor.action(callCommand(command.key, payload));
@@ -110,7 +115,7 @@ export function MarkdownToolbar({ editor, view, hides }: MarkdownToolbarProps): 
 
 	return (
 		<>
-			{HEADING_LEVELS.map(level => {
+			{headings && HEADING_LEVELS.map(level => {
 				const pressed = blockLevel === level;
 
 				return (
@@ -126,7 +131,7 @@ export function MarkdownToolbar({ editor, view, hides }: MarkdownToolbarProps): 
 					</ToolbarButton>
 				);
 			})}
-			<span className="markdown-toolbar-separator" aria-hidden="true" />
+			{headings && <span className="markdown-toolbar-separator" aria-hidden="true" />}
 			{TOOLBAR_FORMATS.map(format => (
 				<ToolbarButton key={format.mark} label={format.label} title={`${format.label} (${format.shortcut})`} pressed={_hasMark(view, format.mark)} onPress={() => run(format.command)}>
 					<vscode-icon name={format.icon} size={14}></vscode-icon>

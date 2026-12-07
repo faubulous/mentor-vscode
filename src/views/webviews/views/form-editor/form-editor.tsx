@@ -318,6 +318,7 @@ function FormEditor(): React.JSX.Element {
 		resources: snapshot?.resources,
 		labelPredicates: snapshot?.labelPredicates,
 		descriptionPredicates: snapshot?.descriptionPredicates,
+		markdownPredicates: snapshot?.markdownPredicates,
 		pinScopes: snapshot?.pinScopes,
 		onSetPin: handleSetPin,
 		onUnpinAll: handleUnpinAll,

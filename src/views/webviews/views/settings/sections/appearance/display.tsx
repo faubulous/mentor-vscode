@@ -17,6 +17,7 @@ export const appearanceDisplaySection = {
 	keys: [
 		'predicates.label',
 		'predicates.description',
+		'formEditor.markdownProperties',
 		'tooltips.revealScope'
 	],
 	// The pins of the form editor are set from its cards.
@@ -28,11 +29,11 @@ export const appearanceDisplaySection = {
 /**
  * The settings of the section that are lists of predicates.
  */
-const PREDICATE_KEYS = ['predicates.label', 'predicates.description'] as const;
+const PREDICATE_KEYS = ['predicates.label', 'predicates.description', 'formEditor.markdownProperties'] as const;
 
 /**
- * How resources are shown: the predicates of their labels and descriptions, and where the links
- * of their tooltips go.
+ * How resources are shown: the predicates of their labels and descriptions, those whose texts are
+ * Markdown, and where the links of their tooltips go.
  */
 function DisplaySection({ keys, settings, onUpdate, setScope, onBulkScope }: SettingsSectionProps) {
 	const rowProps = useSettingRowProps(MENTOR_SETTINGS_SOURCE, settings, setScope);

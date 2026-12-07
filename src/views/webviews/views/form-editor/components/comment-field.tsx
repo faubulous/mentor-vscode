@@ -10,7 +10,7 @@ import type { ValueCommentMoves } from '../hooks/use-value-comment-moves';
 import { focusRowField, getAddPropertyFieldOf } from './row-focus';
 import { CommentEditorData, CommentTarget } from '../state/comment-editor';
 import { getEditProblemMessage } from './edit-problem-message';
-import { CommentMarkdown } from './comment-markdown';
+import { MarkdownContent } from './markdown-content';
 import { MarkdownCaret, MarkdownEditor, MarkdownEditorFinish } from './markdown-editor';
 import { RowError } from './row-error';
 
@@ -172,7 +172,7 @@ export function CommentField({ target, className, label, autoFocus = false, onLe
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [editing]);
 
-	const rest = <div className="markdown-text"><CommentMarkdown text={text} /></div>;
+	const rest = <div className="markdown-text"><MarkdownContent text={text} /></div>;
 
 	if (!editor || !state) {
 		return <div className={`${className} comment-field is-rendered`}><div className="comment-body">{rest}</div></div>;
@@ -239,7 +239,7 @@ export function CommentField({ target, className, label, autoFocus = false, onLe
 			{grip && !editing && <span className="comment-grip"><RowGrip label="comment" onMoveUp={onMoveUp} onMoveDown={onMoveDown} {...grip} /></span>}
 			<div ref={bodyRef} className="comment-body" role="group" tabIndex={0} aria-label={label} onClick={handleClick} onKeyDown={handleKeyDown}>
 				{editing
-					? <MarkdownEditor text={text} label={getCommentEditingLabel(label)} placeholder={PLACEHOLDER} caret={caret} className="markdown-text" fallback={rest} onChange={markdown => editor.input(_trimEnd(markdown))} onFinish={finish} />
+					? <MarkdownEditor text={text} label={getCommentEditingLabel(label)} placeholder={PLACEHOLDER} caret={caret} className="markdown-text" fallback={rest} onChange={markdown => editor.input(markdown)} onFinish={finish} />
 					: rest}
 			</div>
 			<CommentMenu control={menu} actions={{ onEdit: editing ? undefined : () => setCaret('end'), onMoveUp: afterWriting(onMoveUp), onMoveDown: afterWriting(onMoveDown), onRemove: removeComment }} />
@@ -247,16 +247,6 @@ export function CommentField({ target, className, label, autoFocus = false, onLe
 			{rejection}
 		</div>
 	);
-}
-
-/**
- * The Markdown text of a comment without the line breaks the editor ends it with, which would
- * write empty comment lines.
- * @param markdown The text.
- * @returns The text.
- */
-function _trimEnd(markdown: string): string {
-	return markdown.replace(/\s+$/, '');
 }
 
 /**

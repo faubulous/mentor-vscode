@@ -1,7 +1,7 @@
 import { KeyboardEvent, ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { defaultValueCtx, Editor, editorViewCtx, editorViewOptionsCtx, preserveSourceCtx, remarkStringifyOptionsCtx, rootCtx } from '@milkdown/kit/core';
-import { commonmark } from '@milkdown/kit/preset/commonmark';
+import { commonmark, headingKeymap, wrapInHeadingInputRule } from '@milkdown/kit/preset/commonmark';
 import { history } from '@milkdown/kit/plugin/history';
 import { listener, listenerConfigCtx, listenerCtx } from '@milkdown/kit/plugin/listener';
 import { Selection, TextSelection } from '@milkdown/kit/prose/state';
@@ -50,13 +50,21 @@ export interface MarkdownEditorProps {
 	className: string;
 
 	/**
+	 * Whether the text takes headings: `#` at the start of a line, the keys of the levels and the
+	 * buttons of the toolbar make them. Headings the text has are shown either way. Taken when
+	 * absent.
+	 */
+	headings?: boolean;
+
+	/**
 	 * What is shown until the editor is drawn: the text as it is shown at rest, so that nothing
 	 * moves as the editor takes its place.
 	 */
 	fallback: ReactNode;
 
 	/**
-	 * Called with the Markdown text whenever it changes.
+	 * Called with the Markdown text whenever it changes, without the white space the editor ends it
+	 * with.
 	 * @param text The text.
 	 */
 	onChange: (text: string) => void;
@@ -79,7 +87,7 @@ export interface MarkdownEditorProps {
  * @param props The text and what the editing reports.
  * @returns The editor.
  */
-export function MarkdownEditor({ text, label, placeholder, caret, className, fallback, onChange, onFinish }: MarkdownEditorProps): React.JSX.Element {
+export function MarkdownEditor({ text, label, placeholder, caret, className, headings = true, fallback, onChange, onFinish }: MarkdownEditorProps): React.JSX.Element {
 	const rootRef = useRef<HTMLDivElement>(null);
 	const toolbarRootRef = useRef<HTMLDivElement>(null);
 	const onChangeRef = useRef(onChange);
@@ -106,7 +114,7 @@ export function MarkdownEditor({ text, label, placeholder, caret, className, fal
 			onUpdate: () => setRevision(revision => revision + 1),
 			onHide: () => setHides(count => count + 1)
 		};
-		const editor = _createEditor(root, { text, label, placeholder, className, toolbar: toolbarSetup }, markdown => onChangeRef.current(markdown));
+		const editor = _createEditor(root, { text, label, placeholder, className, headings, toolbar: toolbarSetup }, markdown => onChangeRef.current(markdown));
 		const creation = editor.create().then(() => {
 			if (!disposed) {
 				setCreated({ editor, view: editor.ctx.get(editorViewCtx) });
@@ -158,7 +166,7 @@ export function MarkdownEditor({ text, label, placeholder, caret, className, fal
 			{!created && fallback}
 			<div ref={rootRef} className="markdown-editor-root" />
 			<div ref={toolbarRootRef} className="markdown-toolbar-root" />
-			{created && createPortal(<MarkdownToolbar editor={created.editor} view={created.view} hides={hides} />, toolbar)}
+			{created && createPortal(<MarkdownToolbar editor={created.editor} view={created.view} headings={headings} hides={hides} />, toolbar)}
 		</div>
 	);
 }
@@ -203,6 +211,11 @@ interface EditorSetup {
 	className: string;
 
 	/**
+	 * Whether the text takes headings.
+	 */
+	headings: boolean;
+
+	/**
 	 * The toolbar over the selected text.
 	 */
 	toolbar: SelectionToolbarSetup;
@@ -230,14 +243,27 @@ function _createEditor(root: HTMLElement, setup: EditorSetup, onChange: (text: s
 			}));
 			// Each change is reported as it is made, so the keys and the focus leaving that end the editing find the text written.
 		ctx.set(listenerConfigCtx, { debounce: 0 });
-		ctx.get(listenerCtx).markdownUpdated((_ctx, markdown) => onChange(markdown));
+		ctx.get(listenerCtx).markdownUpdated((_ctx, markdown) => onChange(markdown.replace(/\s+$/, '')));
 		})
-		.use(commonmark)
+		.use(setup.headings ? commonmark : _withoutHeadings(commonmark))
 		.use(history)
 		.use(listener)
 		.use(markdownPlaceholder(setup.placeholder))
 		.use(plainTextPaste())
 		.use(selectionToolbar(setup.toolbar));
+}
+
+/**
+ * The plugins of CommonMark without those that make headings: the input rule of `#` at the start
+ * of a line and the keys of the levels. The schema keeps headings, so a text that has them shows
+ * them.
+ * @param plugins The plugins of CommonMark.
+ * @returns The plugins.
+ */
+function _withoutHeadings(plugins: typeof commonmark): typeof commonmark {
+	const left: readonly unknown[] = [wrapInHeadingInputRule, headingKeymap.ctx, headingKeymap.shortcuts];
+
+	return plugins.filter(plugin => !left.includes(plugin));
 }
 
 /**

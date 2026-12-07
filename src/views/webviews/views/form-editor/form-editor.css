@@ -2229,6 +2229,35 @@ body {
 	color: var(--vscode-foreground);
 }
 
+/*
+ * The Markdown text of a literal is a column of blocks, which the annotation follows at the end of
+ * the last line, as it follows the text of a plain literal.
+ */
+.literal-field.is-markdown > .literal-field-box {
+	display: flex;
+	align-items: flex-end;
+}
+
+.literal-field.is-markdown .literal-field-annotation {
+	flex: none;
+	margin-top: 0;
+	margin-bottom: calc((var(--literal-text-line) - var(--annotation-height)) / 2);
+}
+
+.literal-markdown {
+	flex: 1 1 auto;
+	min-width: 0;
+	min-height: var(--text-line);
+	line-height: var(--text-line);
+	overflow-wrap: anywhere;
+	outline: none;
+	cursor: text;
+}
+
+.markdown-literal-placeholder {
+	color: var(--vscode-input-placeholderForeground);
+}
+
 /* A text area as high as its text: it lies over a hidden copy of the text, which sizes the box, with what floats after the copy. */
 .auto-size-text {
 	position: relative;

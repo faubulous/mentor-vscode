@@ -51,6 +51,11 @@ export interface StatementValueCellProps extends StatementRowContext {
 	 * How the value moves among the values of its row that stand whole, where it takes part.
 	 */
 	reorder?: ValueReorder;
+
+	/**
+	 * Whether the property of the row takes Markdown, which its text values are shown and edited as.
+	 */
+	markdown?: boolean;
 }
 
 /**
@@ -63,10 +68,10 @@ export interface StatementValueCellProps extends StatementRowContext {
  * @param props The value, its row and where the row stands.
  * @returns The value.
  */
-export function StatementValueCell({ value, view, index, edited, comment, scope, reorder, ...context }: StatementValueCellProps): React.JSX.Element {
+export function StatementValueCell({ value, view, index, edited, comment, scope, reorder, markdown = false, ...context }: StatementValueCellProps): React.JSX.Element {
 	const isNode = view.nested !== undefined || (value.kind === 'term' && value.node !== undefined);
 	const classes = ['statement-value', ...(isNode ? ['is-node'] : []), ...(view.inferred ? ['is-inferred'] : []), ...(reorder?.dragged ? ['is-dragged'] : []), ...(reorder?.dropPlacement ? [`is-drop-${reorder.dropPlacement}`] : [])];
-	const shown = edited ? _editedValue(value, view, index, edited, context, scope, reorder) : <TermValue view={view} {...context} />;
+	const shown = edited ? _editedValue(value, view, index, edited, context, scope, reorder, markdown) : <TermValue view={view} markdown={markdown} {...context} />;
 
 	return (
 		<span className={classes.join(' ')} data-value-index={index} data-whole-index={reorder ? index : undefined}>
@@ -95,9 +100,10 @@ export function StatementValueCell({ value, view, index, edited, comment, scope,
  * @param context Where the row stands.
  * @param scope Where the comments of the values of the row are written.
  * @param reorder How the value moves among the whole values of its row, where it does.
+ * @param markdown Whether the property of the row takes Markdown.
  * @returns The value.
  */
-function _editedValue(value: RowValue, view: TermData, index: number, edited: EditedRow, context: StatementRowContext, scope: CommentScope, reorder: ValueReorder | undefined): React.JSX.Element {
+function _editedValue(value: RowValue, view: TermData, index: number, edited: EditedRow, context: StatementRowContext, scope: CommentScope, reorder: ValueReorder | undefined, markdown: boolean): React.JSX.Element {
 	if (value.kind === 'term' && (value.node?.copyOf || value.node?.pasted)) {
 		return <TermValue view={view} {...context} />;
 	}
@@ -107,7 +113,7 @@ function _editedValue(value: RowValue, view: TermData, index: number, edited: Ed
 	}
 
 	if (view.term.termType === 'Literal' && !view.collection) {
-		return <LiteralValueField view={view} index={index} edited={edited} />;
+		return <LiteralValueField view={view} index={index} edited={edited} markdown={markdown} />;
 	}
 
 	if (view.nested) {
