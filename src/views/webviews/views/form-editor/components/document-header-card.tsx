@@ -91,7 +91,7 @@ export function DocumentHeaderCard(props: DocumentHeaderCardProps): React.JSX.El
 				inBlockList={false}
 				trailingMenuGroups={[formMenuItems]}
 			/>
-			<DocumentHeaderTitle cardHeader={cardHeader} cardBody={cardBody} dataService={dataService} onOpen={openAt} titleRef={titleRef} />
+			<DocumentHeaderTitle cardHeader={cardHeader} cardBody={cardBody} onOpen={openAt} titleRef={titleRef} />
 			{showsPins && cardBody && <PinnedPropertiesList cardBody={cardBody} pins={pins.pins} excluded={SHOWN_BY_TITLE} layout="page" onOpen={openAt} />}
 			<div className="document-header-iri" style={iriStyle}>
 				<ResourceIri cardHeader={cardHeader} />

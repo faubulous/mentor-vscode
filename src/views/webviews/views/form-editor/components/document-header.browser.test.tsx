@@ -235,48 +235,21 @@ describe('DocumentHeader, in a real browser', () => {
 		await expectFocusInRowOf('Semantic Arts');
 	});
 
-	it('writes a new title on Enter, as a new text of the label in its language', async () => {
-		const { host } = renderHeader();
+	it('expands at the row of the label when the title is clicked, where the title is edited as any label is, and only expands a read-only document', async () => {
+		renderHeader();
 		await waitForVersion();
 
 		await userEvent.click(header().querySelector<HTMLElement>('.document-header-title-field')!);
-		await waitFor(() => expect(document.activeElement?.closest('.document-header-title-field.is-editing')).not.toBeNull());
+		await expectFocusInRowOf('gist');
 
-		await userEvent.keyboard('{Control>}a{/Control}Gist Ontology{Enter}');
+		expect(document.activeElement?.closest('.statement-line')?.getAttribute('data-predicate')).toBe(RDFS_LABEL);
 
-		expect(host.submitted).toHaveLength(1);
-		expect(host.submitted[0].operations).toEqual([expect.objectContaining({ op: 'setValues', predicate: RDFS_LABEL, values: [{ kind: 'term', term: RdfDataFactory.literal('Gist Ontology', 'en') }] })]);
-		expect(header().querySelector('.is-editing')).toBeNull();
-	});
-
-	it('gives up a new title on Escape, and writes it when the field is left', async () => {
-		const { host } = renderHeader();
-		await waitForVersion();
-
-		const title = () => header().querySelector<HTMLElement>('.document-header-title-field')!;
-
-		await userEvent.click(title());
-		await waitFor(() => expect(document.activeElement?.closest('.is-editing')).not.toBeNull());
-		await userEvent.keyboard('{Control>}a{/Control}Other{Escape}');
-
-		expect(host.submitted).toHaveLength(0);
-		expect(title().textContent).toBe('gist');
-
-		await userEvent.click(title());
-		await waitFor(() => expect(document.activeElement?.closest('.is-editing')).not.toBeNull());
-		await userEvent.keyboard('{Control>}a{/Control}Other');
-		await userEvent.click(header().querySelector<HTMLElement>('.document-header-iri')!);
-
-		expect(host.submitted).toHaveLength(1);
-	});
-
-	it('does not edit the title of a read-only document', async () => {
+		cleanup();
 		renderHeader({ readOnly: true });
 		await waitForVersion();
 
 		await userEvent.click(header().querySelector<HTMLElement>('.document-header-title-field')!);
-
-		expect(header().querySelector('.is-editing')).toBeNull();
+		await waitFor(() => expect(header().querySelector(`.statement-line[data-predicate="${RDFS_LABEL}"]`)).not.toBeNull());
 	});
 
 	it('opens the language menu under its button, every language first, each language by its own name', async () => {

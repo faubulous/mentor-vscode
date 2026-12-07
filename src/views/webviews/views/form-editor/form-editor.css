@@ -441,8 +441,8 @@ body {
 
 /*
  * The title of the document, in the size of a page title, with its version after it on the same
- * baseline. Where it can be edited, the box of a field shows around it on hover, which starts by
- * the inset of the text before it, so the text stays on the edge of the column.
+ * baseline. It starts by the inset of the text of a field before the column, as the fields of the
+ * rows do, so the text stays on the edge of the column.
  */
 .document-header-title {
 	display: flex;
@@ -472,34 +472,9 @@ body {
 	color: var(--vscode-descriptionForeground);
 }
 
-.document-header-title-field.is-editable {
-	cursor: text;
-}
-
-.document-header-title-field.is-editable:hover {
-	border-color: var(--form-field-border);
-	background: var(--form-field-background);
-}
-
-vscode-textfield.document-header-title-field {
-	--vscode-font-size: 30px;
-	--vscode-font-weight: 600;
-	width: min(520px, 100%);
-	padding: 0;
-	overflow: visible;
-}
-
-/* The field of the title has no baseline of its own on the page, so the version stays in line with its middle. */
-.document-header-title.is-editing {
-	align-items: center;
-}
-
-.document-header-title-suffix {
-	padding: 0 6px;
-	color: var(--vscode-descriptionForeground);
-	font-size: 13px;
-	font-weight: normal;
-	letter-spacing: normal;
+/* A title that opens the row of its label. */
+.document-header-title-field.is-opener {
+	cursor: pointer;
 }
 
 .document-header-version {
