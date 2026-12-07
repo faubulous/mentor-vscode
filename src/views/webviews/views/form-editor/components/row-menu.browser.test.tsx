@@ -28,7 +28,7 @@ function renderCard(pins: PinnedProperty[] = [], edited = false, valueCount = 1)
 	const listItem = createResourceListItem('Tree', { subject: cardBody.subject, pins: [] });
 
 	render(
-		<div className="form-editor" style={{ height: 'auto', overflow: 'visible', '--form-context-bar-height': '0px', '--form-toolbar-height': '0px' } as React.CSSProperties}>
+		<div className="form-editor" style={{ height: 'auto', overflow: 'visible', '--form-context-bar-height': '0px' } as React.CSSProperties}>
 			<FormEditorContext.Provider value={{ readOnly: !edited, editing: edited ? new EditingController(createEditingHostStub()) : undefined, namespaces: [], languageTags: {}, labelPredicates: [], pinScopes: ['user', 'workspace'], onSetPin: vi.fn() }}>
 				<div className="form-block is-resource" style={{ width: 1000 }}>
 					<ResourceCard cardHeader={listItem} dataService={createResourceDataServiceStub([cardBody, nodeStatements], [nodeSummary])} expanded onToggle={() => undefined} />

@@ -13,14 +13,13 @@ body {
 .form-editor {
 	/* The column of the content, the toolbar and the context bar: its width and the padding of the pane around it. */
 	--form-column: 900px;
-	--form-inset: 32px;
-	--form-inset-end: 32px;
+	--form-inset: 56px;
+	--form-inset-end: 56px;
 	--form-pane-top: 24px;
 	/* The hairline between entries and under the bars, and around the cards. */
 	--form-hairline: var(--vscode-widget-border, var(--vscode-panel-border, #2b2b2b));
-	/* The heights of the context bar and the toolbar, below which the title bars of the cards stay. */
+	/* The height of the context bar, below which the title bars of the cards stay. */
 	--form-context-bar-height: 30px;
-	--form-toolbar-height: 28px;
 	/* The box of one line of text: a field, the predicate, the IRI. */
 	--form-field-height: 26px;
 	/* The inset of the text in a field, which plain text in its place takes too, so the two line up. */
@@ -75,96 +74,6 @@ body {
 .vscode-high-contrast .form-editor,
 .vscode-high-contrast-light .form-editor {
 	--form-hairline: var(--vscode-contrastBorder);
-}
-
-/* ---------- Toolbar ---------- */
-
-/*
- * The toolbar stands under the title of the document, in the column of the form, and stays below
- * the context bar once the title has scrolled away. It covers the entries that scroll under it.
- */
-.form-toolbar {
-	position: sticky;
-	top: var(--form-context-bar-height);
-	z-index: 11;
-	border-bottom: 1px solid var(--form-hairline);
-	background: var(--vscode-editor-background);
-}
-
-/*
- * Stuck below the context bar, the toolbar ends the header the two make: the line under it and
- * its shadow run across the whole width of the editor, as the context bar does, and the scroll
- * area clips them at its sides.
- */
-.form-toolbar.is-stuck {
-	border-bottom-color: transparent;
-}
-
-.form-toolbar.is-stuck::after {
-	content: '';
-	position: absolute;
-	left: -100vw;
-	right: -100vw;
-	bottom: -1px;
-	height: 1px;
-	background: var(--form-hairline);
-	box-shadow: 0 2px 6px -2px var(--vscode-widget-shadow, transparent);
-	pointer-events: none;
-}
-
-/* A slim row with the actions at its end. */
-.form-toolbar-content {
-	display: flex;
-	align-items: center;
-	justify-content: flex-end;
-	height: var(--form-toolbar-height);
-}
-
-.form-toolbar-end {
-	display: flex;
-	align-items: center;
-	flex: none;
-	gap: 6px;
-}
-
-/* The language picker names the language in muted text with a chevron right after it, and draws
-   a tint on hover like the other actions of the toolbar. */
-.language-picker {
-	flex: none;
-	display: inline-flex;
-	align-items: center;
-	gap: 2px;
-	max-width: 100%;
-	padding: 2px 4px 2px 6px;
-	border: 0;
-	border-radius: var(--mentor-radius-md);
-	background: transparent;
-	color: var(--vscode-descriptionForeground);
-	font-family: inherit;
-	font-size: inherit;
-	line-height: 18px;
-	cursor: pointer;
-}
-
-.language-picker:hover {
-	background: var(--form-tint);
-	color: var(--vscode-foreground);
-}
-
-.language-picker:focus-visible {
-	outline: 1px solid var(--vscode-focusBorder);
-	outline-offset: -1px;
-}
-
-.language-picker-label {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.language-picker vscode-icon {
-	flex: none;
-	color: inherit;
 }
 
 /*
@@ -424,42 +333,287 @@ body {
 
 /* ---------- Document header ---------- */
 
-/* The title of the document and its IRI, above the line of the toolbar. */
+/*
+ * The header of the form is the card of the resource describing the document, drawn on the page
+ * with no frame and no surface of its own. Its gutters reach out into the room beside the column,
+ * so the type, the title, the description, the pinned fields and the IRI start at the edge of the
+ * column, where the cards below start, and its rows run as wide as the column. The cards follow a
+ * good way below it.
+ */
 .document-header {
-	padding: var(--form-pane-top) 0 16px;
+	padding: calc(var(--form-pane-top) / 2) 0 18px;
 }
 
+.resource-card.is-document-header {
+	--head-h: 40px;
+	margin-inline: calc(-1 * var(--content-edge));
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+}
+
+/* A narrow pane has no room beside the column for the gutters: the header keeps them inside. */
+@container pane (max-width: 600px) {
+	.resource-card.is-document-header {
+		margin-inline: 0;
+	}
+}
+
+/*
+ * The title bar of the header scrolls with the page, as the context bar takes over its title once
+ * it is gone; the line under it runs across the whole width of the editor, which the scroll area
+ * clips at its sides.
+ */
+.resource-card.is-document-header > .resource-card-title-bar {
+	position: relative;
+	top: auto;
+	border-bottom: 0;
+	border-radius: 0;
+	background: transparent;
+}
+
+.resource-card.is-document-header > .resource-card-title-bar::after {
+	content: '';
+	position: absolute;
+	left: -100vw;
+	right: -100vw;
+	bottom: 0;
+	height: 1px;
+	background: var(--form-row-border);
+	pointer-events: none;
+}
+
+/* The type of the resource as a tag tinted in the colour of its kind, its text and ring in that colour. */
+.resource-card.is-document-header > .resource-card-title-bar .value-pill {
+	height: 26px;
+	padding: 0 10px 0 8px;
+	gap: 7px;
+	border-radius: var(--mentor-radius-sm, 4px);
+	background: color-mix(in srgb, var(--form-ring) 13%, transparent);
+	color: var(--form-ring);
+	font-size: 14px;
+	line-height: 26px;
+}
+
+/* The tools of the header: quiet buttons that tint on hover, one with its menu open marked by the accent. */
+.document-header-tools {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: 2px;
+}
+
+.language-picker {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	height: 28px;
+	padding: 0 7px;
+	border: 0;
+	border-radius: var(--form-radius-button);
+	background: transparent;
+	color: var(--vscode-descriptionForeground);
+	font-family: inherit;
+	font-size: 13px;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	cursor: pointer;
+}
+
+.language-picker:hover {
+	background: var(--form-tint);
+	color: var(--vscode-foreground);
+}
+
+.language-picker:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+
+.language-picker vscode-icon {
+	color: inherit;
+}
+
+.resource-card.is-document-header > .resource-card-title-bar [aria-haspopup="menu"][aria-expanded="true"] {
+	background: var(--form-tint);
+	box-shadow: inset 0 0 0 1px var(--vscode-focusBorder);
+}
+
+/*
+ * The title of the document, in the size of a page title, with its version after it on the same
+ * baseline. Where it can be edited, the box of a field shows around it on hover, which starts by
+ * the inset of the text before it, so the text stays on the edge of the column.
+ */
 .document-header-title {
 	display: flex;
-	align-items: center;
-	gap: 8px;
+	align-items: baseline;
+	min-width: 0;
+	min-height: 46px;
+	margin: 16px var(--content-edge) 0;
 }
 
-.document-header-title h1 {
-	margin: 0;
-	font-size: 20px;
+.document-header-title-field {
+	min-width: 0;
+	margin: 0 0 0 calc(-1 * var(--form-field-text-inset));
+	padding: 3px calc(var(--form-field-text-inset) - 1px);
+	border: 1px solid transparent;
+	border-radius: var(--form-radius-field);
+	color: var(--vscode-foreground);
+	font-size: 30px;
 	font-weight: 600;
-	line-height: 28px;
+	line-height: 38px;
+	letter-spacing: -0.01em;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
-.document-header-subline {
-	margin-top: 2px;
+.document-header-title-field.is-unnamed {
 	color: var(--vscode-descriptionForeground);
-	font-family: var(--form-mono);
-	font-size: 12px;
-	line-height: 18px;
-	overflow-wrap: anywhere;
 }
 
-@container pane (max-width: 600px) {
-	.document-header {
-		padding-bottom: 10px;
-	}
+.document-header-title-field.is-editable {
+	cursor: text;
+}
 
-	.document-header-title h1 {
-		font-size: 17px;
-		line-height: 24px;
-	}
+.document-header-title-field.is-editable:hover {
+	border-color: var(--form-field-border);
+	background: var(--form-field-background);
+}
+
+vscode-textfield.document-header-title-field {
+	--vscode-font-size: 30px;
+	--vscode-font-weight: 600;
+	width: min(520px, 100%);
+	padding: 0;
+	overflow: visible;
+}
+
+/* The field of the title has no baseline of its own on the page, so the version stays in line with its middle. */
+.document-header-title.is-editing {
+	align-items: center;
+}
+
+.document-header-title-suffix {
+	padding: 0 6px;
+	color: var(--vscode-descriptionForeground);
+	font-size: 13px;
+	font-weight: normal;
+	letter-spacing: normal;
+}
+
+.document-header-version {
+	flex: none;
+	margin-left: 10px;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--vscode-disabledForeground, var(--vscode-descriptionForeground));
+	font-family: inherit;
+	font-size: 16px;
+	line-height: 24px;
+	cursor: pointer;
+}
+
+.document-header-version:hover {
+	color: var(--vscode-descriptionForeground);
+}
+
+/*
+ * The pinned properties of the collapsed header as text on the page: the description first, cut
+ * after two lines with Show more under it, then the other properties on one line that wraps, each its caption before its
+ * values. A click on one expands the header at its row.
+ */
+.pinned-properties-list.is-page {
+	gap: 8px 18px;
+	margin: 6px var(--content-edge) 0;
+	padding: 0;
+	border-bottom: 0;
+}
+
+.pinned-properties-list.is-page > .pinned-property {
+	flex-direction: row;
+	align-items: center;
+	gap: 7px;
+}
+
+.pinned-properties-list.is-page .pinned-property-caption {
+	font-size: 13px;
+}
+
+.pinned-properties-list.is-page .pinned-property-values {
+	color: var(--vscode-foreground);
+	font-size: 14px;
+}
+
+.pinned-properties-list.is-page > .pinned-property.is-description {
+	order: -1;
+	display: block;
+	max-width: 980px;
+	margin-bottom: 2px;
+}
+
+.pinned-properties-list.is-page > .pinned-property.is-description > .pinned-property-caption {
+	display: none;
+}
+
+.pinned-properties-list.is-page > .pinned-property.is-description > .pinned-property-values {
+	-webkit-line-clamp: 2;
+	color: var(--vscode-descriptionForeground);
+	font-size: 15px;
+	line-height: 23px;
+}
+
+.pinned-properties-list.is-page > .pinned-property.is-description:hover > .pinned-property-values {
+	color: var(--vscode-foreground);
+}
+
+/* A description shown whole by Show more. */
+.pinned-properties-list.is-page > .pinned-property.is-description.is-whole > .pinned-property-values {
+	-webkit-line-clamp: none;
+}
+
+/* Show more and Show less stay under the description, before the other properties. */
+.pinned-properties-list.is-page > .pinned-property-more {
+	order: -1;
+	margin-top: -6px;
+}
+
+/* The IRI of the resource on the last line of the header, in mono type, with a button that copies it, shown on hover. */
+.document-header-iri {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	min-height: 28px;
+	margin: 8px var(--content-edge) 0;
+}
+
+/*
+ * The IRI takes the width of its text, which its field has no measure of on its own, so the copy
+ * button follows right after it; a long IRI is cut at the width of the column.
+ */
+.document-header-iri > .resource-card-iri {
+	flex: 0 1 auto;
+	width: calc(var(--iri-length) * 1ch + 2 * var(--form-field-text-inset) + 2px);
+	max-width: 100%;
+	font-size: 12.5px;
+}
+
+.icon-button.document-header-copy {
+	width: 26px;
+	height: 26px;
+	opacity: 0;
+}
+
+.document-header-iri:hover > .document-header-copy,
+.document-header-copy:focus-visible {
+	opacity: 1;
+}
+
+/* Expanded, the rows of the resource follow the IRI under a line, as wide as the column. */
+.resource-card.is-document-header > .resource-card-body {
+	margin-top: 22px;
+	border-top: 1px solid var(--form-row-border);
 }
 
 /* ---------- Resource cards ---------- */
@@ -588,7 +742,7 @@ body {
  */
 .resource-card-title-bar {
 	position: sticky;
-	top: calc(var(--form-context-bar-height) + var(--form-toolbar-height));
+	top: var(--form-context-bar-height);
 	z-index: 6;
 	display: flex;
 	align-items: center;
@@ -2809,7 +2963,7 @@ body {
  * where there is no room below; a right-click places it at the pointer. Its items name their keys on
  * the right; an item that cannot be chosen is dimmed.
  */
-:is(.resource-card-menu, .nested-card-menu, .comment-menu) {
+:is(.resource-card-menu, .nested-card-menu, .comment-menu, .language-picker-menu) {
 	anchor-name: --menu-button;
 	anchor-scope: --menu-button;
 }

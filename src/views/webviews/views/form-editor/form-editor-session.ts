@@ -7,7 +7,8 @@ import { RdfSyntax, RdfToken } from '@faubulous/mentor-rdf-parsers';
 import { OWL, RDF, RDFS, VocabularyRepository } from '@faubulous/mentor-rdf';
 import { ServiceToken } from '@src/services/tokens';
 import { ISettingsService } from '@src/services/core';
-import { LanguageSelection, SelectActiveLanguageOptions, selectActiveLanguage } from '@src/commands/document/select-active-language';
+import { setActiveLanguage } from '@src/commands/document/select-active-language';
+import { LanguageChoice } from './state/language-choice';
 import { IDocumentContextService } from '@src/services/document/document-context-service.interface';
 import { IDocumentTokenSource } from '@src/services/document/document-token-source.interface';
 import { TurtleDocument } from '@src/languages/turtle/turtle-document';
@@ -526,8 +527,8 @@ export class FormEditorSession implements vscode.Disposable {
 			case 'RevealInTextEditor':
 				await this._revealInTextEditor(message.position.line, message.position.character);
 				break;
-			case 'PickLanguage':
-				await this._pickLanguage(message.allLanguages);
+			case 'ChooseLanguage':
+				this._chooseLanguage(message.choice);
 				break;
 			case 'RenameResource':
 				await this.renameResource(message.resource, message.iri);
@@ -591,23 +592,23 @@ export class FormEditorSession implements vscode.Disposable {
 	}
 
 	/**
-	 * Let the user choose the language the document is read in, with Mentor's language selection,
-	 * or the values of every language, and tell the webview which. The snapshot is built again when
-	 * a language was chosen, which the setting announcing it does not tell when another document
-	 * chose the same language before.
-	 * @param allLanguages Whether the values of every language are shown now.
+	 * Make the language chosen in the language menu of the form the one the document is read in, as
+	 * Mentor's language selection does, or show the values of every language, which leaves the
+	 * language of the document as it is, and tell the webview which. The snapshot is built again
+	 * when a language was chosen, which the setting announcing it does not tell when another
+	 * document chose the same language before.
+	 * @param choice The language, or every language.
 	 */
-	private async _pickLanguage(allLanguages: boolean): Promise<void> {
-		const options: SelectActiveLanguageOptions = { offerAllLanguages: true, allLanguagesShown: allLanguages };
-		const selection = await vscode.commands.executeCommand<LanguageSelection | undefined>(selectActiveLanguage.id, options);
+	private _chooseLanguage(choice: LanguageChoice): void {
+		const context = this._contextService.contexts[this._documentUri];
 
-		if (!selection) {
-			return;
+		if (choice.kind === 'language' && context) {
+			setActiveLanguage(context, choice.language);
 		}
 
-		this._postMessage({ id: 'LanguagePicked', allLanguages: selection.kind === 'allLanguages' });
+		this._postMessage({ id: 'LanguagePicked', allLanguages: choice.kind === 'allLanguages' });
 
-		if (selection.kind === 'language') {
+		if (choice.kind === 'language') {
 			void this._refreshWhenLoaded();
 		}
 	}

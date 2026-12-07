@@ -12,6 +12,7 @@ import type { BlankNode, NamedNode } from '@rdfjs/types';
 import type { DocumentPosition, DocumentSnapshot, PredicateRangeData, ResourceCardBodyData, ResourceCardHeaderData, ResourceOptionData, ResourceSource, TermSearch } from './form-editor-model';
 import type { ScopeKey } from '@src/utilities/config-scope';
 import type { FormEditorCommand } from './form-editor-command';
+import type { LanguageChoice } from './state/language-choice';
 
 /**
  * Messages sent from the extension host to the webview.
@@ -46,7 +47,7 @@ export type FormEditorHostMessage =
 	 */
 	| { id: 'FilterResources'; label: string; resources: (NamedNode | BlankNode)[] }
 	/**
-	 * A language was chosen in the language quick pick, or the values of every language.
+	 * A language was chosen in the language menu, or the values of every language.
 	 */
 	| { id: 'LanguagePicked'; allLanguages: boolean }
 	/**
@@ -100,10 +101,10 @@ export type FormEditorWebviewMessage =
 	 */
 	| { id: 'RevealInTextEditor'; position: DocumentPosition }
 	/**
-	 * Let the user choose the language the document is read in, as Mentor's language selection
-	 * does, or the values of every language; `allLanguages` tells whether those are shown now.
+	 * Read the document in the language chosen in the language menu of the form, as Mentor's
+	 * language selection does, or show the values of every language.
 	 */
-	| { id: 'PickLanguage'; allLanguages: boolean }
+	| { id: 'ChooseLanguage'; choice: LanguageChoice }
 	/**
 	 * Rename a resource as F2 does: give it another IRI in its namespace, wherever the workspace
 	 * writes it.

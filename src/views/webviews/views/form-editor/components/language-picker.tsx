@@ -1,3 +1,7 @@
+import { useMenu } from '../hooks/use-menu';
+import { LanguageChoice } from '../state/language-choice';
+import { Menu, MenuItemData } from './menu';
+
 /**
  * Properties of the {@link LanguagePicker} component.
  */
@@ -18,39 +22,64 @@ export interface LanguagePickerProps {
 	allLanguages: boolean;
 
 	/**
-	 * Called to let the user choose the language, in Mentor's language quick pick.
+	 * Called with the language chosen in the menu, which the host makes the language the document
+	 * is read in, as Mentor's language selection does.
+	 * @param choice The language, or every language.
 	 */
-	onPick: () => void;
+	onChoose: (choice: LanguageChoice) => void;
 }
 
 /**
- * The language the form is read in, named in the toolbar. Choosing another opens Mentor's language
- * quick pick, as the language selection of the definition tree does, which also offers the values
- * of every language.
+ * The language the form is read in, in the title bar of the header of the form: a globe and the
+ * tag of the language, or All while the values of every language are shown. A click opens a menu
+ * of every language and of each the document writes, by its name in its own language with its tag
+ * after it, the current one in the accent; choosing one, or Escape, closes the menu and returns the
+ * focus to the button.
  * @param props The languages and the choice.
- * @returns The picker.
+ * @returns The button and its menu.
  */
-export function LanguagePicker({ languageTags, activeLanguage, allLanguages, onPick }: LanguagePickerProps): React.JSX.Element {
-	const label = allLanguages || !activeLanguage ? 'All languages' : _nameOf(languageTags[activeLanguage] ?? activeLanguage);
+export function LanguagePicker({ languageTags, activeLanguage, allLanguages, onChoose }: LanguagePickerProps): React.JSX.Element {
+	const menu = useMenu();
+	const current = allLanguages || !activeLanguage ? undefined : languageTags[activeLanguage] ?? activeLanguage;
+	const label = current ? _nameOf(current) : 'All languages';
+	const items: MenuItemData[] = [
+		{ label: 'All languages', checked: current === undefined, onSelect: () => onChoose({ kind: 'allLanguages' }) },
+		...Object.entries(languageTags)
+			.sort(([, first], [, second]) => first.localeCompare(second))
+			.map(([key, tag]): MenuItemData => ({ label: _nameOf(tag), detail: key, checked: current !== undefined && key === activeLanguage, onSelect: () => onChoose({ kind: 'language', language: key }) }))
+	];
 
 	return (
-		<button type="button" className="language-picker" aria-label={`Language: ${label}`} title="Choose the language the values are shown in" onClick={onPick}>
-			<span className="language-picker-label">{label}</span>
-			<vscode-icon name="chevron-down" size={14}></vscode-icon>
-		</button>
+		<span className="language-picker-menu">
+			<button
+				ref={menu.buttonRef}
+				type="button"
+				className="language-picker"
+				aria-label={`Language: ${label}`}
+				aria-haspopup="menu"
+				aria-expanded={menu.placement !== undefined}
+				title="Choose the language the values are shown in"
+				onClick={menu.toggleAtButton}
+			>
+				<vscode-icon name="globe" size={15}></vscode-icon>
+				<span className="language-picker-code">{current ?? 'All'}</span>
+			</button>
+			<Menu control={menu} label="Languages" groups={[items]} />
+		</span>
 	);
 }
 
 /**
- * The name of a language in the language of the editor, or its tag where the name is not known.
+ * The name of a language in that language, as a language menu names it, or its tag where the name
+ * is not known.
  * @param tag The language tag, as the document spells it.
  * @returns The name.
  */
 function _nameOf(tag: string): string {
 	try {
-		const name = new Intl.DisplayNames([navigator.language], { type: 'language' }).of(tag);
+		const name = new Intl.DisplayNames([tag], { type: 'language' }).of(tag);
 
-		return name && name !== tag ? name : tag;
+		return name && name !== tag ? name.charAt(0).toLocaleUpperCase(tag) + name.slice(1) : tag;
 	} catch {
 		return tag;
 	}

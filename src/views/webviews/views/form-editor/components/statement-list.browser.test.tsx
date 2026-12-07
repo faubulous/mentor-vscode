@@ -21,7 +21,7 @@ const SAMPLE = withAnchors(createSampleCardBody());
 /**
  * The page of the tests has no context bar and no toolbar, which the title bar of a card stays under.
  */
-const NO_BARS = { height: 'auto', overflow: 'visible', '--form-context-bar-height': '0px', '--form-toolbar-height': '0px' } as React.CSSProperties;
+const NO_BARS = { height: 'auto', overflow: 'visible', '--form-context-bar-height': '0px' } as React.CSSProperties;
 
 /**
  * The room before a gutter and the gap after it, as wide as the room above the chevron in the title

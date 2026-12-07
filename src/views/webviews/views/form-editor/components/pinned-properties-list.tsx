@@ -25,7 +25,24 @@ export interface PinnedPropertiesListProps {
 	 * @param predicate The predicate of the property.
 	 */
 	onOpen?: (predicate: NamedNode) => void;
+
+	/**
+	 * The properties left out, as the header of the form leaves out those it shows by its title.
+	 */
+	excluded?: readonly NamedNode[];
+
+	/**
+	 * How the items are laid out: as fields under captions in a card, or as text on the page in the
+	 * header of the form, where a description is cut after two lines.
+	 */
+	layout?: PinnedPropertiesLayout;
 }
+
+/**
+ * How the pinned properties of a collapsed card are laid out: as fields in a card, or as text on
+ * the page in the header of the form.
+ */
+export type PinnedPropertiesLayout = 'card' | 'page';
 
 /**
  * A pinned property a collapsed card shows, with its values the form shows.
@@ -58,17 +75,18 @@ interface PinnedPropertyItem {
  * @param props The statements, the pins and what opens a property.
  * @returns The items, or nothing when the resource has no pinned property.
  */
-export function PinnedPropertiesList({ cardBody, pins, onOpen }: PinnedPropertiesListProps): React.JSX.Element | null {
+export function PinnedPropertiesList({ cardBody, pins, onOpen, excluded = [], layout = 'card' }: PinnedPropertiesListProps): React.JSX.Element | null {
 	const { descriptionPredicates = [], labelPredicates = [], languageFilter = LanguageFilter.ALL, filterText } = useFormEditorContext();
 	const title = getLabelPredicateOf(cardBody.predicates, labelPredicates);
-	const items = _itemsOf(cardBody, pins.filter(pin => !title?.equals(pin.predicate)), languageFilter);
+	const shown = pins.filter(pin => !title?.equals(pin.predicate) && !excluded.some(predicate => predicate.equals(pin.predicate)));
+	const items = _itemsOf(cardBody, shown, languageFilter);
 
 	if (items.length === 0) {
 		return null;
 	}
 
 	return (
-		<div className="pinned-properties-list">
+		<div className={`pinned-properties-list is-${layout}`}>
 			{items.map(({ pin, property, values }) => (
 				<PinnedPropertyEntry
 					key={property.predicate.term.value}

@@ -71,14 +71,24 @@ export const selectActiveLanguage = {
 		const selection = await _pickLanguage(context, options);
 
 		if (selection?.kind === 'language') {
-			context.activeLanguageTag = selection.language;
-
-			container.resolve<ISettingsService>(ServiceToken.SettingsService).set('view.activeLanguage', selection.language);
+			setActiveLanguage(context, selection.language);
 		}
 
 		return selection;
 	}
 };
+
+/**
+ * Make a language the one a document is read in: the labels of its resources, the definition tree
+ * and the form editor follow it, and are told through the `view.activeLanguage` setting.
+ * @param context The context of the document.
+ * @param language The language tag, or `undefined` for the values without a language.
+ */
+export function setActiveLanguage(context: IDocumentContext, language: string | undefined): void {
+	context.activeLanguageTag = language;
+
+	container.resolve<ISettingsService>(ServiceToken.SettingsService).set('view.activeLanguage', language);
+}
 
 /**
  * Let the user choose a language among those a document writes, with the number of values in each.
