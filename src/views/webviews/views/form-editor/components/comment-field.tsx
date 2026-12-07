@@ -1,23 +1,24 @@
-import { ChangeEvent, KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { FocusEvent, KeyboardEvent, MouseEvent, useEffect, useRef, useState } from 'react';
 import { useCommentEditor } from '../hooks/use-comment-editor';
 import { useMenu } from '../hooks/use-menu';
 import { useFormEditorCommand } from '../hooks/use-form-editor-command';
 import { FormEditorCommand } from '../form-editor-command';
 import { CommentMenu } from './comment-menu';
 import { RowGrip } from './row-grip';
+import { RowRemoveButton } from './row-remove-button';
 import type { ValueCommentMoves } from '../hooks/use-value-comment-moves';
 import { focusRowField, getAddPropertyFieldOf } from './row-focus';
 import { CommentEditorData, CommentTarget } from '../state/comment-editor';
 import { getEditProblemMessage } from './edit-problem-message';
-import { AutoSizeTextarea } from './auto-size-textarea';
 import { CommentMarkdown } from './comment-markdown';
+import { MarkdownCaret, MarkdownEditor, MarkdownEditorFinish } from './markdown-editor';
 import { RowError } from './row-error';
 
 /**
  * What the accessible name of a comment being edited adds to the name of the comment: how its text
  * is written and the keys that render it.
  */
-const EDITING_HINT = 'Markdown. Ctrl or Cmd plus Enter, or Esc, to render.';
+const EDITING_HINT = 'Markdown. Ctrl or Cmd plus Enter to finish, Esc to cancel.';
 
 /**
  * The accessible name of a comment being edited: the name of the comment, how its text is written
@@ -81,155 +82,187 @@ export interface CommentFieldProps extends CommentEditorData {
 	 * comment stands in no row or card that gives it a place to go.
 	 */
 	onGoOn?: () => void;
+
+	/**
+	 * Whether the comment shows an × at the end of its line, in the gutter where the rows of its card
+	 * show theirs.
+	 */
+	removable?: boolean;
+
+	/**
+	 * Whether the comment stands on its own between the cards, where the keys stay with its text
+	 * while it is edited: Ctrl+↑ and Ctrl+↓, the moves and Remove act on no block then.
+	 */
+	standalone?: boolean;
 }
 
 /**
- * The line under the text of a comment being edited, which names the keys that finish it.
+ * The commands a comment standing on its own keeps from the list of the blocks while it is edited.
  */
-const KEY_HINT = 'Esc or Ctrl+Enter finish · Shift+Enter finish and go on';
+const BLOCK_COMMANDS: readonly FormEditorCommand[] = ['focusPreviousRow', 'focusNextRow', 'focusPreviousCard', 'focusNextCard', 'moveUp', 'moveDown', 'remove'];
 
 /**
- * A comment of the document, as the cells of Markdown in a notebook show their text: rendered from
- * its Markdown, and where the form can write the document, opened for editing by a double click or Enter, as a text area with
- * its Markdown text. Ctrl+Enter, Escape and leaving the text write what was typed and render the
- * comment again, an empty text removing it; Enter breaks the line. After Ctrl+Enter and Escape the
- * rendered comment keeps the focus.
+ * The text an empty comment shows while it is edited.
+ */
+const PLACEHOLDER = 'Write a comment. Markdown works: # heading, bold, - list';
+
+/**
+ * A comment of the document, rendered from its Markdown, and where the form can write the document,
+ * edited in place as formatted text: a click puts the caret where it was clicked, Enter on the
+ * comment at the end of its text. Nothing moves as the editor takes the place of the text at rest.
+ * Leaving the comment and Ctrl+Enter write what was typed, an empty text removing the comment;
+ * Escape gives it up. After both keys the comment keeps the focus; Shift+Enter writes the text and
+ * goes on. Its ⋮ menu stays at hand while it is edited, and its moves write the text first.
  * @param props The comment and where it stands.
  * @returns The comment.
  */
-export function CommentField({ target, className, label, autoFocus = false, onLeave, onMoveUp, onMoveDown, grip, onGoOn, ...data }: CommentFieldProps): React.JSX.Element {
+export function CommentField({ target, className, label, autoFocus = false, onLeave, onMoveUp, onMoveDown, grip, onGoOn, removable = false, standalone = false, ...data }: CommentFieldProps): React.JSX.Element {
 	const { editor, state } = useCommentEditor(target, data);
-	const [editing, setEditing] = useState(autoFocus);
-	const inputRef = useRef<HTMLTextAreaElement>(null);
-	const renderedRef = useRef<HTMLDivElement>(null);
+	const [caret, setCaret] = useState<MarkdownCaret | undefined>(autoFocus ? 'end' : undefined);
+	const editing = caret !== undefined;
+	const open = useRef(editing);
+	const bodyRef = useRef<HTMLDivElement>(null);
 	const fieldRef = useRef<HTMLDivElement>(null);
-	const keepFocus = useRef(false);
-	const goOn = useRef(false);
+	const after = useRef<'focus' | 'goOn'>(undefined);
 	const menu = useMenu();
 	const text = state?.text ?? data.lines.join('\n');
+
+	open.current = editing;
 
 	const removeComment = (): void => {
 		editor?.input('');
 		editor?.leave();
+
+		if (open.current) {
+			open.current = false;
+			setCaret(undefined);
+			onLeave?.();
+		}
+
 		_goOnFrom(fieldRef.current, onGoOn);
 	};
 
 	useFormEditorCommand(fieldRef, editor ? (command: FormEditorCommand): boolean => {
-		return _runCommentCommand(command, { editing, menu, removeComment, onMoveUp, onMoveDown });
+		if (standalone && editing && BLOCK_COMMANDS.includes(command)) {
+			return true;
+		}
+
+		return _runCommentCommand(command, { menu, removeComment, onMoveUp, onMoveDown });
 	} : undefined);
 
 	// A comment asked for while it is shown opens for editing too.
 	useEffect(() => {
 		if (autoFocus) {
-			setEditing(true);
+			setCaret('end');
 		}
 	}, [autoFocus]);
 
-	// The text takes the focus as it opens, with the caret after it; the rendered comment takes it
-	// back where a key closed the text.
+	// The comment takes the focus back where a key closed its text, or the focus goes on from it.
 	useEffect(() => {
-		const input = inputRef.current;
+		const next = after.current;
 
-		if (editing && input) {
-			input.focus();
-			input.setSelectionRange(input.value.length, input.value.length);
-		} else if (!editing && goOn.current) {
-			goOn.current = false;
+		after.current = undefined;
+
+		if (!editing && next === 'goOn') {
 			_goOnFrom(fieldRef.current, onGoOn);
-		} else if (!editing && keepFocus.current) {
-			keepFocus.current = false;
-			renderedRef.current?.focus();
+		} else if (!editing && next === 'focus') {
+			bodyRef.current?.focus();
 		}
 		// Only when the comment opens or closes.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [editing]);
 
+	const rest = <div className="markdown-text"><CommentMarkdown text={text} /></div>;
+
 	if (!editor || !state) {
-		return <div className={`${className} comment-field is-rendered`}><RenderedComment text={text} /></div>;
+		return <div className={`${className} comment-field is-rendered`}><div className="comment-body">{rest}</div></div>;
 	}
 
-	const rejection = state.rejection && <RowError message={getEditProblemMessage(state.rejection)} onDismiss={() => editor.dismissRejection()} />;
-
-	if (!editing) {
-		const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
-			if (event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
-				event.preventDefault();
-				event.stopPropagation();
-				setEditing(true);
-			}
-		};
-
-		return (
-			<div ref={fieldRef} className={`${className} comment-field is-rendered${grip ? ' has-grip' : ''}`} onContextMenu={menu.openOnContextMenu}>
-				{grip && <span className="comment-grip"><RowGrip label="comment" onMoveUp={onMoveUp} onMoveDown={onMoveDown} {...grip} /></span>}
-				<RenderedComment text={text} bodyRef={renderedRef} label={label} onOpen={() => setEditing(true)} onKeyDown={handleKeyDown} />
-				<CommentMenu control={menu} actions={{ onEdit: () => setEditing(true), onMoveUp, onMoveDown, onRemove: removeComment }} />
-				{rejection}
-			</div>
-		);
-	}
-
-	const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
-		if (event.nativeEvent.isComposing) {
-			return;
-		}
-
-		if (event.key === 'Escape' || (event.key === 'Enter' && (event.ctrlKey || event.metaKey))) {
-			// Kept from VS Code too, so Ctrl+Enter finishes the comment and inserts no property.
-			event.preventDefault();
-			event.stopPropagation();
-			keepFocus.current = true;
-			event.currentTarget.blur();
-		} else if (event.key === 'Enter' && event.altKey) {
-			// Alt+Enter adds a property after the row as a command of the form, which writes the
-			// comment as the new row takes the focus; it breaks no line.
-			event.preventDefault();
-		} else if (event.key === 'Enter' && event.shiftKey) {
-			event.preventDefault();
-			event.stopPropagation();
-			goOn.current = true;
-			event.currentTarget.blur();
-		} else if (event.key === 'Enter') {
-			// Enter breaks the line of the comment, and does not write the row it stands in.
-			event.stopPropagation();
-		}
-	};
-
-	const handleBlur = (): void => {
+	const close = (): void => {
+		open.current = false;
 		editor.leave();
-		setEditing(false);
+		setCaret(undefined);
 		onLeave?.();
 	};
 
+	const finish = (how: MarkdownEditorFinish): void => {
+		if (how === 'cancel') {
+			editor.revert();
+		}
+
+		after.current = how === 'goOn' ? 'goOn' : 'focus';
+		close();
+	};
+
+	const handleClick = (event: MouseEvent<HTMLDivElement>): void => {
+		if (!editing) {
+			// A link in the comment is followed with the text open, not at rest.
+			event.preventDefault();
+			setCaret({ x: event.clientX, y: event.clientY });
+		}
+	};
+
+	const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+		if (!editing && event.target === event.currentTarget && event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
+			event.preventDefault();
+			event.stopPropagation();
+			setCaret('end');
+		}
+	};
+
+	/**
+	 * An action of the menu that writes the text being edited before it acts.
+	 * @param action The action.
+	 * @returns The action, or `undefined` where the comment cannot take it.
+	 */
+	const afterWriting = (action: (() => void) | undefined): (() => void) | undefined => action && ((): void => {
+		if (open.current) {
+			close();
+		}
+
+		action();
+	});
+
+	// Leaving the comment writes its text; the focus going to the comment itself, as a key closing it sends it, or to its menu, does not.
+	const handleBlur = (event: FocusEvent<HTMLDivElement>): void => {
+		const next = event.relatedTarget;
+
+		if (open.current && !(next instanceof Node && event.currentTarget.contains(next))) {
+			close();
+		}
+	};
+
+	const rejection = state.rejection && <RowError message={getEditProblemMessage(state.rejection)} onDismiss={() => editor.dismissRejection()} />;
+
 	return (
-		<div ref={fieldRef} className={`${className} comment-field is-editing`}>
-			<AutoSizeTextarea
-				className="comment-input"
-				inputRef={inputRef}
-				value={state.text}
-				placeholder="Comment"
-				aria-label={getCommentEditingLabel(label)}
-				onChange={(event: ChangeEvent<HTMLTextAreaElement>) => editor.input(event.currentTarget.value)}
-				onKeyDown={handleKeyDown}
-				onBlur={handleBlur}
-			>
-				<span className="comment-type" aria-hidden="true">markdown</span>
-			</AutoSizeTextarea>
-			<span className="comment-key-hint" aria-hidden="true">{KEY_HINT}</span>
+		<div ref={fieldRef} className={`${className} comment-field ${editing ? 'is-editing' : 'is-rendered'}${grip ? ' has-grip' : ''}`} onContextMenu={editing ? undefined : menu.openOnContextMenu} onBlur={handleBlur}>
+			{grip && !editing && <span className="comment-grip"><RowGrip label="comment" onMoveUp={onMoveUp} onMoveDown={onMoveDown} {...grip} /></span>}
+			<div ref={bodyRef} className="comment-body" role="group" tabIndex={0} aria-label={label} onClick={handleClick} onKeyDown={handleKeyDown}>
+				{editing
+					? <MarkdownEditor text={text} label={getCommentEditingLabel(label)} placeholder={PLACEHOLDER} caret={caret} className="markdown-text" fallback={rest} onChange={markdown => editor.input(_trimEnd(markdown))} onFinish={finish} />
+					: rest}
+			</div>
+			<CommentMenu control={menu} actions={{ onEdit: editing ? undefined : () => setCaret('end'), onMoveUp: afterWriting(onMoveUp), onMoveDown: afterWriting(onMoveDown), onRemove: removeComment }} />
+			{removable && <RowRemoveButton label="Remove comment" title="Remove comment" onRemove={removeComment} />}
 			{rejection}
 		</div>
 	);
 }
 
 /**
+ * The Markdown text of a comment without the line breaks the editor ends it with, which would
+ * write empty comment lines.
+ * @param markdown The text.
+ * @returns The text.
+ */
+function _trimEnd(markdown: string): string {
+	return markdown.replace(/\s+$/, '');
+}
+
+/**
  * What a comment acts on a command with.
  */
 interface CommentCommandContext {
-	/**
-	 * Whether the comment is being edited.
-	 */
-	editing: boolean;
-
 	/**
 	 * The ⋮ menu of the comment.
 	 */
@@ -270,10 +303,7 @@ function _runCommentCommand(command: FormEditorCommand, context: CommentCommandC
 			context.onMoveDown?.();
 			return true;
 		case 'openMenu':
-			if (!context.editing) {
-				context.menu.openAtButton();
-			}
-
+			context.menu.openAtButton();
 			return true;
 		default:
 			return false;
@@ -297,58 +327,4 @@ function _goOnFrom(field: HTMLElement | null, onGoOn: (() => void) | undefined):
 	} else {
 		onGoOn?.();
 	}
-}
-
-/**
- * Properties of the {@link RenderedComment} component.
- */
-interface RenderedCommentProps {
-	/**
-	 * The Markdown text of the comment.
-	 */
-	text: string;
-
-	/**
-	 * Holds the rendered text, which takes the focus back after editing.
-	 */
-	bodyRef?: React.Ref<HTMLDivElement>;
-
-	/**
-	 * The accessible name of the comment, where it opens for editing.
-	 */
-	label?: string;
-
-	/**
-	 * Opens the comment for editing, where it can be.
-	 */
-	onOpen?: () => void;
-
-	/**
-	 * Handles the keys pressed on the rendered text, where it opens for editing.
-	 */
-	onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
-}
-
-/**
- * A comment rendered from its Markdown, shown whole.
- * @param props The comment and how it opens for editing.
- * @returns The comment.
- */
-function RenderedComment({ text, bodyRef, label, onOpen, onKeyDown }: RenderedCommentProps): React.JSX.Element {
-	const editable = onOpen !== undefined;
-
-	return (
-		<div
-			ref={bodyRef}
-			className="comment-body"
-			role={editable ? 'button' : undefined}
-			tabIndex={editable ? 0 : undefined}
-			aria-label={editable ? label : undefined}
-			title={editable ? 'Double-click or press Enter to edit' : undefined}
-			onDoubleClick={onOpen}
-			onKeyDown={onKeyDown}
-		>
-			<CommentMarkdown text={text} />
-		</div>
-	);
 }

@@ -1,6 +1,7 @@
 import { FocusEvent, KeyboardEvent, useLayoutEffect, useRef } from 'react';
 import { MenuControl } from '../hooks/use-menu';
 import { showInTopLayer } from './combobox';
+import { ResourceIcon } from './resource-icon';
 
 /**
  * An item of a menu.
@@ -20,6 +21,11 @@ export interface MenuItemData {
 	 * A remark on what the item does, shown muted on the right of the item where it has no key.
 	 */
 	detail?: string;
+
+	/**
+	 * The name of the icon shown before the label, a kind of resource in the colour of its kind.
+	 */
+	icon?: string;
 
 	/**
 	 * Whether the item is the current one of a choice, which it is drawn in the accent of; absent
@@ -160,7 +166,10 @@ export function Menu({ control, label, groups }: MenuProps): React.JSX.Element |
 							tabIndex={-1}
 							onClick={() => choose(item)}
 						>
-							<span className="form-menu-label">{item.label}</span>
+							<span className="form-menu-label">
+								{item.icon && <span className="form-menu-icon"><ResourceIcon iconName={item.icon} size={15} /></span>}
+								{item.label}
+							</span>
 							{item.shortcut && <span className="form-menu-key" aria-hidden="true">{item.shortcut}</span>}
 							{!item.shortcut && item.detail && <span className="form-menu-key" aria-hidden="true">{item.detail}</span>}
 						</button>

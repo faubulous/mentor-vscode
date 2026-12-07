@@ -82,7 +82,7 @@ export interface BlockListVirtualizerOptions {
 	/**
 	 * The blocks of the list.
 	 */
-	blocks: FormBlock[];
+	blocks: readonly FormBlock[];
 
 	/**
 	 * Which entries are open, whose height grows with their statements.

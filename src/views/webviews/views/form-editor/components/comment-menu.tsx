@@ -8,9 +8,9 @@ import { MenuButton } from './menu-button';
  */
 export interface CommentMenuActions {
 	/**
-	 * Open the comment for editing.
+	 * Open the comment for editing, where it is not edited already.
 	 */
-	onEdit: () => void;
+	onEdit?: () => void;
 
 	/**
 	 * Move the comment one place up among the blocks of the form.
@@ -44,8 +44,9 @@ export interface CommentMenuProps {
 }
 
 /**
- * The ⋮ button of a rendered comment, shown while the pointer or the focus is on the comment, and
- * its menu: Edit comment; Move up and Move down; Remove comment, each group under a rule.
+ * The ⋮ button of a comment, shown while the pointer or the focus is on the comment, also while it
+ * is edited, and its menu: Edit comment; Move up and Move down; Remove comment, each group under a
+ * rule.
  * @param props What the menu does and its state.
  * @returns The button and the menu.
  */
@@ -60,7 +61,7 @@ export function CommentMenu({ actions, control }: CommentMenuProps): React.JSX.E
 				control={control}
 				label="Actions for the comment"
 				groups={[
-					[{ label: 'Edit comment', shortcut: 'Enter', onSelect: onEdit }],
+					[{ label: 'Edit comment', shortcut: 'Enter', disabled: !onEdit, onSelect: () => onEdit?.() }],
 					[
 						{ label: 'Move up', shortcut: shortcuts.moveUp.label, disabled: !onMoveUp, onSelect: () => onMoveUp?.() },
 						{ label: 'Move down', shortcut: shortcuts.moveDown.label, disabled: !onMoveDown, onSelect: () => onMoveDown?.() }

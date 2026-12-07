@@ -3,6 +3,7 @@ import { ResourceCardBodyData } from '../form-editor-model';
 import { IResourceDataService } from '../services/resource-data-service.interface';
 import { NestedCardsCollapse, NestedCardsCollapseContext } from '../state/nested-cards-collapse-context';
 import { PinnedProperties, PinnedPropertiesContext } from '../state/pinned-properties-context';
+import { ResourceCardDraft, ResourceCardDraftContext } from '../state/resource-card-draft-context';
 import { StatementList } from './statement-list';
 
 /**
@@ -49,6 +50,11 @@ export interface ResourceCardBodyProps {
 	 * Whether the row of the label the card is titled by shows the label in the size of a title.
 	 */
 	titlesLabel?: boolean;
+
+	/**
+	 * The draft the rows belong to, while the document does not describe the resource yet.
+	 */
+	draft?: ResourceCardDraft;
 }
 
 /**
@@ -57,15 +63,17 @@ export interface ResourceCardBodyProps {
  * @param props The statements and the state of the card.
  * @returns The body of the card.
  */
-export function ResourceCardBody({ subject, cardBody, stale, dataService, expanded, pins, nestedCollapse, titlesLabel }: ResourceCardBodyProps): React.JSX.Element {
+export function ResourceCardBody({ subject, cardBody, stale, dataService, expanded, pins, nestedCollapse, titlesLabel, draft }: ResourceCardBodyProps): React.JSX.Element {
 	return (
 		<PinnedPropertiesContext.Provider value={pins}>
 			<NestedCardsCollapseContext.Provider value={nestedCollapse}>
-				<div className="resource-card-body" hidden={!expanded}>
-					{cardBody
-						? <StatementList cardBody={cardBody} stale={stale} dataService={dataService} depth={0} visited={[subject]} titlesLabel={titlesLabel} />
-						: <div className="resource-form-loading">Loading…</div>}
-				</div>
+				<ResourceCardDraftContext.Provider value={draft}>
+					<div className="resource-card-body" hidden={!expanded}>
+						{cardBody
+							? <StatementList cardBody={cardBody} stale={stale} dataService={dataService} depth={0} visited={[subject]} titlesLabel={titlesLabel} />
+							: <div className="resource-form-loading">Loading…</div>}
+					</div>
+				</ResourceCardDraftContext.Provider>
 			</NestedCardsCollapseContext.Provider>
 		</PinnedPropertiesContext.Provider>
 	);

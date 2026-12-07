@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { RDFS } from '@faubulous/mentor-rdf';
 import { createEditingHostStub } from '@src/utilities/mocks/editing-host-fixtures';
@@ -13,6 +13,8 @@ import { FormEditorContext, FormEditorContextValue } from '../state/form-editor-
 import { CommentBlock } from './comment-block';
 import { getCommentEditingLabel } from './comment-field';
 import { StatementList } from './statement-list';
+
+vi.mock('@src/views/webviews/views/form-editor/components/markdown-editor', () => import('@src/utilities/mocks/markdown-editor-stub'));
 
 const NAMESPACES = Object.entries(TEST_NAMESPACES).map(([prefix, iri]) => ({ prefix, iri }));
 
@@ -59,15 +61,15 @@ async function write(field: HTMLElement, text: string): Promise<void> {
 }
 
 /**
- * Open a rendered comment for editing, as a double click does.
+ * Open a rendered comment for editing, as a click does.
  * @param rendered The rendered comment.
- * @returns The text area of the comment.
+ * @returns The text of the comment, which a text area stands in for in jsdom.
  */
 async function open(rendered: HTMLElement): Promise<HTMLTextAreaElement> {
 	const field = rendered.closest('.comment-field')!;
 
 	await act(async () => {
-		fireEvent.doubleClick(rendered);
+		fireEvent.click(rendered);
 	});
 
 	return field.querySelector('textarea')!;
@@ -80,37 +82,35 @@ describe('CommentField', () => {
 
 		renderWebview(<FormEditorContext.Provider value={context}><CommentBlock block={block} version={1} /></FormEditorContext.Provider>);
 
-		const rendered = screen.getByRole('button', { name: 'Comment' });
+		const rendered = screen.getByRole('group', { name: 'Comment' });
 
 		expect(rendered.textContent).toBe('About the file');
 
 		await write(rendered, 'About the file\nand more');
 
 		expect(host.submitted.map(edit => edit.operations)).toEqual([[{ op: 'setComment', at: block.anchor, lines: ['About the file', 'and more'] }]]);
-		expect(screen.getByRole('button', { name: 'Comment' }).textContent).toBe('About the file and more');
+		expect(screen.getByRole('group', { name: 'Comment' }).textContent).toBe('About the file\nand more');
 	});
 
-	it('renders a comment from its Markdown, and opens its Markdown text for editing, marked as Markdown', async () => {
+	it('renders a comment from its Markdown, and opens its Markdown text for editing on Enter', async () => {
 		const { context } = editableContext();
 		const block = { kind: 'comment' as const, id: 'comment', lines: ['about the file', '# Heading', '- an **item**'], anchor: { kind: 'resource' as const, subject: TEST_SUBJECT, run: 0 }, subject: TEST_SUBJECT };
 
 		renderWebview(<FormEditorContext.Provider value={context}><CommentBlock block={block} version={1} /></FormEditorContext.Provider>);
 
-		const rendered = screen.getByRole('button', { name: 'Comment' });
+		const rendered = screen.getByRole('group', { name: 'Comment' });
 
-		expect(rendered.querySelector('.comment-heading')?.textContent).toBe('Heading');
-		expect(rendered.querySelector('.comment-list strong')?.textContent).toBe('item');
-		expect(document.querySelector('.comment-block .comment-gutter')?.textContent).toBe('#');
+		expect(rendered.querySelector('h1')?.textContent).toBe('Heading');
+		expect(rendered.querySelector('ul strong')?.textContent).toBe('item');
 		expect(screen.queryByRole('textbox')).toBeNull();
 
 		await act(async () => {
 			fireEvent.keyDown(rendered, { key: 'Enter' });
 		});
 
-		const field = screen.getByRole('textbox', { name: 'Comment, Markdown. Ctrl or Cmd plus Enter, or Esc, to render.' }) as HTMLTextAreaElement;
+		const field = screen.getByRole('textbox', { name: getCommentEditingLabel('Comment') }) as HTMLTextAreaElement;
 
 		expect(field.value).toBe('about the file\n# Heading\n- an **item**');
-		expect(field.closest('.comment-field')?.querySelector('.comment-type')?.textContent).toBe('markdown');
 		expect(document.activeElement).toBe(field);
 	});
 
@@ -119,14 +119,14 @@ describe('CommentField', () => {
 
 		renderWebview(<FormEditorContext.Provider value={{ readOnly: true, namespaces: [], languageTags: {} }}><CommentBlock block={block} version={1} /></FormEditorContext.Provider>);
 
-		expect(screen.queryByRole('button', { name: 'Comment' })).toBeNull();
-		expect(screen.getByText('About the file').closest('.comment-block-text')).not.toBeNull();
+		expect(screen.queryByRole('group', { name: 'Comment' })).toBeNull();
+		expect(screen.getByText('About the file').closest('.comment-block')).not.toBeNull();
 	});
 
-	it('shows the comment of a property above its row, breaks its line on Enter without writing the row, and writes and renders it on Escape', async () => {
+	it('shows the comment of a property above its row, breaks its line on Enter without writing the row, and gives up what was typed on Escape', async () => {
 		const label = { ...createProperty('rdfs:label', [createLiteralView('Tree')]), comments: ['the name'] };
 		const { host } = renderList(withAnchors(createTestCardBody([createProperty('rdfs:comment', [createLiteralView('x')]), label])));
-		const rendered = screen.getByRole('button', { name: 'Comment on the property' });
+		const rendered = screen.getByRole('group', { name: 'Comment on the property' });
 
 		expect(rendered.closest('.statement-property-comment')?.parentElement).toBe(screen.getByRole('group', { name: 'rdfs:label' }));
 
@@ -143,17 +143,17 @@ describe('CommentField', () => {
 			fireEvent.keyDown(field, { key: 'Escape' });
 		});
 
-		const renderedAgain = screen.getByRole('button', { name: 'Comment on the property' });
+		const renderedAgain = screen.getByRole('group', { name: 'Comment on the property' });
 
-		expect(renderedAgain.textContent).toBe('the common name');
+		expect(renderedAgain.textContent).toBe('the name');
 		expect(document.activeElement).toBe(renderedAgain);
-		expect(host.submitted[0].operations).toEqual([{ op: 'setComment', at: { kind: 'property', subject: TEST_SUBJECT, predicate: RDFS.label }, lines: ['the common name'] }]);
+		expect(host.submitted).toEqual([]);
 	});
 
-	it('writes a property comment, which Ctrl+Enter leaves', async () => {
+	it('writes a property comment, which Ctrl+Enter leaves with the focus on the comment', async () => {
 		const label = { ...createProperty('rdfs:label', [createLiteralView('Tree')]), comments: ['the name'] };
 		const { host } = renderList(withAnchors(createTestCardBody([createProperty('rdfs:comment', [createLiteralView('x')]), label])));
-		const field = await open(screen.getByRole('button', { name: 'Comment on the property' }));
+		const field = await open(screen.getByRole('group', { name: 'Comment on the property' }));
 
 		await act(async () => {
 			fireEvent.change(field, { target: { value: 'the common name' } });
@@ -161,12 +161,13 @@ describe('CommentField', () => {
 		});
 
 		expect(host.submitted[0].operations).toEqual([{ op: 'setComment', at: { kind: 'property', subject: TEST_SUBJECT, predicate: RDFS.label }, lines: ['the common name'] }]);
+		expect(document.activeElement).toBe(screen.getByRole('group', { name: 'Comment on the property' }));
 	});
 
 	it('removes a comment confirmed empty', async () => {
 		const label = { ...createProperty('rdfs:label', [createLiteralView('Tree')]), comments: ['the name'] };
 		const { host } = renderList(withAnchors(createTestCardBody([createProperty('rdfs:comment', [createLiteralView('x')]), label])));
-		const field = await open(screen.getByRole('button', { name: 'Comment on the property' }));
+		const field = await open(screen.getByRole('group', { name: 'Comment on the property' }));
 
 		await act(async () => {
 			fireEvent.change(field, { target: { value: '' } });
@@ -179,7 +180,7 @@ describe('CommentField', () => {
 	it('shows the comment ending the statements of a resource after its last row, and writes it there', async () => {
 		const cardBody = { ...withAnchors(createTestCardBody([createProperty('rdfs:label', [createLiteralView('Tree')])])), endComments: ['the end'] };
 		const { host } = renderList(cardBody);
-		const rendered = screen.getByRole('button', { name: 'Comment at the end' });
+		const rendered = screen.getByRole('group', { name: 'Comment at the end' });
 
 		const end = rendered.closest('.statement-end-comment');
 
@@ -195,7 +196,7 @@ describe('CommentField', () => {
 		const cardBody = withAnchors(createTestCardBody([createProperty('rdfs:seeAlso', [createIriView('ex:A', 'A'), { ...createIriView('ex:B', 'B'), comments: ['about B'] }])]));
 		const { host } = renderList(cardBody);
 		const line = document.querySelector('.value-pill-line')!;
-		const field = within(line as HTMLElement).getByRole('button', { name: 'Comment on the value' });
+		const field = within(line as HTMLElement).getByRole('group', { name: 'Comment on the value' });
 
 		expect(line.querySelector('.value-pill')?.textContent).toBe('B');
 
@@ -210,17 +211,17 @@ describe('CommentField', () => {
 		const cardBody = withAnchors(createTestCardBody([createProperty('ex:has', [{ term: node, editable: true, nested: { term: node, propertyCount: 1 } }])]));
 		const { host } = renderList(cardBody, [nested]);
 
-		await write(screen.getByRole('button', { name: 'Comment on the node' }), 'the node, edited');
+		await write(screen.getByRole('group', { name: 'Comment on the node' }), 'the node, edited');
 
 		expect(host.submitted[0].operations).toEqual([{ op: 'setComment', at: { kind: 'node', subject: node }, lines: ['the node, edited'] }]);
 	});
 
-	it('finishes a comment by Shift+Enter and goes on into the values of its row, naming its keys under the text', async () => {
+	it('finishes a comment by Shift+Enter and goes on into the values of its row, naming its keys in the name of the text', async () => {
 		const label = { ...createProperty('rdfs:label', [createLiteralView('Tree')]), comments: ['the name'] };
 		const { host } = renderList(withAnchors(createTestCardBody([createProperty('rdfs:comment', [createLiteralView('x')]), label])));
-		const field = await open(screen.getByRole('button', { name: 'Comment on the property' }));
+		const field = await open(screen.getByRole('group', { name: 'Comment on the property' }));
 
-		expect(field.closest('.comment-field')?.querySelector('.comment-key-hint')?.textContent).toBe('Esc or Ctrl+Enter finish · Shift+Enter finish and go on');
+		expect(field.getAttribute('aria-label')).toBe('Comment on the property, Markdown. Ctrl or Cmd plus Enter to finish, Esc to cancel.');
 
 		await act(async () => {
 			fireEvent.change(field, { target: { value: 'the common name' } });
@@ -234,7 +235,7 @@ describe('CommentField', () => {
 	it('removes a rendered comment by the command of removal, and keeps a move of it from its card', async () => {
 		const label = { ...createProperty('rdfs:label', [createLiteralView('Tree')]), comments: ['the name'] };
 		const { host } = renderList(withAnchors(createTestCardBody([createProperty('rdfs:comment', [createLiteralView('x')]), label])));
-		const rendered = screen.getByRole('button', { name: 'Comment on the property' });
+		const rendered = screen.getByRole('group', { name: 'Comment on the property' });
 
 		expect(await runCommand('moveUp', rendered)).toBe(true);
 		expect(host.submitted).toEqual([]);
@@ -317,7 +318,7 @@ describe('CommentField, above a value', () => {
 	it('moves the comment to the value after its own by its command, and has a grip that drags it', async () => {
 		const { host } = renderList(VALUES);
 		const anchors = VALUES.predicates[0].values.map(value => value.anchor!);
-		const rendered = screen.getByRole('button', { name: 'Comment on the value' });
+		const rendered = screen.getByRole('group', { name: 'Comment on the value' });
 
 		await runCommand('moveDown', rendered);
 

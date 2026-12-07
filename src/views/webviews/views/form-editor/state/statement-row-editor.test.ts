@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { createEditingControllerStub } from '@src/utilities/mocks/editing-host-fixtures';
 import { RDF, RDFS, XSD } from '@faubulous/mentor-rdf';
 import { EXAMPLE_NAMESPACE as EX, TEST_NAMESPACES, TEST_SUBJECT, createIriView, createLiteralView, createProperty, withAnchors, createTestCardBody } from '@src/utilities/mocks/statement-fixtures';
 import { PredicateData, ResourceOptionData } from '../form-editor-model';
@@ -82,7 +83,7 @@ function dataOf(property: PredicateData | undefined, overrides: Partial<Statemen
  */
 function createEditor(property: PredicateData | 'new' = LABEL, owner: Partial<StatementRowOwner> = {}) {
 	const requested: EditWriter[] = [];
-	const editor = new StatementRowEditor(1, { requestWrite: writer => requested.push(writer), flush: () => undefined }, {
+	const editor = new StatementRowEditor(1, createEditingControllerStub(writer => requested.push(writer)), {
 		rowOf: () => undefined,
 		submitted: () => undefined,
 		merged: () => undefined,

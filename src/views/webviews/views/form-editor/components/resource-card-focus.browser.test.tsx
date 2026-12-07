@@ -29,24 +29,21 @@ function Card(): React.JSX.Element {
 }
 
 describe('ResourceCard, its focus in a browser', () => {
-	it('marks the card while its chevron has the focus, which a click on the title bar gives it, and not while a field of the card has the focus', async () => {
+	it('gives the chevron the focus by a click on the title bar, which marks the chevron and draws no bar beside the card', async () => {
 		render(<div className="form-editor"><Card /></div>);
 
 		const card = document.querySelector<HTMLElement>('.resource-card')!;
 		const chevron = card.querySelector<HTMLElement>('.resource-card-chevron')!;
-		const restingBorder = getComputedStyle(card).borderTopColor;
 
 		// A click on the title bar of the collapsed card expands it, and gives the chevron the focus.
 		await userEvent.click(card.querySelector<HTMLElement>('.resource-card-title-bar .resource-card-types')!);
 
 		expect(card.classList.contains('is-expanded')).toBe(true);
 		expect(document.activeElement).toBe(chevron);
-		expect(getComputedStyle(card).borderTopColor).not.toBe(restingBorder);
+		expect(getComputedStyle(card, '::before').content).toBe('none');
 
 		await expect.poll(() => within(card).queryByLabelText('Value 1')).not.toBeNull();
 		await userEvent.click(within(card).getByLabelText('Value 1'));
-
-		expect(getComputedStyle(card).borderTopColor).toBe(restingBorder);
 
 		// A click on the title bar of the expanded card gives the chevron the focus again.
 		await userEvent.click(card.querySelector<HTMLElement>('.resource-card-title-bar')!, { position: { x: 200, y: 10 } });

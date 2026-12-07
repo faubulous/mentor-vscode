@@ -33,6 +33,7 @@ import { focusRowField, focusRowNeighbour } from './row-focus';
 import { PredicateField } from './predicate-field';
 import { PredicateAnnotations } from './predicate-annotations';
 import { CommentField } from './comment-field';
+import { RowRemoveButton } from './row-remove-button';
 import { CommentLine } from './comment-line';
 import { ResourceValues } from './resource-values';
 import { getRowErrorMessage } from './row-error-message';
@@ -430,7 +431,7 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 				{error && <RowError message={error} onDismiss={state?.rejection ? () => editor?.dismissRejection() : undefined} />}
 			</div>
 			<span className="row-gutter is-end">
-				{removeRow && _removeButtonOf(label, editor?.isNew === true, removeRow)}
+				{removeRow && <RowRemoveButton label={editor?.isNew ? 'Remove new statement' : `Remove ${label}`} title={editor?.isNew ? 'Remove' : 'Remove property'} onRemove={removeRow} />}
 			</span>
 		</div>
 	);
@@ -515,30 +516,6 @@ function _rowHandleOf(rowMenu: RowMenuProps, reorder: RowReorder | undefined): R
 			onRemove={actions.onRemove}
 			{...reorder?.grip}
 		/>
-	);
-}
-
-/**
- * The × at the end of a row, which removes the property with all its values, or gives up a row for
- * a new statement. Pressing it leaves the focus where it is.
- * @param label The label of the property.
- * @param isNew Whether the row is for a new statement.
- * @param onRemove Removes the row.
- * @returns The button.
- */
-function _removeButtonOf(label: string, isNew: boolean, onRemove: () => void): React.JSX.Element {
-	return (
-		<button
-			type="button"
-			className="icon-button row-remove"
-			tabIndex={-1}
-			aria-label={isNew ? 'Remove new statement' : `Remove ${label}`}
-			title={isNew ? 'Remove' : 'Remove property'}
-			onMouseDown={event => event.preventDefault()}
-			onClick={onRemove}
-		>
-			<vscode-icon name="close" size={14}></vscode-icon>
-		</button>
 	);
 }
 
@@ -1104,6 +1081,7 @@ function _propertyCommentOf(property: PredicateData, scope: CommentScope): React
 			className="statement-comment"
 			label="Comment on the property"
 			lines={property.comments ?? []}
+			removable
 			target={anchor ? getCommentTarget(anchor) : undefined}
 			subject={subject}
 			card={card}

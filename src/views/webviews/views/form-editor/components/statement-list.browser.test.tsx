@@ -1285,16 +1285,16 @@ describe('StatementList, edited in a browser', () => {
 		expect(second.top).toBeGreaterThanOrEqual(comment.bottom);
 		expect(Math.round(second.left)).toBe(Math.round(first.left));
 
-		await userEvent.dblClick(rendered);
+		await userEvent.click(rendered);
+		await expect.poll(() => document.activeElement?.classList.contains('ProseMirror')).toBe(true);
 
-		const field = document.querySelector<HTMLTextAreaElement>('.value-pill-line textarea')!;
+		const field = document.activeElement!;
 		const height = boxOf(field).height;
 
-		await act(async () => {
-			fireEvent.change(field, { target: { value: 'about B\nand more\nand more' } });
-		});
+		await userEvent.keyboard('{End}{Enter}and more{Enter}and more');
 
 		expect(boxOf(field).height).toBeGreaterThan(height);
+		expect(boxOf(document.querySelector('.value-pill-line [data-value-index="1"]')).top).toBeGreaterThanOrEqual(boxOf(field).bottom);
 	});
 
 	it('puts the comment of a property above its row, its # in the gutter of the grips and its text at the content edge, with no line under it', async () => {
@@ -1318,21 +1318,67 @@ describe('StatementList, edited in a browser', () => {
 		expect(getComputedStyle(comment).borderBottomStyle).toBe('none');
 	});
 
-	it('edits a comment in a text area of at least two lines, with the type of its text at its end', async () => {
-		const label = { ...createProperty('rdfs:label', [createLiteralView('Tree')]), comments: ['the name'] };
+	it('keeps the cells of a row with a comment above it where the cells of the other rows stand, however long its text, with its × at its end', async () => {
+		const long = 'An agreement having a balance, as in a bank account, or credit card account, or Accounts Receivable account, and some more words to wrap it.';
+		const label = { ...createProperty('rdfs:label', [createLiteralView(long)]), comments: ['the name'] };
 
 		await renderList(withAnchors(createTestCardBody([createProperty('rdfs:comment', [createLiteralView('x')]), label])));
-		await userEvent.dblClick(document.querySelector('.statement-property-comment .comment-body')!);
 
-		const field = document.querySelector<HTMLTextAreaElement>('.statement-property-comment textarea')!;
-		const type = document.querySelector('.statement-property-comment .comment-type')!.getBoundingClientRect();
-		const box = field.getBoundingClientRect();
+		const boxOf = (element: Element | null) => element!.getBoundingClientRect();
+		const [plain, commented] = ['rdfs:comment', 'rdfs:label'].map(name => document.querySelector(`.statement-line[aria-label="${name}"]`)!);
+		const cellsOf = (row: Element) => boxOf(row.querySelector(':scope > .statement-cells'));
+		const endGutterOf = (row: Element) => boxOf(row.querySelector(':scope > .row-gutter.is-end'));
 
-		expect(document.activeElement).toBe(field);
-		expect(Math.round(box.height)).toBeGreaterThanOrEqual(Math.round(2 * textLineOf(field)));
-		expect(type.right).toBeLessThan(box.right);
-		expect(type.top).toBeGreaterThan(box.top);
-		expect(getComputedStyle(field.parentElement!).borderBottomWidth).toBe('2px');
+		expect(cellsOf(commented).left).toBe(cellsOf(plain).left);
+		expect(cellsOf(commented).right).toBe(cellsOf(plain).right);
+		expect(endGutterOf(commented).top).toBe(cellsOf(commented).top);
+		expect(endGutterOf(commented).left).toBe(endGutterOf(plain).left);
+		expect(boxOf(commented.querySelector('.statement-predicate')).left).toBe(boxOf(plain.querySelector('.statement-predicate')).left);
+	});
+
+	it('shows the × of a comment above a row at the end of its line, where the × of a row stands, which removes the comment', async () => {
+		const label = { ...createProperty('rdfs:label', [createLiteralView('Tree')]), comments: ['the name'] };
+		const { host } = await renderList(withAnchors(createTestCardBody([createProperty('rdfs:comment', [createLiteralView('x')]), label])));
+		const row = document.querySelector('.statement-line[aria-label="rdfs:label"]')!;
+		const remove = row.querySelector<HTMLElement>('.statement-property-comment .row-remove')!;
+		const rowRemove = row.querySelector<HTMLElement>(':scope > .row-gutter.is-end > .row-remove')!;
+		const body = row.querySelector<HTMLElement>('.statement-property-comment .comment-body')!;
+
+		expect(getComputedStyle(remove).visibility).toBe('hidden');
+		expect(Math.round(remove.getBoundingClientRect().left)).toBe(Math.round(rowRemove.getBoundingClientRect().left));
+		expect(remove.getBoundingClientRect().bottom).toBeLessThanOrEqual(row.querySelector(':scope > .statement-cells')!.getBoundingClientRect().top + 1);
+
+		body.focus();
+
+		expect(getComputedStyle(remove).visibility).toBe('visible');
+
+		await userEvent.click(remove);
+
+		expect(host.submitted[0].operations).toEqual([{ op: 'setComment', at: { kind: 'property', subject: TEST_SUBJECT, predicate: RDFS.label }, lines: [''] }]);
+	});
+
+	it('edits a comment in place, where Enter breaks its paragraph without writing the row, and Ctrl+Enter writes it', async () => {
+		const label = { ...createProperty('rdfs:label', [createLiteralView('Tree')]), comments: ['the name'] };
+		const { host } = await renderList(withAnchors(createTestCardBody([createProperty('rdfs:comment', [createLiteralView('x')]), label])));
+		const body = document.querySelector<HTMLElement>('.statement-property-comment .comment-body')!;
+		const left = body.querySelector('p')!.getBoundingClientRect().left;
+
+		await userEvent.click(body);
+		await expect.poll(() => document.activeElement?.classList.contains('ProseMirror')).toBe(true);
+
+		const field = document.activeElement!;
+
+		expect(Math.round(field.querySelector('p')!.getBoundingClientRect().left)).toBe(Math.round(left));
+		expect(getComputedStyle(body).outlineStyle).toBe('solid');
+
+		await userEvent.keyboard('{End}{Enter}the common name');
+
+		expect(field.querySelectorAll('p')).toHaveLength(2);
+		expect(host.submitted).toEqual([]);
+
+		await userEvent.keyboard('{Control>}{Enter}{/Control}');
+
+		expect(host.submitted[0].operations).toEqual([{ op: 'setComment', at: { kind: 'property', subject: TEST_SUBJECT, predicate: RDFS.label }, lines: ['the name', '', 'the common name'] }]);
 	});
 
 	it('ends the card with the Add property row, as high as a row, under the line of a row, with its placeholder alone', async () => {

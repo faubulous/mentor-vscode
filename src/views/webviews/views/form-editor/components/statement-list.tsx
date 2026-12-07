@@ -9,12 +9,14 @@ import { useStatementRows } from '../hooks/use-statement-rows';
 import { useFormEditorCommand } from '../hooks/use-form-editor-command';
 import { FormEditorCommand } from '../form-editor-command';
 import { useStatementServices } from '../hooks/use-statement-services';
+import { useDraftTypeRow } from '../hooks/use-draft-type-row';
 import { IResourceDataService } from '../services/resource-data-service.interface';
 import { usePinnedProperties } from '../state/pinned-properties-context';
 import { useFormEditorContext } from '../state/form-editor-context';
 import { LeadingRow, StatementRowEntry } from '../state/statement-rows';
 import { PropertyPosition } from '../state/property-position';
 import { getCommentTarget } from '../state/comment-editor';
+import { useResourceCardDraft } from '../state/resource-card-draft-context';
 import { CommentField } from './comment-field';
 import { CommentLine } from './comment-line';
 import { AddPropertyRow } from './add-property-row';
@@ -95,7 +97,8 @@ export function StatementList({ cardBody, stale = false, dataService, depth, vis
 	const editable = !readOnly && editing !== undefined;
 	const nested = depth > 0;
 	const services = useStatementServices(cardBody, editable);
-	const { entries, addRow } = useStatementRows({
+	const draft = useResourceCardDraft();
+	const { entries, addRow: rowAdder } = useStatementRows({
 		cardBody,
 		card: visited[0] ?? cardBody.subject,
 		leadingRow: TYPE_ROW,
@@ -107,6 +110,10 @@ export function StatementList({ cardBody, stale = false, dataService, depth, vis
 	const [focusedRowId, setFocusedRowId] = useState<number>();
 	const collapsed = useNestedCollapse(nested);
 	const leadingEntry = _leadingEntryOf(entries, TYPE_ROW);
+	// A draft takes no other property until its type describes it.
+	const addRow = draft ? undefined : rowAdder;
+
+	useDraftTypeRow(draft, leadingEntry?.editor);
 	const written = entries.filter(entry => entry !== leadingEntry);
 	const rows = _pinnedFirst(written, pins);
 	// A collapsed nested card names its properties as the document writes them.
@@ -215,6 +222,7 @@ export function StatementList({ cardBody, stale = false, dataService, depth, vis
 						className="statement-comment"
 						label="Comment at the end"
 						lines={cardBody.endComments ?? []}
+						removable
 						target={getCommentTarget({ kind: 'end', subject: cardBody.subject })}
 						subject={cardBody.subject}
 						card={visited[0] ?? cardBody.subject}

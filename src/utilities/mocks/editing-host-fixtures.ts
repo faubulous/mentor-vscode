@@ -1,5 +1,7 @@
 import { EditOperation } from '@src/services/editing/edit-operation';
 import { EditOutcome, IEditingHostService } from '@src/views/webviews/views/form-editor/services/editing-host-service.interface';
+import { EditWriter } from '@src/views/webviews/views/form-editor/state/edit-writer';
+import { IEditingController } from '@src/views/webviews/views/form-editor/state/editing-controller.interface';
 
 /**
  * An edit handed to the host stub.
@@ -54,5 +56,20 @@ export function createEditingHostStub(): EditingHostStub {
 			await Promise.resolve();
 			await Promise.resolve();
 		}
+	};
+}
+
+/**
+ * Make an editing controller that hands the writers asked to be written to a function, and keeps
+ * no drafts.
+ * @param requestWrite Takes the writers; dropped by default.
+ * @returns The controller.
+ */
+export function createEditingControllerStub(requestWrite: (writer: EditWriter) => void = () => undefined): IEditingController {
+	return {
+		requestWrite,
+		flush: () => undefined,
+		addResourceDraft: () => () => undefined,
+		isResourceDraft: () => false
 	};
 }

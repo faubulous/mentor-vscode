@@ -8,7 +8,7 @@ import { createEditingHostStub } from '@src/utilities/mocks/editing-host-fixture
 import { EditingController } from '../state/editing-controller';
 import { FormBlock } from '../state/form-block';
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
-import { chooseMenuItem, renderWebview, runCommand, typeInto } from '@src/utilities/mocks/webview-test-utils';
+import { chooseMenuItem, pressKeys, renderWebview, runCommand, typeInto } from '@src/utilities/mocks/webview-test-utils';
 import { EXAMPLE_NAMESPACE, createLiteralView, createProperty, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { createResourceListItem } from '@src/utilities/mocks/resource-list-item-fixtures';
@@ -17,6 +17,9 @@ import { ResourceCardStates } from '../state/resource-card-states';
 import { buildFormBlocks } from '../hooks/use-form-blocks';
 import { BlockList } from './block-list';
 import { getCommentEditingLabel } from './comment-field';
+
+vi.mock('@src/views/webviews/views/form-editor/components/markdown-editor', () => import('@src/utilities/mocks/markdown-editor-stub'));
+
 
 /**
  * A resize observer for jsdom, which reports the size an element claims through its bounding rectangle.
@@ -48,6 +51,16 @@ function createScrollElement(height: number): HTMLDivElement {
 }
 
 const RESOURCES = Array.from({ length: 200 }, (_, index) => createResourceListItem(`Thing${index}`, { comments: index === 0 ? [['About the file']] : undefined }));
+
+/**
+ * Walk a stop on, as Ctrl+↑ or Ctrl+↓ do, and see where the focus lands.
+ * @param command The move.
+ * @param stop The element that takes the focus.
+ */
+async function walk(command: 'focusNextRow' | 'focusPreviousRow', stop: () => Element): Promise<void> {
+	await runCommand(command);
+	await vi.waitFor(() => expect(document.activeElement).toBe(stop()));
+}
 
 describe('BlockList', () => {
 	const offsetHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
@@ -103,17 +116,31 @@ describe('BlockList', () => {
 		 */
 		async function renderEditable(filtering = false) {
 			const host = createEditingHostStub();
-			const blocks: FormBlock[] = buildFormBlocks(RESOURCES.slice(0, 2), [['The end']], filtering);
+			const editing = new EditingController(host);
+			const dataService = createResourceDataServiceStub();
+			const scrollElement = createScrollElement(2000);
+			const ui = (resources: typeof RESOURCES) => (
+				<FormEditorContext.Provider value={{ readOnly: false, editing, namespaces: [{ prefix: 'ex', iri: EXAMPLE_NAMESPACE }], resources, languageTags: {} }}>
+					<BlockList blocks={buildFormBlocks(resources, [['The end']], filtering)} dataService={dataService} scrollElement={scrollElement} cardStates={ResourceCardStates.NONE} filtering={filtering} onToggle={() => undefined} />
+				</FormEditorContext.Provider>
+			);
+			const resources = RESOURCES.slice(0, 2);
+			const blocks: FormBlock[] = buildFormBlocks(resources, [['The end']], filtering);
+			let rendered: ReturnType<typeof renderWebview> | undefined;
 
 			await act(async () => {
-				renderWebview(
-					<FormEditorContext.Provider value={{ readOnly: false, editing: new EditingController(host), namespaces: [{ prefix: 'ex', iri: EXAMPLE_NAMESPACE }], resources: RESOURCES.slice(0, 2), languageTags: {} }}>
-						<BlockList blocks={blocks} dataService={createResourceDataServiceStub()} scrollElement={createScrollElement(2000)} cardStates={ResourceCardStates.NONE} filtering={filtering} onToggle={() => undefined} />
-					</FormEditorContext.Provider>
-				);
+				rendered = renderWebview(ui(resources));
 			});
 
-			return { host, blocks };
+			/**
+			 * Draw the list anew for the resources of a later version of the document.
+			 * @param later The resources.
+			 */
+			const rerender = async (later: typeof RESOURCES): Promise<void> => {
+				await act(async () => rendered?.rerender(ui(later)));
+			};
+
+			return { host, blocks, rerender };
 		}
 
 		/**
@@ -158,11 +185,12 @@ describe('BlockList', () => {
 		}
 
 		/**
-		 * Press a button that ends the list.
-		 * @param name The name of the button.
+		 * Choose an item of the insert menu of an insertion point.
+		 * @param place Where the point stands, as its name tells: `after comment` for the end.
+		 * @param item The name of the item.
 		 */
-		async function pressEnd(name: string): Promise<void> {
-			await act(async () => fireEvent.click(screen.getByRole('button', { name })));
+		async function insertAt(place: string, item: string): Promise<void> {
+			await chooseMenuItem(screen.getByRole('button', { name: `Insert ${place}. Enter for the menu` }), item);
 		}
 
 		it('adds a comment directly above a resource from the menu of its card', async () => {
@@ -182,7 +210,7 @@ describe('BlockList', () => {
 			await writeNewComment('Right above the resource');
 			// The data of the list stays at its version: the first comment is settled without a change of it.
 			await act(async () => host.settle({ ok: true, version: 1 }));
-			await pressEnd('Add comment');
+			await insertAt('after comment', 'Comment');
 			await writeNewComment('The very end');
 
 			expect(host.submitted.map(edit => edit.operations[0])).toEqual([
@@ -200,18 +228,24 @@ describe('BlockList', () => {
 			expect(host.submitted).toEqual([]);
 		});
 
-		it('ends the list with Add resource and Add comment, and offers neither while a filter narrows the list, dimming what adds and moves cards', async () => {
+		it('puts an insertion point before, between and after the blocks, and none while a filter narrows the list, dimming what adds and moves cards', async () => {
 			const { blocks } = await renderEditable();
+			const names = Array.from(document.querySelectorAll('.insertion-point')).map(point => point.getAttribute('aria-label'));
 
-			expect(screen.getByRole('button', { name: 'Add resource' })).toBeTruthy();
+			expect(names).toEqual([
+				'Insert before comment. Enter for the menu',
+				'Insert between comment and Thing0. Enter for the menu',
+				'Insert between Thing0 and Thing1. Enter for the menu',
+				'Insert between Thing1 and comment. Enter for the menu',
+				'Insert after comment. Enter for the menu'
+			]);
 			expect(await disabledCardItems(blocks[1].id)).toEqual(['Move up', 'Remove resource']);
 
 			document.body.innerHTML = '';
 
 			const filtered = await renderEditable(true);
 
-			expect(screen.queryByRole('button', { name: 'Add resource' })).toBeNull();
-			expect(screen.queryByRole('button', { name: 'Add comment' })).toBeNull();
+			expect(screen.queryAllByRole('button', { name: /^Insert / })).toEqual([]);
 			expect(await disabledCardItems(filtered.blocks[0].id)).toEqual(['Insert resource above', 'Insert resource below', 'Add comment above', 'Move up', 'Move down', 'Remove resource']);
 		});
 
@@ -220,39 +254,78 @@ describe('BlockList', () => {
 
 			await chooseCardItem(blocks[1].id, 'Insert resource above');
 
-			expect(screen.getByRole('article', { name: 'New resource' }).closest('[data-block-id]')?.getAttribute('data-block-id')).toBe(blocks[0].id);
+			expect(screen.getByRole('article', { name: 'New resource' }).closest('[data-block-id]')?.getAttribute('data-index')).toBe('0');
 
 			await act(async () => fireEvent.keyDown(within(screen.getByRole('article', { name: 'New resource' })).getByLabelText('New value'), { key: 'Escape' }));
 			await chooseCardItem(blocks[1].id, 'Insert resource below');
 
-			expect(screen.getByRole('article', { name: 'New resource' }).closest('[data-block-id]')?.getAttribute('data-block-id')).toBe(blocks[2].id);
+			expect(screen.getByRole('article', { name: 'New resource' }).closest('[data-block-id]')?.getAttribute('data-index')).toBe('2');
 		});
 
-		it('writes a resource added above a card once its type is chosen, under a new IRI in the namespace of its resources', async () => {
-			const { host, blocks } = await renderEditable();
+		it('writes a resource added above a card once its type is chosen, under a new IRI in the namespace of its resources, and keeps its card as the document shows it', async () => {
+			const { host, blocks, rerender } = await renderEditable();
 
 			await chooseCardItem(blocks[2].id, 'Insert resource above');
 
 			const card = screen.getByRole('article', { name: 'New resource' });
 			const input = within(card).getByLabelText('New value');
 
-			expect(card.querySelector('.resource-card-iri-text')?.textContent).toBe('ex:NewResource');
+			expect(card.querySelector('.resource-card-iri-text')?.textContent).toBe(`${EXAMPLE_NAMESPACE}NewResource`);
 			expect(host.submitted).toEqual([]);
 
 			typeInto(input, 'ex:Plant');
-			await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
+			await pressKeys(input, 'Enter');
 
 			expect(host.submitted[0].operations).toEqual([{ op: 'addResource', subject: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}NewResource`), types: [RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}Plant`)], before: RESOURCES[1].subject }]);
 
 			await act(async () => host.settle({ ok: true, version: 2 }));
 
+			// The card stays until the document shows the resource, then it is the card of the resource, never drawn anew.
+			expect(screen.getByRole('article', { name: 'New resource' })).toBe(card);
+
+			await rerender([RESOURCES[0], createResourceListItem('NewResource'), RESOURCES[1]]);
+
 			expect(screen.queryByRole('article', { name: 'New resource' })).toBeNull();
+			expect(document.querySelector(`[data-resource-id="${CSS.escape(`${EXAMPLE_NAMESPACE}NewResource`)}"]`)).toBe(card);
+			expect(card.className).toBe('resource-card is-expanded');
+		});
+
+		it('adds a resource of a kind from an insertion point, with its type in the type field, below the comments over the resource after it', async () => {
+			const { host } = await renderEditable();
+
+			await insertAt('between comment and Thing0', 'Class');
+
+			const input = within(screen.getByRole('article', { name: 'New resource' })).getByLabelText('New value');
+
+			expect((input as HTMLInputElement).value).toBe('<http://www.w3.org/2002/07/owl#Class>');
+
+			await pressKeys(input, 'Enter');
+
+			expect(host.submitted[0].operations).toEqual([{ op: 'addResource', subject: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}NewResource`), types: [RdfDataFactory.namedNode('http://www.w3.org/2002/07/owl#Class')], before: RESOURCES[0].subject, run: 1 }]);
+		});
+
+		it('adds a resource or a comment from the insertion point before the comments over a resource above them', async () => {
+			const { host } = await renderEditable();
+
+			await insertAt('before comment', 'Comment');
+			await writeNewComment('Before all');
+			await act(async () => host.settle({ ok: true, version: 1 }));
+			await insertAt('before comment', 'Individual');
+
+			const input = within(screen.getByRole('article', { name: 'New resource' })).getByLabelText('New value');
+
+			await pressKeys(input, 'Enter');
+
+			expect(host.submitted.map(edit => edit.operations[0])).toEqual([
+				{ op: 'addComment', before: { subject: RESOURCES[0].subject, run: 0 }, lines: ['Before all'] },
+				{ op: 'addResource', subject: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}NewResource`), types: [RdfDataFactory.namedNode('http://www.w3.org/2002/07/owl#NamedIndividual')], before: RESOURCES[0].subject, run: 0 }
+			]);
 		});
 
 		it('gives up a resource added without a type when it is left', async () => {
-			const { host } = await renderEditable();
+			const { host, blocks } = await renderEditable();
 
-			await pressEnd('Add resource');
+			await chooseCardItem(blocks[2].id, 'Insert resource below');
 			await act(async () => fireEvent.blur(within(screen.getByRole('article', { name: 'New resource' })).getByLabelText('New value')));
 
 			expect(screen.queryByRole('article', { name: 'New resource' })).toBeNull();
@@ -273,7 +346,7 @@ describe('BlockList', () => {
 			expect(document.activeElement).toBe(chevronOf(blocks[1].id));
 		});
 
-		it('walks Ctrl+↑ and Ctrl+↓ from the fields of a card to its chevron and on to the cards around it, where Ctrl+← collapses a card and Ctrl+→ expands it, then goes on to its type', async () => {
+		it('walks Ctrl+↑ and Ctrl+↓ from the fields of a card to its chevron and on over the insertion point to the cards around it, where Ctrl+← collapses a card and Ctrl+→ expands it, then goes on to its type', async () => {
 			const resources = RESOURCES.slice(0, 2);
 			const blocks = buildFormBlocks(resources, [], false);
 			const cardBodies = resources.map(resource => withAnchors({ ...createTestCardBody([createProperty('rdfs:label', [createLiteralView(resource.label)])]), subject: resource.subject }));
@@ -281,6 +354,7 @@ describe('BlockList', () => {
 			const cardOf = (id: string) => document.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(id)}"] .resource-card`)!;
 			const chevronOf = (id: string) => cardOf(id).querySelector<HTMLElement>('.resource-card-chevron')!;
 			const addPropertyOf = (id: string) => cardOf(id).querySelector<HTMLElement>('.resource-card-body > .statement-list > .add-property-row .input-field');
+			const gap = () => screen.getByRole('button', { name: 'Insert between Thing0 and Thing1. Enter for the menu' });
 
 			/**
 			 * The list of the cards, the first card expanded, the cards collapsing and expanding by their chevrons.
@@ -302,15 +376,12 @@ describe('BlockList', () => {
 
 			await vi.waitFor(() => expect(addPropertyOf(first)).not.toBeNull());
 
-			// Down from the last field of the first card to the chevron of the next, and back up.
+			// Down from the last field of the first card over the insertion point to the chevron of the next, and back up.
 			await act(async () => addPropertyOf(first)!.focus());
-			await runCommand('focusNextRow');
-
-			expect(document.activeElement).toBe(chevronOf(second));
-
-			await runCommand('focusPreviousRow');
-
-			expect(document.activeElement).toBe(addPropertyOf(first));
+			await walk('focusNextRow', gap);
+			await walk('focusNextRow', () => chevronOf(second));
+			await walk('focusPreviousRow', gap);
+			await walk('focusPreviousRow', () => addPropertyOf(first)!);
 
 			// Collapsed at its chevron, the card is passed over to the chevron of the next and back.
 			await act(async () => chevronOf(first).focus());
@@ -319,13 +390,10 @@ describe('BlockList', () => {
 			expect(cardOf(first).classList.contains('is-expanded')).toBe(false);
 			expect(document.activeElement).toBe(chevronOf(first));
 
-			await runCommand('focusNextRow');
-
-			expect(document.activeElement).toBe(chevronOf(second));
-
-			await runCommand('focusPreviousRow');
-
-			expect(document.activeElement).toBe(chevronOf(first));
+			await walk('focusNextRow', gap);
+			await walk('focusNextRow', () => chevronOf(second));
+			await walk('focusPreviousRow', gap);
+			await walk('focusPreviousRow', () => chevronOf(first));
 
 			// Expanded again, the chevron keeps the focus; the next Ctrl+→ goes on to the type of the card, then up to the chevron and down again.
 			await runCommand('focusNextCell');
@@ -352,6 +420,43 @@ describe('BlockList', () => {
 
 			expect(document.activeElement).toBe(chevronOf(first));
 			expect(cardOf(first).classList.contains('is-expanded')).toBe(true);
+		});
+
+		it('walks Ctrl+↑ and Ctrl+↓ over a comment between the cards and the insertion points around it to the end of the document, a comment being edited keeping the keys', async () => {
+			const resources = RESOURCES.slice(0, 2);
+			const blocks = buildFormBlocks(resources, [], false);
+			const chevronOf = (index: number) => document.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(termToString(resources[index].subject))}"] .resource-card-chevron`)!;
+			const gap = (place: string) => () => screen.getByRole('button', { name: `Insert ${place}. Enter for the menu` });
+			const comment = () => screen.getByRole('group', { name: 'Comment' });
+
+			await act(async () => {
+				renderWebview(
+					<FormEditorContext.Provider value={{ readOnly: false, editing: new EditingController(createEditingHostStub()), namespaces: [], resources, languageTags: {} }}>
+						<BlockList blocks={blocks} dataService={createResourceDataServiceStub([])} scrollElement={createScrollElement(2000)} cardStates={ResourceCardStates.fromOpenCards([])} onToggle={() => undefined} />
+					</FormEditorContext.Provider>
+				);
+			});
+
+			await act(async () => chevronOf(0).focus());
+			await walk('focusPreviousRow', gap('between comment and Thing0'));
+			await walk('focusPreviousRow', comment);
+			await walk('focusPreviousRow', gap('before comment'));
+			await walk('focusPreviousRow', gap('before comment'));
+			await walk('focusNextRow', comment);
+
+			// Enter opens the comment, whose text keeps Ctrl+↓ while it is edited.
+			await act(async () => fireEvent.keyDown(comment(), { key: 'Enter' }));
+
+			const text = screen.getByLabelText(getCommentEditingLabel('Comment'));
+
+			await walk('focusNextRow', () => text);
+			await act(async () => fireEvent.keyDown(text, { key: 'Escape' }));
+			await walk('focusNextRow', gap('between comment and Thing0'));
+			await walk('focusNextRow', () => chevronOf(0));
+			await walk('focusNextRow', gap('between Thing0 and Thing1'));
+			await walk('focusNextRow', () => chevronOf(1));
+			await walk('focusNextRow', gap('after Thing1'));
+			await walk('focusNextRow', gap('after Thing1'));
 		});
 
 		it('moves a resource down from the menu of its card, and a comment of its own up from its menu', async () => {

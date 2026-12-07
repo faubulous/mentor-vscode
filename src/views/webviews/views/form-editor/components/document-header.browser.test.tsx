@@ -98,24 +98,31 @@ function renderHeader(options: HeaderOptions = {}) {
 	const dataService = createResourceDataServiceStub([bodyWith(description)]);
 	const onToggleAllCards = vi.fn();
 	const onHideInferred = vi.fn();
+	const namespaces = [{ prefix: 'owl', iri: OWL_NAMESPACE }];
+	let describe: (resource: ResourceCardHeaderData) => void = () => undefined;
 
 	/**
-	 * The header and a card, the header holding whether it is expanded.
+	 * The header and a card, the header holding whether it is expanded, and the document which
+	 * resource describes it.
 	 */
 	function Harness(): React.JSX.Element {
 		const [expanded, setExpanded] = useState(false);
-		const draft = useDocumentHeaderDraft(documentResource?.subject as NamedNode | undefined, () => setExpanded(true));
+		const [described, setDescribed] = useState(documentResource);
+		const resources = described ? [{ ...described, propertyCount: 1 }, ACCOUNT] : [ACCOUNT];
+		const draft = useDocumentHeaderDraft({ documentResource: described?.subject as NamedNode | undefined, resources, namespaces, editing, onOpen: () => setExpanded(true) });
+
+		describe = setDescribed;
 
 		return (
 			<div className="form-editor" style={{ width: 1000, height: 'auto', overflow: 'visible' }}>
-				<FormEditorContext.Provider value={{ readOnly, editing: readOnly ? undefined : editing, namespaces: [{ prefix: 'owl', iri: OWL_NAMESPACE }], languageTags: languages?.languageTags ?? {}, resources: [ACCOUNT], onRenameResource: vi.fn(), labelPredicates: [RdfDataFactory.namedNode(RDFS_LABEL)], descriptionPredicates: [RdfDataFactory.namedNode(`${DC}description`)] }}>
+				<FormEditorContext.Provider value={{ readOnly, editing: readOnly ? undefined : editing, namespaces, languageTags: languages?.languageTags ?? {}, resources: [ACCOUNT], onRenameResource: vi.fn(), labelPredicates: [RdfDataFactory.namedNode(RDFS_LABEL)], descriptionPredicates: [RdfDataFactory.namedNode(`${DC}description`)] }}>
 					<div className="form-editor-scroll" style={{ overflow: 'visible' }}>
 						<div className="form-editor-content">
 							<DocumentHeader
 								fileName="gist.ttl"
-								documentResource={documentResource}
+								documentResource={described}
 								dataService={dataService}
-								expanded={expanded}
+								expanded={draft.opening || expanded}
 								onToggle={() => setExpanded(!expanded)}
 								draft={draft}
 								tools={{ languages, allCardsExpanded: false, onToggleAllCards }}
@@ -133,7 +140,15 @@ function renderHeader(options: HeaderOptions = {}) {
 
 	render(<Harness />);
 
-	return { host, onToggleAllCards, onHideInferred };
+	/**
+	 * Show the document as a resource describes it from now on.
+	 * @param resource The resource.
+	 */
+	const describeDocument = async (resource: ResourceCardHeaderData): Promise<void> => {
+		await act(async () => describe(resource));
+	};
+
+	return { host, onToggleAllCards, onHideInferred, describeDocument };
 }
 
 /**
@@ -387,8 +402,8 @@ describe('DocumentHeader, in a real browser', () => {
 		expect(onHideInferred).toHaveBeenCalledOnce();
 	});
 
-	it('expands a document no resource describes into a new resource, written at its start once its type is chosen', async () => {
-		const { host } = renderHeader({ documentResource: null });
+	it('expands a document no resource describes into the card of a new resource, written at its start once its type is chosen, which stays the card of the header', async () => {
+		const { host, describeDocument } = renderHeader({ documentResource: null });
 
 		await userEvent.click(within(header()).getByRole('button', { name: 'Expand gist.ttl' }));
 
@@ -403,10 +418,13 @@ describe('DocumentHeader, in a real browser', () => {
 
 		expect(host.submitted[0].operations).toEqual([{ op: 'addResource', subject: RdfDataFactory.namedNode('http://example.org'), types: [RdfDataFactory.namedNode(`${OWL_NAMESPACE}Ontology`)], before: ACCOUNT.subject }]);
 
-		await act(async () => host.settle({ ok: true, version: 2 }));
+		const card = header().querySelector('article');
 
-		expect(within(header()).getByRole('button', { name: 'Expand gist.ttl' })).toBeTruthy();
-		expect(within(header()).queryByLabelText('New value')).toBeNull();
+		await act(async () => host.settle({ ok: true, version: 2 }));
+		await describeDocument({ ...HEADER, subject: RdfDataFactory.namedNode('http://example.org') });
+
+		expect(header().querySelector('article')).toBe(card);
+		expect(card?.className).toBe('resource-card is-document-header is-expanded');
 	});
 
 	it('gives up the new resource on Escape, writing nothing', async () => {

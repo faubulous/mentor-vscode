@@ -1,8 +1,10 @@
+import { NamedNode } from '@rdfjs/types';
 import { termToString } from 'rdf-string';
 import { EditOperation } from '@src/services/editing/edit-operation';
 import { IEditingHostService } from '../services/editing-host-service.interface';
 import { EditWriter } from './edit-writer';
 import { IEditingController } from './editing-controller.interface';
+import { describeResourceDraft, ResourceDraft } from './resource-draft';
 
 /**
  * Implements the {@link IEditingController} over an editing host service. It is the one place
@@ -26,6 +28,8 @@ export class EditingController implements IEditingController {
 	private _latestVersion = Number.NEGATIVE_INFINITY;
 
 	private _flushing = false;
+
+	private readonly _drafts = new Map<string, ResourceDraft>();
 
 	/**
 	 * Create the controller.
@@ -59,6 +63,22 @@ export class EditingController implements IEditingController {
 
 		this._busy.add(writer);
 		this.flush();
+	}
+
+	addResourceDraft(draft: ResourceDraft): () => void {
+		const key = termToString(draft.subject);
+
+		this._drafts.set(key, draft);
+
+		return () => {
+			if (this._drafts.get(key) === draft) {
+				this._drafts.delete(key);
+			}
+		};
+	}
+
+	isResourceDraft(subject: NamedNode): boolean {
+		return this._drafts.has(termToString(subject));
 	}
 
 	flush(): void {
@@ -136,9 +156,21 @@ export class EditingController implements IEditingController {
 	 * @param operations The operations of the edit.
 	 */
 	private _send(writer: EditWriter, operations: EditOperation[]): void {
+		const draft = this._drafts.get(termToString(writer.subject));
+		const described = draft ? describeResourceDraft(operations, draft) : undefined;
+
 		this._sending = writer;
 
-		void this._hostService.applyEdit(operations, writer.version).outcome.then(outcome => {
+		// The draft is being described: it is no draft any more, unless the host refuses it.
+		if (draft && described) {
+			this._drafts.delete(termToString(draft.subject));
+		}
+
+		void this._hostService.applyEdit(described ?? operations, writer.version).outcome.then(outcome => {
+			if (draft && described && !outcome.ok) {
+				this._drafts.set(termToString(draft.subject), draft);
+			}
+
 			this._latestVersion = Math.max(this._latestVersion, outcome.version);
 			this._sending = undefined;
 			writer.settle(outcome);

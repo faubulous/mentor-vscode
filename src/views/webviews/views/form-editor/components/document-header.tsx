@@ -1,8 +1,10 @@
-import { Ref } from 'react';
+import { Ref, useMemo } from 'react';
 import { BlankNode, NamedNode } from '@rdfjs/types';
 import { ResourceCardHeaderData } from '../form-editor-model';
 import { DocumentHeaderDraft } from '../hooks/use-document-header-draft';
 import { IResourceDataService } from '../services/resource-data-service.interface';
+import { ResourceCardDraft } from '../state/resource-card-draft-context';
+import { getDraftCardHeader } from '../state/resource-draft';
 import { DocumentFileHeader } from './document-file-header';
 import { DocumentHeaderCard } from './document-header-card';
 import { DocumentHeaderToolsProps } from './document-header-tools';
@@ -61,16 +63,23 @@ export interface DocumentHeaderProps {
 /**
  * The head of the form, on the page above the cards: the card of the resource describing the
  * document, such as its ontology, or where no resource describes it, the header of its file, whose
- * chevron starts a new resource describing it.
+ * chevron starts a new resource describing it. That resource is shown by the card of the header,
+ * expanded, with the focus in its type row, from the start: it stays the card once the document
+ * describes the resource.
  * @param props The document, the resource describing it and the tools of the form.
  * @returns The header.
  */
 export function DocumentHeader({ fileName, documentResource, dataService, expanded, onToggle, draft, tools, formMenuItems, titleRef }: DocumentHeaderProps): React.JSX.Element {
+	const { subject, close, toggle } = draft;
+	const draftHeader = useMemo(() => subject && getDraftCardHeader(subject, fileName), [subject, fileName]);
+	const cardDraft = useMemo<ResourceCardDraft>(() => ({ onGiveUp: close }), [close]);
+	const cardHeader = documentResource ?? draftHeader;
+
 	return (
 		<header className="document-header">
-			{documentResource
-				? <DocumentHeaderCard cardHeader={documentResource} dataService={dataService} expanded={expanded} onToggle={onToggle} tools={tools} formMenuItems={formMenuItems} titleRef={titleRef} />
-				: <DocumentFileHeader fileName={fileName} dataService={dataService} draft={draft} tools={tools} formMenuItems={formMenuItems} titleRef={titleRef} />}
+			{cardHeader
+				? <DocumentHeaderCard cardHeader={cardHeader} dataService={dataService} expanded={expanded || !documentResource} onToggle={documentResource ? onToggle : toggle} tools={tools} formMenuItems={formMenuItems} titleRef={titleRef} draft={documentResource ? undefined : cardDraft} />
+				: <DocumentFileHeader fileName={fileName} draft={draft} tools={tools} formMenuItems={formMenuItems} titleRef={titleRef} />}
 		</header>
 	);
 }

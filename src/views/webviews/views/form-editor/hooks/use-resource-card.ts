@@ -11,6 +11,8 @@ import { PinnedProperties } from '../state/pinned-properties-context';
 import { useFormEditorCommand } from './use-form-editor-command';
 import { MenuControl, useMenu } from './use-menu';
 import { useResourceCardBody } from './use-resource-card-body';
+import { useResourceCardDraftState } from './use-resource-card-draft';
+import { ResourceCardDraft } from '../state/resource-card-draft-context';
 
 /**
  * The chevron of a card of the list.
@@ -58,6 +60,16 @@ export interface ResourceCardControl {
 	 * Whether the definition tree revealed the resource, which marks the card.
 	 */
 	revealed: boolean;
+
+	/**
+	 * The draft the card shows, while the document does not describe its resource yet.
+	 */
+	draft?: ResourceCardDraft;
+
+	/**
+	 * The handlers the element of the card takes: those that give up a draft.
+	 */
+	cardEvents: Pick<ReturnType<typeof useResourceCardDraftState>, 'onBlur' | 'onKeyDown'>;
 
 	/**
 	 * Expands the card or collapses it again.
@@ -130,7 +142,7 @@ export function useResourceCard(props: ResourceCardProps, { keepsStatements = fa
 
 	const { cardHeader, dataService, expanded, writing = false, onToggle, placeActions, focusPlace, onFocusTaken } = props;
 	const { revealedResource, readOnly, editing, onSetPin, onRemoveResource } = useFormEditorContext();
-	const { cardBody, stale } = useResourceCardBody(dataService, cardHeader.subject);
+	const { cardBody, stale, draft, onBlur, onKeyDown } = useResourceCardDraftState(cardHeader.subject, useResourceCardBody(dataService, cardHeader.subject), props.draft);
 	const revealed = revealedResource?.equals(cardHeader.subject) === true;
 	const toggle = useCallback((): void => onToggle(cardHeader.subject), [onToggle, cardHeader.subject]);
 	const showsStatements = expanded || writing;
@@ -151,10 +163,19 @@ export function useResourceCard(props: ResourceCardProps, { keepsStatements = fa
 	// A card showing its statements, or the pinned ones while collapsed, holds them current,
 	// wherever the list is scrolled to.
 	useEffect(() => {
-		if ((showsStatements || showsPins || keepsStatements) && (!cardBody || stale)) {
+		if (!draft && (showsStatements || showsPins || keepsStatements) && (!cardBody || stale)) {
 			dataService.request([cardHeader.subject]);
 		}
-	}, [showsStatements, showsPins, keepsStatements, cardBody, stale, dataService, cardHeader.subject]);
+	}, [draft, showsStatements, showsPins, keepsStatements, cardBody, stale, dataService, cardHeader.subject]);
+
+	// A draft takes the focus into its type field as it appears.
+	useEffect(() => {
+		if (draft) {
+			setFocusRequest('body');
+		}
+		// Only as the card appears.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, []);
 
 	// A pinned field opens the card at the row of its property, once the rows are there.
 	useEffect(() => {
@@ -196,7 +217,7 @@ export function useResourceCard(props: ResourceCardProps, { keepsStatements = fa
 		}
 	}, [focusRequest, expanded, cardBody, onFocusTaken]);
 
-	const addProperty = writable
+	const addProperty = writable && !draft
 		? (): void => {
 			if (!expanded) {
 				onToggle(cardHeader.subject);
@@ -206,7 +227,7 @@ export function useResourceCard(props: ResourceCardProps, { keepsStatements = fa
 		}
 		: undefined;
 
-	const removeResource = !readOnly && onRemoveResource ? (): void => onRemoveResource(cardHeader.subject) : undefined;
+	const removeResource = draft ? draft.onGiveUp : !readOnly && onRemoveResource ? (): void => onRemoveResource(cardHeader.subject) : undefined;
 
 	useFormEditorCommand(cardRef, (command: FormEditorCommand, target: Element): boolean => {
 		if (command === 'collapseCard' || command === 'expandCard') {
@@ -228,7 +249,7 @@ export function useResourceCard(props: ResourceCardProps, { keepsStatements = fa
 			return false;
 		}
 
-		return _runCardCommand(command, { menu, addProperty, removeResource, placeActions });
+		return _runCardCommand(command, { menu, addProperty, removeResource, placeActions: draft ? undefined : placeActions });
 	});
 
 	// An expanded card only goes to the row.
@@ -240,7 +261,7 @@ export function useResourceCard(props: ResourceCardProps, { keepsStatements = fa
 		}
 	}, [onToggle, cardHeader.subject, expanded]);
 
-	return { cardRef, cardBody, stale, revealed, toggle, showsStatements, showsPins, pins, nestedCollapse, toggleNested, menu, addProperty, openAt };
+	return { cardRef, cardBody, stale, revealed, draft, cardEvents: { onBlur, onKeyDown }, toggle, showsStatements, showsPins, pins, nestedCollapse, toggleNested, menu, addProperty, openAt };
 }
 
 /**

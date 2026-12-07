@@ -12,6 +12,7 @@ import { PinnedPropertiesList } from './pinned-properties-list';
 import { ResourceCardBody } from './resource-card-body';
 import { ResourceCardTitleBar } from './resource-card-title-bar';
 import { ResourceIri } from './resource-iri';
+import { ResourceCardDraft } from '../state/resource-card-draft-context';
 
 /**
  * The properties the header shows by its title, which its pinned fields leave out.
@@ -56,6 +57,12 @@ export interface DocumentHeaderCardProps {
 	 * The element of the title, which the context bar appears for once it has scrolled away.
 	 */
 	titleRef?: Ref<HTMLDivElement>;
+
+	/**
+	 * The draft the header shows, where no resource describes the document yet: the type row of a
+	 * new resource with the focus, the header staying the card of the resource once it is described.
+	 */
+	draft?: ResourceCardDraft;
 }
 
 /**
@@ -70,13 +77,13 @@ export interface DocumentHeaderCardProps {
  */
 export function DocumentHeaderCard(props: DocumentHeaderCardProps): React.JSX.Element {
 	const { cardHeader, dataService, expanded, tools, formMenuItems, titleRef } = props;
-	const { cardRef, cardBody, stale, revealed, toggle, showsStatements, showsPins, pins, nestedCollapse, toggleNested, menu, addProperty, openAt } = useResourceCard(props, { keepsStatements: true });
+	const { cardRef, cardBody, stale, revealed, draft, cardEvents, toggle, showsStatements, showsPins, pins, nestedCollapse, toggleNested, menu, addProperty, openAt } = useResourceCard(props, { keepsStatements: true });
 	const iri = cardHeader.subject.termType === 'NamedNode' ? cardHeader.subject.value : undefined;
 	// The field of the IRI is as wide as the IRI, which the mono font measures in characters.
 	const iriStyle = { '--iri-length': termToString(cardHeader.subject).length } as CSSProperties;
 
 	return (
-		<article ref={cardRef} onContextMenu={menu.openOnContextMenu} className={`resource-card is-document-header${expanded ? ' is-expanded' : ''}${revealed ? ' is-revealed' : ''}`} data-resource-id={termToString(cardHeader.subject)}>
+		<article ref={cardRef} aria-label={draft ? 'New resource' : undefined} onContextMenu={menu.openOnContextMenu} {...cardEvents} className={`resource-card is-document-header${expanded ? ' is-expanded' : ''}${revealed ? ' is-revealed' : ''}${draft ? ' is-draft' : ''}`} data-resource-id={termToString(cardHeader.subject)}>
 			<ResourceCardTitleBar
 				cardHeader={cardHeader}
 				expanded={expanded}
@@ -91,7 +98,7 @@ export function DocumentHeaderCard(props: DocumentHeaderCardProps): React.JSX.El
 				inBlockList={false}
 				trailingMenuGroups={[formMenuItems]}
 			/>
-			<DocumentHeaderTitle cardHeader={cardHeader} cardBody={cardBody} onOpen={openAt} titleRef={titleRef} />
+			<DocumentHeaderTitle cardHeader={cardHeader} cardBody={draft ? undefined : cardBody} onOpen={openAt} titleRef={titleRef} />
 			{showsPins && cardBody && <PinnedPropertiesList cardBody={cardBody} pins={pins.pins} excluded={SHOWN_BY_TITLE} layout="page" onOpen={openAt} />}
 			<div className="document-header-iri" style={iriStyle}>
 				<ResourceIri cardHeader={cardHeader} />
@@ -101,7 +108,7 @@ export function DocumentHeaderCard(props: DocumentHeaderCardProps): React.JSX.El
 					</button>
 				)}
 			</div>
-			{showsStatements && <ResourceCardBody subject={cardHeader.subject} cardBody={cardBody} stale={stale} dataService={dataService} expanded={expanded} pins={pins} nestedCollapse={nestedCollapse} titlesLabel={false} />}
+			{showsStatements && <ResourceCardBody subject={cardHeader.subject} cardBody={cardBody} stale={stale} dataService={dataService} expanded={expanded} pins={pins} nestedCollapse={nestedCollapse} titlesLabel={false} draft={draft} />}
 		</article>
 	);
 }
