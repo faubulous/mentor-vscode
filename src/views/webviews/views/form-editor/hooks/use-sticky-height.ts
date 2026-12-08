@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 
 /**
- * The bars that stay at the top of the scroll container while the form scrolls, one below the
- * other: the context bar, once the title of the document has scrolled away, and the toolbar.
+ * The bars that stay at the top of the scroll container while the form scrolls: the context bar,
+ * once the title of the document has scrolled away.
  */
-const STICKY_SELECTORS = ['.context-bar', '.form-toolbar'];
+const STICKY_SELECTORS = ['.context-bar'];
 
 /**
  * Measure how much of the top of the scroll container the sticky bars cover while the form is

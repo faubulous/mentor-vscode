@@ -86,6 +86,17 @@ export class ResourceCardStates {
 
 
 	/**
+	 * Open every card of a list, or collapse every one, as Expand all and Collapse all in the
+	 * header of the form do.
+	 * @param keys The keys of the cards.
+	 * @param open Whether the cards are opened, rather than collapsed.
+	 * @returns The next states.
+	 */
+	withAll(keys: readonly string[], open: boolean): ResourceCardStates {
+		return keys.reduce<ResourceCardStates>((states, key) => states._with(key, open ? OPEN_CARD : COLLAPSED_CARD), this);
+	}
+
+	/**
 	 * Carry the state of a card over to the key its resource has after a rename.
 	 * @param key The key of the card before the rename.
 	 * @param renamedKey The key of the card after the rename.

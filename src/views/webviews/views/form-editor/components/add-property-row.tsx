@@ -69,6 +69,7 @@ export function AddPropertyRow({ onAddProperty, onTypeComment }: AddPropertyRowP
 				</span>
 				<span className="statement-values" />
 			</div>
+			<span className="row-gutter is-end" />
 		</div>
 	);
 }

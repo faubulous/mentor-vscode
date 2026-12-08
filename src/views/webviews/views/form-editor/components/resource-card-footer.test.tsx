@@ -82,14 +82,14 @@ describe('ResourceCardFooter', () => {
 		const { field } = renderFooter(TREE, { readOnly: true });
 
 		expect(field).toBeNull();
-		expect(screen.getByText(TREE.subject.value).classList.contains('resource-card-iri-text')).toBe(true);
+		expect(screen.getByText(TREE.subject.value).closest('.resource-card-iri-text')).not.toBeNull();
 		expect(screen.queryByRole('button', { name: TREE.subject.value })).toBeNull();
 	});
 
 	it('shows the identifier of a blank node, which has no IRI to rename', () => {
 		renderFooter({ ...TREE, subject: RdfDataFactory.blankNode('b1'), prefixedName: undefined, localPart: undefined });
 
-		expect(screen.getByText('_:b1').classList.contains('resource-card-iri-text')).toBe(true);
+		expect(screen.getByText('_:b1').closest('.resource-card-iri-text')).not.toBeNull();
 		expect(screen.queryByRole('button', { name: '_:b1' })).toBeNull();
 	});
 });

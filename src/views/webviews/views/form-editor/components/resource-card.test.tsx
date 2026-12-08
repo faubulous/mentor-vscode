@@ -112,7 +112,7 @@ describe('ResourceCard', () => {
 
 	it('opens its ⋯ menu on a right-click on the card, and leaves a right-click in a row to the menu of the row', async () => {
 		const { container } = renderCard({ readOnly: false, onSetPin: vi.fn(), pinScopes: ['user'] }, true, { ...TREE, pins: [] });
-		const row = Array.from(container.querySelectorAll<HTMLElement>('.statement-line')).find(line => line.querySelector('.row-menu'))!;
+		const row = Array.from(container.querySelectorAll<HTMLElement>('.statement-line')).find(line => line.querySelector('.row-handle'))!;
 
 		await act(async () => fireEvent.contextMenu(row));
 

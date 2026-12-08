@@ -1,0 +1,43 @@
+import { LanguagePicker, LanguagePickerProps } from './language-picker';
+
+/**
+ * Properties of the {@link DocumentHeaderTools} component.
+ */
+export interface DocumentHeaderToolsProps {
+	/**
+	 * The language picker, where the document writes language tags.
+	 */
+	languages?: LanguagePickerProps;
+
+	/**
+	 * Whether every card of the list is expanded, which Collapse all then collapses.
+	 */
+	allCardsExpanded: boolean;
+
+	/**
+	 * Expands every card of the list, or collapses every one; absent where the list has no card.
+	 */
+	onToggleAllCards?: () => void;
+}
+
+/**
+ * The tools of the title bar of the header of the form, before its menu: the language the form is
+ * read in, and the button that expands every card of the list below, or collapses every one once
+ * they are all expanded.
+ * @param props The languages and the state of the cards.
+ * @returns The tools.
+ */
+export function DocumentHeaderTools({ languages, allCardsExpanded, onToggleAllCards }: DocumentHeaderToolsProps): React.JSX.Element {
+	const label = allCardsExpanded ? 'Collapse all cards' : 'Expand all cards';
+
+	return (
+		<span className="document-header-tools">
+			{languages && <LanguagePicker {...languages} />}
+			{onToggleAllCards && (
+				<button type="button" className="icon-button" aria-label={label} title={label} onClick={onToggleAllCards}>
+					<vscode-icon name={allCardsExpanded ? 'collapse-all' : 'expand-all'} size={16}></vscode-icon>
+				</button>
+			)}
+		</span>
+	);
+}

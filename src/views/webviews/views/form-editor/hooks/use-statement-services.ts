@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { ResourceCardBodyData, TermData } from '../form-editor-model';
 import { TermViewResolver } from '../services/statement/term-view-resolver';
 import { TypedTermReader } from '../services/statement/typed-term-reader';
+import { IValueClipboardService } from '../services/value-clipboard-service.interface';
 import { useFormEditorContext } from '../state/form-editor-context';
 
 /**
@@ -23,6 +24,12 @@ export interface StatementServices {
 	 * spells them.
 	 */
 	languages: readonly string[];
+
+	/**
+	 * Puts values on the clipboard and reads pasted text as values; absent where values are not
+	 * copied and pasted as Turtle.
+	 */
+	clipboard?: IValueClipboardService;
 }
 
 /**
@@ -34,7 +41,7 @@ export interface StatementServices {
  * @returns The services, or `undefined` when the rows are not edited.
  */
 export function useStatementServices(cardBody: ResourceCardBodyData, enabled: boolean): StatementServices | undefined {
-	const { namespaces, resources, languageTags } = useFormEditorContext();
+	const { namespaces, resources, languageTags, clipboard } = useFormEditorContext();
 
 	return useMemo(() => {
 		if (!enabled) {
@@ -46,9 +53,10 @@ export function useStatementServices(cardBody: ResourceCardBodyData, enabled: bo
 		return {
 			reader: new TypedTermReader(prefixes),
 			resolver: new TermViewResolver(prefixes, resources ?? [], _viewsOf(cardBody)),
-			languages: _languagesOf(cardBody).map(language => languageTags[language] ?? language)
+			languages: _languagesOf(cardBody).map(language => languageTags[language] ?? language),
+			clipboard
 		};
-	}, [enabled, namespaces, resources, languageTags, cardBody]);
+	}, [enabled, namespaces, resources, languageTags, clipboard, cardBody]);
 }
 
 /**

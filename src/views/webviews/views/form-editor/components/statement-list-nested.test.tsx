@@ -78,12 +78,12 @@ async function pick(item: string): Promise<void> {
 }
 
 /**
- * Choose an item of the ⋮ menu of a row.
+ * Choose an item of the menu of the handle of a row.
  * @param row The row.
  * @param item The name of the item.
  */
 async function pickRowItem(row: HTMLElement, item: string): Promise<void> {
-	await chooseMenuItem(row.querySelector<HTMLElement>('.row-menu > .icon-button')!, item);
+	await chooseMenuItem(row.querySelector<HTMLElement>('.row-handle')!, item);
 }
 
 /**
@@ -153,10 +153,10 @@ describe('StatementList, with a blank node', () => {
 		expect(host.submitted).toEqual([]);
 	});
 
-	it('removes a row of the blank node with Remove of the ⋮ menu of the row', async () => {
+	it('removes a row of the blank node with Remove of the menu of the row', async () => {
 		const { host } = await renderCard();
 
-		expect(within(nestedRowOf('rdfs:label')).getByRole('button', { name: 'More actions for rdfs:label' })).toBeTruthy();
+		expect(within(nestedRowOf('rdfs:label')).getByRole('button', { name: /^rdfs:label: actions/ })).toBeTruthy();
 
 		await pickRowItem(nestedRowOf('rdfs:label'), 'Remove property');
 
@@ -179,7 +179,7 @@ describe('StatementList, with a blank node', () => {
 		expect(host.submitted.map(record => record.operations)).toEqual([[{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.comment, values: [{ kind: 'existing', anchor: 120 }] }]]);
 	});
 
-	it('removes a row of the card itself with Remove of the ⋮ menu of the row', async () => {
+	it('removes a row of the card itself with Remove of the menu of the row', async () => {
 		const { host } = await renderCard();
 
 		await pickRowItem(cardRowOf('rdfs:label'), 'Remove property');

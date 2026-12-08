@@ -114,11 +114,11 @@ export interface LiteralFieldProps {
 
 /**
  * A literal being edited: a text area laid over a hidden copy of its text, which gives the area its
- * height and at rest puts the annotation of the literal after the last character, so the annotation
- * wraps with the text. The whole text shows, at rest as with the focus, so no text is cut without a
- * hint; with the focus the annotation stands at the bottom right of the field, on a line of its own
- * where the last line of the text leaves no room for it. A plain string shows no annotation at rest and `string` while it
- * has the focus and text, or the datatype its text looks like a value of, such as `date?`, which
+ * height and puts the annotation of the literal at the bottom right of the field, at the end of the
+ * last line of the text, or on a line of its own where that line leaves no room for it. The whole
+ * text shows, at rest as with the focus, so no text is cut without a hint, and the annotation stays
+ * where it is as the field takes the focus. A language tag shows at rest; a datatype shows only while the
+ * field has the focus or its text does not fit it. A plain string shows `string` while it has the focus and text, or the datatype its text looks like a value of, such as `date?`, which
  * Tab or a click accepts and nothing applies by itself; both ignore the pointer for a moment as
  * they appear, so a click meant for the text does not land on them. A text that does not fit the datatype shows the annotation and the reason
  * under the value in the colour of errors. The annotation opens the annotation picker, as Ctrl+.
@@ -136,8 +136,11 @@ export function LiteralField(props: LiteralFieldProps): React.JSX.Element {
 	const listId = useId();
 	const picker = useLiteralAnnotationPicker({ current, languages, resourceItemPosition: offersResource ? 'last' : undefined, onPick: onAnnotationPick, onDone: () => inputRef.current?.focus() });
 	const suggested = focused && !picker.open ? suggestion : undefined;
-	// A plain string shows string once it has text, so focusing an empty value shows the placeholder only.
-	const shownAnnotation = annotation ?? (focused && text !== '' ? PLAIN_ANNOTATION : undefined);
+	// A language tag shows at rest, a datatype only with the focus or a text that does not fit it; a
+	// plain string shows string once it has text, so focusing an empty value shows the placeholder only.
+	const shownAnnotation = focused
+		? annotation ?? (text !== '' ? PLAIN_ANNOTATION : undefined)
+		: current.language !== undefined || problem !== undefined ? annotation : undefined;
 
 	const handleBlur = (event: FocusEvent<HTMLSpanElement>): void => {
 		if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) {

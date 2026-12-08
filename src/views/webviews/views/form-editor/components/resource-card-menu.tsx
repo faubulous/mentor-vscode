@@ -68,6 +68,17 @@ export interface ResourceCardMenuState {
 	 * Remove the resource with all its statements from the document.
 	 */
 	onRemove?: () => void;
+
+	/**
+	 * Whether the card stands among the blocks of the list, which the menu then offers to move it
+	 * among and to add to around it; the header of the form stands apart and offers neither.
+	 */
+	inBlockList?: boolean;
+
+	/**
+	 * The groups of items the menu ends with, as the header of the form adds those of the form.
+	 */
+	trailingGroups?: readonly (readonly MenuItemData[])[];
 }
 
 /**
@@ -106,29 +117,35 @@ export function ResourceCardMenu({ state, control }: ResourceCardMenuProps): Rea
  * @param state The state of the card and what the menu offers.
  * @returns The groups of items.
  */
-function _groupsOf(state: ResourceCardMenuState): MenuItemData[][] {
+function _groupsOf(state: ResourceCardMenuState): (readonly MenuItemData[])[] {
 	const shortcuts = FormEditorCommandShortcuts;
-	const { onAddProperty, onInsertResource, onComment, onMoveUp, onMoveDown, onRemove } = state;
+	const { onAddProperty, onInsertResource, onComment, onMoveUp, onMoveDown, onRemove, inBlockList = true, trailingGroups = [] } = state;
+	const placeItems = (items: MenuItemData[]): MenuItemData[] => inBlockList ? items : [];
 
 	return [
 		[
 			{ label: 'Add property', shortcut: shortcuts.insertPropertyBelow.label, disabled: !onAddProperty, onSelect: () => onAddProperty?.() },
-			{ label: 'Insert resource above', disabled: !onInsertResource, onSelect: () => onInsertResource?.('above') },
-			{ label: 'Insert resource below', disabled: !onInsertResource, onSelect: () => onInsertResource?.('below') },
-			{ label: 'Add comment above', shortcut: shortcuts.insertCommentAbove.label, disabled: !onComment, onSelect: () => onComment?.() }
+			...placeItems([
+				{ label: 'Insert resource above', disabled: !onInsertResource, onSelect: () => onInsertResource?.('above') },
+				{ label: 'Insert resource below', disabled: !onInsertResource, onSelect: () => onInsertResource?.('below') },
+				{ label: 'Add comment above', shortcut: shortcuts.insertCommentAbove.label, disabled: !onComment, onSelect: () => onComment?.() }
+			])
 		],
 		[
 			state.expanded
 				? { label: 'Collapse', shortcut: shortcuts.collapseCard.label, onSelect: state.onToggle }
 				: { label: 'Expand', shortcut: shortcuts.expandCard.label, onSelect: state.onToggle },
-			{ label: 'Move up', shortcut: shortcuts.moveUp.label, disabled: !onMoveUp, onSelect: () => onMoveUp?.() },
-			{ label: 'Move down', shortcut: shortcuts.moveDown.label, disabled: !onMoveDown, onSelect: () => onMoveDown?.() }
+			...placeItems([
+				{ label: 'Move up', shortcut: shortcuts.moveUp.label, disabled: !onMoveUp, onSelect: () => onMoveUp?.() },
+				{ label: 'Move down', shortcut: shortcuts.moveDown.label, disabled: !onMoveDown, onSelect: () => onMoveDown?.() }
+			])
 		],
 		[
 			...(state.onReveal ? [{ label: 'Reveal in Editor', onSelect: state.onReveal }] : []),
 			...(state.onCopyIri ? [{ label: 'Copy IRI', shortcut: state.prefixedName, onSelect: state.onCopyIri }] : []),
 			...(state.onUnpinAll ? [{ label: 'Unpin All', onSelect: state.onUnpinAll }] : [])
 		],
-		[{ label: 'Remove resource', shortcut: shortcuts.remove.label, disabled: !onRemove, onSelect: () => onRemove?.() }]
+		[{ label: 'Remove resource', shortcut: shortcuts.remove.label, disabled: !onRemove, onSelect: () => onRemove?.() }],
+		...trailingGroups
 	];
 }

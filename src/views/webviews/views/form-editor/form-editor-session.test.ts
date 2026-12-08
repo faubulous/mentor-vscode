@@ -540,48 +540,29 @@ describe('FormEditorSession', () => {
 		expect(postedOf(posted, 'ResourceResponse')[0].revision).toBe(second.revision);
 	});
 
-	it('reads the document in the language picked, built once', async () => {
+	it('reads the document in the language chosen in the menu, as the language selection does, built once', async () => {
 		const loading = registerLoadingServices();
 		const { posted, receive, context } = await createSession('ex:A ex:p "x"@en, "y"@de .\n', undefined, loading.services);
 
-		const executeCommand = vi.spyOn(vscode.commands, 'executeCommand').mockImplementationOnce(async () => {
-			context.activeLanguageTag = 'de';
-
-			return { kind: 'language', language: 'de' };
-		});
-
 		await receive({ id: 'Ready' });
-		await receive({ id: 'PickLanguage', allLanguages: true });
+		await receive({ id: 'ChooseLanguage', choice: { kind: 'language', language: 'de' } });
 
 		const snapshots = postedOf(posted, 'DocumentSnapshot').map(message => message.snapshot);
 
-		expect(executeCommand).toHaveBeenCalledWith('mentor.command.selectActiveLanguage', { offerAllLanguages: true, allLanguagesShown: true });
+		expect(context.activeLanguageTag).toBe('de');
 		expect(postedOf(posted, 'LanguagePicked')).toEqual([{ id: 'LanguagePicked', allLanguages: false }]);
 		expect(snapshots.map(snapshot => snapshot.activeLanguage)).toEqual([undefined, 'de']);
 	});
 
-	it('tells the webview to show every language when that is picked', async () => {
+	it('tells the webview to show every language when that is chosen, leaving the language of the document', async () => {
 		const loading = registerLoadingServices();
-		const { posted, receive } = await createSession('ex:A ex:p "x"@en, "y"@de .\n', undefined, loading.services);
-
-		vi.spyOn(vscode.commands, 'executeCommand').mockResolvedValueOnce({ kind: 'allLanguages' });
+		const { posted, receive, context } = await createSession('ex:A ex:p "x"@en, "y"@de .\n', undefined, loading.services);
 
 		await receive({ id: 'Ready' });
-		await receive({ id: 'PickLanguage', allLanguages: false });
+		await receive({ id: 'ChooseLanguage', choice: { kind: 'allLanguages' } });
 
+		expect(context.activeLanguageTag).toBeUndefined();
 		expect(postedOf(posted, 'LanguagePicked')).toEqual([{ id: 'LanguagePicked', allLanguages: true }]);
-		expect(postedOf(posted, 'DocumentSnapshot')).toHaveLength(1);
-	});
-
-	it('changes nothing when the language quick pick is dismissed', async () => {
-		const { posted, receive } = await createSession('ex:A ex:p "x"@en .\n');
-
-		vi.spyOn(vscode.commands, 'executeCommand').mockResolvedValueOnce(undefined);
-
-		await receive({ id: 'Ready' });
-		await receive({ id: 'PickLanguage', allLanguages: false });
-
-		expect(postedOf(posted, 'LanguagePicked')).toHaveLength(0);
 		expect(postedOf(posted, 'DocumentSnapshot')).toHaveLength(1);
 	});
 

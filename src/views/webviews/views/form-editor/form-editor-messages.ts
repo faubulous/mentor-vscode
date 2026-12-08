@@ -6,11 +6,13 @@
 
 import type { EditOperation } from '@src/services/editing/edit-operation';
 import type { EditProblem } from '@src/services/editing/edit-problem';
+import type { StatementValue } from '@src/services/editing/statement-value';
 import type { ExecuteCommandMessage } from '../../webview-messaging';
 import type { BlankNode, NamedNode } from '@rdfjs/types';
 import type { DocumentPosition, DocumentSnapshot, PredicateRangeData, ResourceCardBodyData, ResourceCardHeaderData, ResourceOptionData, ResourceSource, TermSearch } from './form-editor-model';
 import type { ScopeKey } from '@src/utilities/config-scope';
 import type { FormEditorCommand } from './form-editor-command';
+import type { LanguageChoice } from './state/language-choice';
 
 /**
  * Messages sent from the extension host to the webview.
@@ -45,7 +47,7 @@ export type FormEditorHostMessage =
 	 */
 	| { id: 'FilterResources'; label: string; resources: (NamedNode | BlankNode)[] }
 	/**
-	 * A language was chosen in the language quick pick, or the values of every language.
+	 * A language was chosen in the language menu, or the values of every language.
 	 */
 	| { id: 'LanguagePicked'; allLanguages: boolean }
 	/**
@@ -66,6 +68,11 @@ export type FormEditorHostMessage =
 	 * predicate takes for the resource, where the store tells it.
 	 */
 	| { id: 'PredicateRangeResponse'; requestId: number; range?: PredicateRangeData }
+	/**
+	 * The answer to a {@link FormEditorWebviewMessage} `ReadPastedValues`: the values the text
+	 * states, or none where it is no object list.
+	 */
+	| { id: 'PastedValues'; requestId: number; values?: StatementValue[] }
 	/**
 	 * Run a command of the form editor on what has the focus in the form, as its key or the Command
 	 * Palette asked for it.
@@ -94,10 +101,10 @@ export type FormEditorWebviewMessage =
 	 */
 	| { id: 'RevealInTextEditor'; position: DocumentPosition }
 	/**
-	 * Let the user choose the language the document is read in, as Mentor's language selection
-	 * does, or the values of every language; `allLanguages` tells whether those are shown now.
+	 * Read the document in the language chosen in the language menu of the form, as Mentor's
+	 * language selection does, or show the values of every language.
 	 */
-	| { id: 'PickLanguage'; allLanguages: boolean }
+	| { id: 'ChooseLanguage'; choice: LanguageChoice }
 	/**
 	 * Rename a resource as F2 does: give it another IRI in its namespace, wherever the workspace
 	 * writes it.
@@ -132,6 +139,17 @@ export type FormEditorWebviewMessage =
 	 * predicate is picked; the host answers with a `PredicateRangeResponse` of the same `requestId`.
 	 */
 	| { id: 'PredicateRangeRequest'; requestId: number; subject: NamedNode | BlankNode; predicate: string }
+	/**
+	 * Put values on the clipboard, as Copy and Cut in a box of values do: the values the document
+	 * writes, by their anchors in `version`, as they are written, and new values as the document
+	 * would write them, joined as an object list.
+	 */
+	| { id: 'CopyValues'; version: number; values: StatementValue[] }
+	/**
+	 * Read pasted text as values, with the prefixes the document declares; the host answers with a
+	 * `PastedValues` of the same `requestId`.
+	 */
+	| { id: 'ReadPastedValues'; requestId: number; text: string }
 	/**
 	 * The form took the focus or lost it, which scopes the keys of the commands of the form editor.
 	 */

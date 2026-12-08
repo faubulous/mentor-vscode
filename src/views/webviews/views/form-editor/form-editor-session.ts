@@ -7,12 +7,14 @@ import { RdfSyntax, RdfToken } from '@faubulous/mentor-rdf-parsers';
 import { OWL, RDF, RDFS, VocabularyRepository } from '@faubulous/mentor-rdf';
 import { ServiceToken } from '@src/services/tokens';
 import { ISettingsService } from '@src/services/core';
-import { LanguageSelection, SelectActiveLanguageOptions, selectActiveLanguage } from '@src/commands/document/select-active-language';
+import { setActiveLanguage } from '@src/commands/document/select-active-language';
+import { LanguageChoice } from './state/language-choice';
 import { IDocumentContextService } from '@src/services/document/document-context-service.interface';
 import { IDocumentTokenSource } from '@src/services/document/document-token-source.interface';
 import { TurtleDocument } from '@src/languages/turtle/turtle-document';
 import { EditOperation } from '@src/services/editing/edit-operation';
 import { StatementValue } from '@src/services/editing/statement-value';
+import { StatementValueSerializer } from '@src/services/editing/statement-value-serializer';
 import { LocalPartCase, getLocalPartFromLabel } from '@src/utilities/uri';
 import { getLog } from '@src/utilities/vscode/log';
 import { getConfig, toConfigurationTarget } from '@src/utilities/vscode/config';
@@ -525,8 +527,8 @@ export class FormEditorSession implements vscode.Disposable {
 			case 'RevealInTextEditor':
 				await this._revealInTextEditor(message.position.line, message.position.character);
 				break;
-			case 'PickLanguage':
-				await this._pickLanguage(message.allLanguages);
+			case 'ChooseLanguage':
+				this._chooseLanguage(message.choice);
 				break;
 			case 'RenameResource':
 				await this.renameResource(message.resource, message.iri);
@@ -548,6 +550,12 @@ export class FormEditorSession implements vscode.Disposable {
 				break;
 			case 'PredicateRangeRequest':
 				this._answerPredicateRange(message);
+				break;
+			case 'CopyValues':
+				await this._copyValues(message.version, message.values);
+				break;
+			case 'ReadPastedValues':
+				this._answerPastedValues(message.requestId, message.text);
 				break;
 			case 'FocusChanged':
 				this._setFocused(message.focused);
@@ -584,23 +592,23 @@ export class FormEditorSession implements vscode.Disposable {
 	}
 
 	/**
-	 * Let the user choose the language the document is read in, with Mentor's language selection,
-	 * or the values of every language, and tell the webview which. The snapshot is built again when
-	 * a language was chosen, which the setting announcing it does not tell when another document
-	 * chose the same language before.
-	 * @param allLanguages Whether the values of every language are shown now.
+	 * Make the language chosen in the language menu of the form the one the document is read in, as
+	 * Mentor's language selection does, or show the values of every language, which leaves the
+	 * language of the document as it is, and tell the webview which. The snapshot is built again
+	 * when a language was chosen, which the setting announcing it does not tell when another
+	 * document chose the same language before.
+	 * @param choice The language, or every language.
 	 */
-	private async _pickLanguage(allLanguages: boolean): Promise<void> {
-		const options: SelectActiveLanguageOptions = { offerAllLanguages: true, allLanguagesShown: allLanguages };
-		const selection = await vscode.commands.executeCommand<LanguageSelection | undefined>(selectActiveLanguage.id, options);
+	private _chooseLanguage(choice: LanguageChoice): void {
+		const context = this._contextService.contexts[this._documentUri];
 
-		if (!selection) {
-			return;
+		if (choice.kind === 'language' && context) {
+			setActiveLanguage(context, choice.language);
 		}
 
-		this._postMessage({ id: 'LanguagePicked', allLanguages: selection.kind === 'allLanguages' });
+		this._postMessage({ id: 'LanguagePicked', allLanguages: choice.kind === 'allLanguages' });
 
-		if (selection.kind === 'language') {
+		if (choice.kind === 'language') {
 			void this._refreshWhenLoaded();
 		}
 	}
@@ -952,6 +960,46 @@ export class FormEditorSession implements vscode.Disposable {
 		const options = catalogue && context ? await catalogue.search(search, context, entry ? this._typesOf(entry) : undefined) : [];
 
 		this._postMessage({ id: 'TermSearchResult', requestId: search.requestId, options });
+	}
+
+	/**
+	 * Put values on the clipboard as the document writes them. Values referred to by their anchors
+	 * in another version than the document's, or no longer there, leave the clipboard as it is.
+	 * @param version The version the anchors of the values are of.
+	 * @param values The values.
+	 */
+	private async _copyValues(version: number, values: StatementValue[]): Promise<void> {
+		const serializer = version === this._document.version ? this._valueSerializer() : undefined;
+
+		try {
+			if (serializer) {
+				await vscode.env.clipboard.writeText(serializer.serialize(values));
+			}
+		} catch (error) {
+			getLog().info(`Form editor could not copy values in ${this._documentUri}: ${String(error)}`);
+		}
+	}
+
+	/**
+	 * Answer a request to read pasted text as values, with the prefixes the document declares.
+	 * @param requestId The request.
+	 * @param text The text.
+	 */
+	private _answerPastedValues(requestId: number, text: string): void {
+		const values = this._valueSerializer()?.deserialize(text);
+
+		this._postMessage({ id: 'PastedValues', requestId, values });
+	}
+
+	/**
+	 * The serializer of the values of the document, over the document as an edit reads it.
+	 * @returns The serializer, or `undefined` where the document cannot be edited.
+	 */
+	private _valueSerializer(): StatementValueSerializer | undefined {
+		const context = this._getTokenizedContext();
+		const input = context ? this._editHandler.readInput({ document: this._document, context, tokenSource: this._tokenSource, quadContexts: this._quadContexts }) : undefined;
+
+		return input && typeof input !== 'string' ? new StatementValueSerializer(input) : undefined;
 	}
 
 	/**

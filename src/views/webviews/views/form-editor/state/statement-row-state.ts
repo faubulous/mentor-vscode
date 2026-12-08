@@ -177,13 +177,13 @@ export class StatementRowState {
 	}
 
 	/**
-	 * Move a value to another place among the values.
-	 * @param from The index of the value.
-	 * @param to The index the value has afterwards.
+	 * Move values to another place among the values, together in their order.
+	 * @param from The indexes of the values.
+	 * @param to The index the first of them has afterwards.
 	 * @returns The next state.
 	 */
-	withValueMoved(from: number, to: number): StatementRowState {
-		return this.withDraft(this.draft.withValueMoved(from, to));
+	withValuesMoved(from: readonly number[], to: number): StatementRowState {
+		return this.withDraft(this.draft.withValuesMoved(from, to));
 	}
 
 	/**

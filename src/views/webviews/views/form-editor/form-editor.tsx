@@ -10,7 +10,6 @@ import { ContextBar } from './components/context-bar';
 import { SearchToolbar } from './components/search-toolbar';
 import { DocumentHeader } from './components/document-header';
 import { FormErrorBoundary } from './components/form-error-boundary';
-import { FormToolbar } from './components/form-toolbar';
 import { ResourceTooltip } from './components/resource-tooltip';
 import { EmptyState, FilterBanner, LoadingState, ProblemState, ReadOnlyBanner } from './components/resource-list-states';
 import { DocumentPosition, DocumentProblem, DocumentSnapshot } from './form-editor-model';
@@ -18,6 +17,7 @@ import { ScopeKey } from '@src/utilities/config-scope';
 import { FormEditorMessages, FormEditorWebviewMessage } from './form-editor-messages';
 import { FormEditorShortcuts } from './form-editor-shortcuts';
 import { useBusyResources } from './hooks/use-busy-resources';
+import { useDocumentHeaderDraft } from './hooks/use-document-header-draft';
 import { useFocusedBlock } from './hooks/use-focused-block';
 import { useFocusReport } from './hooks/use-focus-report';
 import { runFormEditorCommand } from './hooks/use-form-editor-command';
@@ -28,6 +28,7 @@ import { useUndoRouting } from './hooks/use-undo-routing';
 import { EditingHostService } from './services/editing-host-service';
 import { ResourceDataService } from './services/resource-data-service';
 import { TermSearchService } from './services/term-search-service';
+import { ValueClipboardService } from './services/value-clipboard-service';
 import { EditingController } from './state/editing-controller';
 import { FormEditorContext, FormEditorContextValue } from './state/form-editor-context';
 import { PersistedViewState, ViewStateChanges } from './state/persisted-view-state';
@@ -36,10 +37,10 @@ import { ResourceListFilter, TypeFilter } from './state/resource-list-filter';
 import stylesheet from './form-editor.css';
 
 /**
- * The form based editor for RDF documents: the toolbar with the filter, the header of the
- * document, the virtualized list of its resources and comments, and the overview ruler. Where
- * the document can be written, the statements of the cards are edited in place and handed to
- * the host as edits.
+ * The form based editor for RDF documents: the search toolbar, the header of the document with
+ * the tools and the menu of the form, the virtualized list of its resources and comments, and the
+ * overview ruler. Where the document can be written, the statements of the cards are edited in
+ * place and handed to the host as edits.
  */
 function FormEditor(): React.JSX.Element {
 	useSharedStylesheets();
@@ -75,13 +76,14 @@ function FormEditor(): React.JSX.Element {
 	const hostService = useMemo(() => new EditingHostService(message => messagingRef.current?.postMessage(message)), []);
 	const controller = useMemo(() => new EditingController(hostService), [hostService]);
 	const termSearch = useMemo(() => new TermSearchService(message => messagingRef.current?.postMessage(message)), []);
+	const clipboard = useMemo(() => new ValueClipboardService(message => messagingRef.current?.postMessage(message)), []);
 	const focusedBlockId = useFocusedBlock(scrollElement);
 	const busyIds = useBusyResources(controller);
 	const routeUndo = useUndoRouting(scrollElement);
 
 	const onMessage = useCallback((message: FormEditorMessages) => {
-		// The answers to the requests of the pickers and fields are the service's, whatever they are.
-		if (termSearch.accept(message)) {
+		// The answers to the requests of the pickers, fields and boxes are the services', whatever they are.
+		if (termSearch.accept(message) || clipboard.accept(message)) {
 			return;
 		}
 
@@ -117,7 +119,7 @@ function FormEditor(): React.JSX.Element {
 			default:
 				break;
 		}
-	}, [documentDataService, storeDataService, hostService, termSearch, updateViewState]);
+	}, [documentDataService, storeDataService, hostService, termSearch, clipboard, updateViewState]);
 
 	const messaging = useWebviewMessaging<FormEditorMessages>(onMessage);
 
@@ -164,12 +166,20 @@ function FormEditor(): React.JSX.Element {
 		setCardStates(current => current.toggle(key));
 	}, [cardStates, documentDataService]);
 
+	// A new resource describing the document opens expanded where it was started in the header.
+	const handleOpenHeader = useCallback((resource: NamedNode) => {
+		if (cardStates.stateOf(termToString(resource)).open === 'collapsed') {
+			handleToggle(resource);
+		}
+	}, [cardStates, handleToggle]);
+
 	const declarationsHidden = viewState.hideExternalDeclarations === true;
 	const listFilter = useMemo(() => new ResourceListFilter({ text: filterText, type: typeFilter, hideExternalDeclarations: declarationsHidden }), [filterText, typeFilter, declarationsHidden]);
 	const filtering = listFilter.hasText || typeFilter !== undefined;
 	const visibleResources = useMemo(() => listFilter.apply(snapshot?.resources ?? []), [listFilter, snapshot?.resources]);
 	const documentTerm = snapshot?.documentResource;
 	const documentResource = useMemo(() => snapshot?.resources.find(resource => documentTerm?.equals(resource.subject)), [snapshot?.resources, documentTerm]);
+	const headerDraft = useDocumentHeaderDraft(documentTerm, handleOpenHeader);
 
 	// The resource describing the document heads the form; every other resource is a card.
 	const listed = useMemo(() => visibleResources.filter(resource => !documentTerm?.equals(resource.subject)), [visibleResources, documentTerm]);
@@ -204,6 +214,20 @@ function FormEditor(): React.JSX.Element {
 	}, [visibleResources, updateViewState, documentTerm, scrollElement]);
 
 	revealResourceRef.current = handleRevealResource;
+
+	// Expand all in the header expands every card of the list, or collapses every one once they all are.
+	const listedKeys = useMemo(() => listed.map(resource => termToString(resource.subject)), [listed]);
+	const allCardsExpanded = listedKeys.length > 0 && listedKeys.every(key => cardStates.stateOf(key).open === 'open');
+
+	const handleToggleAllCards = useCallback(() => {
+		setRevealed(undefined);
+		setCardStates(current => current.withAll(listedKeys, !allCardsExpanded));
+	}, [listedKeys, allCardsExpanded]);
+
+	const formMenuItems = useMemo(() => [
+		{ label: declarationsHidden ? 'Show External Declarations' : 'Hide External Declarations', onSelect: handleToggleExternalDeclarations },
+		{ label: inferredHidden ? 'Show Inferred Statements' : 'Hide Inferred Statements', onSelect: handleToggleInferred }
+	], [declarationsHidden, inferredHidden, handleToggleExternalDeclarations, handleToggleInferred]);
 
 	const handleRevealInTextEditor = useCallback((line: number, character: number) => post({ id: 'RevealInTextEditor', position: { line, character } }), [post]);
 	const handleOpenTextEditor = useCallback(() => post({ id: 'ExecuteCommand', command: 'mentor.command.openTextEditor' }), [post]);
@@ -276,6 +300,7 @@ function FormEditor(): React.JSX.Element {
 		readOnly: !editable,
 		editing: editable ? controller : undefined,
 		termSearch,
+		clipboard,
 		namespaces: snapshot?.namespaces ?? [],
 		languageTags: snapshot?.languageTags ?? {},
 		languageFilter,
@@ -293,7 +318,7 @@ function FormEditor(): React.JSX.Element {
 		onRevealInTextEditor: handleRevealPosition,
 		revealedResource: revealed,
 		filterText
-	}), [snapshot, editable, controller, termSearch, languageFilter, inferredHidden, handleRevealResource, handleOpenExternal, handleRenameResource, handleRevealPosition, handleSetPin, handleUnpinAll, handleRemoveResource, revealed, filterText]);
+	}), [snapshot, editable, controller, termSearch, clipboard, languageFilter, inferredHidden, handleRevealResource, handleOpenExternal, handleRenameResource, handleRevealPosition, handleSetPin, handleUnpinAll, handleRemoveResource, revealed, filterText]);
 
 	if (!snapshot) {
 		return (
@@ -342,14 +367,16 @@ function FormEditor(): React.JSX.Element {
 										onActivate={() => scrollElement?.scrollTo({ top: 0, behavior: 'smooth' })}
 									/>
 									<div className="form-editor-content">
-										<DocumentHeader fileName={snapshot.fileName} documentResource={documentResource} titleRef={setTitleElement} />
-										<FormToolbar
-											languages={pickerProps}
-											externalDeclarationsHidden={declarationsHidden}
-											onToggleExternalDeclarations={handleToggleExternalDeclarations}
-											inferredHidden={inferredHidden}
-											onToggleInferred={handleToggleInferred}
-											stuck={titleScrolledPast}
+										<DocumentHeader
+											fileName={snapshot.fileName}
+											documentResource={documentResource}
+											dataService={documentDataService}
+											expanded={documentResource !== undefined && cardStates.stateOf(termToString(documentResource.subject)).open === 'open'}
+											onToggle={handleToggle}
+											draft={headerDraft}
+											tools={{ languages: pickerProps, allCardsExpanded, onToggleAllCards: listedKeys.length > 0 ? handleToggleAllCards : undefined }}
+											formMenuItems={formMenuItems}
+											titleRef={setTitleElement}
 										/>
 										{filtering && editable && <FilterBanner filter={filterText || typeFilter?.label || ''} onClear={handleClearFilter} />}
 										{snapshot.resources.length === 0

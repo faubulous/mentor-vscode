@@ -1,6 +1,12 @@
 import { Ref } from 'react';
-import { ResourcePillData } from '../form-editor-model';
-import { ResourceIcon } from './resource-icon';
+import { BlankNode, NamedNode } from '@rdfjs/types';
+import { ResourceCardHeaderData } from '../form-editor-model';
+import { DocumentHeaderDraft } from '../hooks/use-document-header-draft';
+import { IResourceDataService } from '../services/resource-data-service.interface';
+import { DocumentFileHeader } from './document-file-header';
+import { DocumentHeaderCard } from './document-header-card';
+import { DocumentHeaderToolsProps } from './document-header-tools';
+import { MenuItemData } from './menu';
 
 /**
  * Properties of the {@link DocumentHeader} component.
@@ -14,31 +20,57 @@ export interface DocumentHeaderProps {
 	/**
 	 * The resource describing the document, such as its ontology, when there is one.
 	 */
-	documentResource?: ResourcePillData;
+	documentResource?: ResourceCardHeaderData;
 
 	/**
-	 * The title element, which the context bar appears for once it has scrolled away.
+	 * Supplies the statements of the resource describing the document.
+	 */
+	dataService: IResourceDataService;
+
+	/**
+	 * Whether the header is expanded into the rows of the resource.
+	 */
+	expanded: boolean;
+
+	/**
+	 * Expands the header or collapses it again.
+	 */
+	onToggle: (resource: NamedNode | BlankNode) => void;
+
+	/**
+	 * The draft of the resource describing the document, where no resource describes it yet.
+	 */
+	draft: DocumentHeaderDraft;
+
+	/**
+	 * The tools of the title bar.
+	 */
+	tools: DocumentHeaderToolsProps;
+
+	/**
+	 * The items of the form its menu offers, such as showing the inferred statements.
+	 */
+	formMenuItems: readonly MenuItemData[];
+
+	/**
+	 * The element of the title, which the context bar appears for once it has scrolled away.
 	 */
 	titleRef?: Ref<HTMLDivElement>;
 }
 
 /**
- * The head of the form: the document by the resource describing it, or by its file name, with
- * the IRI of that resource below.
- * @param props The file name and the resource describing the document.
+ * The head of the form, on the page above the cards: the card of the resource describing the
+ * document, such as its ontology, or where no resource describes it, the header of its file, whose
+ * chevron starts a new resource describing it.
+ * @param props The document, the resource describing it and the tools of the form.
  * @returns The header.
  */
-export function DocumentHeader({ fileName, documentResource, titleRef }: DocumentHeaderProps): React.JSX.Element {
-	const title = documentResource?.label ?? fileName;
-	const iri = documentResource?.subject.termType === 'NamedNode' ? documentResource.subject.value : undefined;
-
+export function DocumentHeader({ fileName, documentResource, dataService, expanded, onToggle, draft, tools, formMenuItems, titleRef }: DocumentHeaderProps): React.JSX.Element {
 	return (
 		<header className="document-header">
-			<div className="document-header-title" ref={titleRef}>
-				{documentResource && <ResourceIcon iconName={documentResource.iconName} size={18} />}
-				<h1>{title}</h1>
-			</div>
-			<div className="document-header-subline">{iri ?? fileName}</div>
+			{documentResource
+				? <DocumentHeaderCard cardHeader={documentResource} dataService={dataService} expanded={expanded} onToggle={onToggle} tools={tools} formMenuItems={formMenuItems} titleRef={titleRef} />
+				: <DocumentFileHeader fileName={fileName} dataService={dataService} draft={draft} tools={tools} formMenuItems={formMenuItems} titleRef={titleRef} />}
 		</header>
 	);
 }
