@@ -552,7 +552,8 @@ function _handleFieldKey(event: KeyboardEvent<VscodeTextfield>, context: FieldKe
 
 /**
  * Act on a key that moves the caret of a box, selects its values or acts on them. Ctrl+← and
- * Ctrl+→ are left to the commands that move to the predicate of the row or into its values.
+ * Ctrl+→ are left to the commands that move to the predicate of the row or into its values, as is ←
+ * before the first value.
  * @param event The key event.
  * @param context What the key acts on.
  */
@@ -562,6 +563,11 @@ function _handleCaretKey(event: KeyboardEvent<VscodeTextfield>, context: FieldKe
 	const step = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
 
 	if (step !== 0 && command && !event.shiftKey && !event.altKey) {
+		return;
+	}
+
+	// ← before the first value goes on to the form, which moves the focus to the predicate of the row.
+	if (step < 0 && !command && !event.shiftKey && !event.altKey && current.isEmpty && current.caret === 0) {
 		return;
 	}
 

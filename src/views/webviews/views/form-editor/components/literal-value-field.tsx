@@ -74,7 +74,6 @@ export function LiteralValueField({ view, index, edited, markdown = false }: Lit
 			problem={term.value !== '' && editor.unfittingLiterals.has(index) ? getDatatypeProblem(annotation?.text ?? 'string', datatype) : undefined}
 			suggestion={suggested ? getSuggestedAnnotationData(RdfDataFactory.namedNode(suggested), prefixedNameOf) : undefined}
 			numeric={LiteralDatatypes.isNumeric(datatype)}
-			integer={datatype === XSD.integer}
 			languages={services.languages}
 			markdown={isMarkdown}
 			offersResource={index < editor.state.draft.values.length}

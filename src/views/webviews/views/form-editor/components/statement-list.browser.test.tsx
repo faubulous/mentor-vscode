@@ -13,6 +13,7 @@ import { ITermSearchService } from '../services/term-search-service.interface';
 import { EditingController } from '../state/editing-controller';
 import { FormEditorContext } from '../state/form-editor-context';
 import { ResourceCardFooter } from './resource-card-footer';
+import { handleArrowKey } from './arrow-key-navigation';
 import { StatementList } from './statement-list';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 
@@ -72,7 +73,7 @@ async function renderList(cardBody: ResourceCardBodyData = SAMPLE, others: Resou
 	const editing = new EditingController(host);
 	const dataService = createResourceDataServiceStub([cardBody, ...others]);
 	const ui = (current: ResourceCardBodyData) => (
-		<div className="form-editor" style={NO_BARS}>
+		<div className="form-editor" style={NO_BARS} onKeyDown={event => handleArrowKey(event.nativeEvent)}>
 			<FormEditorContext.Provider value={{ readOnly: false, editing, termSearch, namespaces: NAMESPACES, languageTags: {}, resources }}>
 				<article className="resource-card is-expanded" style={{ width }}>
 					<div className="resource-card-body">
@@ -589,19 +590,106 @@ describe('StatementList, edited in a browser', () => {
 		]]);
 	});
 
-	it('steps a whole number with the arrows', async () => {
-		const cardBody = withAnchors(createTestCardBody([createProperty('ex:count', [{ term: RdfDataFactory.literal('42', RdfDataFactory.namedNode(XSD.integer)), editable: true }])]));
-		const field = (await renderList(cardBody), within(rows()[0]).getByLabelText('Value 1'));
+	it('moves between the rows by ↑ and ↓ without Ctrl, through the lines of a text first, the caret at the end of the field it goes to', async () => {
+		await renderList(withAnchors(createTestCardBody([
+			createProperty('rdfs:label', [createLiteralView('First')]),
+			createProperty('rdfs:comment', [createLiteralView('Line one\nLine two')]),
+			createProperty('skos:note', [createLiteralView('Last')])
+		])));
+
+		const [first, second, third] = rows().map(row => within(row).getByLabelText('Value 1') as HTMLTextAreaElement);
+
+		await userEvent.click(first);
+		await userEvent.keyboard('{ArrowDown}');
+
+		expect(document.activeElement).toBe(second);
+		expect([second.selectionStart, second.selectionEnd]).toEqual([second.value.length, second.value.length]);
+
+		await userEvent.keyboard('{ArrowUp}');
+
+		expect(document.activeElement).toBe(second);
+		expect(second.selectionStart).toBeLessThanOrEqual('Line one'.length);
+
+		await userEvent.keyboard('{ArrowUp}');
+
+		expect(document.activeElement).toBe(first);
+
+		await userEvent.keyboard('{ArrowDown}{ArrowDown}');
+
+		expect(document.activeElement).toBe(third);
+		expect(third.selectionStart).toBe(third.value.length);
+	});
+
+	it('moves through the paragraphs of a comment being edited by ↑ before it leaves the comment for the row above', async () => {
+		const label = { ...createProperty('rdfs:label', [createLiteralView('Tree')]), comments: ['the name', '', 'the common name'] };
+
+		await renderList(withAnchors(createTestCardBody([createProperty('rdfs:comment', [createLiteralView('x')]), label])));
+
+		const body = document.querySelector<HTMLElement>('.statement-property-comment .comment-body')!;
+
+		await userEvent.click(body);
+		await expect.poll(() => document.activeElement?.classList.contains('ProseMirror')).toBe(true);
+
+		const field = document.activeElement!;
+
+		await userEvent.keyboard('{Control>}{End}{/Control}{ArrowUp}');
+
+		expect(document.activeElement).toBe(field);
+		expect(field.querySelector('p')!.contains(window.getSelection()!.anchorNode)).toBe(true);
+
+		await userEvent.keyboard('{ArrowUp}');
+
+		expect(document.activeElement).toBe(within(rows()[0]).getByLabelText('Value 1'));
+	});
+
+	it('moves from the start of a value to the predicate of its row by ← and from the end of the predicate to the value by →, the arrows moving the caret inside the text', async () => {
+		await renderList(withAnchors(createTestCardBody([createProperty('rdfs:label', [createLiteralView('Value')])])));
+
+		const field = within(rows()[0]).getByLabelText('Value 1') as HTMLTextAreaElement;
+		const predicate = rows()[0].querySelector<HTMLElement>('.statement-predicate vscode-textfield')!;
+		const predicateInput = (predicate as unknown as { wrappedElement: HTMLInputElement }).wrappedElement;
 
 		await userEvent.click(field);
-		await userEvent.keyboard('{ArrowUp}{ArrowUp}{ArrowDown}');
+		await userEvent.keyboard('{End}{ArrowLeft}');
 
-		expect((field as unknown as { value: string }).value).toBe('43');
+		expect(document.activeElement).toBe(field);
+		expect(field.selectionStart).toBe('Value'.length - 1);
 
-		// With a modifier the arrows are the commands of the form, such as Ctrl+↓ to the next row.
-		await userEvent.keyboard('{Control>}{ArrowUp}{/Control}{Alt>}{ArrowDown}{/Alt}');
+		await userEvent.keyboard('{Home}{ArrowLeft}');
 
-		expect((field as unknown as { value: string }).value).toBe('43');
+		expect(document.activeElement).toBe(predicate);
+		expect(predicateInput.selectionStart).toBe(predicateInput.value.length);
+
+		await userEvent.keyboard('{ArrowLeft}{ArrowRight}');
+
+		expect(document.activeElement).toBe(predicate);
+
+		await userEvent.keyboard('{ArrowRight}');
+
+		expect(document.activeElement).toBe(field);
+		expect(field.selectionStart).toBe(field.value.length);
+	});
+
+	it('moves from the gap before the first pill of a box to the predicate of its row by ←, which walks the gaps after it', async () => {
+		await renderList();
+
+		const row = rows()[1];
+		const input = within(row).getByLabelText('New value');
+		const box = input.closest<HTMLElement>('.resource-values')!;
+
+		await userEvent.click(input);
+		await userEvent.keyboard('{Home}{ArrowRight}');
+
+		expect(box.dataset.caret).toBe('1');
+
+		await userEvent.keyboard('{ArrowLeft}');
+
+		expect(box.dataset.caret).toBe('0');
+		expect(row.querySelector('.resource-values')?.contains(document.activeElement)).toBe(true);
+
+		await userEvent.keyboard('{ArrowLeft}');
+
+		expect(row.querySelector('.statement-predicate')?.contains(document.activeElement)).toBe(true);
 	});
 
 	it('shows why a number does not fit its datatype under the value, its annotation and underline in the colour of errors, and writes nothing', async () => {
@@ -2174,7 +2262,7 @@ describe('StatementList, editing the items of a list in a browser', () => {
 
 		const after = caretX() - agreement.getBoundingClientRect().right;
 
-		await userEvent.keyboard('{ArrowLeft}{ArrowLeft}');
+		await userEvent.keyboard('{ArrowLeft}');
 
 		expect(Math.round(agreement.getBoundingClientRect().left - caretX())).toBe(Math.round(after));
 		expect(inner.clientWidth - parseFloat(getComputedStyle(inner).paddingLeft) - parseFloat(getComputedStyle(inner).paddingRight)).toBeGreaterThan(0);
@@ -2187,8 +2275,8 @@ describe('StatementList, editing the items of a list in a browser', () => {
 		const agreement = within(box).getByText('Agreement').closest<HTMLElement>('.value-pill')!;
 		const before = agreement.getBoundingClientRect();
 
-		// ← on the first item puts the input before it.
-		await userEvent.click(agreement);
+		// ← after the first item puts the input before it.
+		await userEvent.click(agreement, { position: { x: before.width - 4, y: before.height / 2 } });
 		await userEvent.keyboard('{ArrowLeft}');
 
 		expect(document.activeElement).toBe(box.querySelector(':scope > .combobox .input-field'));

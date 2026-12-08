@@ -25,6 +25,7 @@ import { useFormBlocks } from './hooks/use-form-blocks';
 import { useLanguagePicker } from './hooks/use-language-picker';
 import { useScrolledPast } from './hooks/use-scrolled-past';
 import { useUndoRouting } from './hooks/use-undo-routing';
+import { handleArrowKey } from './components/arrow-key-navigation';
 import { EditingHostService } from './services/editing-host-service';
 import { ResourceDataService } from './services/resource-data-service';
 import { TermSearchService } from './services/term-search-service';
@@ -284,9 +285,10 @@ function FormEditor(): React.JSX.Element {
 		scrollElement?.focus();
 	}, [scrollElement]);
 
-	// Undo in a field undoes its typing, elsewhere the document; Ctrl+F opens the find of the form.
+	// Undo in a field undoes its typing, elsewhere the document; Ctrl+F opens the find of the form;
+	// the arrows move the focus between the rows and their cells at the edges of a text.
 	const handleKeyDown = useCallback((event: KeyboardEvent<HTMLDivElement>) => {
-		if (routeUndo(event)) {
+		if (routeUndo(event) || handleArrowKey(event.nativeEvent)) {
 			return;
 		}
 
