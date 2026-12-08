@@ -136,12 +136,11 @@ describe('ResourceCardTitleBar', () => {
 		expect(onRemoveResource).toHaveBeenCalledWith(TREE.subject);
 	});
 
-	it('puts the button that folds the nested cards before the usage count, so the count stays where it is', () => {
+	it('puts the usage count before the buttons of the card, the one that folds the nested cards and the menu', () => {
 		const { container } = renderTitleBar();
 		const bar = container.querySelector('.resource-card-title-bar')!;
-		const children = Array.from(bar.children);
 
-		expect(children.indexOf(bar.querySelector('[aria-label="Collapse all nested"]')!)).toBeLessThan(children.indexOf(bar.querySelector('.card-usage')!));
+		expect(Array.from(bar.children).map(child => child.getAttribute('aria-label') ?? child.className.split(' ')[0])).toEqual(['Collapse', 'resource-card-types', 'card-usage', 'Collapse all nested', 'resource-card-tools']);
 	});
 
 	it('removes nothing from a document that cannot be written, and still reveals the resource', async () => {

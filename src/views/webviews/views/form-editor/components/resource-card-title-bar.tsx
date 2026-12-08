@@ -137,13 +137,13 @@ export function ResourceCardTitleBar({ cardHeader, expanded, nestedCollapsed, on
 			)}
 			{/* A collapsed draft has no types yet, nor a kind to tell. */}
 			{(expanded && !keepsTypes) || (drafted && !expanded) ? <span className="resource-card-types" /> : <ResourceCardTypes cardHeader={cardHeader} />}
+			{!tools && cardHeader.usageCount !== undefined && <CardUsage count={cardHeader.usageCount} />}
 			{tools}
 			{expanded && !tools && (
 				<button type="button" className="icon-button" tabIndex={-1} aria-label={nestedCollapsed ? 'Expand all nested' : 'Collapse all nested'} title={nestedCollapsed ? 'Expand all nested' : 'Collapse all nested'} onClick={onToggleNested}>
 					<vscode-icon name={nestedCollapsed ? 'expand-all' : 'collapse-all'} size={15}></vscode-icon>
 				</button>
 			)}
-			{!tools && cardHeader.usageCount !== undefined && <CardUsage count={cardHeader.usageCount} />}
 			<span className="resource-card-tools">
 				<ResourceCardMenu
 					state={{

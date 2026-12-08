@@ -722,8 +722,8 @@ body {
 /*
  * The header stays in view under the toolbar while the card scrolls: the chevron in the gutter on
  * the left, then the types of the resource as pills, or the kind chip of a resource without a
- * type, and before the menu in the gutter on the right the toggle of the nested cards and the
- * usages. Its rule spans the card.
+ * type, then the usages, and the buttons of the card after them: the toggle of the nested cards
+ * and the menu in the gutter on the right. Its rule spans the card.
  */
 .resource-card-title-bar {
 	position: sticky;
@@ -986,13 +986,12 @@ body {
 	position: sticky;
 	bottom: 0;
 	z-index: 6;
-	min-height: var(--head-h);
 	border-radius: 0 0 calc(var(--card-radius) - 1px) calc(var(--card-radius) - 1px);
 	background: var(--form-card-title-background);
 }
 
 
-/* How often the resource is used, before the menu; a narrow card leaves out the word. */
+/* How often the resource is used, before the buttons of the card; a narrow card leaves out the word. */
 .card-usage {
 	flex: none;
 	color: var(--vscode-descriptionForeground);
