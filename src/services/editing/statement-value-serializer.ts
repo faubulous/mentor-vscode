@@ -1,24 +1,12 @@
 import { BlankNode, Quad, Term } from '@rdfjs/types';
 import { RDF } from '@faubulous/mentor-rdf';
-import { RdfSyntax, assignBlankNodeIds } from '@faubulous/mentor-rdf-parsers';
-import { ParserFactory } from '@src/languages/parser-factory';
-import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
+import { TurtleObjectListReader } from '@faubulous/mentor-rdf-parsers';
 import { termToString } from 'rdf-string';
 import { EditSynthesizer } from './edit-synthesizer';
 import { CollectionItemSpan, ObjectSpan } from './statement-model';
 import { StatementValue } from './statement-value';
 import { StatementValueWriter } from './statement-value-writer';
 import { SynthesisInput } from './synthesis-context';
-
-/**
- * The subject the values of a read text are the objects of.
- */
-const LIST_SUBJECT = RdfDataFactory.namedNode('urn:mentor:object-list:subject');
-
-/**
- * The predicate the values of a read text are the objects of.
- */
-const LIST_PREDICATE = RdfDataFactory.namedNode('urn:mentor:object-list:predicate');
 
 /**
  * Serializes the values of statements as an object list in Turtle, joined by `, `, and deserializes
@@ -72,76 +60,36 @@ export class StatementValueSerializer {
 	 * @returns The values, in order, or `undefined` where the text is no object list.
 	 */
 	deserialize(text: string): StatementValue[] | undefined {
-		const quads = _readObjectList(text, this._input.namespaces);
+		const read = new TurtleObjectListReader().read(text, this._input.namespaces);
 
-		if (!quads) {
+		if (!read) {
 			return undefined;
 		}
 
-		const reading = new ObjectListQuads(quads);
-		const values = reading.objectsOf(LIST_SUBJECT, LIST_PREDICATE.value).map(object => reading.valueOf(object));
+		const quads = new ObjectListQuads(read.quads);
 
-		// Statements beside the object list, as `;` or `.` would add, are not values of it.
-		return values.length > 0 && reading.allRead ? values : undefined;
+		return read.objects.map(object => quads.valueOf(object));
 	}
 }
 
 /**
- * Read a text as the object list of a statement about the subject of the serializer.
- * @param text The text.
- * @param namespaces The prefixes the text may use, by their namespace.
- * @returns The quads the text states, or `undefined` where it does not parse.
- */
-function _readObjectList(text: string, namespaces: Record<string, string>): Quad[] | undefined {
-	const prefixes = Object.entries(namespaces).map(([prefix, namespace]) => `@prefix ${prefix}: <${namespace}> .\n`).join('');
-	const document = `${prefixes}<${LIST_SUBJECT.value}> <${LIST_PREDICATE.value}> ${text}\n.`;
-	const lexer = ParserFactory.getLexer(RdfSyntax.Turtle);
-
-	// The blank nodes of the text are its own, numbered from its tokens rather than those of a file.
-	lexer.blankNodeIdGenerator = undefined;
-
-	const lexed = lexer.tokenize(document);
-
-	if (lexed.errors.length > 0) {
-		return undefined;
-	}
-
-	try {
-		const read = ParserFactory.createQuadReader(RdfSyntax.Turtle)?.readStatements(assignBlankNodeIds(lexed.tokens));
-
-		return read && read.errors.length === 0 ? read.quads : undefined;
-	} catch {
-		return undefined;
-	}
-}
-
-/**
- * The quads of a deserialized text, read into values from the objects of the statement of the serializer on.
+ * The statements about the blank nodes of a deserialized object list, read into values.
  */
 class ObjectListQuads {
 	private readonly _bySubject = new Map<string, Quad[]>();
-
-	private readonly _read = new Set<Quad>();
 
 	private readonly _reading = new Set<string>();
 
 	/**
 	 * Index the quads.
-	 * @param _quads The quads.
+	 * @param quads The quads.
 	 */
-	constructor(private readonly _quads: readonly Quad[]) {
-		for (const quad of _quads) {
+	constructor(quads: readonly Quad[]) {
+		for (const quad of quads) {
 			const key = termToString(quad.subject);
 
 			this._bySubject.set(key, [...(this._bySubject.get(key) ?? []), quad]);
 		}
-	}
-
-	/**
-	 * Whether every quad was read into a value.
-	 */
-	get allRead(): boolean {
-		return this._read.size === this._quads.length;
 	}
 
 	/**
@@ -151,11 +99,7 @@ class ObjectListQuads {
 	 * @returns The objects.
 	 */
 	objectsOf(subject: Term, predicate: string): Term[] {
-		return this._statementsOf(subject).filter(quad => quad.predicate.value === predicate).map(quad => {
-			this._read.add(quad);
-
-			return quad.object;
-		});
+		return this._statementsOf(subject).filter(quad => quad.predicate.value === predicate).map(quad => quad.object);
 	}
 
 	/**
