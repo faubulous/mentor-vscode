@@ -5,9 +5,15 @@ import { EditOutcome } from '../services/editing-host-service.interface';
 import { NamedNode } from '@rdfjs/types';
 import { EditWriter } from './edit-writer';
 import { EditingController } from './editing-controller';
+import { OperationWriter } from './operation-writer';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 
 const subject = RdfDataFactory.namedNode('http://example.org/s');
+
+/**
+ * The predicate of the types of a resource.
+ */
+const RDF_TYPE = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type';
 
 /**
  * A writer that writes one operation of its predicate per request, recording how its edits end.
@@ -203,5 +209,37 @@ describe('EditingController', () => {
 
 		expect([...controller.busyResourceKeys]).toEqual(['card']);
 	});
-});
 
+	describe('resource drafts', () => {
+		const draftSubject = RdfDataFactory.namedNode('http://example.org/New');
+		const before = RdfDataFactory.namedNode('http://example.org/Old');
+		const typeOf = (type: string): EditOperation => ({ op: 'setValues', subject: draftSubject, predicate: RDF_TYPE, values: [{ kind: 'term', term: RdfDataFactory.namedNode(type) }] });
+
+		it('describes a draft where it goes as its types are written, and keeps it a draft while the host refuses it', async () => {
+			const host = createEditingHostStub();
+			const controller = new EditingController(host);
+
+			controller.addResourceDraft({ subject: draftSubject, position: { before, run: 1 } });
+			controller.requestWrite(new OperationWriter(draftSubject, 1, [typeOf('http://example.org/C')]));
+
+			expect(host.submitted[0].operations).toEqual([{ op: 'addResource', subject: draftSubject, types: [RdfDataFactory.namedNode('http://example.org/C')], before, run: 1 }]);
+			expect(controller.isResourceDraft(draftSubject)).toBe(false);
+
+			await host.settle({ ok: false, version: 1, problem: { kind: 'resourceTaken' } });
+
+			expect(controller.isResourceDraft(draftSubject)).toBe(true);
+		});
+
+		it('writes the edits of a resource as they are once its draft is given up', () => {
+			const host = createEditingHostStub();
+			const controller = new EditingController(host);
+			const giveUp = controller.addResourceDraft({ subject: draftSubject, position: {} });
+
+			giveUp();
+			controller.requestWrite(new OperationWriter(draftSubject, 1, [typeOf('http://example.org/C')]));
+
+			expect(host.submitted[0].operations).toEqual([typeOf('http://example.org/C')]);
+			expect(controller.isResourceDraft(draftSubject)).toBe(false);
+		});
+	});
+});

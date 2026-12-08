@@ -134,6 +134,12 @@ export interface DocumentSnapshot {
 	descriptionPredicates: NamedNode[];
 
 	/**
+	 * The properties whose text values are Markdown, which the form renders formatted and edits as
+	 * formatted text.
+	 */
+	markdownPredicates: NamedNode[];
+
+	/**
 	 * The settings a property can be pinned in, in the order the pin menu offers them: the user
 	 * settings, and the workspace settings where a workspace is open.
 	 */

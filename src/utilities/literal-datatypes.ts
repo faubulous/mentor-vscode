@@ -1,5 +1,5 @@
 import { XSD } from '@faubulous/mentor-rdf/ontologies';
-import { Term } from '@rdfjs/types';
+import { Literal, Term } from '@rdfjs/types';
 import { XsdValidation } from 'rdf-validation';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 
@@ -53,6 +53,15 @@ export class LiteralDatatypes {
 	 */
 	static isNumeric(iri: string): boolean {
 		return NUMERIC.has(iri);
+	}
+
+	/**
+	 * Indicate whether a literal is text: a plain string or a string in a language.
+	 * @param literal The literal.
+	 * @returns `true` for text.
+	 */
+	static isText(literal: Literal): boolean {
+		return literal.language !== '' || literal.datatype.value === XSD.string;
 	}
 
 	/**

@@ -33,6 +33,7 @@ import { focusRowField, focusRowNeighbour } from './row-focus';
 import { PredicateField } from './predicate-field';
 import { PredicateAnnotations } from './predicate-annotations';
 import { CommentField } from './comment-field';
+import { RowRemoveButton } from './row-remove-button';
 import { CommentLine } from './comment-line';
 import { ResourceValues } from './resource-values';
 import { getRowErrorMessage } from './row-error-message';
@@ -246,7 +247,7 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 	const edited: EditedRow | undefined = editor && state && services
 		? { editor, state, services, defaultType, focusNewValue: () => _focusNewValueField(rowRef.current), focusValue: (index, caret) => setValueFocus({ index, caret }) }
 		: undefined;
-	const { languageFilter = LanguageFilter.ALL, pinScopes = [], namespaces } = useFormEditorContext();
+	const { languageFilter = LanguageFilter.ALL, pinScopes = [], namespaces, markdownPredicates = [] } = useFormEditorContext();
 	const menu = useMenu({ contextMenuAtButton: true });
 	const cardPins = usePinnedProperties();
 	const values = _shownValues(state?.draft.values ?? property?.values.map(view => ({ kind: 'written' as const, view })) ?? [], services, languageFilter);
@@ -258,6 +259,7 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 	const label = predicateView ? getTermLabel(predicateView) : state?.predicateText ?? '';
 	const error = state ? getRowErrorMessage(state) : undefined;
 	const rowKind = _rowKindOf(literals.length, resources.length, wholes.length);
+	const markdown = markdownPredicates.some(predicate => predicate.value === _predicateIriOf(predicateView));
 	const [draftComment, setDraftComment] = useState<CommentDraft>();
 	// A collapsed nested card shows its type without the label of its predicate, which would take
 	// room from the summary, and does not ask for a missing type.
@@ -420,17 +422,17 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 					</span>
 				)}
 				<span className="statement-values">
-					{literals.map(entry => <StatementValueCell key={entry.index} {...entry} edited={edited} comment={_commentOf(entry.value, entry.view, entry.index, scope)} scope={scope} {...context} />)}
+					{literals.map(entry => <StatementValueCell key={entry.index} {...entry} edited={edited} comment={_commentOf(entry.value, entry.view, entry.index, scope)} scope={scope} markdown={markdown} {...context} />)}
 					{boxed && edited ? _resourceBox(edited, resources, { header: header?.kind, inferred: inferredResources.map(entry => entry.view), scope, wholes: boxedWholes, renderWhole }) : !edited || folded ? _resourcePills(resources, context, scope) : undefined}
 					{ownWholes.map(renderWhole)}
-					{inferred.length > 0 && _inferredValuesOf(boxed ? inferred.filter(entry => _kindOf(entry.view) !== 'resource') : inferred, context, scope)}
+					{inferred.length > 0 && _inferredValuesOf(boxed ? inferred.filter(entry => _kindOf(entry.view) !== 'resource') : inferred, context, scope, markdown)}
 					{header?.kind === 'type' && header.collapsed && _collapsedSummaryOf(header)}
 					{header?.kind === 'type' && header.caption && <span className="nested-card-caption">{header.caption}</span>}
 				</span>
 				{error && <RowError message={error} onDismiss={state?.rejection ? () => editor?.dismissRejection() : undefined} />}
 			</div>
 			<span className="row-gutter is-end">
-				{removeRow && _removeButtonOf(label, editor?.isNew === true, removeRow)}
+				{removeRow && <RowRemoveButton label={editor?.isNew ? 'Remove new statement' : `Remove ${label}`} title={editor?.isNew ? 'Remove' : 'Remove property'} onRemove={removeRow} />}
 			</span>
 		</div>
 	);
@@ -515,30 +517,6 @@ function _rowHandleOf(rowMenu: RowMenuProps, reorder: RowReorder | undefined): R
 			onRemove={actions.onRemove}
 			{...reorder?.grip}
 		/>
-	);
-}
-
-/**
- * The × at the end of a row, which removes the property with all its values, or gives up a row for
- * a new statement. Pressing it leaves the focus where it is.
- * @param label The label of the property.
- * @param isNew Whether the row is for a new statement.
- * @param onRemove Removes the row.
- * @returns The button.
- */
-function _removeButtonOf(label: string, isNew: boolean, onRemove: () => void): React.JSX.Element {
-	return (
-		<button
-			type="button"
-			className="icon-button row-remove"
-			tabIndex={-1}
-			aria-label={isNew ? 'Remove new statement' : `Remove ${label}`}
-			title={isNew ? 'Remove' : 'Remove property'}
-			onMouseDown={event => event.preventDefault()}
-			onClick={onRemove}
-		>
-			<vscode-icon name="close" size={14}></vscode-icon>
-		</button>
 	);
 }
 
@@ -767,16 +745,20 @@ function _isOwnEvent(event: KeyboardEvent<HTMLElement>): boolean {
  * @returns Whether the literal was shown and took the focus.
  */
 function _focusLiteralField(row: HTMLElement | null, index: number, caret: number | undefined): boolean {
-	const input = row?.querySelector<HTMLTextAreaElement>(`:scope > .statement-cells > .statement-values > .statement-value > .literal-field[data-value-index="${index}"] .literal-field-input`);
+	const input = row?.querySelector<HTMLElement>(`:scope > .statement-cells > .statement-values > .statement-value > .literal-field[data-value-index="${index}"] .literal-field-input`);
 
 	if (!input) {
 		return false;
 	}
 
-	const position = Math.min(caret ?? input.value.length, input.value.length);
-
 	input.focus();
-	input.setSelectionRange(position, position);
+
+	// The Markdown text of a literal opens its editor with the caret at the end as it takes the focus.
+	if (input instanceof HTMLTextAreaElement) {
+		const position = Math.min(caret ?? input.value.length, input.value.length);
+
+		input.setSelectionRange(position, position);
+	}
 
 	return true;
 }
@@ -1104,6 +1086,7 @@ function _propertyCommentOf(property: PredicateData, scope: CommentScope): React
 			className="statement-comment"
 			label="Comment on the property"
 			lines={property.comments ?? []}
+			removable
 			target={anchor ? getCommentTarget(anchor) : undefined}
 			subject={subject}
 			card={card}
@@ -1138,10 +1121,11 @@ function _commentDraftAt(target: EventTarget): CommentDraft | undefined {
  * @param inferred The values.
  * @param context Where the row stands.
  * @param scope Where the comments of the values are written.
+ * @param markdown Whether the property of the row takes Markdown, which its text literals are rendered from.
  * @returns The values.
  */
-function _inferredValuesOf(inferred: readonly ShownValue[], context: StatementRowContext, scope: CommentScope): React.JSX.Element {
-	const cellOf = (entry: ShownValue): React.JSX.Element => <StatementValueCell key={entry.index} {...entry} comment={_commentOf(entry.value, entry.view, entry.index, scope)} scope={scope} {...context} />;
+function _inferredValuesOf(inferred: readonly ShownValue[], context: StatementRowContext, scope: CommentScope, markdown: boolean): React.JSX.Element {
+	const cellOf = (entry: ShownValue): React.JSX.Element => <StatementValueCell key={entry.index} {...entry} comment={_commentOf(entry.value, entry.view, entry.index, scope)} scope={scope} markdown={markdown} {...context} />;
 	const resources = inferred.filter(entry => _kindOf(entry.view) === 'resource');
 
 	return (

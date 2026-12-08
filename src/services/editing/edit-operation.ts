@@ -73,10 +73,12 @@ export type EditOperation =
 	/**
 	 * Describe a new resource by its types, in a block of its own a blank line apart from what is
 	 * around it: above the comments over a resource of its own, else directly above the resource,
-	 * or at the end of the document when no resource is given. The document must not describe the
+	 * or at the end of the document when no resource is given. Where a run is given, it goes before
+	 * the run of the comments above the resource with that index, or directly above the resource,
+	 * below its comments, where it has no run of that index. The document must not describe the
 	 * resource yet.
 	 */
-	| { op: 'addResource'; subject: NamedNode; types: NamedNode[]; before?: NamedNode | BlankNode }
+	| { op: 'addResource'; subject: NamedNode; types: NamedNode[]; before?: NamedNode | BlankNode; run?: number }
 	/**
 	 * Move a resource described at the top level of the document one place up or down among the
 	 * resources: its block, with the comments above it, changes places with the block of the

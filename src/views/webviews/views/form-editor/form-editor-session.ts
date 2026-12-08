@@ -86,6 +86,12 @@ const SUPPORTED_SYNTAXES: ReadonlySet<RdfSyntax> = new Set([
 ]);
 
 /**
+ * The key of the setting of the form editor that holds the properties whose text values are
+ * Markdown.
+ */
+const MARKDOWN_PROPERTIES_SETTING = 'markdownProperties';
+
+/**
  * The settings that change how a document is shown, which rebuild the snapshot when they change.
  */
 const RENDERING_SETTINGS = ['mentor.formEditor', 'mentor.predicates', 'mentor.definitionTree.labelStyle', 'mentor.definitionTree.defaultLanguageTag'];
@@ -730,7 +736,8 @@ export class FormEditorSession implements vscode.Disposable {
 			pins: this._cards.readPins(),
 			inferredTypesOf: resource => this._cards.getInferredTypes(context.graphs, resource),
 			shownTypesOf: resource => this._cards.getShownTypes(context.graphs, resource),
-			pinScopes: _pinScopes()
+			pinScopes: _pinScopes(),
+			markdownPredicates: getConfig('formEditor').get<string[]>(MARKDOWN_PROPERTIES_SETTING, [])
 		}).build();
 
 		this._index = result.index;
@@ -1107,6 +1114,7 @@ export class FormEditorSession implements vscode.Disposable {
 			languageTags: {},
 			labelPredicates: [],
 			descriptionPredicates: [],
+			markdownPredicates: [],
 			readOnly,
 			problems: []
 		};

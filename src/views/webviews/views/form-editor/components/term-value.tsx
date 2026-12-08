@@ -20,6 +20,10 @@ export interface TermValueProps extends StatementRowContext {
 	 */
 	nestedActions?: NestedCardActions;
 
+	/**
+	 * Whether the property of the value takes Markdown, which a text literal is rendered from.
+	 */
+	markdown?: boolean;
 }
 
 /**
@@ -28,7 +32,7 @@ export interface TermValueProps extends StatementRowContext {
  * @param props The value and where it stands.
  * @returns The value.
  */
-export function TermValue({ view, dataService, depth, visited, nestedActions }: TermValueProps): React.JSX.Element {
+export function TermValue({ view, dataService, depth, visited, nestedActions, markdown = false }: TermValueProps): React.JSX.Element {
 	const navigate = useIriNavigation();
 
 	if (view.collection) {
@@ -49,7 +53,7 @@ export function TermValue({ view, dataService, depth, visited, nestedActions }: 
 
 	switch (view.term.termType) {
 		case 'Literal':
-			return <LiteralValue term={view.term} />;
+			return <LiteralValue term={view.term} markdown={markdown} />;
 		case 'NamedNode': {
 			const iri = view.term.value;
 

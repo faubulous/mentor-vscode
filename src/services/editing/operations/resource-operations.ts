@@ -2,6 +2,7 @@ import { BlankNode, NamedNode } from '@rdfjs/types';
 import { termToString } from 'rdf-string';
 import { RDF } from '@faubulous/mentor-rdf';
 import { TextEditSpec, getParagraphPrefixAtEnd, insertParagraphBefore } from '@src/utilities/text-edits';
+import { splitCommentRuns } from '@src/utilities/tokens';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { CommentAttribution } from '@src/services/resource/comment-attribution';
 import { EditOperation } from '../edit-operation';
@@ -102,7 +103,8 @@ export class ResourceOperations {
 	}
 
 	/**
-	 * The edit writing a new resource above another, above the comments over it.
+	 * The edit writing a new resource above another: above the comments over it, or before the run
+	 * of them the operation names, or below them where it names a run past the last.
 	 * @param before The resource the new one goes before.
 	 * @param operation The new resource.
 	 * @returns The edit.
@@ -118,7 +120,8 @@ export class ResourceOperations {
 			throw new EditRejectionError({ kind: 'resourceGone' });
 		}
 
-		const offset = attribution.resourceComments(before)[0]?.startOffset ?? first.subjectToken.startOffset;
+		const runs = splitCommentRuns(attribution.resourceComments(before));
+		const offset = runs[operation.run ?? 0]?.[0].startOffset ?? first.subjectToken.startOffset;
 
 		return insertParagraphBefore(model.text, offset, style.eol, indent => this._writeBlock(operation, indent));
 	}

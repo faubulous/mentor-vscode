@@ -9,6 +9,8 @@ import { ResourceCardFooter } from './resource-card-footer';
 import { ResourceCardMenuState } from './resource-card-menu';
 import { ResourceCardTitle } from './resource-card-title';
 import { ResourceCardTitleBar } from './resource-card-title-bar';
+import { ResourceCardDraft } from '../state/resource-card-draft-context';
+
 /**
  * Properties of the {@link ResourceCard} component.
  */
@@ -55,6 +57,12 @@ export interface ResourceCardProps {
 	 * Called once the card took the focus it was asked to take.
 	 */
 	onFocusTaken?: () => void;
+
+	/**
+	 * The draft the card shows, where the document does not describe the resource yet: the card
+	 * shows its type row with the focus, and stays the card of the resource once it is described.
+	 */
+	draft?: ResourceCardDraft;
 }
 
 /**
@@ -86,18 +94,18 @@ export type ResourceCardPlaceActions = Pick<ResourceCardMenuState, 'onInsertReso
  */
 export function ResourceCard(props: ResourceCardProps): React.JSX.Element {
 	const { cardHeader, dataService, expanded, placeActions } = props;
-	const { cardRef, cardBody, stale, revealed, toggle, showsStatements, showsPins, pins, nestedCollapse, toggleNested, menu, addProperty, openAt } = useResourceCard(props);
+	const { cardRef, cardBody, stale, revealed, draft, cardEvents, toggle, showsStatements, showsPins, pins, nestedCollapse, toggleNested, menu, addProperty, openAt } = useResourceCard(props);
 
 	return (
-		<article ref={cardRef} onContextMenu={menu.openOnContextMenu} className={`resource-card${expanded ? ' is-expanded' : ''}${revealed ? ' is-revealed' : ''}`} data-resource-id={termToString(cardHeader.subject)}>
-			<ResourceCardTitleBar cardHeader={cardHeader} expanded={expanded} nestedCollapsed={nestedCollapse.collapsed} onToggle={toggle} onToggleNested={toggleNested} actions={{ ...placeActions, onAddProperty: addProperty }} menu={menu} />
+		<article ref={cardRef} aria-label={draft ? 'New resource' : undefined} onContextMenu={menu.openOnContextMenu} {...cardEvents} className={`resource-card${expanded ? ' is-expanded' : ''}${revealed ? ' is-revealed' : ''}${draft ? ' is-draft' : ''}`} data-resource-id={termToString(cardHeader.subject)}>
+			<ResourceCardTitleBar cardHeader={cardHeader} expanded={expanded} nestedCollapsed={nestedCollapse.collapsed} onToggle={toggle} onToggleNested={toggleNested} actions={draft ? {} : { ...placeActions, onAddProperty: addProperty }} menu={menu} drafted={draft !== undefined} />
 			{!expanded && (
 				<div className="resource-card-heading" onClick={toggle}>
 					<ResourceCardTitle cardHeader={cardHeader} />
 				</div>
 			)}
 			{showsPins && cardBody && <PinnedPropertiesList cardBody={cardBody} pins={pins.pins} onOpen={openAt} />}
-			{showsStatements && <ResourceCardBody subject={cardHeader.subject} cardBody={cardBody} stale={stale} dataService={dataService} expanded={expanded} pins={pins} nestedCollapse={nestedCollapse} />}
+			{showsStatements && <ResourceCardBody subject={cardHeader.subject} cardBody={cardBody} stale={stale} dataService={dataService} expanded={expanded} pins={pins} nestedCollapse={nestedCollapse} draft={draft} />}
 			{expanded && <ResourceCardFooter cardHeader={cardHeader} />}
 		</article>
 	);

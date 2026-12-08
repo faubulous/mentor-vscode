@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createEditingControllerStub } from '@src/utilities/mocks/editing-host-fixtures';
 import { OWL, RDF, RDFS, SKOS } from '@faubulous/mentor-rdf';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { TEST_NAMESPACES, TEST_SUBJECT, createIriView, createLiteralView, createProperty, createSampleCardBody, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
@@ -28,14 +29,14 @@ function lastOf(entries: readonly StatementRowEntry[]): StatementRowEntry | unde
  * Make the rows of a card whose writes go nowhere.
  */
 function createRows(): StatementRows {
-	return new StatementRows({ requestWrite: () => undefined, flush: () => undefined });
+	return new StatementRows(createEditingControllerStub());
 }
 
 /**
  * Make the rows of the nested card of a blank node, which the type leads.
  */
 function createBoxRows(): StatementRows {
-	return new StatementRows({ requestWrite: () => undefined, flush: () => undefined }, { leadingRow: { predicates: [RDF.type], predicateText: 'a' } });
+	return new StatementRows(createEditingControllerStub(), { leadingRow: { predicates: [RDF.type], predicateText: 'a' } });
 }
 
 describe('StatementRows', () => {
@@ -222,12 +223,12 @@ describe('StatementRows', () => {
 	it('leads the rows of a card of the list with its most preferred label, and stands in for a missing one', () => {
 		const label = createProperty('skos:prefLabel', [createLiteralView('Tree')]);
 		const otherLabel = createProperty('rdfs:label', [createLiteralView('A tree')]);
-		const rows = new StatementRows({ requestWrite: () => undefined, flush: () => undefined }, { leadingRow: { predicates: [SKOS.prefLabel, RDFS.label], predicateText: 'skos:prefLabel' } });
+		const rows = new StatementRows(createEditingControllerStub(), { leadingRow: { predicates: [SKOS.prefLabel, RDFS.label], predicateText: 'skos:prefLabel' } });
 		const entries = rows.reconcile(dataOf(withAnchors(createTestCardBody([otherLabel, label])).predicates));
 
 		expect(entries.map(entry => [entry.property?.predicate.prefixedName ?? 'new', entry.isLeading === true])).toEqual([['skos:prefLabel', true], ['rdfs:label', false]]);
 
-		const unlabelled = new StatementRows({ requestWrite: () => undefined, flush: () => undefined }, { leadingRow: { predicates: [SKOS.prefLabel], predicateText: 'skos:prefLabel' } }).reconcile(dataOf([SAMPLE[0]]));
+		const unlabelled = new StatementRows(createEditingControllerStub(), { leadingRow: { predicates: [SKOS.prefLabel], predicateText: 'skos:prefLabel' } }).reconcile(dataOf([SAMPLE[0]]));
 
 		expect(unlabelled.map(entry => entry.isLeading === true)).toEqual([true, false]);
 		expect(unlabelled[0].editor?.state.stored.predicate).toBe(SKOS.prefLabel);

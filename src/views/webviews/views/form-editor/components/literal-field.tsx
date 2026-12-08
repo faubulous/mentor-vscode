@@ -10,6 +10,7 @@ import { LiteralAnnotationData } from './datatype-labels';
 import { LiteralAnnotationButton } from './literal-annotation-button';
 import { LiteralAnnotationPicker } from './literal-annotation-picker';
 import { LiteralAnnotationPickerSelection } from './literal-annotation-picker-items';
+import { MarkdownLiteralText } from './markdown-literal-text';
 
 /**
  * The annotation a plain string shows while its value has the focus, which chooses a datatype for it.
@@ -77,6 +78,11 @@ export interface LiteralFieldProps {
 	languages: readonly string[];
 
 	/**
+	 * Whether the text of the value is Markdown, rendered at rest and edited as formatted text.
+	 */
+	markdown?: boolean;
+
+	/**
 	 * Whether the annotation picker offers to make the value a resource.
 	 */
 	offersResource: boolean;
@@ -122,19 +128,29 @@ export interface LiteralFieldProps {
  * Tab or a click accepts and nothing applies by itself; both ignore the pointer for a moment as
  * they appear, so a click meant for the text does not land on them. A text that does not fit the datatype shows the annotation and the reason
  * under the value in the colour of errors. The annotation opens the annotation picker, as Ctrl+.
- * does. Ctrl+Enter, which adds a property elsewhere in the form, finishes the value here.
+ * does. Ctrl+Enter, which adds a property elsewhere in the form, finishes the value here. The text
+ * of a value whose property takes Markdown is rendered at rest and edited as formatted text in
+ * place of the text area, its annotation after it.
  * @param props The literal and its callbacks.
  * @returns The field.
  */
 export function LiteralField(props: LiteralFieldProps): React.JSX.Element {
-	const { index, text, annotation, current, placeholder, problem, suggestion, numeric, languages, offersResource, onInput, onFinish, onAnnotationPick, onAcceptSuggestion } = props;
+	const { index, text, annotation, current, placeholder, problem, suggestion, numeric, languages, markdown = false, offersResource, onInput, onFinish, onLeave, onRemove, onAnnotationPick, onAcceptSuggestion } = props;
 	const { filterText } = useFormEditorContext();
 	const [focused, setFocused] = useState(false);
 	const fieldRef = useRef<HTMLSpanElement>(null);
 	const inputRef = useRef<HTMLTextAreaElement>(null);
+	const markdownRef = useRef<HTMLDivElement>(null);
+	const focusText = (): void => (inputRef.current ?? markdownRef.current)?.focus();
+	// An empty text is not finished, as it is no value yet.
+	const finishText = (): void => {
+		if (text !== '') {
+			onFinish();
+		}
+	};
 	const problemId = useId();
 	const listId = useId();
-	const picker = useLiteralAnnotationPicker({ current, languages, resourceItemPosition: offersResource ? 'last' : undefined, onPick: onAnnotationPick, onDone: () => inputRef.current?.focus() });
+	const picker = useLiteralAnnotationPicker({ current, languages, resourceItemPosition: offersResource ? 'last' : undefined, onPick: onAnnotationPick, onDone: focusText });
 	const suggested = focused && !picker.open ? suggestion : undefined;
 	// A language tag shows at rest, a datatype only with the focus or a text that does not fit it; a
 	// plain string shows string once it has text, so focusing an empty value shows the placeholder only.
@@ -152,7 +168,7 @@ export function LiteralField(props: LiteralFieldProps): React.JSX.Element {
 	// The filter of the picker takes the focus as it opens, and gives it back to the text as the annotation closes it.
 	const togglePicker = (): void => {
 		if (picker.open) {
-			inputRef.current?.focus();
+			focusText();
 		}
 
 		picker.toggle();
@@ -166,13 +182,11 @@ export function LiteralField(props: LiteralFieldProps): React.JSX.Element {
 			return true;
 		}
 
-		if (command !== 'insertPropertyBelow' || target !== inputRef.current) {
+		if (command !== 'insertPropertyBelow' || !(target === inputRef.current || markdownRef.current?.contains(target))) {
 			return false;
 		}
 
-		if (text !== '') {
-			onFinish();
-		}
+		finishText();
 
 		return true;
 	});
@@ -180,27 +194,37 @@ export function LiteralField(props: LiteralFieldProps): React.JSX.Element {
 	const annotationButton = suggested
 		? <LiteralAnnotationButton key={suggested.text} annotation={suggested} variant="is-suggestion" guarded onAct={onAcceptSuggestion} />
 		: shownAnnotation && <LiteralAnnotationButton key={shownAnnotation.text} annotation={shownAnnotation} problem={problem} shortcut={FormEditorCommandShortcuts.openAnnotationPicker.label} guarded={annotation === undefined} onAct={togglePicker} />;
-	const classes = ['literal-field', ...(focused ? ['is-focused'] : []), ...(problem ? ['is-problem'] : []), ...(numeric ? ['is-numeric'] : [])];
+	const classes = ['literal-field', ...(focused ? ['is-focused'] : []), ...(problem ? ['is-problem'] : []), ...(numeric ? ['is-numeric'] : []), ...(markdown ? ['is-markdown'] : [])];
+	const label = `Value ${index + 1}`;
+
+	const textOfField = markdown
+		? (
+			<>
+				<MarkdownLiteralText label={label} text={text} placeholder={placeholder} highlight={filterText} textRef={markdownRef} onInput={onInput} onFinish={finishText} onLeave={onLeave} onRemove={onRemove} />
+				{annotationButton}
+			</>
+		)
+		: (
+			<AutoSizeTextarea
+				className="literal-field-text"
+				inputClassName="literal-field-input"
+				inputRef={inputRef}
+				value={text}
+				placeholder={placeholder}
+				highlight={filterText}
+				aria-label={label}
+				aria-invalid={problem !== undefined}
+				aria-describedby={problem ? problemId : undefined}
+				onChange={(event: ChangeEvent<HTMLTextAreaElement>) => onInput(event.currentTarget.value)}
+				onKeyDown={event => _handleKeyDown(event, props)}
+			>
+				{annotationButton}
+			</AutoSizeTextarea>
+		);
 
 	return (
 		<span ref={fieldRef} className={classes.join(' ')} data-value-index={index} onFocus={() => setFocused(true)} onBlur={handleBlur}>
-			<span className="literal-field-box input-field">
-				<AutoSizeTextarea
-					className="literal-field-text"
-					inputClassName="literal-field-input"
-					inputRef={inputRef}
-					value={text}
-					placeholder={placeholder}
-					highlight={filterText}
-					aria-label={`Value ${index + 1}`}
-					aria-invalid={problem !== undefined}
-					aria-describedby={problem ? problemId : undefined}
-					onChange={(event: ChangeEvent<HTMLTextAreaElement>) => onInput(event.currentTarget.value)}
-					onKeyDown={event => _handleKeyDown(event, props)}
-				>
-					{annotationButton}
-				</AutoSizeTextarea>
-			</span>
+			<span className="literal-field-box input-field">{textOfField}</span>
 			{problem && <span id={problemId} className="literal-field-problem">{problem}</span>}
 			{picker.open && <LiteralAnnotationPicker picker={picker} listId={listId} />}
 		</span>

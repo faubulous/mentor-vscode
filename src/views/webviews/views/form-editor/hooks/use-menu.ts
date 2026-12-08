@@ -31,6 +31,13 @@ export interface MenuControl {
 	openAtButton: () => void;
 
 	/**
+	 * Open the menu at a point of the view, its top left corner there.
+	 * @param x The distance of the point from the left of the view.
+	 * @param y The distance of the point from the top of the view.
+	 */
+	openAtPoint: (x: number, y: number) => void;
+
+	/**
 	 * Open the menu under its button, or close it, as a click on the button does.
 	 */
 	toggleAtButton: () => void;
@@ -116,6 +123,8 @@ export function useMenu({ contextMenuAtButton = false }: MenuOptions = {}): Menu
 
 	const openAtButton = useCallback((): void => open({ kind: 'button' }), [open]);
 
+	const openAtPoint = useCallback((x: number, y: number): void => open({ kind: 'point', x, y }), [open]);
+
 	const toggleAtButton = useCallback((): void => {
 		if (isOpen) {
 			close(true);
@@ -134,7 +143,7 @@ export function useMenu({ contextMenuAtButton = false }: MenuOptions = {}): Menu
 		open(contextMenuAtButton ? { kind: 'button' } : { kind: 'point', x: event.clientX, y: event.clientY });
 	}, [open, contextMenuAtButton]);
 
-	return useMemo(() => ({ placement, buttonRef, openAtButton, toggleAtButton, openOnContextMenu, close }), [placement, openAtButton, toggleAtButton, openOnContextMenu, close]);
+	return useMemo(() => ({ placement, buttonRef, openAtButton, openAtPoint, toggleAtButton, openOnContextMenu, close }), [placement, openAtButton, openAtPoint, toggleAtButton, openOnContextMenu, close]);
 }
 
 /**

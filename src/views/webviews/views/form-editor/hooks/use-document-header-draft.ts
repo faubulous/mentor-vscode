@@ -1,5 +1,9 @@
 import { NamedNode } from '@rdfjs/types';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { NamespaceData, ResourceListItemData } from '../form-editor-model';
+import { IEditingController } from '../state/editing-controller.interface';
+import { getNewDocumentResourceIri } from '../state/new-resource-iri';
+import { ResourceDraft } from '../state/resource-draft';
 
 /**
  * The draft of the resource describing a document that no resource describes yet, which the
@@ -7,48 +11,106 @@ import { useCallback, useEffect, useState } from 'react';
  */
 export interface DocumentHeaderDraft {
 	/**
-	 * Whether the header shows the draft.
+	 * The resource of the draft, while the header shows a resource the document does not describe:
+	 * under an IRI named after the namespace of the document, described at its start once its type
+	 * is written. The IRI is kept while the draft is open, and follows the document while it is not.
+	 */
+	subject?: NamedNode;
+
+	/**
+	 * Whether the draft is open: the header is expanded into the type row of its resource.
 	 */
 	expanded: boolean;
 
 	/**
-	 * Opens the draft, or closes it again.
+	 * Whether the resource of the draft describes the document now, and its card, which the header
+	 * shows, is being opened.
+	 */
+	opening: boolean;
+
+	/**
+	 * Opens the draft, or gives it up.
 	 */
 	toggle: () => void;
 
 	/**
-	 * Closes the draft once its resource is written, or given up.
-	 * @param written The resource, where the document describes it now.
+	 * Gives the draft up.
 	 */
-	close: (written?: NamedNode) => void;
+	close: () => void;
 }
 
 /**
- * The state of the draft of the header of the form: open while no resource describes the document,
- * and once the resource of the draft is written and describes the document, its card is opened, so
- * that it is described further where it was started.
- * @param documentResource The resource describing the document, if there is one.
- * @param onOpen Opens the card of the resource describing the document.
+ * What the draft of the header of the form starts from.
+ */
+export interface DocumentHeaderDraftOptions {
+	/**
+	 * The resource describing the document, if there is one.
+	 */
+	documentResource?: NamedNode;
+
+	/**
+	 * The resources of the document, in document order.
+	 */
+	resources: readonly ResourceListItemData[];
+
+	/**
+	 * The namespace declarations of the document.
+	 */
+	namespaces: readonly NamespaceData[];
+
+	/**
+	 * Writes the document, where the form can.
+	 */
+	editing?: IEditingController;
+
+	/**
+	 * Opens the card of the resource describing the document.
+	 * @param resource The resource.
+	 */
+	onOpen: (resource: NamedNode) => void;
+}
+
+/**
+ * The state of the draft of the header of the form: open while no resource describes the document.
+ * The editing controller describes the resource at the start of the document once its type is
+ * written. As the document shows it, the draft ends: where the resource describes the document, its
+ * card is opened, which the header already shows, so that it is described further where it was
+ * started.
+ * @param options The document and what the draft writes with.
  * @returns The draft.
  */
-export function useDocumentHeaderDraft(documentResource: NamedNode | undefined, onOpen: (resource: NamedNode) => void): DocumentHeaderDraft {
-	const [expanded, setExpanded] = useState(false);
-	const [written, setWritten] = useState<NamedNode>();
+export function useDocumentHeaderDraft({ documentResource, resources, namespaces, editing, onOpen }: DocumentHeaderDraftOptions): DocumentHeaderDraft {
+	const [draft, setDraft] = useState<ResourceDraft>();
+	const candidate = useMemo(() => getNewDocumentResourceIri(namespaces, resources), [namespaces, resources]);
+	const subject = draft?.subject;
+	const described = subject !== undefined && resources.some(resource => resource.subject.equals(subject));
+	const opening = described && documentResource?.equals(subject) === true;
 
-	// The card opens as the document shows the resource written, which may come after the write is settled.
-	useEffect(() => {
-		if (written && documentResource?.equals(written)) {
-			setWritten(undefined);
-			onOpen(written);
+	// The editing controller describes the resource where it goes once its type row is written.
+	useEffect(() => draft && editing ? editing.addResourceDraft(draft) : undefined, [draft, editing]);
+
+	// The draft ends as the document shows its resource, before the header is drawn anew.
+	useLayoutEffect(() => {
+		if (described && subject) {
+			setDraft(undefined);
+
+			if (opening) {
+				onOpen(subject);
+			}
 		}
-	}, [written, documentResource, onOpen]);
+	}, [described, opening, subject, onOpen]);
 
-	const toggle = useCallback(() => setExpanded(current => !current), []);
+	const toggle = useCallback(() => setDraft(current => current
+		? undefined
+		: { subject: candidate, position: { before: resources[0]?.subject } }), [candidate, resources]);
 
-	const close = useCallback((resource?: NamedNode) => {
-		setExpanded(false);
-		setWritten(resource);
-	}, []);
+	const close = useCallback(() => setDraft(undefined), []);
 
-	return { expanded: expanded && documentResource === undefined, toggle, close };
+	if (opening) {
+		return { subject, expanded: true, opening, toggle, close };
+	}
+
+	return documentResource === undefined
+		? { subject: subject ?? candidate, expanded: subject !== undefined, opening, toggle, close }
+		: { expanded: false, opening, toggle, close };
 }

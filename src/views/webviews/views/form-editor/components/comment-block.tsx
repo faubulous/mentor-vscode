@@ -2,7 +2,6 @@ import { CommentFormBlock } from '../state/form-block';
 import { getCommentTarget } from '../state/comment-editor';
 import { CommentMoves } from '../hooks/use-block-places';
 import { CommentField } from './comment-field';
-import { CommentLine } from './comment-line';
 
 /**
  * Properties of the {@link CommentBlock} component.
@@ -25,14 +24,15 @@ export interface CommentBlockProps extends CommentMoves {
 }
 
 /**
- * A comment written between the resources of the document, rendered from its Markdown, which can be
- * edited in place, moved and removed where the form can write the document.
+ * A comment written between the resources of the document, as prose on the page: rendered from its
+ * Markdown, its text on the edge of the text of the cards, edited in place, moved and removed where
+ * the form can write the document.
  * @param props The comment and what it does.
  * @returns The block.
  */
 export function CommentBlock({ block, version, onMoveUp, onMoveDown, onGoOn }: CommentBlockProps): React.JSX.Element {
 	return (
-		<CommentLine className="comment-block">
+		<div className="comment-block">
 			<CommentField
 				className="comment-block-text"
 				label="Comment"
@@ -44,7 +44,8 @@ export function CommentBlock({ block, version, onMoveUp, onMoveDown, onGoOn }: C
 				onMoveUp={onMoveUp}
 				onMoveDown={onMoveDown}
 				onGoOn={onGoOn}
+				standalone
 			/>
-		</CommentLine>
+		</div>
 	);
 }

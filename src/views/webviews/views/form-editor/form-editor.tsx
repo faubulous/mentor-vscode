@@ -12,7 +12,7 @@ import { DocumentHeader } from './components/document-header';
 import { FormErrorBoundary } from './components/form-error-boundary';
 import { ResourceTooltip } from './components/resource-tooltip';
 import { EmptyState, FilterBanner, LoadingState, ProblemState, ReadOnlyBanner } from './components/resource-list-states';
-import { DocumentPosition, DocumentProblem, DocumentSnapshot } from './form-editor-model';
+import { DocumentPosition, DocumentProblem, DocumentSnapshot, NamespaceData, ResourceListItemData } from './form-editor-model';
 import { ScopeKey } from '@src/utilities/config-scope';
 import { FormEditorMessages, FormEditorWebviewMessage } from './form-editor-messages';
 import { FormEditorShortcuts } from './form-editor-shortcuts';
@@ -35,6 +35,16 @@ import { PersistedViewState, ViewStateChanges } from './state/persisted-view-sta
 import { ResourceCardStates } from './state/resource-card-states';
 import { ResourceListFilter, TypeFilter } from './state/resource-list-filter';
 import stylesheet from './form-editor.css';
+
+/**
+ * The resources of a document not loaded yet, the same array every time.
+ */
+const NO_RESOURCES: readonly ResourceListItemData[] = [];
+
+/**
+ * The namespace declarations of a document not loaded yet, the same array every time.
+ */
+const NO_NAMESPACES: readonly NamespaceData[] = [];
 
 /**
  * The form based editor for RDF documents: the search toolbar, the header of the document with
@@ -179,7 +189,7 @@ function FormEditor(): React.JSX.Element {
 	const visibleResources = useMemo(() => listFilter.apply(snapshot?.resources ?? []), [listFilter, snapshot?.resources]);
 	const documentTerm = snapshot?.documentResource;
 	const documentResource = useMemo(() => snapshot?.resources.find(resource => documentTerm?.equals(resource.subject)), [snapshot?.resources, documentTerm]);
-	const headerDraft = useDocumentHeaderDraft(documentTerm, handleOpenHeader);
+	const headerDraft = useDocumentHeaderDraft({ documentResource: documentTerm, resources: snapshot?.resources ?? NO_RESOURCES, namespaces: snapshot?.namespaces ?? NO_NAMESPACES, editing: controller, onOpen: handleOpenHeader });
 
 	// The resource describing the document heads the form; every other resource is a card.
 	const listed = useMemo(() => visibleResources.filter(resource => !documentTerm?.equals(resource.subject)), [visibleResources, documentTerm]);
@@ -308,6 +318,7 @@ function FormEditor(): React.JSX.Element {
 		resources: snapshot?.resources,
 		labelPredicates: snapshot?.labelPredicates,
 		descriptionPredicates: snapshot?.descriptionPredicates,
+		markdownPredicates: snapshot?.markdownPredicates,
 		pinScopes: snapshot?.pinScopes,
 		onSetPin: handleSetPin,
 		onUnpinAll: handleUnpinAll,
@@ -371,7 +382,7 @@ function FormEditor(): React.JSX.Element {
 											fileName={snapshot.fileName}
 											documentResource={documentResource}
 											dataService={documentDataService}
-											expanded={documentResource !== undefined && cardStates.stateOf(termToString(documentResource.subject)).open === 'open'}
+											expanded={documentResource !== undefined && (headerDraft.opening || cardStates.stateOf(termToString(documentResource.subject)).open === 'open')}
 											onToggle={handleToggle}
 											draft={headerDraft}
 											tools={{ languages: pickerProps, allCardsExpanded, onToggleAllCards: listedKeys.length > 0 ? handleToggleAllCards : undefined }}

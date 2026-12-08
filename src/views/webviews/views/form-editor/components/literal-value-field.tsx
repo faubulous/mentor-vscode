@@ -33,16 +33,22 @@ export interface LiteralValueFieldProps {
 	 * The row the value belongs to.
 	 */
 	edited: EditedRow;
+
+	/**
+	 * Whether the property of the row takes Markdown, which its text values are edited as.
+	 */
+	markdown?: boolean;
 }
 
 /**
  * A literal value of an edited statement as its field. Enter writes the row and goes on to the
  * field of a new value, as Escape does without writing; Backspace in an empty value removes it. A
- * plain string offers the datatype its text looks like a value of.
+ * plain string offers the datatype its text looks like a value of, unless its property takes
+ * Markdown, whose text values are edited as formatted text.
  * @param props The value and its row.
  * @returns The field, or nothing for a value that is no literal.
  */
-export function LiteralValueField({ view, index, edited }: LiteralValueFieldProps): React.JSX.Element | null {
+export function LiteralValueField({ view, index, edited, markdown = false }: LiteralValueFieldProps): React.JSX.Element | null {
 	const { editor, services } = edited;
 	const { languageFilter = LanguageFilter.ALL } = useFormEditorContext();
 	const term = view.term;
@@ -54,8 +60,9 @@ export function LiteralValueField({ view, index, edited }: LiteralValueFieldProp
 	const datatype = term.datatype.value;
 	const prefixedNameOf: PrefixedNameOf = datatypeTerm => services.resolver.viewOf(datatypeTerm).prefixedName;
 	const annotation = getLiteralAnnotationData(term, prefixedNameOf);
-	// A range that names the datatype of the values is not overridden by a suggestion.
-	const suggested = _suggestionOf(term, index < editor.state.draft.values.length && edited.defaultType.datatype === undefined);
+	const isMarkdown = markdown && LiteralDatatypes.isText(term);
+	// A range that names the datatype of the values is not overridden by a suggestion, nor is Markdown text.
+	const suggested = _suggestionOf(term, !isMarkdown && index < editor.state.draft.values.length && edited.defaultType.datatype === undefined);
 
 	return (
 		<LiteralField
@@ -69,6 +76,7 @@ export function LiteralValueField({ view, index, edited }: LiteralValueFieldProp
 			numeric={LiteralDatatypes.isNumeric(datatype)}
 			integer={datatype === XSD.integer}
 			languages={services.languages}
+			markdown={isMarkdown}
 			offersResource={index < editor.state.draft.values.length}
 			onInput={text => _input(edited, index, term.language, text, languageFilter)}
 			onFinish={() => {

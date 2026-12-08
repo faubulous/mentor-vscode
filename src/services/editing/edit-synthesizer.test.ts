@@ -77,6 +77,13 @@ describe('EditSynthesizer', () => {
 			expect(edit(`ex:s ex:p ex:c .\n`, [{ op: 'addResource', subject: resource, types: [iri('C')], before: subject }])).toBe(`ex:new a ex:C .\n\nex:s ex:p ex:c .\n`);
 		});
 
+		it('describes a resource between the runs of comments over another, or below them', () => {
+			const body = `# first\n\n# second\nex:s ex:p ex:c .\n`;
+
+			expect(edit(body, [{ op: 'addResource', subject: resource, types: [iri('C')], before: subject, run: 1 }])).toBe(`# first\n\nex:new a ex:C .\n\n# second\nex:s ex:p ex:c .\n`);
+			expect(edit(body, [{ op: 'addResource', subject: resource, types: [iri('C')], before: subject, run: 2 }])).toBe(`# first\n\n# second\n\nex:new a ex:C .\n\nex:s ex:p ex:c .\n`);
+		});
+
 		it('refuses a resource the document describes, one without types, and a place that is gone', () => {
 			expect(edit(`ex:new ex:p ex:c .\n`, [{ op: 'addResource', subject: resource, types: [iri('C')] }])).toBe('rejected:resourceTaken');
 			expect(edit(`ex:a ex:p ex:c .\n`, [{ op: 'addResource', subject: resource, types: [] }])).toBe('rejected:resourceWithoutTypes');

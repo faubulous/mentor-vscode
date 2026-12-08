@@ -9,6 +9,12 @@ describe('LiteralDatatypes', () => {
 		expect(LiteralDatatypes.isNumeric(XSD.string)).toBe(false);
 	});
 
+	it('knows which literals are text: plain strings and strings in a language', () => {
+		expect(LiteralDatatypes.isText(RdfDataFactory.literal('a'))).toBe(true);
+		expect(LiteralDatatypes.isText(RdfDataFactory.literal('a', 'en'))).toBe(true);
+		expect(LiteralDatatypes.isText(RdfDataFactory.literal('1', RdfDataFactory.namedNode(XSD.integer)))).toBe(false);
+	});
+
 	it('tells whether a text fits a datatype by the lexical rules of XSD', () => {
 		expect(LiteralDatatypes.fits(XSD.integer, '12')).toBe(true);
 		expect(LiteralDatatypes.fits(XSD.integer, '1.2')).toBe(false);

@@ -21,7 +21,7 @@ const NAMESPACES = Object.entries(TEST_NAMESPACES).map(([prefix, iri]) => ({ pre
 /**
  * A menu that stays closed, for a title bar whose menu is not opened.
  */
-const ClosedMenu: MenuControl = { buttonRef: { current: null }, openAtButton: () => undefined, toggleAtButton: () => undefined, openOnContextMenu: () => undefined, close: () => undefined };
+const ClosedMenu: MenuControl = { buttonRef: { current: null }, openAtButton: () => undefined, openAtPoint: () => undefined, toggleAtButton: () => undefined, openOnContextMenu: () => undefined, close: () => undefined };
 
 const TREE = createResourceListItem('Tree', { subject: TEST_SUBJECT, types: createTypePills('Class'), inferredTypes: createTypePills('Named individual') });
 

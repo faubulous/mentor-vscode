@@ -535,8 +535,6 @@ body {
 .pinned-properties-list.is-page > .pinned-property.is-description > .pinned-property-values {
 	-webkit-line-clamp: 2;
 	color: var(--vscode-descriptionForeground);
-	font-size: 15px;
-	line-height: 23px;
 }
 
 .pinned-properties-list.is-page > .pinned-property.is-description:hover > .pinned-property-values {
@@ -671,41 +669,53 @@ body {
 	line-height: 18px;
 }
 
-/* The cards stand apart; the gap belongs to the block, which the list measures. */
-.form-block.is-resource {
-	--block-gap: 12px;
-	padding-top: var(--block-gap);
-}
-
-@container pane (max-width: 600px) {
-	.form-block.is-resource {
-		--block-gap: 8px;
-	}
-}
-
-/* A comment between the cards stands apart by the room above its text, and reads with the card under it. */
-.form-block.is-comment {
-	--block-gap: 10px;
-	padding-top: var(--block-gap);
-}
-
-/* A comment or a resource being added stands where it will be written, above the block after it. */
-.comment-block.is-new,
-.new-resource-block {
-	padding-bottom: 12px;
-}
-
-/* The end of the list: what is added at the end of the document, then the buttons that add it. */
-.block-list-end {
-	padding-top: 12px;
-}
-
 /*
- * The card the definition tree revealed, and the card that has the focus itself, by its chevron; a
- * field or another part of the card with the focus does not mark it.
+ * The blocks stand apart by the insertion points between them, which belong to the block after them,
+ * so the list measures them with it; the one after the last block ends the list. A point looks
+ * empty until the pointer is on it, which shows a muted bar across the column, in the accent while
+ * it has the focus or its menu is open.
  */
-.resource-card.is-revealed,
-.resource-card:has(> .resource-card-title-bar .resource-card-chevron:focus) {
+.insertion-point {
+	position: relative;
+	height: 16px;
+}
+
+.insertion-point:not(.is-inert) {
+	cursor: pointer;
+}
+
+.insertion-point::before {
+	content: '';
+	position: absolute;
+	top: 7px;
+	left: 0;
+	right: 0;
+	height: 3px;
+	border-radius: 2px;
+	pointer-events: none;
+}
+
+.insertion-point:not(.is-inert):hover::before {
+	background: color-mix(in srgb, var(--vscode-foreground) 15%, transparent);
+}
+
+.insertion-point:focus-visible,
+.insertion-point:focus {
+	outline: none;
+}
+
+.insertion-point:focus::before,
+.insertion-point.is-open::before {
+	background: var(--vscode-focusBorder);
+}
+
+/* A comment being added stands where it will be written, above the block after it. */
+.comment-block.is-new {
+	padding-bottom: 16px;
+}
+
+/* The card the definition tree revealed. */
+.resource-card.is-revealed {
 	border-color: var(--vscode-focusBorder);
 }
 
@@ -2219,6 +2229,35 @@ body {
 	color: var(--vscode-foreground);
 }
 
+/*
+ * The Markdown text of a literal is a column of blocks, which the annotation follows at the end of
+ * the last line, as it follows the text of a plain literal.
+ */
+.literal-field.is-markdown > .literal-field-box {
+	display: flex;
+	align-items: flex-end;
+}
+
+.literal-field.is-markdown .literal-field-annotation {
+	flex: none;
+	margin-top: 0;
+	margin-bottom: calc((var(--literal-text-line) - var(--annotation-height)) / 2);
+}
+
+.literal-markdown {
+	flex: 1 1 auto;
+	min-width: 0;
+	min-height: var(--text-line);
+	line-height: var(--text-line);
+	overflow-wrap: anywhere;
+	outline: none;
+	cursor: text;
+}
+
+.markdown-literal-placeholder {
+	color: var(--vscode-input-placeholderForeground);
+}
+
 /* A text area as high as its text: it lies over a hidden copy of the text, which sizes the box, with what floats after the copy. */
 .auto-size-text {
 	position: relative;
@@ -2890,37 +2929,6 @@ body {
 	stroke-linecap: round;
 }
 
-/* Add resource and Add comment after the last card, each as wide as its text, wrapping where narrow. */
-.document-end-actions {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 8px;
-}
-
-.document-end-action {
-	display: inline-flex;
-	align-items: center;
-	gap: 8px;
-	min-height: 32px;
-	padding: 0 12px 0 8px;
-	border: 0;
-	border-radius: 4px;
-	background: none;
-	color: var(--form-muted);
-	font: inherit;
-	cursor: pointer;
-}
-
-.document-end-action:hover {
-	background: var(--form-hover);
-	color: var(--vscode-foreground);
-}
-
-.document-end-action:focus-visible {
-	outline: 2px solid var(--vscode-focusBorder);
-	outline-offset: -2px;
-}
-
 /* The banner that tells why nothing is added or moved while a filter narrows the list. */
 .form-editor-banner.is-filter {
 	align-items: center;
@@ -3015,20 +3023,28 @@ body {
 	color: inherit;
 }
 
+/* An item with an icon, such as a kind of resource in the insert menu, has it before its label. */
+.form-menu-label:has(> .form-menu-icon) {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.form-menu-icon {
+	display: inline-flex;
+	color: var(--vscode-descriptionForeground);
+}
+
 /* The current choice of a choice, such as the pin of a property, is drawn in the accent, unless the highlight of the focus is under it. */
 .form-menu-item.is-checked:not(:focus) > .form-menu-label {
 	color: var(--vscode-focusBorder);
 }
 
 /*
- * The ⋮ button of a comment on its right, shown while the pointer or the focus is on the comment,
- * after the same dwell as the controls of a row. In a card it stands in the gutter on the right of
+ * The ⋮ button of a comment on its right, shown at once while the focus is on the comment or in its
+ * text being edited, and after the same dwell as the controls of a row while the pointer is on it. In a card it stands in the gutter on the right of
  * the rows, so the text keeps the width of the cells; between the cards, over the end of the text.
  */
-.comment-field.is-rendered {
-	position: relative;
-}
-
 .comment-menu {
 	position: absolute;
 	top: 0;
@@ -3116,28 +3132,20 @@ body {
 	transition: visibility 0s;
 }
 
-.comment-field.is-rendered:hover > .comment-menu > .icon-button {
+.comment-field:hover > .comment-menu > .icon-button {
 	visibility: visible;
 	transition-delay: var(--control-dwell);
 }
 
-.comment-field.is-rendered:focus-within > .comment-menu > .icon-button,
+.comment-field:focus-within > .comment-menu > .icon-button,
 .comment-menu > .icon-button[aria-expanded="true"] {
 	visibility: visible;
 	transition-delay: 0s;
 }
 
 /* A comment within a card shows no ⋮ button, as its rows do: a right-click opens its menu. */
-.statement-list .comment-field.is-rendered .comment-menu > .icon-button {
+.statement-list .comment-field .comment-menu > .icon-button {
 	visibility: hidden;
-}
-
-/* The line under a comment being edited that names the keys that finish it. */
-.comment-key-hint {
-	display: block;
-	margin-top: 2px;
-	color: var(--form-muted);
-	font-size: var(--meta-size);
 }
 
 /* ---------- Comments ---------- */
@@ -3171,15 +3179,43 @@ body {
 	padding: calc(var(--row-pad, 3px) + var(--text-pad, 3px)) 0 var(--text-pad, 3px);
 }
 
-/* A comment between the cards has its gutter where the cards have the gutter of their grips. */
-.form-block.is-comment .comment-block {
-	padding-left: calc(1px + var(--card-pad-x, 4px));
-}
-
-/* A comment above a row takes a line of its own in the row, and ends where the cells of the row end. */
+/*
+ * A comment above a row takes a line of its own in the row, and ends where the cells of the row end.
+ * The cells take the room the gutters leave on the next line, however long their text, as they do
+ * in a row without a comment.
+ */
 .statement-line.has-comment {
 	flex-wrap: wrap;
 	row-gap: 0;
+}
+
+.statement-line.has-comment > .statement-cells {
+	flex-basis: 0;
+}
+
+/*
+ * The × of a comment in a card stands in the gutter at the end of its line, where the × of a row
+ * stands, and shows as the controls of a row do: after a dwell of the pointer, at once on focus.
+ */
+.comment-line .comment-field > .row-remove {
+	position: absolute;
+	top: calc(-1 * var(--text-pad, 3px));
+	right: calc(-1 * (var(--gutter) + var(--gutter-gap)));
+	opacity: 0;
+	visibility: hidden;
+	transition: opacity 120ms, visibility 0s 120ms;
+}
+
+.comment-line:hover .comment-field > .row-remove {
+	opacity: 1;
+	visibility: visible;
+	transition-delay: var(--control-dwell);
+}
+
+.comment-line:focus-within .comment-field > .row-remove {
+	opacity: 1;
+	visibility: visible;
+	transition-delay: 0s;
 }
 
 .statement-property-comment {
@@ -3225,16 +3261,19 @@ body {
 }
 
 /*
- * A comment rendered from its Markdown, at the size of the values: paragraphs, headings a step
- * larger and bold, lists with muted bullets, and code in the colour of classes on the surface of
- * the pills, shown whole. A double click opens it for editing, as a cell of Markdown in a notebook.
+ * A comment rendered from its Markdown, at the size of the values, and its editor, which draws the
+ * text in the same elements and look, so nothing moves as it opens: paragraphs and lists apart by
+ * half a line, headings a step larger and bold, lists with muted bullets, and code in the colour of
+ * classes on the surface of the pills. Lines break where the text breaks them.
  */
 .comment-field {
+	position: relative;
 	display: block;
 	min-width: 0;
 }
 
 .comment-body {
+	position: relative;
 	color: var(--vscode-foreground);
 	line-height: var(--text-line, 20px);
 	overflow-wrap: anywhere;
@@ -3242,32 +3281,56 @@ body {
 	cursor: text;
 }
 
-.comment-body:focus-visible {
+.comment-body:focus-visible,
+.comment-field.is-editing > .comment-body {
 	outline: 1px solid var(--vscode-focusBorder);
 	outline-offset: 2px;
 }
 
-.comment-paragraph + :is(.comment-paragraph, .comment-heading, .comment-list),
-.comment-heading + :is(.comment-paragraph, .comment-list),
-.comment-list + :is(.comment-paragraph, .comment-heading) {
+.markdown-text {
+	white-space: pre-wrap;
+}
+
+.markdown-text > :is(p, h1, h2, h3, h4, h5, h6, ul, ol, blockquote, pre) {
+	margin: 0;
+}
+
+.markdown-text > * + * {
 	margin-top: calc(var(--text-line, 20px) / 2);
 }
 
-.comment-heading {
+.markdown-text :is(h1, h2, h3, h4, h5, h6) {
 	font-size: 1.07em;
 	font-weight: 600;
 }
 
-.comment-list {
-	margin: 0;
+.markdown-text :is(ul, ol) {
 	padding-left: 16px;
 }
 
-.comment-list > li::marker {
+.markdown-text li > p {
+	margin: 0;
+}
+
+.markdown-text li::marker {
 	color: var(--form-muted);
 }
 
-.comment-body code {
+.markdown-text strong {
+	font-weight: 600;
+}
+
+.markdown-text a {
+	color: var(--vscode-textLink-foreground);
+}
+
+.markdown-text blockquote {
+	padding-left: 10px;
+	border-left: 2px solid var(--form-hairline);
+	color: var(--form-muted);
+}
+
+.markdown-text code {
 	padding: 1px 5px;
 	border-radius: 3px;
 	background: var(--form-pill-background);
@@ -3276,41 +3339,203 @@ body {
 	font-size: 0.9em;
 }
 
-/*
- * A comment being edited: its Markdown text in the font of the editor on the surface of the nested
- * cards, room on the right for the type of the text, and the underline of the accent colour under
- * it. The text area grows with the text, and shows at least two lines.
- */
-.comment-input {
-	border-bottom: 2px solid var(--form-accent);
-	border-radius: var(--mentor-radius-sm) var(--mentor-radius-sm) 0 0;
-	background: var(--form-nested-background);
-	font-family: var(--form-mono);
-	font-size: 0.93em;
-	line-height: var(--text-line, 20px);
-}
-
-.comment-input > .auto-size-copy,
-.comment-input > .auto-size-input {
+.markdown-text pre > code {
 	display: block;
-	box-sizing: border-box;
-	padding: 8px 84px 8px 10px;
+	padding: 4px 8px;
 }
 
-.comment-input > .auto-size-copy {
-	min-height: calc(2 * var(--text-line, 20px) + 16px);
+/* The editor of a comment takes no frame of its own: the text it edits is its look. */
+.markdown-editor .ProseMirror {
+	outline: none;
+	word-wrap: break-word;
+	font-variant-ligatures: none;
 }
 
-.comment-type {
+.markdown-editor .ProseMirror-hideselection *::selection {
+	background: transparent;
+}
+
+.markdown-editor .ProseMirror-hideselection {
+	caret-color: transparent;
+}
+
+.markdown-editor .ProseMirror-selectednode {
+	outline: 1px solid var(--vscode-focusBorder);
+}
+
+/*
+ * The toolbar over the selected text of a comment being edited: a floating widget in the colours of
+ * the widgets of the editor, standing above the other parts of the form, its buttons in a row with
+ * rules between the headings, the formatting and the link, a pressed one tinted and one that cannot
+ * act faded. The field of a link address takes their place.
+ */
+.markdown-toolbar {
+	position: fixed;
+	top: 0;
+	left: 0;
+	z-index: 30;
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	padding: 3px;
+	border: 1px solid var(--vscode-editorWidget-border, var(--vscode-widget-border, var(--form-hairline)));
+	border-radius: var(--mentor-radius-sm, 4px);
+	background: var(--vscode-editorWidget-background);
+	color: var(--vscode-editorWidget-foreground, var(--vscode-foreground));
+	box-shadow: 0 2px 8px var(--vscode-widget-shadow, transparent);
+	font-size: 13px;
+	line-height: 20px;
+	cursor: default;
+}
+
+.markdown-toolbar[data-show="false"] {
+	display: none;
+}
+
+.markdown-toolbar-button {
+	--icon-btn: 26px;
+	color: var(--vscode-foreground);
+}
+
+.markdown-toolbar-button:hover {
+	background: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground));
+}
+
+.markdown-toolbar-button:disabled {
+	opacity: 0.4;
+	cursor: default;
+}
+
+.markdown-toolbar-button:disabled:hover {
+	background: transparent;
+}
+
+/* The text of a button that shows no icon, as the level of a heading, at the size of an icon. */
+.markdown-toolbar-text {
+	font-size: 12px;
+	font-weight: 600;
+	letter-spacing: 0.02em;
+}
+
+.markdown-toolbar-button[aria-pressed="true"] {
+	background: var(--vscode-inputOption-activeBackground, color-mix(in srgb, var(--vscode-focusBorder) 30%, transparent));
+	color: var(--vscode-inputOption-activeForeground, var(--vscode-foreground));
+}
+
+.markdown-toolbar-separator {
+	align-self: stretch;
+	width: 1px;
+	margin: 3px 2px;
+	background: var(--vscode-editorWidget-border, var(--vscode-widget-border, var(--form-hairline)));
+}
+
+.markdown-toolbar-link {
+	width: 240px;
+	height: 26px;
+	padding: 0 6px;
+	border: 1px solid var(--vscode-input-border, transparent);
+	border-radius: var(--form-radius-field);
+	background: var(--vscode-input-background);
+	color: var(--vscode-input-foreground, var(--vscode-foreground));
+	font: inherit;
+	outline: none;
+}
+
+.markdown-toolbar-link:focus {
+	border-color: var(--vscode-focusBorder);
+}
+
+/* An empty comment being edited shows what it takes, where its text will start. */
+.markdown-text .is-placeholder {
+	position: relative;
+}
+
+.markdown-text .is-placeholder::before {
+	content: attr(data-placeholder);
 	position: absolute;
-	top: calc(8px + (var(--text-line, 20px) - 16px) / 2);
-	right: 10px;
-	z-index: 2;
-	color: var(--form-muted);
-	font-family: var(--form-mono);
-	font-size: 11px;
-	line-height: 16px;
+	left: 0;
+	color: var(--vscode-input-placeholderForeground);
 	pointer-events: none;
+	white-space: nowrap;
+}
+
+/*
+ * A comment between the cards is prose on the page, without a box: its text starts on the edge the
+ * title of the header starts on, the edge of the column, in the size of reading text, and its
+ * headings in steps above it. A bar in the margin on its left marks it, without moving its text:
+ * muted while the pointer is on it, in the accent while it has the focus or is edited.
+ */
+.comment-block {
+	box-sizing: border-box;
+	max-width: 980px;
+	padding: 4px 0;
+}
+
+/*
+ * A narrow pane has no room beside the column for the bar: the text moves in past the room, the
+ * gutter and the gap of a card, as the title of the header does.
+ */
+@container pane (max-width: 600px) {
+	.comment-block {
+		padding-left: calc(4px + 28px + 4px);
+	}
+}
+
+.comment-block .comment-body:focus-visible,
+.comment-block .comment-field.is-editing > .comment-body {
+	outline: none;
+}
+
+.comment-block .comment-body::before {
+	content: '';
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: -15px;
+	width: 3px;
+	border-radius: 2px;
+	pointer-events: none;
+}
+
+.comment-block .comment-body:hover::before {
+	background: color-mix(in srgb, var(--vscode-foreground) 15%, transparent);
+}
+
+.comment-block .comment-body:focus-visible::before,
+.comment-block .comment-field.is-editing > .comment-body::before {
+	background: var(--vscode-focusBorder);
+}
+
+.comment-block .markdown-text > * + * {
+	margin-top: 8px;
+}
+
+.comment-block .markdown-text h1 {
+	margin: 6px 0;
+	font-size: 22px;
+	line-height: 30px;
+}
+
+.comment-block .markdown-text h2 {
+	margin: 6px 0 4px;
+	font-size: 18px;
+	line-height: 26px;
+}
+
+.comment-block .markdown-text h3 {
+	font-size: 15px;
+	line-height: 24px;
+}
+
+.comment-block .markdown-text :is(ul, ol) {
+	padding-left: 20px;
+}
+
+.comment-block .markdown-text code {
+	padding: 1px 4px;
+	background: var(--vscode-textCodeBlock-background, var(--form-pill-background));
+	color: inherit;
+	font-size: 13px;
 }
 
 /* ---------- States ---------- */

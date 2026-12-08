@@ -43,7 +43,7 @@ export const VALUE_BOX_FOCUS_EVENT = 'value-box-focus';
  * literals and the chevron of a collapsed nested card, which stands among the values.
  */
 const FIELD_STOPS: ReadonlyArray<readonly [string, FocusStopColumn]> = [
-	['.comment-body[tabindex="0"], .comment-field.is-editing textarea, .add-property-row .input-field', 'both'],
+	['.comment-body[tabindex="0"], .add-property-row .input-field', 'both'],
 	['.statement-predicate > .combobox > .input-field, .statement-predicate[tabindex], .statement-predicate-text[tabindex]', 'predicate'],
 	['.literal-field-input, .nested-card-chevron[tabindex="0"]', 'value']
 ];

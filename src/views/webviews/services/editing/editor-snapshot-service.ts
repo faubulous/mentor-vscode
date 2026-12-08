@@ -85,6 +85,11 @@ export interface SnapshotInput {
 	 * settings, and the workspace settings where a workspace is open.
 	 */
 	pinScopes?: readonly ScopeKey[];
+
+	/**
+	 * The IRIs of the properties whose text values are Markdown, as the settings name them.
+	 */
+	markdownPredicates?: readonly string[];
 }
 
 /**
@@ -148,6 +153,7 @@ export class EditorSnapshotService {
 				problems: this._input.problems ?? [],
 				labelPredicates: context.predicates.label.map(predicate => RdfDataFactory.namedNode(predicate)),
 				descriptionPredicates: context.predicates.description.map(predicate => RdfDataFactory.namedNode(predicate)),
+				markdownPredicates: (this._input.markdownPredicates ?? []).map(predicate => RdfDataFactory.namedNode(predicate)),
 				pinScopes: this._input.pinScopes
 			}
 		};

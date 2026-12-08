@@ -75,6 +75,19 @@ export interface ResourceCardTitleBarProps {
 	 * The groups of items the menu ends with, as the header of the form adds those of the form.
 	 */
 	trailingMenuGroups?: readonly (readonly MenuItemData[])[];
+
+	/**
+	 * Whether the chevron expands and collapses the card; where it does not, the title bar has no
+	 * chevron.
+	 */
+	collapsible?: boolean;
+
+	/**
+	 * Whether the card shows a resource the document does not describe yet, which its menu offers
+	 * nothing about: no copy of its IRI, no removal, no reveal and no unpinning. Collapsed, it shows
+	 * no types.
+	 */
+	drafted?: boolean;
 }
 
 /**
@@ -90,8 +103,9 @@ export interface ResourceCardTitleBarProps {
  * @param props The resource, the state of the card and what its buttons do.
  * @returns The header.
  */
-export function ResourceCardTitleBar({ cardHeader, expanded, nestedCollapsed, onToggle, onToggleNested, actions, menu, name, tools, keepsTypes = false, inBlockList = true, trailingMenuGroups }: ResourceCardTitleBarProps): React.JSX.Element {
+export function ResourceCardTitleBar({ cardHeader, expanded, nestedCollapsed, onToggle, onToggleNested, actions, menu, name, tools, keepsTypes = false, inBlockList = true, trailingMenuGroups, collapsible = true, drafted = false }: ResourceCardTitleBarProps): React.JSX.Element {
 	const { readOnly, pinScopes = [], onRevealInTextEditor, onUnpinAll, onRemoveResource } = useFormEditorContext();
+	const described = !drafted;
 	const position = cardHeader.position;
 	const term = cardHeader.subject;
 	const unpinnable = cardHeader.pins?.some(pin => pinScopes.includes(pin.scope)) === true;
@@ -109,17 +123,20 @@ export function ResourceCardTitleBar({ cardHeader, expanded, nestedCollapsed, on
 
 		chevronRef.current?.focus();
 
-		if (!expanded && !control) {
+		if (!expanded && !control && collapsible) {
 			onToggle();
 		}
 	};
 
 	return (
 		<div className={`resource-card-title-bar${expanded ? '' : ' is-collapsed'}`} onClick={handleClick}>
-			<button ref={chevronRef} type="button" className="icon-button resource-card-chevron" tabIndex={expanded ? -1 : 0} aria-expanded={expanded} aria-label={chevronLabel} title={chevronLabel} onClick={onToggle}>
-				<vscode-icon name={expanded ? 'chevron-down' : 'chevron-right'} size={16}></vscode-icon>
-			</button>
-			{expanded && !keepsTypes ? <span className="resource-card-types" /> : <ResourceCardTypes cardHeader={cardHeader} />}
+			{collapsible && (
+				<button ref={chevronRef} type="button" className="icon-button resource-card-chevron" tabIndex={expanded ? -1 : 0} aria-expanded={expanded} aria-label={chevronLabel} title={chevronLabel} onClick={onToggle}>
+					<vscode-icon name={expanded ? 'chevron-down' : 'chevron-right'} size={16}></vscode-icon>
+				</button>
+			)}
+			{/* A collapsed draft has no types yet, nor a kind to tell. */}
+			{(expanded && !keepsTypes) || (drafted && !expanded) ? <span className="resource-card-types" /> : <ResourceCardTypes cardHeader={cardHeader} />}
 			{tools}
 			{expanded && !tools && (
 				<button type="button" className="icon-button" tabIndex={-1} aria-label={nestedCollapsed ? 'Expand all nested' : 'Collapse all nested'} title={nestedCollapsed ? 'Expand all nested' : 'Collapse all nested'} onClick={onToggleNested}>
@@ -135,12 +152,12 @@ export function ResourceCardTitleBar({ cardHeader, expanded, nestedCollapsed, on
 						inBlockList,
 						trailingGroups: trailingMenuGroups,
 						prefixedName: cardHeader.prefixedName,
-						onToggle,
+						onToggle: collapsible ? onToggle : undefined,
 						// The header of the form is revealed from the action bar of the editor.
-						onReveal: inBlockList && position && onRevealInTextEditor ? () => onRevealInTextEditor(position) : undefined,
-						onCopyIri: term.termType === 'NamedNode' ? () => void navigator.clipboard.writeText(term.value) : undefined,
-						onUnpinAll: unpinnable && onUnpinAll ? () => onUnpinAll(term) : undefined,
-						onRemove: !readOnly && onRemoveResource ? () => onRemoveResource(term) : undefined
+						onReveal: described && inBlockList && position && onRevealInTextEditor ? () => onRevealInTextEditor(position) : undefined,
+						onCopyIri: described && term.termType === 'NamedNode' ? () => void navigator.clipboard.writeText(term.value) : undefined,
+						onUnpinAll: described && unpinnable && onUnpinAll ? () => onUnpinAll(term) : undefined,
+						onRemove: described && !readOnly && onRemoveResource ? () => onRemoveResource(term) : undefined
 					}}
 					control={menu}
 				/>
