@@ -13,9 +13,9 @@ body {
 .form-editor {
 	/* The column of the content: its width at most, and the room it keeps from the edges of the view. */
 	--form-column: 1160px;
-	--form-inset: 20px;
-	--form-inset-end: 20px;
-	--form-pane-top: 0px;
+	--form-inset: 28px;
+	--form-inset-end: 28px;
+	--form-pane-top: 0;
 	/* The edge all text shares in a card: after the room before the chevrons, the chevron and the gap after it. */
 	--form-text-edge: 40px;
 	/*
@@ -27,6 +27,7 @@ body {
 	--header-tile-gap: 6px;
 	--header-text-edge: calc(var(--form-text-edge) + var(--header-tile-size) + var(--header-tile-gap));
 	--header-end-pad: 6px;
+	--header-pad: 28px;
 	/* The height of the context bar, below which the title bars of the cards stay. */
 	--form-context-bar-height: 30px;
 	/* The inset of the text in a field, which plain text in its place takes too, so the two line up. */
@@ -223,12 +224,16 @@ body {
 	display: flex;
 	gap: 1ch;
 	min-width: 0;
-	font-family: var(--form-mono);
+}
+
+/* The name of the resource in the blue of the links, the full IRI after it muted, or in blue itself where it stands alone. */
+.status-line-name,
+.status-line-iri:first-child {
+	color: var(--form-resource);
 }
 
 .status-line-name {
 	flex: none;
-	color: var(--form-text);
 }
 
 .status-line-iri {
@@ -440,7 +445,7 @@ body {
  * tile of a card is centred under the tile of the header.
  */
 .document-header {
-	padding-top: 12px;
+	padding-top: var(--header-pad);
 }
 
 .resource-card.is-document-header {
@@ -679,13 +684,12 @@ body {
 	line-height: inherit;
 }
 
-/* The IRI of the document under its description, muted, in mono type, cut at its end where it does not fit. */
+/* The IRI of the document under its description, in the blue of the links, cut at its end where it does not fit. */
 .document-header-iri {
 	margin: 4px 0 0;
 	padding: 0 12px 0 var(--header-text-edge);
 	overflow: hidden;
-	color: var(--form-muted);
-	font-family: var(--form-mono);
+	color: var(--form-resource);
 	font-size: 12px;
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -788,17 +792,19 @@ body {
 /*
  * The namespaces the document declares, in the list editor the settings use: the text of the
  * fields starts at the text edge of the header, the handles of the rows standing before it, and the
- * prefix column is as wide as the column of the predicates. The fields are set in mono type, and
- * the rows reach to the end of the header.
+ * prefix column is as wide as the column of the predicates. The rows reach to the end of the header.
  */
 .namespace-list {
 	--namespace-handle-room: calc(var(--mentor-drag-handle-width) + var(--mentor-space-3));
 	--object-list-prefix-width: 150px;
-	--vscode-font-family: var(--form-mono);
-	--vscode-font-size: 12px;
 	padding: 4px var(--header-end-pad) 0 calc(var(--header-text-edge) - var(--namespace-handle-room) - var(--form-field-text-inset));
 }
 
+
+/* The namespace IRIs in the blue of the links until they have the focus, as the IRI in the title bar of a card. */
+.namespace-list .object-list-item .namespace-iri:not(:focus-within) {
+	--vscode-settings-textInputForeground: var(--form-resource);
+}
 
 .namespace-list .row-error {
 	margin-left: var(--namespace-handle-room);
@@ -1048,26 +1054,42 @@ body {
 }
 
 /*
- * The IRI of an expanded card in its title bar, in place of the label: the prefixed name, in mono
- * type and the blue of the resources the pills name, a field taking its place where the resource can be renamed. As text and as a link it
- * is cut at its start, so the local name stays in view, and the title tells it whole. The field
- * takes the width of its text, which it has no measure of on its own, up to the room in the title
- * bar, and all of the room while it is edited and holds the full IRI.
+ * The IRI of an expanded card in its title bar, in place of the label: the prefixed name, in the
+ * blue of the resources the pills name, a field taking its place where the resource can be renamed.
+ * As text and as a field it is cut at its start, so the local name stays in view, and the title
+ * tells it whole. A field has no measure of its text on its own, so a hidden copy of the text in
+ * the same cell of a grid gives the IRI the width of its text, up to the room in the title bar; it
+ * takes all of the room while it is edited and holds the full IRI.
  */
 .resource-card-iri {
 	flex: 0 1 auto;
-	display: flex;
+	display: grid;
+	grid-template-columns: minmax(0, auto);
 	align-items: center;
-	width: calc(var(--iri-length) * 1ch + 2 * var(--form-field-text-inset) + 2px);
 	max-width: 100%;
 	min-width: 0;
 	color: var(--form-resource);
-	font-family: var(--form-mono);
 	font-size: var(--tag-size);
 }
 
+.resource-card-iri::after {
+	content: attr(data-text);
+	grid-area: 1 / 1;
+	height: 0;
+	padding-inline: calc(var(--form-field-text-inset) + 1px);
+	overflow: hidden;
+	visibility: hidden;
+	white-space: pre;
+}
+
+/* The text and the field fill the cell and leave its width to the hidden copy of the text. */
+.resource-card-iri > * {
+	grid-area: 1 / 1;
+	contain: inline-size;
+}
+
 .resource-card-iri:focus-within {
-	width: 100%;
+	flex-grow: 1;
 }
 
 .resource-card-iri-text {
@@ -1080,10 +1102,9 @@ body {
 	text-align: left;
 }
 
-/* The IRI as a mono field, blue until it has the focus, its text where the text of the IRI stands. */
+/* The IRI as a field, blue until it has the focus, its text where the text of the IRI stands. */
 .input-field.resource-card-iri-field {
 	margin-left: calc(-1 * var(--form-field-text-inset));
-	--vscode-font-family: var(--form-mono);
 	--vscode-font-size: 1em;
 	--vscode-settings-textInputForeground: var(--form-resource);
 }
@@ -2461,7 +2482,6 @@ body {
 
 .literal-annotation-picker-code {
 	flex: none;
-	font-family: var(--form-mono);
 }
 
 .literal-annotation-picker-description {
@@ -2719,7 +2739,6 @@ body {
 	min-width: 0;
 	overflow: hidden;
 	color: var(--vscode-descriptionForeground);
-	font-family: var(--vscode-editor-font-family, monospace);
 	font-size: 11px;
 	text-overflow: ellipsis;
 }
@@ -3549,8 +3568,7 @@ body {
 
 .resource-tooltip-iri {
 	padding: 4px 8px;
-	color: var(--vscode-editorHoverWidget-foreground, var(--vscode-foreground));
-	font-family: var(--form-mono);
+	color: var(--form-resource);
 	font-size: 11px;
 	overflow-wrap: anywhere;
 }
@@ -3604,8 +3622,7 @@ body {
 .compact-card-iri {
 	flex: 1 1 auto;
 	min-width: 0;
-	color: var(--vscode-descriptionForeground);
-	font-family: var(--form-mono);
+	color: var(--form-resource);
 	font-size: 11px;
 	overflow-wrap: anywhere;
 }
