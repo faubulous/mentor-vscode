@@ -1256,7 +1256,6 @@ export class FormEditorSession implements vscode.Disposable {
 			resources: [],
 			languageTags: {},
 			labelPredicates: [],
-			descriptionPredicates: [],
 			markdownPredicates: [],
 			readOnly,
 			problems: []

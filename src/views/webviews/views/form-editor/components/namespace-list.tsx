@@ -8,7 +8,6 @@ import { DocumentSubject } from '../hooks/use-form-blocks';
 import { useFormEditorCommand } from '../hooks/use-form-editor-command';
 import { IEditingController } from '../state/editing-controller.interface';
 import { OperationWriter } from '../state/operation-writer';
-import { focusSelectedViewTab } from './document-header-focus';
 import { getEditProblemMessage } from './edit-problem-message';
 import { RowError } from './row-error';
 
@@ -67,12 +66,13 @@ export interface NamespaceListProps {
 }
 
 /**
- * The view of the Namespaces tab: the prefixes the document declares, in the order of the file, in
+ * The namespaces section of the document settings: the prefixes the document declares, in the order of the file, in
  * the list editor the settings edit their prefixes in. A changed prefix renames it wherever the
  * document writes it, a changed IRI rewrites the declaration only, a dragged row moves the line of
  * its declaration, the remove button removes a prefix no name is written with, and the last row
  * declares a new one. Why the document refused a change shows under the row. Ctrl+↑ and Ctrl+↓ go
- * from row to row, from the first row back to the tabs, and Ctrl+← and Ctrl+→ from field to field.
+ * from row to row, and Ctrl+← and Ctrl+→ from field to field; the document settings take the moves
+ * past the first and the last row, and before the first field.
  * @param props The prefixes and how they are written.
  * @returns The list.
  */
@@ -120,19 +120,6 @@ export function NamespaceList({ namespaces, editing, version }: NamespaceListPro
 			/>
 		</div>
 	);
-}
-
-/**
- * Put the focus on the first field of the list in a view, as Ctrl+↓ from the tabs goes into it.
- * @param panel The panel that shows the list.
- * @returns Whether a field took the focus.
- */
-export function focusFirstNamespace(panel: Element | null): boolean {
-	const cell = panel?.querySelector<HTMLElement>(`.namespace-list ${CELL_SELECTOR}`);
-
-	cell?.focus();
-
-	return cell !== null && cell !== undefined;
 }
 
 /**
@@ -220,37 +207,36 @@ function _runCommand(command: FormEditorCommand, target: Element, list: HTMLElem
 }
 
 /**
- * Put the focus on the same field of the row before or after a row; before the first row, on the
- * tabs of the header.
+ * Put the focus on the same field of the row before or after a row.
  * @param list The list.
  * @param row The row with the focus.
  * @param step The direction.
  * @param column The field of the row with the focus.
- * @returns `true`: the list takes the command, also after its last row.
+ * @returns Whether there is such a row; a move past the first or the last row is left to the
+ * document settings.
  */
 function _focusRow(list: HTMLElement, row: Element, step: 1 | -1, column: number): boolean {
 	const rows = Array.from(list.querySelectorAll(ROW_SELECTOR));
 	const next = rows[rows.indexOf(row) + step];
 
-	if (next) {
-		_focusCell(next, column);
-	} else if (step < 0) {
-		focusSelectedViewTab(list.closest('.form-editor-scroll'));
-	}
-
-	return true;
+	return next !== undefined && _focusCell(next, column);
 }
 
 /**
- * Put the focus on a field of a row; where the row has no such field, the focus stays where it is.
+ * Put the focus on a field of a row, else on its last one.
  * @param row The row.
  * @param column The place of the field in the row.
- * @returns `true`: the list takes the command either way.
+ * @returns Whether a field took the focus; a move before the first field is left to the document
+ * settings, after the last it keeps the focus where it is.
  */
 function _focusCell(row: Element, column: number): boolean {
-	const cell = row.querySelectorAll<HTMLElement>(CELL_SELECTOR)[column];
+	const cells = row.querySelectorAll<HTMLElement>(CELL_SELECTOR);
 
-	cell?.focus();
+	if (column < 0) {
+		return false;
+	}
+
+	(cells[column] ?? cells[cells.length - 1])?.focus();
 
 	return true;
 }

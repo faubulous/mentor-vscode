@@ -34,8 +34,12 @@ import { EditingController } from './state/editing-controller';
 import { FormEditorContext, FormEditorContextValue } from './state/form-editor-context';
 import { KeyLabels } from './state/key-labels';
 import { FormEditorView } from './state/form-editor-view';
-import { useViewTabs } from './hooks/use-view-tabs';
+import { DocumentSettingsSection } from './state/document-settings-section';
+import { useViewMemory } from './hooks/use-view-memory';
+import { DocumentSettings, enterDocumentSettings } from './components/document-settings';
+import { MetadataSection } from './components/metadata-section';
 import { NamespaceList } from './components/namespace-list';
+import { focusSelectedViewTab } from './components/document-header-focus';
 import { getViewTabId } from './components/view-tabs';
 import { PersistedViewState, ViewStateChanges } from './state/persisted-view-state';
 import { ResourceCardStates } from './state/resource-card-states';
@@ -61,10 +65,11 @@ const VIEW_PANEL_ID = 'form-editor-view';
 /**
  * The form based editor for RDF documents: the search toolbar, the header of the document with
  * the tools and the menu of the form and the tabs of its views, and the view the tabs show: the
- * content, the virtualized list of its resources and comments with the overview ruler, or the
- * namespaces it declares. The list of the content stays drawn while the namespaces are shown, so it
- * is where it was when its tab is selected again. Where the document can be written, the statements of the cards are edited in
- * place and handed to the host as edits.
+ * document settings, its metadata and the namespaces it declares, or the content, the virtualized
+ * list of its resources and comments with the overview ruler. The list of the content stays drawn
+ * while the document settings are shown, so it is where it was when its tab is selected again.
+ * Where the document can be written, the statements of the cards are edited in place and handed to
+ * the host as edits.
  */
 function FormEditor(): React.JSX.Element {
 	useSharedStylesheets();
@@ -90,6 +95,7 @@ function FormEditor(): React.JSX.Element {
 	const messagingRef = useRef<{ postMessage: (message: FormEditorWebviewMessage) => void } | undefined>(undefined);
 	const revealResourceRef = useRef<(resource: NamedNode | BlankNode) => void>(undefined);
 	const selectViewRef = useRef<(view: FormEditorView) => void>(undefined);
+	const [enterRequest, setEnterRequest] = useState(0);
 	const titleScrolledPast = useScrolledPast(scrollElement, titleElement);
 
 	// Every update starts from a state read the current way, whatever an earlier version stored.
@@ -141,8 +147,9 @@ function FormEditor(): React.JSX.Element {
 				updateViewState({ allLanguages: message.allLanguages || undefined });
 				break;
 			case 'RunCommand':
-				if (message.command === 'showContent' || message.command === 'showNamespaces') {
-					selectViewRef.current?.(message.command === 'showContent' ? 'content' : 'namespaces');
+				if (message.command === 'showContent' || message.command === 'showDocumentSettings') {
+					selectViewRef.current?.(message.command === 'showContent' ? 'content' : 'settings');
+					setEnterRequest(current => current + 1);
 				} else {
 					runFormEditorCommand(message.command);
 				}
@@ -174,7 +181,7 @@ function FormEditor(): React.JSX.Element {
 		if (documentUri !== undefined && viewState.documentUri !== documentUri) {
 			setCardStates(ResourceCardStates.NONE);
 			setTypeFilter(undefined);
-			updateViewState({ documentUri, openCards: [] });
+			updateViewState({ documentUri, openCards: [], view: undefined, section: undefined });
 		}
 		// Only when the document changes.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
@@ -200,20 +207,13 @@ function FormEditor(): React.JSX.Element {
 		setCardStates(current => current.toggle(key));
 	}, [cardStates, documentDataService]);
 
-	// A new resource describing the document opens expanded where it was started in the header.
-	const handleOpenHeader = useCallback((resource: NamedNode) => {
-		if (cardStates.stateOf(termToString(resource)).open === 'collapsed') {
-			handleToggle(resource);
-		}
-	}, [cardStates, handleToggle]);
-
 	const declarationsHidden = viewState.hideExternalDeclarations === true;
 	const listFilter = useMemo(() => new ResourceListFilter({ text: filterText, type: typeFilter, hideExternalDeclarations: declarationsHidden }), [filterText, typeFilter, declarationsHidden]);
 	const filtering = listFilter.hasText || typeFilter !== undefined;
 	const visibleResources = useMemo(() => listFilter.apply(snapshot?.resources ?? []), [listFilter, snapshot?.resources]);
 	const documentTerm = snapshot?.documentResource;
 	const documentResource = useMemo(() => snapshot?.resources.find(resource => documentTerm?.equals(resource.subject)), [snapshot?.resources, documentTerm]);
-	const headerDraft = useDocumentHeaderDraft({ documentResource: documentTerm, resources: snapshot?.resources ?? NO_RESOURCES, namespaces: snapshot?.namespaces ?? NO_NAMESPACES, editing: controller, onOpen: handleOpenHeader });
+	const headerDraft = useDocumentHeaderDraft({ documentResource: documentTerm, resources: snapshot?.resources ?? NO_RESOURCES, namespaces: snapshot?.namespaces ?? NO_NAMESPACES, editing: controller });
 
 	// The resource describing the document heads the form; every other resource is a card.
 	const listed = useMemo(() => visibleResources.filter(resource => !documentTerm?.equals(resource.subject)), [visibleResources, documentTerm]);
@@ -236,9 +236,28 @@ function FormEditor(): React.JSX.Element {
 		updateViewState({ view: changed === 'content' ? undefined : changed });
 	}, [updateViewState]);
 
-	const viewTabs = useViewTabs(view, handleViewChange, scrollElement);
+	const viewTabs = useViewMemory(view, handleViewChange, scrollElement);
 
 	selectViewRef.current = viewTabs.select;
+
+	// Ctrl+↓ from the tabs goes into the document settings at their list of sections, and into the
+	// content where it had the focus; else the list of the content takes it from the header.
+	const enterView = useCallback((): boolean => view === 'settings' ? enterDocumentSettings(scrollElement) : viewTabs.focusRemembered(), [view, scrollElement, viewTabs]);
+
+	// The commands that show a view put the focus into it, as Ctrl+↓ from its tab does.
+	useEffect(() => {
+		if (enterRequest > 0 && focusSelectedViewTab(scrollElement)) {
+			runFormEditorCommand('focusNextRow');
+		}
+		// Only when a command asks for it.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [enterRequest]);
+
+	const section = viewState.section ?? 'metadata';
+
+	const handleSectionChange = useCallback((changed: DocumentSettingsSection) => {
+		updateViewState({ section: changed === 'metadata' ? undefined : changed });
+	}, [updateViewState]);
 
 	const handleToggleInferred = useCallback(() => {
 		updateViewState({ hideInferred: inferredHidden ? undefined : true });
@@ -252,16 +271,19 @@ function FormEditor(): React.JSX.Element {
 			updateViewState({ hideExternalDeclarations: undefined });
 		}
 
+		// The resource describing the document is revealed in the metadata of the document settings.
+		if (documentTerm?.equals(resource)) {
+			selectViewRef.current?.('settings');
+			updateViewState({ section: undefined });
+
+			return;
+		}
+
 		// The card is marked rather than opened: what it holds is the reader's to open.
 		setRevealed(resource);
 		selectViewRef.current?.('content');
-
-		if (documentTerm?.equals(resource)) {
-			scrollElement?.scrollTo({ top: 0 });
-		} else {
-			setRevealRequest({ resource });
-		}
-	}, [visibleResources, updateViewState, documentTerm, scrollElement]);
+		setRevealRequest({ resource });
+	}, [visibleResources, updateViewState, documentTerm]);
 
 	revealResourceRef.current = handleRevealResource;
 
@@ -354,7 +376,6 @@ function FormEditor(): React.JSX.Element {
 		oneLine,
 		resources: snapshot?.resources,
 		labelPredicates: snapshot?.labelPredicates,
-		descriptionPredicates: snapshot?.descriptionPredicates,
 		markdownPredicates: snapshot?.markdownPredicates,
 		onRemoveResource: handleRemoveResource,
 		onRevealResource: handleRevealResource,
@@ -382,7 +403,7 @@ function FormEditor(): React.JSX.Element {
 
 	return (
 		<FormEditorContext.Provider value={context}>
-			<div className={`form-editor${oneLine ? ' is-one-line' : ''}${view === 'content' ? '' : ' is-namespaces-view'}`} onKeyDown={handleKeyDown}>
+			<div className={`form-editor${oneLine ? ' is-one-line' : ''}${view === 'content' ? '' : ' is-settings-view'}`} onKeyDown={handleKeyDown}>
 				{snapshot.readOnly && !blocking && <ReadOnlyBanner readOnly={snapshot.readOnly} onOpenTextEditor={handleOpenTextEditor} />}
 				{blocking && snapshot.readOnly
 					? <ProblemState readOnly={snapshot.readOnly} problems={snapshot.problems} onRevealProblem={handleRevealProblem} onOpenTextEditor={handleOpenTextEditor} />
@@ -420,13 +441,10 @@ function FormEditor(): React.JSX.Element {
 											fileName={snapshot.fileName}
 											documentResource={documentResource}
 											dataService={documentDataService}
-											expanded={documentResource !== undefined && (headerDraft.opening || cardStates.stateOf(termToString(documentResource.subject)).open === 'open')}
-											onToggle={handleToggle}
-											draft={headerDraft}
-											tools={{ languages: pickerProps }}
+											languages={pickerProps}
 											formMenuItems={formMenuItems}
 											titleRef={setTitleElement}
-											tabs={{ view, onChange: viewTabs.select, onEnterView: viewTabs.enterView, panelId: VIEW_PANEL_ID }}
+											tabs={{ view, onChange: viewTabs.select, onEnterView: enterView, panelId: VIEW_PANEL_ID }}
 											density={{ oneLine, onChange: handleOneLineChange }}
 										/>
 										<div ref={viewTabs.panelRef} id={VIEW_PANEL_ID} className="form-editor-view" role="tabpanel" aria-labelledby={getViewTabId(view)}>
@@ -450,7 +468,17 @@ function FormEditor(): React.JSX.Element {
 														/>
 													)}
 											</div>
-											{view === 'namespaces' && <NamespaceList namespaces={snapshot.namespaces} editing={editable ? controller : undefined} version={snapshot.version} />}
+											{view === 'settings' && (
+												<DocumentSettings
+													section={section}
+													onSectionChange={handleSectionChange}
+													scrollElement={scrollElement}
+													sections={{
+														metadata: <MetadataSection fileName={snapshot.fileName} documentResource={documentResource} dataService={documentDataService} draft={headerDraft} />,
+														namespaces: <NamespaceList namespaces={snapshot.namespaces} editing={editable ? controller : undefined} version={snapshot.version} />
+													}}
+												/>
+											)}
 										</div>
 									</div>
 								</div>

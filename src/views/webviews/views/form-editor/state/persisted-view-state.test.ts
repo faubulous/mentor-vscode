@@ -22,10 +22,17 @@ describe('PersistedViewState', () => {
 	});
 
 	it('keeps the view the tabs show where it is not the content, and reads a view it does not know as the content', () => {
-		expect(PersistedViewState.INITIAL.with({ view: 'namespaces' }).view).toBe('namespaces');
-		expect(PersistedViewState.read({ view: 'namespaces' }).view).toBe('namespaces');
+		expect(PersistedViewState.INITIAL.with({ view: 'settings' }).view).toBe('settings');
+		expect(PersistedViewState.read({ view: 'settings' }).view).toBe('settings');
 		expect(PersistedViewState.read({ view: 'content' }).view).toBeUndefined();
-		expect(PersistedViewState.read({ view: 'diagram' }).view).toBeUndefined();
+		expect(PersistedViewState.read({ view: 'namespaces' }).view).toBeUndefined();
+	});
+
+	it('keeps the section the document settings show where it is not the metadata, and reads a section it does not know as the metadata', () => {
+		expect(PersistedViewState.INITIAL.with({ section: 'namespaces' }).section).toBe('namespaces');
+		expect(PersistedViewState.read({ section: 'namespaces' }).section).toBe('namespaces');
+		expect(PersistedViewState.read({ section: 'metadata' }).section).toBeUndefined();
+		expect(PersistedViewState.read({ section: 'prefixes' }).section).toBeUndefined();
 	});
 
 	it('round trips through the stored form', () => {

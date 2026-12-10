@@ -1,3 +1,4 @@
+import { DOCUMENT_SETTINGS_SECTIONS, DocumentSettingsSection } from './document-settings-section';
 import { FORM_EDITOR_VIEWS, FormEditorView } from './form-editor-view';
 
 /**
@@ -40,9 +41,14 @@ export interface ViewStateChanges {
 	oneLine?: boolean;
 
 	/**
-	 * The view the tabs of the header show, where it is not the content.
+	 * The view the tabs of the header show, where it is not the content. Kept for the document.
 	 */
 	view?: FormEditorView;
+
+	/**
+	 * The section the document settings show, where it is not the metadata. Kept for the document.
+	 */
+	section?: DocumentSettingsSection;
 }
 
 /**
@@ -67,6 +73,7 @@ export class PersistedViewState {
 	 * @param hideInferred Whether the inferred statements are hidden.
 	 * @param oneLine Whether the collapsed cards show one line each.
 	 * @param view The view the tabs of the header show, where it is not the content.
+	 * @param section The section the document settings show, where it is not the metadata.
 	 */
 	constructor(
 		readonly openCards: readonly string[] = [],
@@ -75,7 +82,8 @@ export class PersistedViewState {
 		readonly allLanguages?: boolean,
 		readonly hideInferred?: boolean,
 		readonly oneLine?: boolean,
-		readonly view?: FormEditorView
+		readonly view?: FormEditorView,
+		readonly section?: DocumentSettingsSection
 	) { }
 
 	/**
@@ -97,7 +105,8 @@ export class PersistedViewState {
 			state.allLanguages === true ? true : undefined,
 			state.hideInferred === true ? true : undefined,
 			state.oneLine === true ? true : undefined,
-			_viewOf(state.view)
+			_viewOf(state.view),
+			_sectionOf(state.section)
 		);
 	}
 
@@ -114,7 +123,8 @@ export class PersistedViewState {
 			'allLanguages' in changes ? changes.allLanguages : this.allLanguages,
 			'hideInferred' in changes ? changes.hideInferred : this.hideInferred,
 			'oneLine' in changes ? changes.oneLine : this.oneLine,
-			'view' in changes ? changes.view : this.view
+			'view' in changes ? changes.view : this.view,
+			'section' in changes ? changes.section : this.section
 		);
 	}
 
@@ -130,7 +140,8 @@ export class PersistedViewState {
 			allLanguages: this.allLanguages,
 			hideInferred: this.hideInferred,
 			oneLine: this.oneLine,
-			view: this.view
+			view: this.view,
+			section: this.section
 		};
 	}
 }
@@ -153,4 +164,15 @@ function _viewOf(value: unknown): FormEditorView | undefined {
 	const view = FORM_EDITOR_VIEWS.find(candidate => candidate === value);
 
 	return view === 'content' ? undefined : view;
+}
+
+/**
+ * Read the section the document settings show, where it is one other than the metadata.
+ * @param value The stored value.
+ * @returns The section, or `undefined` for the metadata and for a value that names no section.
+ */
+function _sectionOf(value: unknown): DocumentSettingsSection | undefined {
+	const section = DOCUMENT_SETTINGS_SECTIONS.find(candidate => candidate === value);
+
+	return section === 'metadata' ? undefined : section;
 }

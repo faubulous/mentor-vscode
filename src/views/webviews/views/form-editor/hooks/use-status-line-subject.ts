@@ -125,6 +125,10 @@ function _focusOf(element: Element | null): StatusLineFocus | undefined {
 		return 'viewTab';
 	}
 
+	if (element.matches('.settings-section-entry')) {
+		return 'sectionList';
+	}
+
 	if (element.matches('.namespace-cell')) {
 		return 'namespace';
 	}
@@ -134,7 +138,7 @@ function _focusOf(element: Element | null): StatusLineFocus | undefined {
 	}
 
 	if (element.matches('.resource-card-chevron')) {
-		return element.closest('.form-block') ? 'cardChevron' : 'headerChevron';
+		return 'cardChevron';
 	}
 
 	if (element.closest('.statement-predicate')) {

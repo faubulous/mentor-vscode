@@ -1,62 +1,42 @@
-import { NamedNode } from '@rdfjs/types';
-import { owl } from '@faubulous/mentor-rdf';
-import { getLabelPredicateOf } from '@src/services/resource/term-labels';
-import { ResourceCardBodyData, ResourceCardHeaderData } from '../form-editor-model';
 import { useFormEditorContext } from '../state/form-editor-context';
-import { LanguageFilter } from '../state/language-filter';
 import { HighlightedText } from './highlighted-text';
-import { getResourceTooltipAttributes } from './resource-tooltip';
 
 /**
  * Properties of the {@link DocumentHeaderTitle} component.
  */
 export interface DocumentHeaderTitleProps {
 	/**
-	 * The resource the header is the card of.
+	 * The title: the primary label of the resource describing the document, else the file name.
 	 */
-	cardHeader: ResourceCardHeaderData;
+	title: string;
 
 	/**
-	 * The statements of the resource, once they are loaded.
+	 * Whether the resource describing the document has no label, so the title is a stand-in.
 	 */
-	cardBody?: ResourceCardBodyData;
+	unnamed?: boolean;
 
 	/**
-	 * Expands the header and puts the focus on the row of a property, as a click on the title or the
-	 * version does.
-	 * @param predicate The predicate of the property.
+	 * The version of the document, where the resource describing it states one.
 	 */
-	onOpen: (predicate: NamedNode) => void;
+	version?: string;
 }
 
 /**
- * The title of the header of the form, in its title bar: the primary label of the resource, larger
- * than the labels of the cards and cut at its end where the bar is too narrow, with its version
- * after it as quiet text, where the resource states an `owl:versionInfo`, which stays whole. A click
- * on the title expands the header at the row of its label, where it is edited as the label of any
- * card is, and a click on the version at the row of the version.
- * @param props The resource, its statements and what opens the row of a property.
+ * The title of the header of the form, in its title row: larger than the labels of the cards and
+ * cut at its end where the row is too narrow, with the version after it as quiet text, which stays
+ * whole. Both are a summary: they are edited in the metadata of the document settings.
+ * @param props The title and the version.
  * @returns The title.
  */
-export function DocumentHeaderTitle({ cardHeader, cardBody, onOpen }: DocumentHeaderTitleProps): React.JSX.Element {
-	const { labelPredicates = [], languageFilter = LanguageFilter.ALL, filterText } = useFormEditorContext();
-	const labelPredicate = cardBody ? getLabelPredicateOf(cardBody.predicates, labelPredicates) : undefined;
-	const version = cardBody?.predicates.find(property => property.predicate.term.equals(owl.versionInfo))?.values.find(value => languageFilter.shows(value.term));
+export function DocumentHeaderTitle({ title, unnamed = false, version }: DocumentHeaderTitleProps): React.JSX.Element {
+	const { filterText } = useFormEditorContext();
 
 	return (
 		<div className="document-header-title">
-			<h1
-				className={`document-header-title-field${cardHeader.hasLabel ? '' : ' is-unnamed'}${labelPredicate ? ' is-opener' : ''}`}
-				title={labelPredicate ? 'Open the label' : undefined}
-				onClick={labelPredicate ? () => onOpen(labelPredicate) : undefined}
-			>
-				<HighlightedText text={cardHeader.label} query={filterText} />
+			<h1 className={`document-header-title-field${unnamed ? ' is-unnamed' : ''}`}>
+				<HighlightedText text={title} query={filterText} />
 			</h1>
-			{version && (
-				<button type="button" className="document-header-version" tabIndex={-1} aria-label={`Version ${version.term.value}: open the property`} {...getResourceTooltipAttributes(owl.versionInfo)} onClick={() => onOpen(owl.versionInfo)}>
-					{version.term.value}
-				</button>
-			)}
+			{version && <span className="document-header-version">{version}</span>}
 		</div>
 	);
 }

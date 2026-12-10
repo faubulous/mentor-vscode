@@ -4,7 +4,6 @@
 export type StatusLineFocus =
 	| 'cardChevron'
 	| 'nestedCardChevron'
-	| 'headerChevron'
 	| 'predicate'
 	| 'inferredPredicate'
 	| 'valueBox'
@@ -13,6 +12,7 @@ export type StatusLineFocus =
 	| 'newRow'
 	| 'insertionPoint'
 	| 'viewTab'
+	| 'sectionList'
 	| 'namespace'
 	| 'menu'
 	| 'none';

@@ -43,10 +43,6 @@ describe('EditorSnapshotService', () => {
 		expect(snapshotOf('ex:A a owl:Class .').activeLanguage).toBeUndefined();
 	});
 
-	it('names the description predicates Mentor is configured with, most preferred first', () => {
-		expect(snapshotOf('ex:A a owl:Class .').descriptionPredicates.map(predicate => predicate.value)).toEqual([SKOS.definition, RDFS.comment]);
-	});
-
 	it('names the label predicates Mentor is configured with, most preferred first', () => {
 		expect(snapshotOf('ex:A a owl:Class .').labelPredicates.map(predicate => predicate.value)).toEqual([SKOS.prefLabel, RDFS.label]);
 	});

@@ -26,7 +26,7 @@ export const FORM_EDITOR_COMMANDS = [
 	'openMenu',
 	'openAnnotationPicker',
 	'showContent',
-	'showNamespaces'
+	'showDocumentSettings'
 ] as const;
 
 /**
@@ -38,7 +38,7 @@ export type FormEditorCommand = (typeof FORM_EDITOR_COMMANDS)[number];
  * The commands that switch the view the tabs of the header show, which no key runs until the user
  * binds one.
  */
-export const FORM_EDITOR_VIEW_COMMANDS = ['showContent', 'showNamespaces'] as const satisfies readonly FormEditorCommand[];
+export const FORM_EDITOR_VIEW_COMMANDS = ['showContent', 'showDocumentSettings'] as const satisfies readonly FormEditorCommand[];
 
 /**
  * A command of the form editor that a key runs by default.

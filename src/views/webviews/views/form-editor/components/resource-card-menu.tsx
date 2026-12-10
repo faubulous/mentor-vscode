@@ -1,7 +1,7 @@
 import { MenuControl } from '../hooks/use-menu';
 import { getContextMenuGroups } from '../state/context-menu-commands';
 import { ContextMenuTarget } from '../state/context-menu-target';
-import { Menu, MenuItemData } from './menu';
+import { Menu } from './menu';
 import { MenuButton } from './menu-button';
 import { useKeyLabels } from '../state/form-editor-context';
 
@@ -10,14 +10,9 @@ import { useKeyLabels } from '../state/form-editor-context';
  */
 export interface ResourceCardMenuProps {
 	/**
-	 * The card or the header of the form, and what the commands of its menu do with it.
+	 * The card, and what the commands of its menu do with it.
 	 */
 	target: ContextMenuTarget;
-
-	/**
-	 * The groups of items the menu ends with, as the header of the form adds those of the form.
-	 */
-	trailingGroups?: readonly (readonly MenuItemData[])[];
 
 	/**
 	 * The menu, which a right-click on the card and Shift+F10 in it open as well.
@@ -31,12 +26,12 @@ export interface ResourceCardMenuProps {
  * @param props The card and its menu.
  * @returns The button and the menu.
  */
-export function ResourceCardMenu({ target, trailingGroups = [], control }: ResourceCardMenuProps): React.JSX.Element {
+export function ResourceCardMenu({ target, control }: ResourceCardMenuProps): React.JSX.Element {
 	const keyLabels = useKeyLabels();
 	return (
 		<span className="resource-card-menu">
 			<MenuButton control={control} label="More actions" />
-			<Menu control={control} label="Actions for the resource" groups={[...getContextMenuGroups(target, keyLabels), ...trailingGroups]} />
+			<Menu control={control} label="Actions for the resource" groups={getContextMenuGroups(target, keyLabels)} />
 		</span>
 	);
 }

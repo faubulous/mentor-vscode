@@ -6,7 +6,7 @@ import { EditProblem } from '@src/services/editing/edit-problem';
 import { runCommand } from '@src/utilities/mocks/webview-test-utils';
 import { IEditingController } from '../state/editing-controller.interface';
 import { EditWriter } from '../state/edit-writer';
-import { focusFirstNamespace, NamespaceList } from './namespace-list';
+import { NamespaceList } from './namespace-list';
 
 const NAMESPACES = [
 	{ prefix: 'skos', iri: 'http://www.w3.org/2004/02/skos/core#' },
@@ -50,26 +50,17 @@ function createController(): RecordingController {
 }
 
 /**
- * Render the list after a selected tab, in the scroll container of the form, once its fields
- * rendered.
+ * Render the list in the scroll container of the form, once its fields rendered.
  * @param editing Writes the changes; the list only reads without it.
- * @returns The panel the list is shown in.
  */
-async function renderList(editing?: IEditingController): Promise<HTMLElement> {
+async function renderList(editing?: IEditingController): Promise<void> {
 	render(
 		<div className="form-editor-scroll" style={{ width: 800 }}>
-			<header className="document-header">
-				<button type="button" className="view-tab" role="tab" aria-selected="true">Namespaces</button>
-			</header>
-			<div data-testid="panel">
-				<NamespaceList namespaces={NAMESPACES} editing={editing} version={1} />
-			</div>
+			<NamespaceList namespaces={NAMESPACES} editing={editing} version={1} />
 		</div>
 	);
 
 	await Promise.all(Array.from(document.querySelectorAll('vscode-textfield'), field => (field as unknown as { updateComplete: Promise<unknown> }).updateComplete));
-
-	return screen.getByTestId('panel');
 }
 
 /**
@@ -226,11 +217,9 @@ describe('NamespaceList', () => {
 		expect(fieldsOf(0)[0].readOnly ?? (fieldsOf(0)[0] as unknown as { readonly: boolean }).readonly).toBe(true);
 	});
 
-	it('takes the focus into its first field, and moves it from row to row by Ctrl+↑ and Ctrl+↓ and from field to field by Ctrl+← and Ctrl+→', async () => {
-		const panel = await renderList(createController());
-
-		expect(focusFirstNamespace(panel)).toBe(true);
-		expect(document.activeElement).toBe(fieldsOf(0)[0]);
+	it('moves the focus from row to row by Ctrl+↑ and Ctrl+↓ and from field to field by Ctrl+← and Ctrl+→', async () => {
+		await renderList(createController());
+		await act(async () => fieldsOf(0)[0].focus());
 
 		await runCommand('focusNextCell');
 		expect(document.activeElement).toBe(fieldsOf(0)[1]);
@@ -240,21 +229,22 @@ describe('NamespaceList', () => {
 		await runCommand('focusNextRow');
 		expect(document.activeElement).toBe(fieldsOf(3)[1]);
 
-		expect(await runCommand('focusNextRow')).toBe(true);
-		expect(document.activeElement).toBe(fieldsOf(3)[1]);
-
 		await runCommand('focusPreviousCell');
 		await runCommand('focusPreviousRow');
 		expect(document.activeElement).toBe(fieldsOf(2)[0]);
 	});
 
-	it('goes back to the selected tab by Ctrl+↑ from its first row', async () => {
+	it('leaves the moves past its first and its last row, and before its first field, to the document settings', async () => {
 		await renderList(createController());
-		await act(async () => fieldsOf(0)[1].focus());
+		await act(async () => fieldsOf(0)[0].focus());
 
-		await runCommand('focusPreviousRow');
+		expect(await runCommand('focusPreviousRow')).toBe(false);
+		expect(await runCommand('focusPreviousCell')).toBe(false);
 
-		expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Namespaces' }));
+		await act(async () => fieldsOf(3)[1].focus());
+
+		expect(await runCommand('focusNextRow')).toBe(false);
+		expect(document.activeElement).toBe(fieldsOf(3)[1]);
 	});
 
 	it('tells where a document that only reads declares no prefixes', () => {

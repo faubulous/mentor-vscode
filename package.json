@@ -1306,8 +1306,8 @@
         "category": "Mentor Form Editor"
       },
       {
-        "command": "mentor.command.formEditor.showNamespaces",
-        "title": "Show Namespaces",
+        "command": "mentor.command.formEditor.showDocumentSettings",
+        "title": "Show Document Settings",
         "category": "Mentor Form Editor"
       }
     ],
@@ -1707,7 +1707,7 @@
           "when": "activeCustomEditorId == 'mentor.formEditor'"
         },
         {
-          "command": "mentor.command.formEditor.showNamespaces",
+          "command": "mentor.command.formEditor.showDocumentSettings",
           "when": "activeCustomEditorId == 'mentor.formEditor'"
         }
       ],

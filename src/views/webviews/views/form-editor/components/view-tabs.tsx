@@ -1,14 +1,21 @@
 import { KeyboardEvent, ReactNode, useRef } from 'react';
 import { useFormEditorCommand } from '../hooks/use-form-editor-command';
 import { FORM_EDITOR_VIEWS, FormEditorView } from '../state/form-editor-view';
-import { focusDocumentHeaderEnd } from './document-header-focus';
 
 /**
- * The names of the tabs, by the view they show.
+ * The names of the tabs, by the view they show, which the tab of the document settings tells by
+ * its tooltip only.
  */
 const VIEW_LABELS: Readonly<Record<FormEditorView, string>> = {
-	content: 'Content',
-	namespaces: 'Namespaces'
+	settings: 'Document settings',
+	content: 'Content'
+};
+
+/**
+ * The icons of the tabs that show one in place of their name.
+ */
+const VIEW_ICONS: Readonly<Partial<Record<FormEditorView, string>>> = {
+	settings: 'settings'
 };
 
 /**
@@ -54,11 +61,12 @@ export function getViewTabId(view: FormEditorView): string {
 }
 
 /**
- * The tabs that end the header of the form, on its bottom rule: Content, which shows the resources
- * of the document, and Namespaces, which shows the prefixes it declares. The strip is one Tab stop,
- * the selected tab; ← and → select the other tab at once, Home and End the first and the last.
- * Ctrl+↓ goes into the view, Ctrl+↑ back to the card of the header. What the strip holds at its
- * end, the density switch, follows the tabs.
+ * The tabs that end the header of the form, above its bottom line: the document settings, an icon
+ * named by its tooltip, which shows the metadata and the namespaces of the document, and Content,
+ * which shows the resources it describes. The selected tab is a filled box. The strip is one Tab
+ * stop, the selected tab; ← and → select the other tab at once, Home and End the first and the
+ * last. Ctrl+↓ goes into the view. What the strip holds at its end, the density switch, follows the
+ * tabs.
  * @param props The selected view, what selects a view and what stands at the end.
  * @returns The tabs.
  */
@@ -80,19 +88,7 @@ export function ViewTabs({ view, onChange, onEnterView, panelId, end }: ViewTabs
 		}
 	};
 
-	useFormEditorCommand(stripRef, command => {
-		if (command === 'focusNextRow') {
-			return onEnterView();
-		}
-
-		if (command === 'focusPreviousRow') {
-			focusDocumentHeaderEnd(stripRef.current?.closest('.document-header'));
-
-			return true;
-		}
-
-		return false;
-	});
+	useFormEditorCommand(stripRef, command => command === 'focusNextRow' && onEnterView());
 
 	return (
 		<div ref={stripRef} className="view-tabs">
@@ -102,14 +98,16 @@ export function ViewTabs({ view, onChange, onEnterView, panelId, end }: ViewTabs
 						key={candidate}
 						id={getViewTabId(candidate)}
 						type="button"
-						className="view-tab"
+						className={`view-tab${VIEW_ICONS[candidate] ? ' is-icon' : ''}`}
 						role="tab"
 						aria-selected={candidate === view}
 						aria-controls={panelId}
+						aria-label={VIEW_ICONS[candidate] ? VIEW_LABELS[candidate] : undefined}
+						title={VIEW_ICONS[candidate] ? VIEW_LABELS[candidate] : undefined}
 						tabIndex={candidate === view ? 0 : -1}
 						onClick={() => select(candidate)}
 					>
-						{VIEW_LABELS[candidate]}
+						{VIEW_ICONS[candidate] ? <vscode-icon name={VIEW_ICONS[candidate]} size={16}></vscode-icon> : VIEW_LABELS[candidate]}
 					</button>
 				))}
 			</div>
