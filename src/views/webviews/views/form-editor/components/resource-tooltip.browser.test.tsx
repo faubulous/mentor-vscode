@@ -88,7 +88,7 @@ describe('ResourceTooltip, in a browser', () => {
 		expect(parseFloat(style.borderTopLeftRadius)).toBeGreaterThan(0);
 		expect(style.backdropFilter).toContain('blur');
 		expect(alpha).toBeLessThan(1);
-		expect(card.querySelector('.compact-card-title-bar .value-pill')?.textContent).toBe('Property');
+		expect(card.querySelector('.compact-card-title-bar .resource-value')?.textContent).toBe('Property');
 	});
 
 	it('wraps the description at the text line of the card, not at the line box of a row', () => {

@@ -62,7 +62,7 @@ describe('ResourceCard, the row of its types in a browser', () => {
 
 		expect(row.querySelector('.statement-predicate')?.textContent).toBe('type');
 		expect(leftOf(row.querySelector('.statement-predicate'))).toBe(leftOf(other.querySelector('.statement-predicate')));
-		expect(leftOf(row.querySelector('.value-pill'))).toBe(leftOf(other.querySelector('.value-pill')));
+		expect(leftOf(row.querySelector('.resource-value'))).toBe(leftOf(other.querySelector('.resource-value')));
 		expect(Math.round(rect.right)).toBe(Math.round(other.querySelector('.resource-values')!.getBoundingClientRect().right));
 
 		await userEvent.click(box, { position: { x: rect.width - 10, y: rect.height / 2 } });

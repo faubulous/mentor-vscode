@@ -1,6 +1,7 @@
 import { ResourceCardHeaderData, ResourcePillData, TermData } from '../form-editor-model';
 import { useFormEditorContext } from '../state/form-editor-context';
-import { ValuePill } from './value-pill';
+import { ResourceValue } from './resource-value';
+import { TypeTile } from './type-tile';
 
 /**
  * Properties of the {@link ResourceCardTypes} component.
@@ -15,8 +16,8 @@ export interface ResourceCardTypesProps {
 /**
  * The types of a resource as the list knows them, as the title bar of a collapsed card and the
  * compact card of a tooltip name them: pills that only read, those the reasoner infers in italics
- * after the others, where the form shows what is inferred; for a resource of no type, the icon of
- * its kind alone in a chip.
+ * after the others, where the form shows what is inferred; for a resource of no type, the tile of
+ * its kind alone.
  * @param props The resource.
  * @returns The types.
  */
@@ -28,16 +29,14 @@ export function ResourceCardTypes({ cardHeader }: ResourceCardTypesProps): React
 	if (asserted.length === 0 && inferred.length === 0) {
 		return (
 			<span className="resource-card-types">
-				<span className="value-pill resource-card-kind-chip">
-					<span className={`value-ring${cardHeader.iconName ? '' : ' is-new'}`} data-icon={cardHeader.iconName} aria-hidden="true"></span>
-				</span>
+				<TypeTile cardHeader={cardHeader} />
 			</span>
 		);
 	}
 
 	return (
 		<span className="resource-card-types" role="group" aria-label="Types">
-			{[...asserted, ...inferred.map(type => ({ ...type, inferred: true }))].map(type => <ValuePill key={type.subject.value} view={_viewOf(type)} />)}
+			{[...asserted, ...inferred.map(type => ({ ...type, inferred: true }))].map(type => <ResourceValue key={type.subject.value} view={_viewOf(type)} />)}
 		</span>
 	);
 }

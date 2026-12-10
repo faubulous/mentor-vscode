@@ -83,7 +83,7 @@ describe('ResourceTooltip', () => {
 		expect(card.getAttribute('data-density')).toBe('tooltip');
 		expect(card.querySelector('.resource-card-label')?.textContent).toBe('Apple tree');
 		// Laid out as a collapsed card: the types as pills and the usages in the title bar, the label under it.
-		expect(Array.from(card.querySelectorAll('.compact-card-title-bar .value-pill')).map(pill => pill.textContent)).toEqual(['Class', 'Plant']);
+		expect(Array.from(card.querySelectorAll('.compact-card-title-bar .resource-value')).map(pill => pill.textContent)).toEqual(['Class', 'Plant']);
 		expect(card.querySelector('.compact-card-title-bar .card-usage')?.textContent).toBe('3 usages');
 		expect(card.querySelector('.compact-card-title-bar + .resource-card-heading .resource-card-label')?.textContent).toBe('Apple tree');
 		expect(card.querySelector('.resource-card-heading .resource-icon, .resource-card-kind')).toBeNull();
@@ -124,7 +124,7 @@ describe('ResourceTooltip', () => {
 		});
 
 		expect(screen.getByRole('tooltip').querySelector('.resource-card-label')?.textContent).toBe('Other');
-		expect(screen.getByRole('tooltip').querySelector('.compact-card-title-bar .value-pill')?.textContent).toBe('Property');
+		expect(screen.getByRole('tooltip').querySelector('.compact-card-title-bar .resource-value')?.textContent).toBe('Property');
 	});
 
 	it('never asks the store for a resource of the document', () => {

@@ -24,6 +24,16 @@ export interface ResourceCardMenuState {
 	onToggle?: () => void;
 
 	/**
+	 * Expand every nested card of the card; absent where it has none.
+	 */
+	onExpandNested?: () => void;
+
+	/**
+	 * Collapse every nested card of the card; absent where it has none.
+	 */
+	onCollapseNested?: () => void;
+
+	/**
 	 * Add a row for a new property at the end of the card.
 	 */
 	onAddProperty?: () => void;
@@ -130,6 +140,8 @@ function _groupsOf(state: ResourceCardMenuState): (readonly MenuItemData[])[] {
 			state.expanded
 				? { label: 'Collapse', shortcut: shortcuts.collapseCard.label, disabled: !state.onToggle, onSelect: () => state.onToggle?.() }
 				: { label: 'Expand', shortcut: shortcuts.expandCard.label, disabled: !state.onToggle, onSelect: () => state.onToggle?.() },
+			...(state.onExpandNested ? [{ label: 'Expand All', onSelect: state.onExpandNested }] : []),
+			...(state.onCollapseNested ? [{ label: 'Collapse All', onSelect: state.onCollapseNested }] : []),
 			...placeItems([
 				{ label: 'Move up', shortcut: shortcuts.moveUp.label, disabled: !onMoveUp, onSelect: () => onMoveUp?.() },
 				{ label: 'Move down', shortcut: shortcuts.moveDown.label, disabled: !onMoveDown, onSelect: () => onMoveDown?.() }

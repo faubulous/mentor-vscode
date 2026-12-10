@@ -8,7 +8,7 @@ import { MenuItemData } from './menu';
 import { ResourceCardMenu, ResourceCardMenuState } from './resource-card-menu';
 import { ResourceCardTitle } from './resource-card-title';
 import { ResourceIri } from './resource-iri';
-import { ResourceCardTypes } from './resource-card-types';
+import { TypeTile } from './type-tile';
 
 /**
  * Properties of the {@link ResourceCardTitleBar} component.
@@ -25,25 +25,15 @@ export interface ResourceCardTitleBarProps {
 	expanded: boolean;
 
 	/**
-	 * Whether the nested cards of the card were last asked to collapse.
-	 */
-	nestedCollapsed: boolean;
-
-	/**
 	 * Expands the card or folds it again.
 	 */
 	onToggle: () => void;
 
 	/**
-	 * Collapses every nested card of the card, or expands them again.
-	 */
-	onToggleNested: () => void;
-
-	/**
 	 * What the ⋮ menu does with the place of the card and its properties, besides what the title bar
 	 * gives it.
 	 */
-	actions: Pick<ResourceCardMenuState, 'onAddProperty' | 'onInsertResource' | 'onComment' | 'onMoveUp' | 'onMoveDown'>;
+	actions: Pick<ResourceCardMenuState, 'onAddProperty' | 'onInsertResource' | 'onComment' | 'onMoveUp' | 'onMoveDown' | 'onExpandNested' | 'onCollapseNested'>;
 
 	/**
 	 * The ⋮ menu, which a right-click on the card opens as well.
@@ -98,6 +88,12 @@ export interface ResourceCardTitleBarProps {
 	collapsible?: boolean;
 
 	/**
+	 * Whether the type of the resource is named after its icon, as a pill, as the header of the form
+	 * names it; a card of the list shows the icon alone on its tile.
+	 */
+	typeLabelled?: boolean;
+
+	/**
 	 * Whether the card shows a resource the document does not describe yet, which its menu offers
 	 * nothing about: no copy of its IRI, no removal and no reveal. Collapsed, it shows no types.
 	 */
@@ -105,21 +101,20 @@ export interface ResourceCardTitleBarProps {
 }
 
 /**
- * The header of a card, which stays in view while the card scrolls: the chevron, the usage count
- * and the ⋮ menu of the card. Collapsed, the header names the types of the resource as pills, those
- * the reasoner infers in italics, a resource of no type the icon of its kind alone in a chip, in a
- * card of the list followed by the label of the resource, in the one-line view of the form by its
- * description as well, and a click on it expands
- * the card, whose chevron is a Tab stop then. Expanded, the header shows the IRI of the resource in
- * their place, by its prefixed name where the document declares a prefix for its namespace, the row of the types leads the
- * statements of the card, and a button collapses or expands every nested card at once. A click on the header,
- * but on its other buttons and its menu, puts the focus on the chevron, which marks the card. The
- * header of the form shows its own tools before the menu, which offers nothing about a place in the
- * list.
+ * The title bar of a card, which stays in view while the card scrolls: the chevron, the type of the
+ * resource as the icon of its kind on a tile, the usage count and the ⋮ menu of the card. The tile
+ * stays where it is whether the card is collapsed or expanded. Collapsed, a card of the list names
+ * the resource after the tile by its label, in the single-line view of the form followed by its
+ * description on the same line, and a click on the bar expands the card, whose chevron is a Tab
+ * stop then. Expanded, the bar shows the IRI of the resource in place of the label, by its prefixed
+ * name where the document declares a prefix for its namespace, and the row of the types leads the
+ * statements of the card. A click on the bar, but on its other buttons and its menu, puts the focus
+ * on the chevron, which marks the card. The header of the form names its type on a pill and shows
+ * its own tools before the menu, which offers nothing about a place in the list.
  * @param props The resource, the state of the card and what its buttons do.
- * @returns The header.
+ * @returns The title bar.
  */
-export function ResourceCardTitleBar({ cardHeader, expanded, nestedCollapsed, onToggle, onToggleNested, actions, menu, name, tools, barRef, labelled = false, description, inBlockList = true, trailingMenuGroups, collapsible = true, drafted = false }: ResourceCardTitleBarProps): React.JSX.Element {
+export function ResourceCardTitleBar({ cardHeader, expanded, onToggle, actions, menu, name, tools, barRef, labelled = false, description, inBlockList = true, trailingMenuGroups, collapsible = true, typeLabelled = false, drafted = false }: ResourceCardTitleBarProps): React.JSX.Element {
 	const { readOnly, onRevealInTextEditor, onRemoveResource, filterText } = useFormEditorContext();
 	const described = !drafted;
 	const position = cardHeader.position;
@@ -150,17 +145,15 @@ export function ResourceCardTitleBar({ cardHeader, expanded, nestedCollapsed, on
 					<vscode-icon name={expanded ? 'chevron-down' : 'chevron-right'} size={16}></vscode-icon>
 				</button>
 			)}
-			{/* Expanded, the IRI takes the place of the types, which the row of the types shows; a draft has none yet, nor a kind to tell. */}
-			{expanded || drafted ? <span className="resource-card-types">{expanded && <ResourceIri cardHeader={cardHeader} />}</span> : <ResourceCardTypes cardHeader={cardHeader} />}
+			{/* A draft has no type yet, nor a kind to tell. */}
+			{!drafted && <TypeTile cardHeader={cardHeader} labelled={typeLabelled} />}
+			{expanded && <ResourceIri cardHeader={cardHeader} />}
 			{labelled && !expanded && <ResourceCardTitle cardHeader={cardHeader} />}
 			{labelled && !expanded && description && <span className="resource-card-description"><HighlightedText text={description} query={filterText} /></span>}
-			{!tools && cardHeader.usageCount !== undefined && <CardUsage count={cardHeader.usageCount} />}
-			{tools}
-			{expanded && !tools && (
-				<button type="button" className="icon-button" tabIndex={-1} aria-label={nestedCollapsed ? 'Expand all nested' : 'Collapse all nested'} title={nestedCollapsed ? 'Expand all nested' : 'Collapse all nested'} onClick={onToggleNested}>
-					<vscode-icon name={nestedCollapsed ? 'expand-all' : 'collapse-all'} size={15}></vscode-icon>
-				</button>
-			)}
+			<span className="resource-card-title-end">
+				{!tools && cardHeader.usageCount !== undefined && <CardUsage count={cardHeader.usageCount} />}
+				{tools}
+			</span>
 			<span className="resource-card-tools">
 				<ResourceCardMenu
 					state={{

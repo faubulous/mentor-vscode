@@ -40,7 +40,7 @@ import { LiteralAnnotationPickerSelection } from './literal-annotation-picker-it
 import { getResourceTooltipAttributes } from './resource-tooltip';
 import { getTermLabel } from '@src/services/resource/term-labels';
 import { TermValue } from './term-value';
-import { ValuePill } from './value-pill';
+import { ResourceValue } from './resource-value';
 
 /**
  * The predicates that only read but take the focus: the "type" of a header and the predicate of a
@@ -52,7 +52,7 @@ const READ_ONLY_PREDICATE_SELECTOR = '.statement-predicate[tabindex], .statement
  * The elements of a row a click acts on itself; a click on anything else puts the focus into the
  * values of the row.
  */
-const INTERACTIVE_SELECTOR = 'button, input, textarea, a, [tabindex], vscode-textfield, .comment-field, .resource-card, .value-pills, .resource-values';
+const INTERACTIVE_SELECTOR = 'button, input, textarea, a, [tabindex], vscode-textfield, .comment-field, .resource-card, .resource-value-list, .resource-values';
 
 /**
  * The header of the nested card of a blank node, which the row of its type leads.
@@ -69,7 +69,7 @@ interface NestedCardHeader {
 	collapsed: boolean;
 
 	/**
-	 * The other properties of the node, named in the header while the card is collapsed.
+	 * The other properties of the node, named in the header of a collapsed card without a type.
 	 */
 	summary: string;
 
@@ -398,7 +398,7 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 					{boxed && edited ? _resourceBox(edited, resources, { header: header?.kind, inferred: inferredResources.map(entry => entry.view), scope, wholes: boxedWholes, renderWhole }) : !edited || folded ? _resourcePills(resources, context, scope) : undefined}
 					{ownWholes.map(renderWhole)}
 					{inferred.length > 0 && _inferredValuesOf(boxed ? inferred.filter(entry => _kindOf(entry.view) !== 'resource') : inferred, context, scope, markdown)}
-					{header?.kind === 'type' && header.collapsed && _collapsedSummaryOf(header)}
+					{header?.kind === 'type' && header.collapsed && resources.length === 0 && inferredResources.length === 0 && _collapsedSummaryOf(header)}
 					{header?.kind === 'type' && header.caption && <span className="nested-card-caption">{header.caption}</span>}
 				</span>
 				{error && <RowError message={error} onDismiss={state?.rejection ? () => editor?.dismissRejection() : undefined} />}
@@ -411,8 +411,8 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 }
 
 /**
- * What the header of a collapsed nested card names after its type: the other properties of the
- * node.
+ * What the header of a collapsed nested card names where it has no type to show: the other
+ * properties of the node.
  * @param header The header.
  * @returns The summary, or nothing when the node has no other properties.
  */
@@ -920,13 +920,13 @@ function _resourcePills(resources: readonly ShownValue[], context: StatementRowC
 
 	return (
 		<span className="statement-value">
-			<span className="value-pills">
+			<span className="resource-value-list">
 				{resources.map(({ value, view, index }) => {
 					const comment = _commentOf(value, view, index, scope);
 					const pill = <TermValue key={index} view={view} {...context} />;
 
 					// A pill with a comment takes a line of its own, under its comment.
-					return comment ? <span key={index} className="value-pill-line">{comment}{pill}</span> : pill;
+					return comment ? <span key={index} className="resource-value-line">{comment}{pill}</span> : pill;
 				})}
 			</span>
 		</span>
@@ -1042,8 +1042,8 @@ function _inferredValuesOf(inferred: readonly ShownValue[], context: StatementRo
 			{inferred.filter(entry => _kindOf(entry.view) === 'literal').map(cellOf)}
 			{resources.length > 0 && (
 				<span className="statement-value">
-					<span className="value-pills">
-						{resources.map(({ view, index }) => <ValuePill key={index} view={view} />)}
+					<span className="resource-value-list">
+						{resources.map(({ view, index }) => <ResourceValue key={index} view={view} />)}
 					</span>
 				</span>
 			)}

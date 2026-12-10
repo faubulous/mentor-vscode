@@ -142,7 +142,7 @@ describe('RowMenu, in a browser', () => {
 		expect(Math.round(firstRow.getBoundingClientRect().top)).toBe(Math.round(titleBar.getBoundingClientRect().bottom));
 	});
 
-	it('keeps the chevron and the ⋮ of the card as far from its sides as from its top, and the × of a row in a gutter at its end as wide as that of its handle', async () => {
+	it('keeps the chevron and the ⋮ of the card in from its sides, the handle of a row under the chevron and its × right after its cells, in gutters as wide', async () => {
 		renderCard(true);
 
 		const card = document.querySelector<HTMLElement>('.resource-card:not(.is-nested)')!;
@@ -155,11 +155,13 @@ describe('RowMenu, in a browser', () => {
 		const endGutter = row.querySelector(':scope > .row-gutter.is-end')!.getBoundingClientRect();
 		const cells = row.querySelector(':scope > .statement-cells')!.getBoundingClientRect();
 
-		expect(Math.round(chevron.left - bounds.left - card.clientLeft)).toBe(Math.round(chevron.top - bounds.top - card.clientTop));
-		expect(Math.round(bounds.right - card.clientLeft - cardMenu.right)).toBe(Math.round(chevron.left - bounds.left - card.clientLeft));
+		expect(Math.round(chevron.left - bounds.left)).toBe(12);
+		expect(Math.round(bounds.right - cardMenu.right)).toBe(6);
+		expect(Math.round(startGutter.left)).toBe(Math.round(chevron.left));
 		expect(endGutter.width).toBe(startGutter.width);
-		expect(Math.round(endGutter.right)).toBe(Math.round(rowBox.right));
-		expect(Math.round(endGutter.left - cells.right)).toBe(Math.round(cells.left - startGutter.right));
+		expect(Math.round(startGutter.right)).toBe(Math.round(rowBox.left));
+		expect(Math.round(endGutter.left)).toBe(Math.round(cells.right));
+		expect(Math.round(rowBox.right - endGutter.right)).toBe(8);
 		expect(row.querySelector(':scope > .row-gutter.is-end > .row-remove')).not.toBeNull();
 	});
 });

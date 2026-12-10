@@ -7,7 +7,7 @@ import { NewValueTypeMarker } from './new-value-type-marker';
 import { LiteralAnnotationPickerSelection } from './literal-annotation-picker-items';
 import { focusRowField, getRowsOf } from './row-focus';
 import { TermPicker } from './term-picker';
-import { ValuePill } from './value-pill';
+import { ResourceValue } from './resource-value';
 
 /**
  * Where the input of a box stands among its values.
@@ -417,12 +417,12 @@ export function ResourceValues(props: ResourceValuesProps): React.JSX.Element {
 
 				const pill = (
 					<span key={index} {...indexAttribute} className={[_dropClassOf(drag, position, editable), selected.trim(), ..._selectionBandClassesOf(current, position, ownLines), drag && position >= drag.start && position < drag.end ? 'is-dragged' : ''].filter(Boolean).join(' ') || undefined} style={comment ? undefined : order} ref={element => { items.current[position] = element; }} onDoubleClick={editOnDoubleClick(position)} {...dragHandlersOf(position)}>
-						<ValuePill view={view} />
+						<ResourceValue view={view} />
 					</span>
 				);
 
 				// A pill with a comment takes a line of its own, under its comment, which is not dragged with it.
-				return comment ? <span key={index} className="value-pill-line" style={order} data-position={position}>{comment}{pill}</span> : pill;
+				return comment ? <span key={index} className="resource-value-line" style={order} data-position={position}>{comment}{pill}</span> : pill;
 			})}
 			{inferred.map((view, offset) => {
 				const position = editable + offset;
@@ -430,7 +430,7 @@ export function ResourceValues(props: ResourceValuesProps): React.JSX.Element {
 
 				return (
 					<span key={`inferred-${view.term.value}`} className={classes.join(' ') || undefined} style={{ order: 2 * position }} data-inferred-index={offset} ref={element => { items.current[position] = element; }}>
-						<ValuePill view={view} />
+						<ResourceValue view={view} />
 					</span>
 				);
 			})}

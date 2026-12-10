@@ -224,7 +224,7 @@ describe('StatementList, with a blank node', () => {
 		}]]);
 	});
 
-	it('leads the nested card with its type, collapsed at first to the type without its predicate and naming the other properties, with a chevron that expands it', async () => {
+	it('leads the nested card with its type, collapsed at first to the type alone, without its predicate or the other properties, with a chevron that expands it', async () => {
 		const typed: ResourceCardBodyData = withAnchors({ subject: NODE, predicates: [...NODE_CARD_BODY.predicates, createProperty('rdf:type', [createIriView('owl:Restriction', 'Restriction')])] });
 
 		await renderCard(typed, false);
@@ -239,7 +239,7 @@ describe('StatementList, with a blank node', () => {
 		expect(within(header).queryByLabelText('Remove Restriction')).toBeNull();
 		expect(within(nestedCard()).queryByRole('group', { name: 'rdfs:label' })).toBeNull();
 		expect(within(nestedCard()).queryByLabelText('Add property')).toBeNull();
-		expect(header.querySelector('.nested-card-summary')?.textContent).toBe('rdfs:label, rdfs:comment');
+		expect(header.querySelector('.nested-card-summary')).toBeNull();
 
 		await userEvent.click(within(header).getByRole('button', { name: 'Expand' }));
 

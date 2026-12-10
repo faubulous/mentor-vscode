@@ -31,14 +31,14 @@ function renderCard(context: Partial<FormEditorContextValue> = {}, expanded = fa
 }
 
 describe('ResourceCard', () => {
-	it('is a collapsed card of a header with the type pills, the label after them and the usage count, the description under it as text, and no IRI', () => {
+	it('is a collapsed card of a header with the tile of its types, the label after it and the usage count, the description under it as text, and no IRI', () => {
 		const { container } = renderCard();
 		const titleBar = container.querySelector<HTMLElement>('.resource-card-title-bar')!;
 
 		expect(container.querySelector('.resource-card')?.firstElementChild).toBe(titleBar);
 		expect(container.querySelector('.resource-card-iri')).toBeNull();
-		expect(within(titleBar).getByText('Class').closest('.resource-card-types .value-pill')).not.toBeNull();
-		expect(within(titleBar).getByText('Apple tree').closest('.resource-card-label')?.previousElementSibling?.classList.contains('resource-card-types')).toBe(true);
+		expect(within(titleBar).getByRole('img', { name: 'Class' }).classList.contains('type-tile')).toBe(true);
+		expect(within(titleBar).getByText('Apple tree').closest('.resource-card-label')?.previousElementSibling?.classList.contains('type-tile')).toBe(true);
 		expect(container.querySelector('.resource-card-heading')).toBeNull();
 		expect(within(titleBar).getByTitle('1 usage').classList.contains('card-usage')).toBe(true);
 		expect(within(titleBar).getByRole('button', { name: 'Expand' }).getAttribute('aria-expanded')).toBe('false');
@@ -72,11 +72,11 @@ describe('ResourceCard', () => {
 		expect(container.querySelector('.resource-card-definition')).toBeNull();
 	});
 
-	it('shows every type of a collapsed card as a pill, and reveals it in the editor from the ⋯ menu', async () => {
+	it('names every type of a collapsed card in its tile, and reveals it in the editor from the ⋯ menu', async () => {
 		const onRevealInTextEditor = vi.fn();
 		const { container } = renderCard({ onRevealInTextEditor }, false, { ...TREE, types: createTypePills('Class', 'Named individual') });
 
-		expect(Array.from(container.querySelectorAll('.resource-card-types .value-pill')).map(pill => pill.textContent)).toEqual(['Class', 'Named individual']);
+		expect(container.querySelector('.resource-card-title-bar .type-tile')?.getAttribute('aria-label')).toBe('Class, Named individual');
 
 		await chooseMenuItem(container.querySelector<HTMLElement>('.resource-card-menu > .icon-button')!, 'Reveal in Editor');
 
@@ -134,15 +134,17 @@ describe('ResourceCard', () => {
 		expect(onToggle).toHaveBeenCalledWith(TREE.subject);
 	});
 
-	it('expands and collapses every nested card of an expanded card from the title bar, the nested cards starting collapsed', async () => {
+	it('offers neither Expand All nor Collapse All in the menu of an expanded card without nested cards, and no button for them', async () => {
 		const { container } = renderCard({}, true);
 
-		expect(container.querySelector('.resource-card-title-bar .add-link')).toBeNull();
-		expect(screen.getByRole('button', { name: 'Expand all nested' })).toBeTruthy();
+		expect(screen.queryByRole('button', { name: /all nested/ })).toBeNull();
 
-		await userEvent.click(screen.getByRole('button', { name: 'Expand all nested' }));
+		await act(async () => fireEvent.click(container.querySelector<HTMLElement>('.resource-card-menu > .icon-button')!));
 
-		expect(screen.getByRole('button', { name: 'Collapse all nested' })).toBeTruthy();
+		const menu = document.querySelector<HTMLElement>('.form-menu')!;
+
+		expect(within(menu).queryByRole('menuitem', { name: 'Expand All', hidden: true })).toBeNull();
+		expect(within(menu).queryByRole('menuitem', { name: 'Collapse All', hidden: true })).toBeNull();
 	});
 
 	it('leaves out the description, the usage count and Reveal in Editor of a resource without them', async () => {

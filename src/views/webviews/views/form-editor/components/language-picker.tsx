@@ -31,7 +31,8 @@ export interface LanguagePickerProps {
 
 /**
  * The language the form is read in, in the title bar of the header of the form: a globe and the
- * tag of the language, or All while the values of every language are shown. A click opens a menu
+ * name of the language, where the view is wide, or its tag, where it is narrow; All languages, or
+ * All, while the values of every language are shown. A click opens a menu
  * of every language and of each the document writes, by its name in its own language with its tag
  * after it, the current one in the accent; choosing one, or Escape, closes the menu and returns the
  * focus to the button.
@@ -62,6 +63,7 @@ export function LanguagePicker({ languageTags, activeLanguage, allLanguages, onC
 				onClick={menu.toggleAtButton}
 			>
 				<vscode-icon name="globe" size={15}></vscode-icon>
+				<span className="language-picker-name">{current ? _nameOf(current) : 'All languages'}</span>
 				<span className="language-picker-code">{current ?? 'All'}</span>
 			</button>
 			<Menu control={menu} label="Languages" groups={[items]} />
