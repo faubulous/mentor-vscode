@@ -965,10 +965,9 @@ body {
 	margin-inline-end: calc(-1 * var(--form-field-text-inset));
 }
 
-/* A selected block is outlined, as the selection of a box marks its values. */
+/* A selected block lies on the fill of the selection, as the selected values of a box do. */
 .resource-values > .resource-values-block.is-selected {
-	outline: 1px solid var(--vscode-focusBorder);
-	outline-offset: 1px;
+	background: var(--form-selection);
 }
 
 /*
@@ -978,6 +977,15 @@ body {
  */
 .form-editor ::selection {
 	background-color: var(--form-selection);
+}
+
+/*
+ * In a box with the focus, the value the caret touches, before the caret or the first one where the
+ * caret stands at the start, takes the colour of the text: it is the one Backspace and the commands
+ * of a value act on.
+ */
+.resource-values .is-at-caret > .resource-value {
+	color: var(--form-text);
 }
 
 /* A selected pill takes the background of selected text, as in a text input. */
@@ -2046,6 +2054,31 @@ body {
 .statement-cells .resource-values:has(.resource-values-block :focus-within) {
 	--field-fill: initial;
 	outline: none;
+}
+
+/*
+ * A value edited in place is a field of its own where the value stood: as wide as its text, framed
+ * in the focus colour on the background of an input, its text where the label of the value stood.
+ * The box around it draws no frame meanwhile.
+ */
+.statement-cells .resource-values.is-editing-value:focus-within {
+	--field-fill: initial;
+	outline: none;
+}
+
+.resource-values.is-editing-value > .combobox,
+.resource-values.is-editing-value > .combobox:focus-within {
+	flex: 0 1 auto;
+	width: calc(var(--input-chars, 0) * 1ch + 2 * var(--form-field-text-inset));
+	min-width: 0;
+	max-width: 100%;
+	margin-inline: 0;
+}
+
+.statement-cells .resource-values.is-editing-value > .combobox > .input-field:focus-within {
+	border-radius: var(--form-radius-field);
+	outline: 1px solid var(--form-focus);
+	background: var(--form-field-background);
 }
 
 /* The values of a row stand a row apart, so each field reaches its own line. */

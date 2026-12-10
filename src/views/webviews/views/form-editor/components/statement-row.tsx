@@ -842,14 +842,14 @@ function _pendingTargetAt(entries: readonly ShownValue[], at: number, current: V
 }
 
 /**
- * Edit a resource value in place, as a double click on its pill does: its text goes into the input,
- * where it stood.
+ * Edit a resource value in place, as a double click on it does: its label goes into the input,
+ * where it stood, and taken as it is keeps the value.
  * @param edited The row.
  * @param entry The value.
  */
 function _editInPlace(edited: EditedRow, entry: ShownValue): void {
 	if (entry.view.term.termType === 'NamedNode') {
-		edited.editor.editValue(entry.index, edited.services.reader.writeResource(entry.view.term));
+		edited.editor.editValue(entry.index, getTermLabel(entry.view));
 	}
 }
 
