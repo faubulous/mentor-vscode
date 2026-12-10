@@ -4,11 +4,11 @@ import type { CardFocusPlace, ResourceCardPlaceActions, ResourceCardProps } from
 import { focusCardEdge } from '../components/focus-stops';
 import { focusCardStart, focusRowField, getRowsOf } from '../components/row-focus';
 import { FormEditorCommand } from '../form-editor-command';
-import { ResourceCardBodyData, TermData } from '../form-editor-model';
+import { ResourceCardBodyData } from '../form-editor-model';
 import { useFormEditorContext } from '../state/form-editor-context';
-import { NestedCardsCollapse } from '../state/nested-cards-collapse-context';
+import { NestedCardsCollapse, holdsNestedCard } from '../state/nested-cards-collapse-context';
 import { useFormEditorCommand } from './use-form-editor-command';
-import { ResourceCardMenuState } from '../components/resource-card-menu';
+import { ContextMenuActions } from '../state/context-menu-target';
 import { MenuControl, useMenu } from './use-menu';
 import { useResourceCardBody } from './use-resource-card-body';
 import { useResourceCardDraftState } from './use-resource-card-draft';
@@ -85,7 +85,7 @@ export interface ResourceCardControl {
 	 * What the menu of the card offers for its nested cards: to expand or collapse them all, where
 	 * the expanded card holds any.
 	 */
-	nestedActions: Pick<ResourceCardMenuState, 'onExpandNested' | 'onCollapseNested'>;
+	nestedActions: Pick<ContextMenuActions, 'expandAll' | 'collapseAll'>;
 
 	/**
 	 * The ⋮ menu of the card.
@@ -295,10 +295,10 @@ function _runCardCommand(command: FormEditorCommand, context: CardCommandContext
 			placeActions?.onComment?.();
 			return placeActions?.onComment !== undefined;
 		case 'moveUp':
-			placeActions?.onMoveUp?.();
+			placeActions?.moveUp?.();
 			return true;
 		case 'moveDown':
-			placeActions?.onMoveDown?.();
+			placeActions?.moveDown?.();
 			return true;
 		case 'remove':
 			removeResource?.();
@@ -456,8 +456,8 @@ function _focus(element: HTMLElement): boolean {
  * @param setNestedCollapse Sets whether the nested cards are collapsed.
  * @returns The actions of the menu.
  */
-function _nestedActionsOf(cardBody: ResourceCardBodyData | undefined, setNestedCollapse: Dispatch<SetStateAction<NestedCardsCollapse>>): Pick<ResourceCardMenuState, 'onExpandNested' | 'onCollapseNested'> {
-	const hasNested = cardBody?.predicates.some(property => property.values.some(_holdsNested)) === true;
+function _nestedActionsOf(cardBody: ResourceCardBodyData | undefined, setNestedCollapse: Dispatch<SetStateAction<NestedCardsCollapse>>): Pick<ContextMenuActions, 'expandAll' | 'collapseAll'> {
+	const hasNested = cardBody?.predicates.some(property => property.values.some(holdsNestedCard)) === true;
 
 	if (!hasNested) {
 		return {};
@@ -465,14 +465,5 @@ function _nestedActionsOf(cardBody: ResourceCardBodyData | undefined, setNestedC
 
 	const collapseNested = (collapsed: boolean): void => setNestedCollapse(current => ({ collapsed, revision: current.revision + 1 }));
 
-	return { onExpandNested: () => collapseNested(false), onCollapseNested: () => collapseNested(true) };
-}
-
-/**
- * Whether a value is the nested card of a blank node, or a list holding one.
- * @param value The value.
- * @returns Whether it holds a nested card.
- */
-function _holdsNested(value: TermData): boolean {
-	return value.nested !== undefined || value.collection?.items.some(_holdsNested) === true;
+	return { expandAll: () => collapseNested(false), collapseAll: () => collapseNested(true) };
 }

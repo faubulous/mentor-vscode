@@ -1,5 +1,10 @@
 import { FormEvent, MouseEvent, useRef } from 'react';
 import { VscodeTextfield } from '@vscode-elements/elements';
+import { AddPropertyActions } from '../hooks/use-add-property-actions';
+import { useFormEditorCommand } from '../hooks/use-form-editor-command';
+import { useMenu } from '../hooks/use-menu';
+import { getContextMenuGroups } from '../state/context-menu-commands';
+import { Menu } from './menu';
 
 /**
  * Properties of the {@link AddPropertyRow} component.
@@ -17,18 +22,38 @@ export interface AddPropertyRowProps {
 	 * takes no comment.
 	 */
 	onTypeComment?: () => void;
+
+	/**
+	 * The commands of the context menu of the row.
+	 */
+	actions: AddPropertyActions;
 }
 
 /**
  * The empty row that ends an expanded card that can be written, under the line of a row: the field
  * of its predicate with Add property as its placeholder, and nothing else. The first character typed opens a row for a new property above it with that text, which takes the
  * focus, so the row stays empty; `#` opens a comment at the end of the card instead. It is a Tab
- * stop, and Ctrl+↑ and Ctrl+↓ stop at it in either column.
- * @param props What typing into the row opens.
+ * stop, and Ctrl+↑ and Ctrl+↓ stop at it in either column. A right-click on the row, or Shift+F10
+ * in it, opens its context menu.
+ * @param props What typing into the row opens, and the commands of its menu.
  * @returns The row.
  */
-export function AddPropertyRow({ onAddProperty, onTypeComment }: AddPropertyRowProps): React.JSX.Element {
+export function AddPropertyRow({ onAddProperty, onTypeComment, actions }: AddPropertyRowProps): React.JSX.Element {
+	const rowRef = useRef<HTMLDivElement>(null);
 	const fieldRef = useRef<VscodeTextfield>(null);
+	const menu = useMenu({ textFieldsIn: '.add-property-row' });
+
+	useFormEditorCommand(rowRef, (command, target) => {
+		const row = rowRef.current;
+
+		if (command !== 'openMenu' || !row || target.closest('.add-property-row') !== row) {
+			return false;
+		}
+
+		menu.openBelow(row);
+
+		return true;
+	});
 
 	const handleInput = (event: FormEvent<VscodeTextfield>): void => {
 		const text = event.currentTarget.value;
@@ -50,8 +75,10 @@ export function AddPropertyRow({ onAddProperty, onTypeComment }: AddPropertyRowP
 	};
 
 	return (
-		<div className="add-property-row" onClick={handleClick}>
-			<span className="row-gutter is-start" />
+		<div ref={rowRef} className="add-property-row" onClick={handleClick} onContextMenu={menu.openOnContextMenu}>
+			<span className="row-gutter is-start">
+				<Menu control={menu} label="Actions for Add property" groups={getContextMenuGroups({ kind: 'addProperty', actions })} />
+			</span>
 			<div className="statement-cells">
 				<span className="statement-predicate">
 					<span className="combobox">
@@ -69,7 +96,6 @@ export function AddPropertyRow({ onAddProperty, onTypeComment }: AddPropertyRowP
 				</span>
 				<span className="statement-values" />
 			</div>
-			<span className="row-gutter is-end" />
 		</div>
 	);
 }

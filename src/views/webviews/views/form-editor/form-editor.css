@@ -988,8 +988,13 @@ body {
 	color: var(--form-text);
 }
 
-/* A selected pill takes the background of selected text, as in a text input. */
-.resource-values .is-selected > .resource-value {
+/*
+ * A selected pill takes the background of selected text, as in a text input; so does the value an
+ * open context menu acts on, a literal included, while the menu holds the focus.
+ */
+.resource-values .is-selected > .resource-value,
+.resource-values .is-menu-target > .resource-value,
+.literal-field:has(> .form-menu) > .literal-field-box {
 	background: var(--form-selection);
 }
 
@@ -1187,12 +1192,6 @@ body {
 /* The gutter of a row before its text edge, under the chevron of its card. */
 .row-gutter.is-start {
 	right: 100%;
-}
-
-/* The gutter at the end of a row keeps its room, so its button covers no value. */
-.row-gutter.is-end {
-	position: relative;
-	flex: none;
 }
 
 /*
@@ -1661,51 +1660,6 @@ body {
 	color: var(--form-muted);
 }
 
-/*
- * The ⋮ button of a box and its menu, in the gutter on the right of its header, on the axis of
- * its chevron. The button is faint until the pointer or the focus is in the box, and stays in the
- * order of Tab.
- */
-.nested-card-menu {
-	position: absolute;
-	top: calc((var(--nested-box-h) - 2px - var(--line-box)) / 2);
-	right: var(--card-pad-x);
-	display: flex;
-	justify-content: center;
-	width: var(--gutter);
-}
-
-.nested-card-more {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	width: var(--gutter);
-	height: var(--line-box);
-	padding: 0;
-	border: 0;
-	border-radius: var(--form-radius-field);
-	background: none;
-	color: var(--vscode-descriptionForeground);
-	cursor: pointer;
-	opacity: 0;
-}
-
-/* Only the innermost nested card under the pointer or with the focus shows its ⋮ button, not the cards around it. */
-.resource-card.is-nested:hover:not(:has(.resource-card.is-nested:hover)) > .nested-card-menu > .nested-card-more,
-.resource-card.is-nested:focus-within:not(:has(.resource-card.is-nested:focus-within)) > .nested-card-menu > .nested-card-more {
-	opacity: 1;
-}
-
-.nested-card-more:hover {
-	background: var(--form-tint);
-	color: var(--vscode-foreground);
-}
-
-.nested-card-more:focus-visible {
-	outline: 1px solid var(--vscode-focusBorder);
-	opacity: 1;
-}
-
 /* The other properties of a collapsed nested card without a type, muted, in its place. */
 .nested-card-summary {
 	flex: 0 1 auto;
@@ -1761,7 +1715,7 @@ body {
 	cursor: pointer;
 }
 
-.row-gutter > :is(.row-grip, .row-remove) {
+.row-gutter > .row-grip {
 	opacity: 0;
 	visibility: hidden;
 	transition: opacity 120ms, visibility 0s 120ms;
@@ -1776,13 +1730,13 @@ body {
  * The controls of a row show after the pointer dwells on the row a moment, and at once on focus;
  * a row whose nested card has the pointer or the focus leaves them to the rows of that card.
  */
-.statement-line:hover:not(:has(.resource-card.is-nested:hover)) > .row-gutter > :is(.row-grip, .row-remove) {
+.statement-line:hover:not(:has(.resource-card.is-nested:hover)) > .row-gutter > .row-grip {
 	opacity: 1;
 	visibility: visible;
 	transition-delay: var(--control-dwell);
 }
 
-.statement-line:focus-within:not(:has(.resource-card.is-nested:focus-within)) > .row-gutter > :is(.row-grip, .row-remove),
+.statement-line:focus-within:not(:has(.resource-card.is-nested:focus-within)) > .row-gutter > .row-grip,
 .row-gutter > .row-grip[aria-expanded="true"] {
 	opacity: 1;
 	visibility: visible;
@@ -1833,26 +1787,6 @@ body {
 }
 
 /*
- * The × at the end of a row, in the gutter on its right, on the first line of the values as the
- * handle is: muted, and in the colour of the text while the pointer is on it.
- */
-.row-remove {
-	flex: none;
-	width: var(--gutter);
-	height: var(--line-box);
-	color: var(--vscode-descriptionForeground);
-}
-
-.icon-button.row-remove:hover {
-	background: var(--vscode-toolbar-hoverBackground);
-	color: var(--vscode-foreground);
-}
-
-.row-remove > vscode-icon {
-	color: inherit;
-}
-
-/*
  * The menu of a row opens under the icon of its handle, aligned with the start of the gutter, or
  * above it where there is no room below.
  */
@@ -1885,35 +1819,6 @@ body {
 	max-width: 110ch;
 	padding: 0 44px 8px var(--content-edge);
 	line-height: 1.5;
-}
-
-/* The button that removes a new blank node, in the gutter on the right of its header, shown on hover and while the header has the focus. */
-.statement-row-remove {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	width: var(--gutter);
-	height: var(--line-box);
-	padding: 0;
-	border: 0;
-	border-radius: var(--form-radius-button);
-	background: none;
-	color: var(--vscode-descriptionForeground);
-	cursor: pointer;
-	visibility: hidden;
-}
-
-.nested-card-header:hover > .row-gutter > .statement-row-remove,
-.nested-card-header:focus-within > .row-gutter > .statement-row-remove {
-	visibility: visible;
-}
-
-.statement-row-remove:hover {
-	color: var(--vscode-foreground);
-}
-
-.statement-row-remove:focus-visible {
-	outline: 1px solid var(--vscode-focusBorder);
 }
 
 /* A link that acts on the list, such as Clear filter: text only, muted until the pointer is on it. */
@@ -2552,20 +2457,6 @@ body {
 	min-width: 0;
 }
 
-.statement-value-remove {
-	display: inline-flex;
-	align-items: center;
-	padding: 0;
-	border: 0;
-	background: none;
-	color: var(--vscode-descriptionForeground);
-	cursor: pointer;
-}
-
-.statement-value-remove:hover {
-	color: var(--vscode-foreground);
-}
-
 /* A combobox: its field, and under it the list of the options the typed text matches, anchored to the field. */
 .combobox {
 	anchor-name: --combobox;
@@ -2773,7 +2664,7 @@ body {
 }
 
 .resource-card.is-nested:has(> .statement-list > .statement-line.is-card-header > .row-gutter > .nested-card-chevron:focus),
-.resource-card.is-nested:has(> .nested-card-menu > .form-menu) {
+.resource-card.is-nested:has(> .form-menu) {
 	outline: 1px solid var(--form-focus);
 	outline-offset: 1px;
 }
@@ -2785,11 +2676,11 @@ body {
  * bar and takes a faint fill.
  */
 :is(.statement-line:not(.is-card-header), .add-property-row):focus-within:not(:has(:is(.statement-line:not(.is-card-header), .add-property-row):focus-within)),
-.statement-line:has(> .row-gutter.is-start > .form-menu) {
+:is(.statement-line, .add-property-row):has(> .row-gutter.is-start > .form-menu) {
 	box-shadow: inset 2px 0 0 var(--form-row-bar);
 }
 
-.statement-line:has(> .row-gutter.is-start > .form-menu) {
+:is(.statement-line, .add-property-row):has(> .row-gutter.is-start > .form-menu) {
 	background: var(--form-hover);
 }
 
@@ -2903,7 +2794,7 @@ body {
  * where there is no room below; a right-click places it at the pointer. Its items name their keys on
  * the right; an item that cannot be chosen is dimmed.
  */
-:is(.resource-card-menu, .nested-card-menu, .comment-menu, .language-picker-menu) {
+:is(.resource-card-menu, .comment-menu, .language-picker-menu) {
 	anchor-name: --menu-button;
 	anchor-scope: --menu-button;
 }
@@ -2998,9 +2889,9 @@ body {
 }
 
 /*
- * The ⋮ button of a comment on its right, shown at once while the focus is on the comment or in its
- * text being edited, and after the same dwell as the controls of a row while the pointer is on it. In a card it stands in the gutter on the right of
- * the rows, so the text keeps the width of the cells; between the cards, over the end of the text.
+ * The ⋮ button of a comment between the cards, over the end of its text, shown at once while the
+ * focus is on the comment or in its text being edited, and after the same dwell as the controls of
+ * a row while the pointer is on it.
  */
 .comment-menu {
 	position: absolute;
@@ -3147,39 +3038,13 @@ body {
 }
 
 .statement-line.has-comment > .statement-cells {
-	flex: 1 1 calc(100% - var(--gutter));
-}
-
-/*
- * The × of a comment in a card stands in the gutter at the end of its line, where the × of a row
- * stands, and shows as the controls of a row do: after a dwell of the pointer, at once on focus.
- */
-.comment-line .comment-field > .row-remove {
-	position: absolute;
-	top: calc(-1 * var(--text-pad, 3px));
-	right: calc(-1 * var(--gutter));
-	opacity: 0;
-	visibility: hidden;
-	transition: opacity 120ms, visibility 0s 120ms;
-}
-
-.comment-line:hover .comment-field > .row-remove {
-	opacity: 1;
-	visibility: visible;
-	transition-delay: var(--control-dwell);
-}
-
-.comment-line:focus-within .comment-field > .row-remove {
-	opacity: 1;
-	visibility: visible;
-	transition-delay: 0s;
+	flex: 1 1 100%;
 }
 
 /* The # of a comment above a row stands where the handle of the row stands, before the text edge. */
 .statement-property-comment {
 	flex: 0 0 calc(100% + var(--gutter) + var(--gutter-gap));
 	margin-left: calc(-1 * (var(--gutter) + var(--gutter-gap)));
-	padding-right: var(--gutter);
 }
 
 .statement-property-comment,
@@ -3190,7 +3055,7 @@ body {
 /* A comment at the end of a card starts and ends where the cells of the rows do, its # where their handles stand. */
 .statement-end-comment {
 	margin-left: calc(var(--row-reach) - var(--gutter) - var(--gutter-gap));
-	padding-right: calc(var(--gutter) + var(--row-reach));
+	padding-right: var(--row-reach);
 }
 
 /* The line that marks where a dragged row drops runs above the comment of the row. */
@@ -3208,7 +3073,7 @@ body {
 	z-index: 2;
 	top: -1px;
 	left: calc(var(--gutter) + var(--gutter-gap));
-	right: var(--gutter);
+	right: 0;
 	height: 2px;
 	border-radius: 1px;
 	background: var(--vscode-focusBorder);

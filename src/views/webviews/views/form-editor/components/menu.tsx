@@ -1,4 +1,4 @@
-import { FocusEvent, KeyboardEvent, useLayoutEffect, useRef } from 'react';
+import { FocusEvent, KeyboardEvent, MouseEvent, useLayoutEffect, useRef } from 'react';
 import { MenuControl } from '../hooks/use-menu';
 import { showInTopLayer } from './combobox';
 import { ResourceIcon } from './resource-icon';
@@ -152,6 +152,11 @@ export function Menu({ control, label, groups }: MenuProps): React.JSX.Element |
 			style={placement.kind === 'point' ? { left: placement.x, top: placement.y } : undefined}
 			onKeyDown={handleKeyDown}
 			onBlur={handleBlur}
+			onMouseDown={_keepPointerEvent}
+			onMouseUp={_keepPointerEvent}
+			onClick={_keepPointerEvent}
+			onDoubleClick={_keepPointerEvent}
+			onContextMenu={_keepContextMenu}
 		>
 			{shown.map((group, index) => (
 				<div key={index} role="group" className="form-menu-group">
@@ -223,4 +228,23 @@ function _keepInView(menu: HTMLElement): void {
 	if (overflowBottom > 0) {
 		menu.style.top = `${bounds.top - Math.min(bounds.height, bounds.top)}px`;
 	}
+}
+
+/**
+ * Keep a press or a click in a menu from what holds the menu, as a box of values or a row, which
+ * would act on it as on a press of its own and take the focus from the menu.
+ * @param event The event.
+ */
+function _keepPointerEvent(event: MouseEvent<HTMLDivElement>): void {
+	event.stopPropagation();
+}
+
+/**
+ * Keep a right-click in a menu from what holds the menu, whose own menu would open, and from the
+ * browser.
+ * @param event The right-click.
+ */
+function _keepContextMenu(event: MouseEvent<HTMLDivElement>): void {
+	event.preventDefault();
+	event.stopPropagation();
 }

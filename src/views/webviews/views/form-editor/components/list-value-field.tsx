@@ -1,6 +1,8 @@
 import { FocusEvent, useState } from 'react';
 import { StatementValue } from '@src/services/editing/statement-value';
 import { getTermLabel } from '@src/services/resource/term-labels';
+import { getValueMenuActions, ValueMenuTools } from '../state/value-menu-actions';
+import { useFormEditorContext } from '../state/form-editor-context';
 import { TermData } from '../form-editor-model';
 import { ListItemValue, RowValue } from '../state/row-value';
 import { EditedRow } from './edited-row';
@@ -50,6 +52,8 @@ export function ListValueField({ value, view, index, edited, ...context }: ListV
 	const [pendingText, setPendingText] = useState('');
 	const [editing, setEditing] = useState<number>();
 	const { editor, services } = edited;
+	const { onRevealOffset, onGoToDefinition } = useFormEditorContext();
+	const menuTools: ValueMenuTools = { version: editor.version, onRevealOffset, onGoToDefinition };
 	const items = getListItemsOf(value, view);
 	const views = items.map(item => item.kind === 'written' ? item.view : services.resolver.viewOf(item.term));
 	// The item edited in place is left out where the text taken goes in.
@@ -140,6 +144,7 @@ export function ListValueField({ value, view, index, edited, ...context }: ListV
 				onMove={(from, to) => write(_movedItems(items, from, to))}
 				onCopy={services.clipboard ? positions => services.clipboard?.copy(_copiedItemsOf(items, positions), editor.version) : undefined}
 				onPaste={services.clipboard ? (text, at) => void pasteItems(text, at) : undefined}
+				valueActionsOf={position => getValueMenuActions(views[position], menuTools)}
 				renderBlock={(item, position) => item.nested && (
 					<NestedResourceCard
 						nested={item.nested}
@@ -147,9 +152,15 @@ export function ListValueField({ value, view, index, edited, ...context }: ListV
 						depth={context.depth + 1}
 						visited={context.visited}
 						actions={{
-							onMoveUp: position > 0 ? () => write(_movedItems(items, [position], position - 1)) : undefined,
-							onMoveDown: position < items.length - 1 ? () => write(_movedItems(items, [position], position + 1)) : undefined,
-							onRemove: () => write(without([position]))
+							revealInEditor: getValueMenuActions(item, menuTools).revealInEditor,
+							copy: services.clipboard ? () => services.clipboard?.copy(_copiedItemsOf(items, [position]), editor.version) : undefined,
+							cut: services.clipboard ? () => {
+								services.clipboard?.copy(_copiedItemsOf(items, [position]), editor.version);
+								write(without([position]));
+							} : undefined,
+							moveUp: position > 0 ? () => write(_movedItems(items, [position], position - 1)) : undefined,
+							moveDown: position < items.length - 1 ? () => write(_movedItems(items, [position], position + 1)) : undefined,
+							remove: () => write(without([position]))
 						}}
 					/>
 				)}

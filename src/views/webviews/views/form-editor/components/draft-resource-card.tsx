@@ -77,11 +77,6 @@ export function DraftResourceCard({ type, index, edited }: DraftResourceCardProp
 							</span>
 						</span>
 					</div>
-					<span className="row-gutter is-end statement-actions">
-						<button type="button" className="statement-row-remove" aria-label="Remove new blank node" title="Remove" onClick={() => editor.removeValue(index)}>
-							<vscode-icon name="close" size={12}></vscode-icon>
-						</button>
-					</span>
 				</div>
 			</div>
 		</div>

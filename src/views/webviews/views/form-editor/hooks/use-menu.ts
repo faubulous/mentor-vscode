@@ -38,14 +38,20 @@ export interface MenuControl {
 	openAtPoint: (x: number, y: number) => void;
 
 	/**
+	 * Open the menu under an element, at its start, as Shift+F10 does where the menu has no button.
+	 * @param element The element.
+	 */
+	openBelow: (element: Element) => void;
+
+	/**
 	 * Open the menu under its button, or close it, as a click on the button does.
 	 */
 	toggleAtButton: () => void;
 
 	/**
 	 * Open the menu on a right-click, at the pointer or under its button, unless the click is in a
-	 * text field, which keeps the menu of the browser; the event then goes on to the menu of what
-	 * holds the element.
+	 * text field the menu does not take, which keeps the menu of the browser; the event then goes on
+	 * to the menu of what holds the element.
 	 * @param event The right-click.
 	 */
 	openOnContextMenu: (event: MouseEvent<Element>) => void;
@@ -66,6 +72,12 @@ export interface MenuOptions {
 	 * whose menu hangs from its handle.
 	 */
 	contextMenuAtButton?: boolean;
+
+	/**
+	 * The elements whose text fields open the menu on a right-click rather than keeping the menu of
+	 * the browser, as the fields of a value do; absent where every text field keeps it.
+	 */
+	textFieldsIn?: string;
 }
 
 /**
@@ -81,7 +93,7 @@ let closeOpenMenu: (() => void) | undefined;
  * @param options Where a right-click opens the menu.
  * @returns The menu.
  */
-export function useMenu({ contextMenuAtButton = false }: MenuOptions = {}): MenuControl {
+export function useMenu({ contextMenuAtButton = false, textFieldsIn }: MenuOptions = {}): MenuControl {
 	const [placement, setPlacement] = useState<MenuPlacement>();
 	const buttonRef = useRef<HTMLButtonElement | null>(null);
 	const returnTarget = useRef<HTMLElement | null>(null);
@@ -125,6 +137,12 @@ export function useMenu({ contextMenuAtButton = false }: MenuOptions = {}): Menu
 
 	const openAtPoint = useCallback((x: number, y: number): void => open({ kind: 'point', x, y }), [open]);
 
+	const openBelow = useCallback((element: Element): void => {
+		const bounds = element.getBoundingClientRect();
+
+		open({ kind: 'point', x: bounds.left, y: bounds.bottom });
+	}, [open]);
+
 	const toggleAtButton = useCallback((): void => {
 		if (isOpen) {
 			close(true);
@@ -134,16 +152,18 @@ export function useMenu({ contextMenuAtButton = false }: MenuOptions = {}): Menu
 	}, [isOpen, open, close]);
 
 	const openOnContextMenu = useCallback((event: MouseEvent<Element>): void => {
-		if (event.target instanceof Element && event.target.closest(TEXT_FIELD_SELECTOR)) {
+		const field = event.target instanceof Element ? event.target.closest(TEXT_FIELD_SELECTOR) : null;
+
+		if (field && !(textFieldsIn && field.closest(textFieldsIn))) {
 			return;
 		}
 
 		event.preventDefault();
 		event.stopPropagation();
 		open(contextMenuAtButton ? { kind: 'button' } : { kind: 'point', x: event.clientX, y: event.clientY });
-	}, [open, contextMenuAtButton]);
+	}, [open, contextMenuAtButton, textFieldsIn]);
 
-	return useMemo(() => ({ placement, buttonRef, openAtButton, openAtPoint, toggleAtButton, openOnContextMenu, close }), [placement, openAtButton, openAtPoint, toggleAtButton, openOnContextMenu, close]);
+	return useMemo(() => ({ placement, buttonRef, openAtButton, openAtPoint, openBelow, toggleAtButton, openOnContextMenu, close }), [placement, openAtButton, openAtPoint, openBelow, toggleAtButton, openOnContextMenu, close]);
 }
 
 /**

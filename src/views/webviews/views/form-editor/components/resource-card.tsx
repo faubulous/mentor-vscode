@@ -5,7 +5,7 @@ import { useResourceCard } from '../hooks/use-resource-card';
 import { IResourceDataService } from '../services/resource-data-service.interface';
 import { ResourceCardBody } from './resource-card-body';
 import { ResourceCardDefinition } from './resource-card-definition';
-import { ResourceCardMenuState } from './resource-card-menu';
+import { ContextMenuActions } from '../state/context-menu-target';
 import { ResourceCardTitleBar } from './resource-card-title-bar';
 import { useFormEditorContext } from '../state/form-editor-context';
 import { ResourceCardDraft } from '../state/resource-card-draft-context';
@@ -73,9 +73,15 @@ export interface ResourceCardProps {
 export type CardFocusPlace = 'start' | 'chevron' | 'end';
 
 /**
- * What a card does with its place among the blocks of the form.
+ * What a card does with its place among the blocks of the form: the commands of its menu that insert
+ * beside it and move it, and the comment its key inserts above it.
  */
-export type ResourceCardPlaceActions = Pick<ResourceCardMenuState, 'onInsertResource' | 'onComment' | 'onMoveUp' | 'onMoveDown'>;
+export interface ResourceCardPlaceActions extends Pick<ContextMenuActions, 'insertAbove' | 'insertBelow' | 'moveUp' | 'moveDown'> {
+	/**
+	 * Insert a comment above the card, as Ctrl+/ does.
+	 */
+	onComment?: () => void;
+}
 
 /**
  * One resource of the document as a card of the list, led by its header, which stays in view while
@@ -93,12 +99,12 @@ export type ResourceCardPlaceActions = Pick<ResourceCardMenuState, 'onInsertReso
 export function ResourceCard(props: ResourceCardProps): React.JSX.Element {
 	const { cardHeader, dataService, expanded, placeActions } = props;
 	const { oneLine = false } = useFormEditorContext();
-	const { cardRef, cardBody, stale, revealed, draft, cardEvents, toggle, showsStatements, nestedCollapse, nestedActions, menu, addProperty } = useResourceCard(props);
+	const { cardRef, cardBody, stale, revealed, draft, cardEvents, toggle, showsStatements, nestedCollapse, nestedActions, menu } = useResourceCard(props);
 	const showsOneLine = oneLine && !expanded;
 
 	return (
 		<article ref={cardRef} aria-label={draft ? 'New resource' : undefined} onContextMenu={menu.openOnContextMenu} {...cardEvents} className={`resource-card${expanded ? ' is-expanded' : ''}${showsOneLine ? ' is-one-line' : ''}${revealed ? ' is-revealed' : ''}${draft ? ' is-draft' : ''}`} data-resource-id={termToString(cardHeader.subject)}>
-			<ResourceCardTitleBar cardHeader={cardHeader} expanded={expanded} onToggle={toggle} actions={draft ? {} : { ...placeActions, onAddProperty: addProperty, ...nestedActions }} menu={menu} drafted={draft !== undefined} labelled description={showsOneLine ? cardHeader.description : undefined} />
+			<ResourceCardTitleBar cardHeader={cardHeader} expanded={expanded} onToggle={toggle} actions={draft ? {} : { ...placeActions, ...nestedActions }} menu={menu} drafted={draft !== undefined} labelled description={showsOneLine ? cardHeader.description : undefined} />
 			{!expanded && !oneLine && cardHeader.description && <ResourceCardDefinition description={cardHeader.description} />}
 			{showsStatements && <ResourceCardBody subject={cardHeader.subject} cardBody={cardBody} stale={stale} dataService={dataService} expanded={expanded} nestedCollapse={nestedCollapse} draft={draft} />}
 		</article>

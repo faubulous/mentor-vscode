@@ -5,6 +5,7 @@ import { ITermSearchService } from '../services/term-search-service.interface';
 import { IFormClipboardService } from '../services/form-clipboard-service.interface';
 import { IEditingController } from './editing-controller.interface';
 import { LanguageFilter } from './language-filter';
+import { NewResourcePosition } from './resource-draft';
 
 /**
  * Everything the resource components need that is not part of the data itself. Held in a context
@@ -98,6 +99,12 @@ export interface FormEditorContextValue {
 	onOpenExternal?: (iri: string) => void;
 
 	/**
+	 * Go to the definition of a resource, as Go to Definition of the text editor does: its card where
+	 * the document describes it, else where the workspace or a vocabulary defines it.
+	 */
+	onGoToDefinition?: (iri: string) => void;
+
+	/**
 	 * Rename a resource as F2 does: give it another IRI in its namespace, wherever the workspace
 	 * writes it.
 	 * @param resource The resource.
@@ -123,6 +130,12 @@ export interface FormEditorContextValue {
 	 * @param resource The resource.
 	 */
 	onRemoveResource?: (resource: NamedNode | BlankNode) => void;
+
+	/**
+	 * Write the Turtle on the clipboard into the document as it is, where a new resource would go.
+	 * @param position Where the text goes among the resources.
+	 */
+	onPasteResources?: (position: NewResourcePosition) => void;
 
 	/**
 	 * The resource last revealed, as from the definition tree, whose entry is marked until the

@@ -1,7 +1,7 @@
 import { TermData } from '../form-editor-model';
 import { useIriNavigation } from '../hooks/use-iri-navigation';
 import { LiteralValue } from './literal-value';
-import { NestedCardActions } from './nested-card-menu';
+import { NestedCardActions } from './nested-resource-card';
 import { NestedResourceCard } from './nested-resource-card';
 import { StatementRowContext } from './statement-row-context';
 import { ResourceValue } from './resource-value';
@@ -16,7 +16,7 @@ export interface TermValueProps extends StatementRowContext {
 	view: TermData;
 
 	/**
-	 * What the row can do with a blank node shown as a nested card; absent where the row only reads.
+	 * What the row does with a blank node shown as a nested card, which its menu and its keys offer.
 	 */
 	nestedActions?: NestedCardActions;
 

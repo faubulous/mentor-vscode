@@ -129,7 +129,6 @@ describe('StatementList', () => {
 			</FormEditorContext.Provider>
 		);
 
-		await userEvent.click(screen.getByRole('button', { name: 'Expand' }));
 		await userEvent.click(screen.getByTitle('Show this blank node'));
 
 		expect(screen.getByTitle('Show this blank node').textContent).toContain('[ Opening hours · 2 properties ]');

@@ -1,12 +1,18 @@
 import { BlankNode, NamedNode } from '@rdfjs/types';
 import { ReactNode, useEffect, useRef } from 'react';
 import { termToString } from 'rdf-string';
-import { NestedResourceData } from '../form-editor-model';
+import { NestedResourceData, ResourceCardBodyData } from '../form-editor-model';
 import { useMenu } from '../hooks/use-menu';
 import { useFormEditorCommand } from '../hooks/use-form-editor-command';
+import { FormEditorCommand } from '../form-editor-command';
+import { NestedCollapse, useNestedCollapse } from '../hooks/use-nested-collapse';
+import { NestedCollapseScope, useNestedCollapseScope } from '../hooks/use-nested-collapse-scope';
 import { useResourceCardBody } from '../hooks/use-resource-card-body';
 import { IResourceDataService } from '../services/resource-data-service.interface';
-import { NestedCardActions, NestedCardMenu } from './nested-card-menu';
+import { getContextMenuGroups } from '../state/context-menu-commands';
+import { ContextMenuActions, ContextMenuTarget } from '../state/context-menu-target';
+import { NestedCardsCollapseContext, holdsNestedCard } from '../state/nested-cards-collapse-context';
+import { Menu } from './menu';
 import { NestedResourcePlaceholder } from './nested-resource-placeholder';
 import { StatementList } from './statement-list';
 import { CommentField } from './comment-field';
@@ -17,6 +23,17 @@ import { getCommentTarget } from '../state/comment-editor';
  * deeply nested structure cannot expand without bound.
  */
 const MAX_NESTING_DEPTH = 3;
+
+/**
+ * What the row holding the nested card of a blank node does with the node: the commands of the
+ * menu of the card, and the comment and the moves its keys ask for.
+ */
+export interface NestedCardActions extends Pick<ContextMenuActions, 'revealInEditor' | 'cut' | 'copy' | 'remove' | 'moveUp' | 'moveDown'> {
+	/**
+	 * Open the comment above the node, empty where it has none, as Ctrl+/ in its header does.
+	 */
+	onComment?: () => void;
+}
 
 /**
  * Properties of the {@link NestedResourceCard} component.
@@ -43,18 +60,18 @@ export interface NestedResourceCardProps {
 	visited: readonly (NamedNode | BlankNode)[];
 
 	/**
-	 * What the row holding the card can do with the node, which its ⋯ menu and a right-click on it
+	 * What the row holding the card does with the node, which the menu of the card and its keys
 	 * offer; absent where the row only reads.
 	 */
 	actions?: NestedCardActions;
-
 }
 
 /**
  * A blank node rendered below the value that refers to it, as a nested card led by its type, with
  * the comment written at the head of the node as the caption of its header, edited in place.
- * Beyond the nesting limit it is a placeholder that scrolls to the node. Where its row is edited,
- * the card has a ⋯ menu, which a right-click on the card opens too, except in a text field.
+ * Beyond the nesting limit it is a placeholder that scrolls to the node. A right-click on the card,
+ * except in a text field, and Shift+F10 in its header open its context menu, which folds the card
+ * and the cards in it, and copies, cuts and removes the node where its row allows.
  * @param props The blank node and where it stands.
  * @returns The card, or nothing for a node that holds this card already.
  */
@@ -62,39 +79,25 @@ export function NestedResourceCard({ nested, dataService, depth, visited, action
 	const { cardBody, stale } = useResourceCardBody(dataService, nested.term);
 	const menu = useMenu();
 	const cardRef = useRef<HTMLDivElement>(null);
+	const collapse = useNestedCollapse(true);
+	const scope = useNestedCollapseScope();
 
 	// Remove removes the node, Add comment above opens the comment above it, the moves move it among
 	// the values of its row and Open menu opens its menu, while the focus is in the header of its
 	// card or in no row of it; a row acts on itself.
-	useFormEditorCommand(cardRef, actions ? (command, target) => {
+	useFormEditorCommand(cardRef, (command, target) => {
 		if (!_isOwnHeader(target, cardRef.current)) {
 			return false;
 		}
 
-		switch (command) {
-			case 'remove':
-				actions.onRemove();
-				return true;
-			case 'insertCommentAbove':
-				if (!actions.onComment || target.closest('.comment-field')) {
-					return false;
-				}
+		if (command === 'openMenu') {
+			menu.openBelow(target);
 
-				actions.onComment();
-				return true;
-			case 'openMenu':
-				menu.openAtButton();
-				return true;
-			case 'moveUp':
-				actions.onMoveUp?.();
-				return true;
-			case 'moveDown':
-				actions.onMoveDown?.();
-				return true;
-			default:
-				return false;
+			return true;
 		}
-	} : undefined);
+
+		return actions !== undefined && _runNodeCommand(command, target, actions);
+	});
 
 	// The node is asked for when nothing is known of it, and again after the document changed.
 	useEffect(() => {
@@ -116,11 +119,71 @@ export function NestedResourceCard({ nested, dataService, depth, visited, action
 	}
 
 	return (
-		<div ref={cardRef} className="resource-card is-nested" data-resource-id={termToString(nested.term)} onContextMenu={actions ? menu.openOnContextMenu : undefined}>
-			<StatementList cardBody={cardBody} dataService={dataService} depth={depth} visited={[...visited, nested.term]} caption={_captionOf(cardBody.leadingComments, { nested, visited, version: dataService.version })} />
-			{actions && <NestedCardMenu actions={actions} control={menu} />}
+		<div ref={cardRef} className="resource-card is-nested" data-resource-id={termToString(nested.term)} onContextMenu={menu.openOnContextMenu}>
+			<NestedCardsCollapseContext.Provider value={scope.value}>
+				<StatementList cardBody={cardBody} dataService={dataService} depth={depth} visited={[...visited, nested.term]} collapse={collapse} caption={_captionOf(cardBody.leadingComments, { nested, visited, version: dataService.version })} />
+			</NestedCardsCollapseContext.Provider>
+			<Menu control={menu} label="Actions for the node" groups={getContextMenuGroups(_menuTargetOf(cardBody, collapse, scope, actions))} />
 		</div>
 	);
+}
+
+/**
+ * The target of the menu of a nested card: Expand or Collapse, Expand All and Collapse All where it
+ * is expanded and holds nested cards, and what its row does with the node. A nested card is moved
+ * by its keys alone.
+ * @param cardBody The statements of the node.
+ * @param collapse Whether the card is collapsed, and what toggles it.
+ * @param scope What the nested cards inside it are asked.
+ * @param actions What the row does with the node, where it is edited.
+ * @returns The target.
+ */
+function _menuTargetOf(cardBody: ResourceCardBodyData, collapse: NestedCollapse, scope: NestedCollapseScope, actions: NestedCardActions | undefined): ContextMenuTarget {
+	const holdsCards = !collapse.value && cardBody.predicates.some(property => property.values.some(holdsNestedCard));
+
+	return {
+		kind: 'nestedCard',
+		expanded: !collapse.value,
+		actions: {
+			revealInEditor: actions?.revealInEditor,
+			toggle: collapse.toggle,
+			expandAll: holdsCards ? () => scope.collapseAll(false) : undefined,
+			collapseAll: holdsCards ? () => scope.collapseAll(true) : undefined,
+			cut: actions?.cut,
+			copy: actions?.copy,
+			remove: actions?.remove
+		}
+	};
+}
+
+/**
+ * Act on a command run in the header of a nested card: remove, comment on and move the node.
+ * @param command The command.
+ * @param target The element that had the focus.
+ * @param actions What the row does with the node.
+ * @returns Whether the card acted on the command.
+ */
+function _runNodeCommand(command: FormEditorCommand, target: Element, actions: NestedCardActions): boolean {
+	switch (command) {
+		case 'remove':
+			actions.remove?.();
+			return actions.remove !== undefined;
+		case 'insertCommentAbove':
+			if (!actions.onComment || target.closest('.comment-field')) {
+				return false;
+			}
+
+			actions.onComment();
+			return true;
+		case 'moveUp':
+			actions.moveUp?.();
+			return true;
+		case 'moveDown':
+			actions.moveDown?.();
+			return true;
+		default:
+			return false;
+	}
 }
 
 /**

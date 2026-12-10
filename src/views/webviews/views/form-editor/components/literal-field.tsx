@@ -11,6 +11,9 @@ import { LiteralAnnotationButton } from './literal-annotation-button';
 import { LiteralAnnotationPicker } from './literal-annotation-picker';
 import { LiteralAnnotationPickerSelection } from './literal-annotation-picker-items';
 import { MarkdownLiteralText } from './markdown-literal-text';
+import { Menu } from './menu';
+import { getContextMenuGroups } from '../state/context-menu-commands';
+import { LiteralMenuActions, useLiteralMenu } from '../hooks/use-literal-menu';
 
 /**
  * The annotation a plain string shows while its value has the focus, which chooses a datatype for it.
@@ -106,6 +109,12 @@ export interface LiteralFieldProps {
 	 * Called when the suggested datatype is accepted, as Tab does.
 	 */
 	onAcceptSuggestion: () => void;
+
+	/**
+	 * The commands of the context menu of the value that its row takes, besides Paste, which the
+	 * field takes itself.
+	 */
+	menuActions?: LiteralMenuActions;
 }
 
 /**
@@ -120,7 +129,8 @@ export interface LiteralFieldProps {
  * under the value in the colour of errors. The annotation opens the annotation picker, as Ctrl+.
  * does. Ctrl+Enter, which adds a property elsewhere in the form, finishes the value here. The text
  * of a value whose property takes Markdown is rendered at rest and edited as formatted text in
- * place of the text area, its annotation after it.
+ * place of the text area, its annotation after it. A right-click on the field, or Shift+F10 in it,
+ * opens the context menu of the value.
  * @param props The literal and its callbacks.
  * @returns The field.
  */
@@ -140,6 +150,7 @@ export function LiteralField(props: LiteralFieldProps): React.JSX.Element {
 	};
 	const problemId = useId();
 	const listId = useId();
+	const menu = useLiteralMenu(fieldRef, inputRef, !markdown, props.menuActions ?? {}, onInput);
 	const picker = useLiteralAnnotationPicker({ current, languages, resourceItemPosition: offersResource ? 'last' : undefined, onPick: onAnnotationPick, onDone: focusText });
 	const suggested = focused && !picker.open ? suggestion : undefined;
 	// A language tag shows at rest, a datatype only with the focus or a text that does not fit it; a
@@ -213,10 +224,11 @@ export function LiteralField(props: LiteralFieldProps): React.JSX.Element {
 		);
 
 	return (
-		<span ref={fieldRef} className={classes.join(' ')} data-value-index={index} onFocus={() => setFocused(true)} onBlur={handleBlur}>
+		<span ref={fieldRef} className={classes.join(' ')} data-value-index={index} onFocus={() => setFocused(true)} onBlur={handleBlur} onContextMenu={menu.control.openOnContextMenu}>
 			<span className="literal-field-box input-field">{textOfField}</span>
 			{problem && <span id={problemId} className="literal-field-problem">{problem}</span>}
 			{picker.open && <LiteralAnnotationPicker picker={picker} listId={listId} />}
+			<Menu control={menu.control} label={`Actions for ${label}`} groups={getContextMenuGroups(menu.target)} />
 		</span>
 	);
 }

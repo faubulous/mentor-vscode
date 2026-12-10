@@ -5,7 +5,7 @@ import { RDFS, XSD } from '@faubulous/mentor-rdf';
 import { createEditingHostStub, EditingHostStub } from '@src/utilities/mocks/editing-host-fixtures';
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
 import { EXAMPLE_NAMESPACE, TEST_NAMESPACES, TEST_SUBJECT, createIriView, createListView, createLiteralView, createProperty, createSampleCardBody, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
-import { pressKeys, renderWebview, runCommand, typeInto } from '@src/utilities/mocks/webview-test-utils';
+import { chooseMenuItem, pressKeys, renderWebview, runCommand, typeInto } from '@src/utilities/mocks/webview-test-utils';
 import { PredicateData, ResourceCardBodyData } from '../form-editor-model';
 import { EditingController } from '../state/editing-controller';
 import { FormEditorContext, FormEditorContextValue } from '../state/form-editor-context';
@@ -665,20 +665,19 @@ describe('StatementList, moving rows', () => {
 		expect(within(rows()[1]).getByRole('alert').textContent).toMatch(/separate blocks/);
 	});
 
-	it('has no handle in a row of a new statement, which has only its ×, nor in the row of the types', async () => {
+	it('has no handle in a row of a new statement, nor in the row of the types, and no button that removes a row', async () => {
 		renderList();
 
 		await addProperty();
 
 		expect(within(rows()[2]).queryByRole('button', { name: /: actions/ })).toBeNull();
-		expect(within(rows()[2]).getByRole('button', { name: 'Remove new statement' })).toBeTruthy();
 		expect(rows().slice(0, 2).every(row => within(row).queryByRole('button', { name: /: actions/ }) !== null)).toBe(true);
 		expect(within(types()).queryByRole('button', { name: /: actions/ })).toBeNull();
-		expect(within(types()).queryByRole('button', { name: /^Remove / })).toBeNull();
+		expect(screen.queryAllByRole('button', { name: /^Remove / })).toEqual([]);
 	});
 });
 
-describe('StatementList, the handle and the × of a row', () => {
+describe('StatementList, the handle of a row', () => {
 	/**
 	 * The handle of a row.
 	 */
@@ -719,28 +718,12 @@ describe('StatementList, the handle and the × of a row', () => {
 		expect(operationsOf(host)).toEqual([[{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.label, values: [] }]]);
 	});
 
-	it('removes the property of a row with its ×, which is no Tab stop and leaves the focus where it is', async () => {
+	it('removes the property of a row with Remove of its menu', async () => {
 		const { host } = renderList();
-		const field = await focusLiteral(rows()[0]);
-		const remove = within(rows()[1]).getByRole('button', { name: 'Remove rdfs:subClassOf' });
 
-		expect(remove.tabIndex).toBe(-1);
-		expect(fireEvent.mouseDown(remove)).toBe(false);
-
-		await act(async () => fireEvent.click(remove));
+		await chooseMenuItem(handleOf(rows()[1]), 'Remove');
 
 		expect(operationsOf(host)).toEqual([[{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.subClassOf, values: [] }]]);
-		expect(document.activeElement).toBe(field);
-	});
-
-	it('gives up a row for a new statement with its ×', async () => {
-		const { host } = renderList();
-
-		await addProperty();
-		await act(async () => fireEvent.click(within(rows()[2]).getByRole('button', { name: 'Remove new statement' })));
-
-		expect(screen.queryByRole('group', { name: 'New statement' })).toBeNull();
-		expect(host.submitted).toEqual([]);
 	});
 });
 
@@ -874,7 +857,7 @@ describe('StatementList, by its commands', () => {
 		expect(await runCommand('moveUp', within(rows()[0]).getByLabelText('Predicate'))).toBe(true);
 	});
 
-	it('lists the insert, rename, move and removal of a row in the menu of its handle, with their keys', async () => {
+	it('lists the insert, move, copy and removal of a row in the menu of its handle, with their keys, leaving out Move Up on the first row', async () => {
 		renderList();
 
 		await act(async () => fireEvent.click(within(rows()[0]).getByRole('button', { name: /^rdfs:label: actions/ })));
@@ -882,13 +865,11 @@ describe('StatementList, by its commands', () => {
 		const items = Array.from(document.querySelectorAll('.form-menu-item')).map(item => `${item.querySelector('.form-menu-label')?.textContent} ${item.querySelector('.form-menu-key')?.textContent ?? ''}`.trim());
 
 		expect(items).toEqual([
-			'Insert property above Ctrl+Shift+Enter',
-			'Insert property below Ctrl+Enter',
-			'Add comment above Ctrl+/',
-			'Rename property F2',
-			'Move up Shift+↑',
-			'Move down Shift+↓',
-			'Remove property Ctrl+Shift+K'
+			'Insert Above Ctrl+Shift+Enter',
+			'Insert Below Ctrl+Enter',
+			'Move Down Shift+↓',
+			'Copy IRI',
+			'Remove Ctrl+Shift+K'
 		]);
 	});
 });

@@ -34,3 +34,8 @@ export interface ContextMenuTarget {
 	 */
 	actions: Partial<Record<ContextMenuCommand, () => void>>;
 }
+
+/**
+ * What the commands of a context menu do with its target, by command.
+ */
+export type ContextMenuActions = ContextMenuTarget['actions'];

@@ -230,7 +230,7 @@ describe('useMenu, in a browser', () => {
 		await expect.poll(openMenuNames).toEqual(['Actions for the node']);
 	});
 
-	it('closes the open menu on a right-click in a text field, which keeps the menu of the browser', async () => {
+	it('opens the menu of a literal on a right-click in its text, which closes the menu open before', async () => {
 		const { card, nested } = await renderCard();
 
 		await clickOn(card.querySelector<HTMLElement>('.resource-card-menu .icon-button')!);
@@ -238,7 +238,7 @@ describe('useMenu, in a browser', () => {
 
 		await clickOn(within(_ownRowsOf(nested)[1]).getByLabelText('Value 1'), { button: 'right' });
 
-		await expect.poll(() => openMenus().length).toBe(0);
+		await expect.poll(openMenuNames).toEqual(['Actions for Value 1']);
 	});
 
 	it('opens a menu from its ⋮ button at once after a right-click closed it, and closes it by the same button', async () => {
@@ -265,19 +265,19 @@ describe('useMenu, in a browser', () => {
 		// The sticky title bar lies over the label row in this layout, so the field is focused directly.
 		await act(async () => field.focus());
 		await clickOn(card.querySelector<HTMLElement>('.resource-card-menu .icon-button')!);
-		await expect.poll(focusedItem).toBe('Add property');
+		await expect.poll(focusedItem).toBe('Collapse');
 
 		await userEvent.keyboard('{ArrowUp}');
-		expect(focusedItem()).toBe('Remove resource');
+		expect(focusedItem()).toBe('Remove');
 
 		await userEvent.keyboard('{ArrowDown}');
-		expect(focusedItem()).toBe('Add property');
+		expect(focusedItem()).toBe('Collapse');
 
 		await userEvent.keyboard('{End}');
-		expect(focusedItem()).toBe('Remove resource');
+		expect(focusedItem()).toBe('Remove');
 
 		await userEvent.keyboard('{Home}');
-		expect(focusedItem()).toBe('Add property');
+		expect(focusedItem()).toBe('Collapse');
 
 		await userEvent.keyboard('{Escape}');
 
@@ -285,20 +285,20 @@ describe('useMenu, in a browser', () => {
 		expect(document.activeElement).toBe(field);
 	});
 
-	it('skips the items that cannot be chosen, closes on Tab and acts on a click, which returns the focus first', async () => {
+	it('offers only the items that can be chosen, closes on Tab and acts on a click, which returns the focus first', async () => {
 		const { nested } = await renderCard();
 		const row = _ownRowsOf(nested).filter(candidate => !candidate.classList.contains('is-card-header'))[0];
 		const field = within(row).getByLabelText('Value 1');
 
 		await userEvent.click(field);
-		// A row shows no ⋮ button: its menu opens by its key, which VS Code hands over as a command.
-		await runCommand('openMenu', field);
-		await expect.poll(focusedItem).toBe('Insert property above');
+		// The menu of a row opens by its key on the row, which VS Code hands over as a command; in a field it would open the menu of the value.
+		await runCommand('openMenu', row);
+		await expect.poll(focusedItem).toBe('Insert Above');
 
-		await userEvent.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}');
+		await userEvent.keyboard('{ArrowDown}{ArrowDown}');
 
-		// Move up is dimmed on the first row.
-		expect(focusedItem()).toBe('Move down');
+		// Move Up is left out on the first row.
+		expect(focusedItem()).toBe('Move Down');
 
 		await userEvent.keyboard('{Tab}');
 
@@ -306,9 +306,9 @@ describe('useMenu, in a browser', () => {
 		expect(document.activeElement).toBe(field);
 
 		await userEvent.click(field);
-		await runCommand('openMenu', field);
+		await runCommand('openMenu', row);
 		await expect.poll(openMenus).toHaveLength(1);
-		await userEvent.click(within(openMenus()[0]).getByRole('menuitem', { name: 'Insert property below' }));
+		await userEvent.click(within(openMenus()[0]).getByRole('menuitem', { name: 'Insert Below' }));
 
 		await expect.poll(() => document.activeElement?.closest('.statement-line')?.getAttribute('aria-label')).toBe('New statement');
 	});

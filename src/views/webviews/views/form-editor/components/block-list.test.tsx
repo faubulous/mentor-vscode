@@ -168,16 +168,30 @@ describe('BlockList', () => {
 		}
 
 		/**
-		 * The items of the ⋮ menu of the card of a block that cannot be chosen; the menu is opened to
-		 * read them and closed again.
+		 * Insert a block beside the card of a block from its ⋮ menu, which opens the insert menu of the
+		 * insertion point on that side of the card.
+		 * @param id The identifier of the block.
+		 * @param placement The side of the card.
+		 * @param item The name of the item of the insert menu.
+		 */
+		async function insertBesideCard(id: string, placement: 'Above' | 'Below', item: string): Promise<void> {
+			await chooseCardItem(id, `Insert ${placement}…`);
+			await act(async () => {
+				fireEvent.click(within(document.querySelector<HTMLElement>('.insertion-point .form-menu')!).getByRole('menuitem', { name: item, hidden: true }));
+			});
+		}
+
+		/**
+		 * The items of the ⋮ menu of the card of a block; the menu is opened to read them and closed
+		 * again.
 		 * @param id The identifier of the block.
 		 * @returns The names of the items.
 		 */
-		async function disabledCardItems(id: string): Promise<string[]> {
+		async function cardItems(id: string): Promise<string[]> {
 			await act(async () => fireEvent.click(document.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(id)}"] .resource-card-menu > .icon-button`)!));
 
 			const menu = document.querySelector<HTMLElement>('.form-menu')!;
-			const names = within(menu).getAllByRole('menuitem', { hidden: true }).filter(item => (item as HTMLButtonElement).disabled).map(item => item.querySelector('.form-menu-label')!.textContent!);
+			const names = within(menu).getAllByRole('menuitem', { hidden: true }).map(item => item.querySelector('.form-menu-label')!.textContent!);
 
 			await act(async () => fireEvent.keyDown(menu, { key: 'Escape' }));
 
@@ -196,7 +210,7 @@ describe('BlockList', () => {
 		it('adds a comment directly above a resource from the menu of its card', async () => {
 			const { host, blocks } = await renderEditable();
 
-			await chooseCardItem(blocks[2].id, 'Add comment above');
+			await insertBesideCard(blocks[2].id, 'Above', 'Insert Comment');
 			await writeNewComment('About Thing1');
 
 			expect(host.submitted[0].operations).toEqual([{ op: 'addComment', before: { subject: RESOURCES[1].subject }, lines: ['About Thing1'] }]);
@@ -206,11 +220,11 @@ describe('BlockList', () => {
 		it('adds a comment under the comments above a resource, and at the end of the document', async () => {
 			const { host, blocks } = await renderEditable();
 
-			await chooseCardItem(blocks[1].id, 'Add comment above');
+			await insertBesideCard(blocks[1].id, 'Above', 'Insert Comment');
 			await writeNewComment('Right above the resource');
 			// The data of the list stays at its version: the first comment is settled without a change of it.
 			await act(async () => host.settle({ ok: true, version: 1 }));
-			await insertAt('after comment', 'Comment');
+			await insertAt('after comment', 'Insert Comment');
 			await writeNewComment('The very end');
 
 			expect(host.submitted.map(edit => edit.operations[0])).toEqual([
@@ -222,13 +236,13 @@ describe('BlockList', () => {
 		it('writes nothing for a comment left empty', async () => {
 			const { host, blocks } = await renderEditable();
 
-			await chooseCardItem(blocks[2].id, 'Add comment above');
+			await insertBesideCard(blocks[2].id, 'Above', 'Insert Comment');
 			await act(async () => fireEvent.blur(screen.getByLabelText(getCommentEditingLabel('New comment'))));
 
 			expect(host.submitted).toEqual([]);
 		});
 
-		it('puts an insertion point before, between and after the blocks, and none while a filter narrows the list, dimming what adds and moves cards', async () => {
+		it('puts an insertion point before, between and after the blocks, and none while a filter narrows the list, leaving out what adds and moves cards', async () => {
 			const { blocks } = await renderEditable();
 			const names = Array.from(document.querySelectorAll('.insertion-point')).map(point => point.getAttribute('aria-label'));
 
@@ -239,25 +253,25 @@ describe('BlockList', () => {
 				'Insert between Thing1 and comment. Enter for the menu',
 				'Insert after comment. Enter for the menu'
 			]);
-			expect(await disabledCardItems(blocks[1].id)).toEqual(['Move up', 'Remove resource']);
+			expect(await cardItems(blocks[1].id)).toEqual(['Expand', 'Insert Above…', 'Insert Below…', 'Move Down', 'Copy IRI']);
 
 			document.body.innerHTML = '';
 
 			const filtered = await renderEditable(true);
 
 			expect(screen.queryAllByRole('button', { name: /^Insert / })).toEqual([]);
-			expect(await disabledCardItems(filtered.blocks[0].id)).toEqual(['Insert resource above', 'Insert resource below', 'Add comment above', 'Move up', 'Move down', 'Remove resource']);
+			expect(await cardItems(filtered.blocks[0].id)).toEqual(['Expand', 'Copy IRI']);
 		});
 
-		it('adds a resource above the comments over the card it is inserted above, and above the next resource when inserted below', async () => {
+		it('adds a resource right above the card it is inserted above, under the comments over the card, and above the next resource when inserted below', async () => {
 			const { blocks } = await renderEditable();
 
-			await chooseCardItem(blocks[1].id, 'Insert resource above');
+			await insertBesideCard(blocks[1].id, 'Above', 'Insert Resource');
 
-			expect(screen.getByRole('article', { name: 'New resource' }).closest('[data-block-id]')?.getAttribute('data-index')).toBe('0');
+			expect(screen.getByRole('article', { name: 'New resource' }).closest('[data-block-id]')?.getAttribute('data-index')).toBe('1');
 
 			await act(async () => fireEvent.keyDown(within(screen.getByRole('article', { name: 'New resource' })).getByLabelText('New value'), { key: 'Escape' }));
-			await chooseCardItem(blocks[1].id, 'Insert resource below');
+			await insertBesideCard(blocks[1].id, 'Below', 'Insert Resource');
 
 			expect(screen.getByRole('article', { name: 'New resource' }).closest('[data-block-id]')?.getAttribute('data-index')).toBe('2');
 		});
@@ -265,7 +279,7 @@ describe('BlockList', () => {
 		it('writes a resource added above a card once its type is chosen, under a new IRI in the namespace of its resources, and keeps its card as the document shows it', async () => {
 			const { host, blocks, rerender } = await renderEditable();
 
-			await chooseCardItem(blocks[2].id, 'Insert resource above');
+			await insertBesideCard(blocks[2].id, 'Above', 'Insert Resource');
 
 			const card = screen.getByRole('article', { name: 'New resource' });
 			const input = within(card).getByLabelText('New value');
@@ -276,7 +290,7 @@ describe('BlockList', () => {
 			typeInto(input, 'ex:Plant');
 			await pressKeys(input, 'Enter');
 
-			expect(host.submitted[0].operations).toEqual([{ op: 'addResource', subject: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}NewResource`), types: [RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}Plant`)], before: RESOURCES[1].subject }]);
+			expect(host.submitted[0].operations).toEqual([{ op: 'addResource', subject: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}NewResource`), types: [RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}Plant`)], before: RESOURCES[1].subject, run: 0 }]);
 
 			await act(async () => host.settle({ ok: true, version: 2 }));
 
@@ -310,42 +324,44 @@ describe('BlockList', () => {
 			expect(gap.getAttribute('aria-expanded')).toBe('true');
 		});
 
-		it('adds a resource of a kind from an insertion point, with its type in the type field, below the comments over the resource after it', async () => {
+		it('adds a resource from an insertion point below the comments over the resource after it, its type field empty', async () => {
 			const { host } = await renderEditable();
 
-			await insertAt('between comment and Thing0', 'Class');
+			await insertAt('between comment and Thing0', 'Insert Resource');
 
 			const input = within(screen.getByRole('article', { name: 'New resource' })).getByLabelText('New value');
 
-			expect((input as HTMLInputElement).value).toBe('<http://www.w3.org/2002/07/owl#Class>');
+			expect((input as HTMLInputElement).value).toBe('');
 
+			typeInto(input, 'ex:Plant');
 			await pressKeys(input, 'Enter');
 
-			expect(host.submitted[0].operations).toEqual([{ op: 'addResource', subject: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}NewResource`), types: [RdfDataFactory.namedNode('http://www.w3.org/2002/07/owl#Class')], before: RESOURCES[0].subject, run: 1 }]);
+			expect(host.submitted[0].operations).toEqual([{ op: 'addResource', subject: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}NewResource`), types: [RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}Plant`)], before: RESOURCES[0].subject, run: 1 }]);
 		});
 
 		it('adds a resource or a comment from the insertion point before the comments over a resource above them', async () => {
 			const { host } = await renderEditable();
 
-			await insertAt('before comment', 'Comment');
+			await insertAt('before comment', 'Insert Comment');
 			await writeNewComment('Before all');
 			await act(async () => host.settle({ ok: true, version: 1 }));
-			await insertAt('before comment', 'Individual');
+			await insertAt('before comment', 'Insert Resource');
 
 			const input = within(screen.getByRole('article', { name: 'New resource' })).getByLabelText('New value');
 
+			typeInto(input, 'ex:Plant');
 			await pressKeys(input, 'Enter');
 
 			expect(host.submitted.map(edit => edit.operations[0])).toEqual([
 				{ op: 'addComment', before: { subject: RESOURCES[0].subject, run: 0 }, lines: ['Before all'] },
-				{ op: 'addResource', subject: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}NewResource`), types: [RdfDataFactory.namedNode('http://www.w3.org/2002/07/owl#NamedIndividual')], before: RESOURCES[0].subject, run: 0 }
+				{ op: 'addResource', subject: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}NewResource`), types: [RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}Plant`)], before: RESOURCES[0].subject, run: 0 }
 			]);
 		});
 
 		it('gives up a resource added without a type when it is left', async () => {
 			const { host, blocks } = await renderEditable();
 
-			await chooseCardItem(blocks[2].id, 'Insert resource below');
+			await insertBesideCard(blocks[2].id, 'Below', 'Insert Resource');
 			await act(async () => fireEvent.blur(within(screen.getByRole('article', { name: 'New resource' })).getByLabelText('New value')));
 
 			expect(screen.queryByRole('article', { name: 'New resource' })).toBeNull();
@@ -482,7 +498,7 @@ describe('BlockList', () => {
 		it('moves a resource down from the menu of its card, and a comment of its own up from its menu', async () => {
 			const { host, blocks } = await renderEditable();
 
-			await chooseCardItem(blocks[1].id, 'Move down');
+			await chooseCardItem(blocks[1].id, 'Move Down');
 			await act(async () => host.settle({ ok: true, version: 1 }));
 			await chooseMenuItem(document.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(blocks[3].id)}"] .comment-menu > .icon-button`)!, 'Move up');
 

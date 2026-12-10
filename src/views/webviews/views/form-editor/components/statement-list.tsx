@@ -2,7 +2,7 @@ import { BlankNode, NamedNode } from '@rdfjs/types';
 import { RDF } from '@faubulous/mentor-rdf/ontologies';
 import { ReactNode, useRef, useState } from 'react';
 import { ResourceCardBodyData } from '../form-editor-model';
-import { useNestedCollapse } from '../hooks/use-nested-collapse';
+import { NestedCollapse } from '../hooks/use-nested-collapse';
 import { useNestedCardKeys } from '../hooks/use-nested-card-keys';
 import { useRowReorder } from '../hooks/use-row-reorder';
 import { useStatementRows } from '../hooks/use-statement-rows';
@@ -19,6 +19,7 @@ import { useResourceCardDraft } from '../state/resource-card-draft-context';
 import { CommentField } from './comment-field';
 import { CommentLine } from './comment-line';
 import { AddPropertyRow } from './add-property-row';
+import { useAddPropertyActions } from '../hooks/use-add-property-actions';
 import { leaveNestedCard, moveFocusAcrossRow, moveFocusInReadingOrder } from './focus-stops';
 import { getAddPropertyFieldOf } from './row-focus';
 import { RowHeader, StatementRow } from './statement-row';
@@ -57,7 +58,18 @@ export interface StatementListProps {
 	 * The comment written at the head of a blank node, which the header of its nested card shows.
 	 */
 	caption?: ReactNode;
+
+	/**
+	 * Whether the nested card of a blank node shows only its header, and what toggles it, which the
+	 * card keeps; absent for a card of the list, which the list folds.
+	 */
+	collapse?: NestedCollapse;
 }
+
+/**
+ * The folding of a card of the list, which its statements leave to the card.
+ */
+const NOT_FOLDED: NestedCollapse = { value: false, toggle: () => undefined };
 
 /**
  * The type leads the rows of every card, written `a` while the resource has none.
@@ -75,14 +87,14 @@ const TYPE_ROW: LeadingRow = { predicates: [RDF.type], predicateText: 'a' };
  * by shows it in the size of a title. The types of the resource lead the rows as the row of
  * `type`, asking to choose one while there is none; in the nested card of a blank node that row is
  * its header, with a chevron that collapses the card to the header, which then names the other
- * properties, and the comments of the node. The ⋮ menu of a row inserts, moves and removes its
- * property, and its grip moves it among the other rows. The title bar of the card collapses and
- * expands the nested cards all at once. Ctrl+↑ and Ctrl+↓ move the focus between the rows, in the same column, and past the
- * last row to the property actions row.
+ * properties, and the comments of the node. The context menu of a row inserts, moves and removes
+ * its property, and its grip moves it among the other rows. The menu of the card collapses and
+ * expands the nested cards all at once. Ctrl+↑ and Ctrl+↓ move the focus between the rows, in the
+ * same column, and past the last row to the property actions row.
  * @param props The resource and where the list stands.
  * @returns The rows.
  */
-export function StatementList({ cardBody, stale = false, dataService, depth, visited, caption }: StatementListProps): React.JSX.Element {
+export function StatementList({ cardBody, stale = false, dataService, depth, visited, caption, collapse }: StatementListProps): React.JSX.Element {
 	const { editing, readOnly, labelPredicates = [] } = useFormEditorContext();
 	const editable = !readOnly && editing !== undefined;
 	const nested = depth > 0;
@@ -98,7 +110,7 @@ export function StatementList({ cardBody, stale = false, dataService, depth, vis
 		services
 	});
 	const [focusedRowId, setFocusedRowId] = useState<number>();
-	const collapsed = useNestedCollapse(nested);
+	const collapsed = collapse ?? NOT_FOLDED;
 	const leadingEntry = _leadingEntryOf(entries, TYPE_ROW);
 	// A draft takes no other property until its type describes it.
 	const addRow = draft ? undefined : rowAdder;
@@ -117,6 +129,7 @@ export function StatementList({ cardBody, stale = false, dataService, depth, vis
 	const [endCommentAsked, setEndCommentAsked] = useState(false);
 	const insertOrigin = useRef<HTMLElement | null>(null);
 	const runNestedCardCommand = useNestedCardKeys(listRef, collapsed);
+	const addPropertyActions = useAddPropertyActions(cardBody, dataService.version);
 
 	const insertProperty = (position: PropertyPosition | undefined, text = ''): void => {
 		const editor = addRow?.(position);
@@ -211,7 +224,6 @@ export function StatementList({ cardBody, stale = false, dataService, depth, vis
 						className="statement-comment"
 						label="Comment at the end"
 						lines={cardBody.endComments ?? []}
-						removable
 						target={getCommentTarget({ kind: 'end', subject: cardBody.subject })}
 						subject={cardBody.subject}
 						card={visited[0] ?? cardBody.subject}
@@ -221,7 +233,7 @@ export function StatementList({ cardBody, stale = false, dataService, depth, vis
 					/>
 				</CommentLine>
 			)}
-			{!collapsed.value && addRow && <AddPropertyRow onAddProperty={text => insertProperty(undefined, text)} onTypeComment={() => setEndCommentAsked(true)} />}
+			{!collapsed.value && addRow && <AddPropertyRow onAddProperty={text => insertProperty(undefined, text)} onTypeComment={() => setEndCommentAsked(true)} actions={addPropertyActions} />}
 		</div>
 	);
 }

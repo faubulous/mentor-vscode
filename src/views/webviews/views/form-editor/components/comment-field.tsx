@@ -5,7 +5,6 @@ import { useFormEditorCommand } from '../hooks/use-form-editor-command';
 import { FormEditorCommand } from '../form-editor-command';
 import { CommentMenu } from './comment-menu';
 import { RowGrip } from './row-grip';
-import { RowRemoveButton } from './row-remove-button';
 import type { ValueCommentMoves } from '../hooks/use-value-comment-moves';
 import { focusRowField, getAddPropertyFieldOf } from './row-focus';
 import { CommentEditorData, CommentTarget } from '../state/comment-editor';
@@ -84,12 +83,6 @@ export interface CommentFieldProps extends CommentEditorData {
 	onGoOn?: () => void;
 
 	/**
-	 * Whether the comment shows an × at the end of its line, in the gutter where the rows of its card
-	 * show theirs.
-	 */
-	removable?: boolean;
-
-	/**
 	 * Whether the comment stands on its own between the cards, where the keys stay with its text
 	 * while it is edited: Ctrl+↑ and Ctrl+↓, the moves and Remove act on no block then.
 	 */
@@ -116,7 +109,7 @@ const PLACEHOLDER = 'Write a comment. Markdown works: # heading, bold, - list';
  * @param props The comment and where it stands.
  * @returns The comment.
  */
-export function CommentField({ target, className, label, autoFocus = false, onLeave, onMoveUp, onMoveDown, grip, onGoOn, removable = false, standalone = false, ...data }: CommentFieldProps): React.JSX.Element {
+export function CommentField({ target, className, label, autoFocus = false, onLeave, onMoveUp, onMoveDown, grip, onGoOn, standalone = false, ...data }: CommentFieldProps): React.JSX.Element {
 	const { editor, state } = useCommentEditor(target, data);
 	const [caret, setCaret] = useState<MarkdownCaret | undefined>(autoFocus ? 'end' : undefined);
 	const editing = caret !== undefined;
@@ -243,7 +236,6 @@ export function CommentField({ target, className, label, autoFocus = false, onLe
 					: rest}
 			</div>
 			<CommentMenu control={menu} actions={{ onEdit: editing ? undefined : () => setCaret('end'), onMoveUp: afterWriting(onMoveUp), onMoveDown: afterWriting(onMoveDown), onRemove: removeComment }} />
-			{removable && <RowRemoveButton label="Remove comment" title="Remove comment" onRemove={removeComment} />}
 			{rejection}
 		</div>
 	);

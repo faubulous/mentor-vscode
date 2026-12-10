@@ -12,6 +12,7 @@ import { IFormClipboardService } from '../services/form-clipboard-service.interf
 import { EditingController } from '../state/editing-controller';
 import { FormEditorContext } from '../state/form-editor-context';
 import { StatementList } from './statement-list';
+import { runCommand } from '@src/utilities/mocks/webview-test-utils';
 
 const NAMESPACES = Object.entries(TEST_NAMESPACES).map(([prefix, iri]) => ({ prefix, iri }));
 
@@ -34,7 +35,11 @@ async function renderRow(pasted?: StatementValue[], cardBody: ResourceCardBodyDa
 	const copied: { values: StatementValue[]; version: number }[] = [];
 	const clipboard: IFormClipboardService = {
 		copy: (values, version) => copied.push({ values: [...values], version }),
-		readPasted: () => Promise.resolve(pasted)
+		readPasted: () => Promise.resolve(pasted),
+		copyResource: () => undefined,
+		copyStatement: () => undefined,
+		readPastedProperties: () => Promise.resolve(undefined),
+		readText: () => Promise.resolve('pasted text')
 	};
 	const dataService = createResourceDataServiceStub([cardBody]);
 
@@ -317,5 +322,75 @@ describe('ResourceValues, the clipboard and selecting by the pointer in a browse
 
 		await expect.poll(() => input.value).toBe('[ ]');
 		expect(host.submitted).toEqual([]);
+	});
+});
+
+describe('ResourceValues, its context menu in a browser', () => {
+	/**
+	 * The items of the open menu, each by its name and its key after it.
+	 * @returns The items.
+	 */
+	function menuItems(): string[] {
+		const menu = document.querySelector<HTMLElement>('.form-menu[aria-label="Actions for the value"]');
+
+		return menu ? within(menu).getAllByRole('menuitem', { hidden: true }).map(item => `${item.querySelector('.form-menu-label')?.textContent} ${item.querySelector('.form-menu-key')?.textContent ?? ''}`.trim()) : [];
+	}
+
+	/**
+	 * Choose an item of the open menu.
+	 * @param name The name of the item.
+	 */
+	async function choose(name: string): Promise<void> {
+		await userEvent.click(within(document.querySelector<HTMLElement>('.form-menu')!).getByRole('menuitem', { name }));
+	}
+
+	/**
+	 * The labels of the pills of a row, in order.
+	 * @param row The row.
+	 * @returns The labels.
+	 */
+	function pillsOf(row: HTMLElement): string[] {
+		return Array.from(row.querySelectorAll('.resource-values [data-value-index]'), pill => pill.textContent ?? '');
+	}
+
+	it('opens the menu of a value on a right-click on its pill, marks the value while it is open, and removes it from the menu', async () => {
+		const { row } = await renderRow();
+		const pill = pillOf(row, 'B');
+
+		await userEvent.click(pill, { button: 'right' });
+		await expect.poll(menuItems).toEqual(['Insert Resource', 'Insert Blank Node', 'Cut Ctrl+X', 'Copy Ctrl+C', 'Paste Ctrl+V', 'Copy IRI', 'Remove Backspace']);
+
+		expect(pill.classList.contains('is-menu-target')).toBe(true);
+
+		await choose('Remove');
+
+		expect(pillsOf(row)).toEqual(['A', 'C']);
+		expect(pill.classList.contains('is-menu-target')).toBe(false);
+	});
+
+	it('opens the menu of the value the caret touches by its key, and the menu of the box while text is typed', async () => {
+		const { input } = await renderRow();
+
+		await runCommand('openMenu', input);
+		await expect.poll(menuItems).toContain('Remove Backspace');
+
+		await userEvent.keyboard('{Escape}');
+		await userEvent.keyboard('x');
+		await runCommand('openMenu', input);
+
+		await expect.poll(menuItems).toEqual(['Insert Resource', 'Insert Blank Node', 'Paste Ctrl+V']);
+	});
+
+	it('pastes the values on the clipboard after the value whose menu was opened', async () => {
+		const { row } = await renderRow([{ kind: 'term', term: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}D`) }]);
+
+		await userEvent.click(pillOf(row, 'A'), { button: 'right' });
+		await expect.poll(menuItems).toContain('Paste Ctrl+V');
+		await choose('Paste');
+
+		await expect.poll(() => pillsOf(row).length).toBe(4);
+
+		expect(pillsOf(row)[0]).toBe('A');
+		expect(pillsOf(row).slice(2)).toEqual(['B', 'C']);
 	});
 });

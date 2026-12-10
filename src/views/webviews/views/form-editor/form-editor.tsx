@@ -33,6 +33,7 @@ import { EditingController } from './state/editing-controller';
 import { FormEditorContext, FormEditorContextValue } from './state/form-editor-context';
 import { PersistedViewState, ViewStateChanges } from './state/persisted-view-state';
 import { ResourceCardStates } from './state/resource-card-states';
+import { NewResourcePosition } from './state/resource-draft';
 import { ResourceListFilter, TypeFilter } from './state/resource-list-filter';
 import stylesheet from './form-editor.css';
 
@@ -238,11 +239,13 @@ function FormEditor(): React.JSX.Element {
 	const handleRevealInTextEditor = useCallback((line: number, character: number) => post({ id: 'RevealInTextEditor', position: { line, character } }), [post]);
 	const handleOpenTextEditor = useCallback(() => post({ id: 'ExecuteCommand', command: 'mentor.command.openTextEditor' }), [post]);
 	const handleOpenExternal = useCallback((iri: string) => post({ id: 'ExecuteCommand', command: 'vscode.open', args: [iri] }), [post]);
+	const handleGoToDefinition = useCallback((iri: string) => post({ id: 'ExecuteCommand', command: 'mentor.command.revealDefinition', args: [iri, { scope: 'workspace' }] }), [post]);
 	const handleRenameResource = useCallback((resource: NamedNode, iri: string) => post({ id: 'RenameResource', resource, iri }), [post]);
 	const handleRemoveResource = useCallback((resource: NamedNode | BlankNode) => post({ id: 'RemoveResource', resource }), [post]);
 	const handleRevealProblem = useCallback((problem: DocumentProblem) => handleRevealInTextEditor(problem.line, problem.character), [handleRevealInTextEditor]);
 	const handleRevealPosition = useCallback((position: DocumentPosition) => handleRevealInTextEditor(position.line, position.character), [handleRevealInTextEditor]);
 	const handleRevealOffset = useCallback((version: number, offset?: number) => post({ id: 'RevealOffset', version, offset }), [post]);
+	const handlePasteResources = useCallback((position: NewResourcePosition) => post({ id: 'PasteResources', position }), [post]);
 
 	// A new text or token narrows the list anew, and the steps start over.
 	useEffect(() => setMatchIndex(undefined), [filterText, typeFilter]);
@@ -320,12 +323,14 @@ function FormEditor(): React.JSX.Element {
 		onRemoveResource: handleRemoveResource,
 		onRevealResource: handleRevealResource,
 		onOpenExternal: handleOpenExternal,
+		onGoToDefinition: handleGoToDefinition,
 		onRenameResource: handleRenameResource,
 		onRevealInTextEditor: handleRevealPosition,
 		onRevealOffset: handleRevealOffset,
+		onPasteResources: editable ? handlePasteResources : undefined,
 		revealedResource: revealed,
 		filterText
-	}), [snapshot, editable, controller, termSearch, clipboard, languageFilter, inferredHidden, oneLine, handleRevealResource, handleOpenExternal, handleRenameResource, handleRevealPosition, handleRevealOffset, handleRemoveResource, revealed, filterText]);
+	}), [snapshot, editable, controller, termSearch, clipboard, languageFilter, inferredHidden, oneLine, handleRevealResource, handleOpenExternal, handleGoToDefinition, handleRenameResource, handleRevealPosition, handleRevealOffset, handlePasteResources, handleRemoveResource, revealed, filterText]);
 
 	if (!snapshot) {
 		return (
