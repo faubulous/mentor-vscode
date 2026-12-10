@@ -30,11 +30,6 @@ export interface RowMenuOptions {
 	offered: boolean;
 
 	/**
-	 * Whether the menu hangs from the handle of the row, which a right-click opens it under.
-	 */
-	atHandle: boolean;
-
-	/**
 	 * The statements the document writes for the row, where it writes any.
 	 */
 	property?: PredicateData;
@@ -91,14 +86,14 @@ export interface RowMenu {
 }
 
 /**
- * Keep the menu of a row, which hangs from its handle where it is edited and opens at the pointer
- * otherwise; a right-click in its predicate field opens it too.
+ * Keep the menu of a row, which a right-click opens at the pointer, in its predicate field too, and
+ * Shift+F10 under the element with the focus.
  * @param options The row.
  * @returns The menu.
  */
 export function useRowMenu(options: RowMenuOptions): RowMenu {
-	const { rowRef, predicate, offered, atHandle, holdsNestedCards, ...row } = options;
-	const control = useMenu({ contextMenuAtButton: atHandle, textFieldsIn: '.statement-predicate' });
+	const { rowRef, predicate, offered, holdsNestedCards, ...row } = options;
+	const control = useMenu({ textFieldsIn: '.statement-predicate' });
 	const nestedScope = useNestedCollapseScope();
 	const { clipboard, onRevealOffset, onGoToDefinition } = useFormEditorContext();
 	const target = offered && predicate?.termType === 'NamedNode' ? getRowMenuTarget({

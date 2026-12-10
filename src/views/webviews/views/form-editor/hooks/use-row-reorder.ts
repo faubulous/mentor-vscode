@@ -1,6 +1,6 @@
 import { DragEvent, RefObject, useEffect, useRef, useState } from 'react';
 import { StatementRowEntry } from '../state/statement-rows';
-import { RowGripProps } from '../components/row-grip';
+import { focusRowField } from '../components/row-focus';
 
 /**
  * Before or after a row.
@@ -8,13 +8,39 @@ import { RowGripProps } from '../components/row-grip';
 type Placement = 'before' | 'after';
 
 /**
+ * What moves a row: its keys and the drag of its predicate label.
+ */
+export interface RowMoves {
+	/**
+	 * Move the row one place up; absent for the first row.
+	 */
+	onMoveUp?: () => void;
+
+	/**
+	 * Move the row one place down; absent for the last row.
+	 */
+	onMoveDown?: () => void;
+
+	/**
+	 * Start dragging the row.
+	 * @param event The event of the drag.
+	 */
+	onDragStart: (event: DragEvent<HTMLElement>) => void;
+
+	/**
+	 * End the drag, dropped or not.
+	 */
+	onDragEnd: () => void;
+}
+
+/**
  * How a row takes part in moving the rows of its card.
  */
 export interface RowReorder {
 	/**
-	 * The grip of the row, where the row can be moved.
+	 * What moves the row, where it can be moved.
 	 */
-	grip?: Omit<RowGripProps, 'label'>;
+	moves?: RowMoves;
 
 	/**
 	 * Whether this row is the one being dragged.
@@ -93,17 +119,17 @@ interface FocusRequest {
 	index: number;
 
 	/**
-	 * The element of the row that had the focus when it was moved: a field, or its grip.
+	 * The element of the row that had the focus when it was moved.
 	 */
 	focused: HTMLElement | null;
 }
 
 /**
- * Move the rows of a card by their grips. A dragged row drops into the gap between the rows nearest
- * to the pointer anywhere over the list, so over the row that leads the card it goes first and over
- * the Add property row it goes last, and a line marks the place; ↑ and ↓ on a grip, and Shift+↑ and
- * Shift+↓ in a row, move the row one place, and the element that had the focus keeps it once the row
- * stands in its new place. The rows
+ * Move the rows of a card by dragging their predicate labels. A dragged row drops into the gap
+ * between the rows nearest to the pointer anywhere over the list, so over the row that leads the
+ * card it goes first and over the Add property row it goes last, and a line marks the place;
+ * Shift+↑ and Shift+↓ in a row move the row one place, and the element that had the focus keeps it
+ * once the row stands in its new place. The rows
  * that only read can be moved next to, but not moved; a row for a new statement is neither. A move
  * that leaves the row where it is writes nothing. The rows of a nested card move among themselves.
  * @param rows The rows of the card, in the order shown, without the row that leads them.
@@ -120,7 +146,7 @@ export function useRowReorder(rows: readonly StatementRowEntry[], listRef: RefOb
 	const placed = rows.filter(entry => _predicateOf(entry) !== undefined && entry.property?.values.some(value => !value.inferred) === true);
 
 	// The moved row may lose the focus as it is put in its new place; the element that had it takes
-	// it back, else the grip of the row.
+	// it back, else the predicate of the row.
 	useEffect(() => {
 		if (!focusRequest || rows.filter(entry => _predicateOf(entry) !== undefined).findIndex(entry => _predicateOf(entry) === focusRequest.predicate) === focusRequest.index) {
 			return;
@@ -134,10 +160,12 @@ export function useRowReorder(rows: readonly StatementRowEntry[], listRef: RefOb
 
 		const focused = focusRequest.focused;
 
-		if (focused?.isConnected && !focused.classList.contains('row-grip')) {
+		const row = _rowOf(listRef.current, focusRequest.predicate);
+
+		if (focused?.isConnected) {
 			focused.focus();
-		} else {
-			_focusGrip(_gripOf(listRef.current, focusRequest.predicate));
+		} else if (row) {
+			focusRowField(row, 'predicate');
 		}
 	}, [rows, focusRequest, listRef]);
 
@@ -233,7 +261,7 @@ export function useRowReorder(rows: readonly StatementRowEntry[], listRef: RefOb
 		}
 
 		const movable = entry.editor !== undefined && !entry.editor.isNew;
-		const grip: RowReorder['grip'] = movable
+		const moves: RowMoves | undefined = movable
 			? {
 				onMoveUp: position > 0 ? () => move(entry, placed[position - 1], 'before', true) : undefined,
 				onMoveDown: position < placed.length - 1 ? () => move(entry, placed[position + 1], 'after', true) : undefined,
@@ -246,7 +274,7 @@ export function useRowReorder(rows: readonly StatementRowEntry[], listRef: RefOb
 			: undefined;
 
 		return {
-			grip,
+			moves,
 			dragged: dragged === entry.key,
 			dropPlacement: drop?.key === entry.key ? drop.placement : undefined
 		};
@@ -256,8 +284,8 @@ export function useRowReorder(rows: readonly StatementRowEntry[], listRef: RefOb
 }
 
 /**
- * Start dragging a row by its grip. Nothing follows the pointer: an image of the grip would bring
- * along what is painted at its edges, and the line that marks where the row drops is enough.
+ * Start dragging a row by its predicate label. Nothing follows the pointer: the dimmed row and the
+ * line that marks where it drops are enough.
  * @param event The event of the drag.
  * @param predicate The IRI of the predicate of the row.
  */
@@ -339,31 +367,11 @@ function _predicateOf(entry: StatementRowEntry): string | undefined {
 }
 
 /**
- * Find the grip of the row of a predicate among the rows of a list.
+ * Find the row of a predicate among the rows of a list.
  * @param list The element of the list.
  * @param predicate The IRI of the predicate.
- * @returns The grip, if the row shows one.
+ * @returns The row, if the list shows it.
  */
-function _gripOf(list: HTMLElement | null, predicate: string): HTMLElement | null | undefined {
-	const row = Array.from(list?.children ?? []).find(child => child.getAttribute('data-predicate') === predicate);
-
-	return row?.querySelector<HTMLElement>(':scope > .row-gutter > .row-grip');
-}
-
-/**
- * Give a grip the focus. A grip is hidden until its row is pointed at or holds the focus, and a
- * hidden element takes no focus, so it shows at once, without the delay of its fade, while it takes
- * the focus, which then keeps it shown.
- * @param grip The grip, if the row shows one.
- */
-function _focusGrip(grip: HTMLElement | null | undefined): void {
-	if (!grip) {
-		return;
-	}
-
-	grip.style.transition = 'none';
-	grip.style.visibility = 'visible';
-	grip.focus();
-	grip.style.removeProperty('visibility');
-	grip.style.removeProperty('transition');
+function _rowOf(list: HTMLElement | null, predicate: string): HTMLElement | undefined {
+	return Array.from(list?.children ?? []).find((child): child is HTMLElement => child instanceof HTMLElement && child.getAttribute('data-predicate') === predicate);
 }

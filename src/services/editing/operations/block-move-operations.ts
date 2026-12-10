@@ -4,16 +4,23 @@ import { IToken } from '@faubulous/mentor-rdf-parsers';
 import { splitCommentRuns, tokenEnd } from '@src/utilities/tokens';
 import { CommentAttribution } from '@src/services/resource/comment-attribution';
 import { TextEditSpec } from '@src/utilities/text-edits';
+import { lineStartOffset } from '@src/utilities/string';
 import { EditOperation } from '../edit-operation';
 import { EditPlan, createPlan } from '../edit-plan';
 import { EditRejectionError } from '../edit-rejection';
 import { SynthesisContext } from '../synthesis-context';
+import { BlockPlacement } from './block-placement';
 import { ValueOperations } from './value-operations';
 
 /**
  * The `moveResource` operation of the edit contract.
  */
 type MoveResourceOperation = Extract<EditOperation, { op: 'moveResource' }>;
+
+/**
+ * The `moveResourceTo` operation of the edit contract.
+ */
+type MoveResourceToOperation = Extract<EditOperation, { op: 'moveResourceTo' }>;
 
 /**
  * The `moveComment` operation of the edit contract.
@@ -95,6 +102,43 @@ export class BlockMoveOperations {
 		const neighbourRange = _withRunsAbove(parts, neighbour);
 
 		return createPlan({ edits: [this._swap(...(operation.direction === 'up' ? [neighbourRange, ownRange] as const : [ownRange, neighbourRange] as const))] });
+	}
+
+	/**
+	 * Move a resource, with the runs of comments above it, to another place among the resources:
+	 * its text goes where a new resource would be written, a blank line apart from what is around
+	 * it, and the blank lines after it where it stood go with it.
+	 * @param operation The resource and where it goes.
+	 * @returns The plan.
+	 * @throws {EditRejectionError} If the resource is not described at the top level, is described
+	 * in more than one block, the resource it goes before is not described at the top level, or the
+	 * place is where the resource stands already.
+	 */
+	moveResourceTo(operation: MoveResourceToOperation): EditPlan {
+		const { model } = this._context;
+		const parts = this._partsOf();
+		const own = parts.find(part => part.kind === 'statements' && part.subject?.equals(operation.subject));
+
+		if (!own) {
+			throw new EditRejectionError({ kind: 'resourceGone' });
+		}
+
+		this._requireOneBlock(operation.subject);
+
+		const range = _withRunsAbove(parts, own);
+		const removed = _removedRange(model.text, parts, range);
+		const placement = new BlockPlacement(this._context);
+		const target = operation.before ? placement.offsetBefore(operation.before, operation.run) : model.text.length;
+
+		// A place inside the moved text, or right before or after it, leaves the resource where it is.
+		if (target >= removed.start && target <= (parts.find(part => part.start >= range.end)?.start ?? model.text.length)) {
+			throw new EditRejectionError({ kind: 'notMovable' });
+		}
+
+		const block = model.text.slice(range.start, range.end);
+		const insert = operation.before ? placement.insertBefore(operation.before, operation.run, indent => indent + block) : placement.insertAtEnd(block);
+
+		return createPlan({ edits: [{ start: removed.start, end: removed.end, newText: '' }, insert] });
 	}
 
 	/**
@@ -196,6 +240,26 @@ export class BlockMoveOperations {
  */
 function _runPart(run: readonly IToken[], index: number, subject: NamedNode | BlankNode | undefined): TopLevelPart {
 	return { kind: 'run', subject, run: index, start: run[0].startOffset, end: tokenEnd(run[run.length - 1]) };
+}
+
+/**
+ * The text a resource that moves away leaves: its lines, with the blank lines up to the part after
+ * it; the last part of the document takes the line breaks before it instead, so the document still
+ * ends as it did.
+ * @param text The text of the document.
+ * @param parts The parts of the top level.
+ * @param range The range of the statements of the resource with the runs of comments above them.
+ * @returns The range to remove.
+ */
+function _removedRange(text: string, parts: readonly TopLevelPart[], range: { start: number; end: number }): { start: number; end: number } {
+	const next = parts.find(part => part.start >= range.end);
+	const previous = parts.filter(part => part.end <= range.start).pop();
+
+	if (next) {
+		return { start: lineStartOffset(text, range.start), end: lineStartOffset(text, next.start) };
+	}
+
+	return { start: previous ? previous.end : lineStartOffset(text, range.start), end: range.end };
 }
 
 /**

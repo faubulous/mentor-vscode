@@ -254,6 +254,28 @@ export async function chooseMenuItem(button: HTMLElement, item: string): Promise
 		fireEvent.click(button);
 	});
 
+	await _chooseOpenMenuItem(item);
+}
+
+/**
+ * Open the context menu of an element of the form editor by a right-click on it and choose an
+ * item of it.
+ * @param target The element right-clicked.
+ * @param item The name of the item.
+ */
+export async function chooseContextMenuItem(target: HTMLElement, item: string): Promise<void> {
+	await act(async () => {
+		fireEvent.contextMenu(target);
+	});
+
+	await _chooseOpenMenuItem(item);
+}
+
+/**
+ * Choose an item of the menu that is open.
+ * @param item The name of the item.
+ */
+async function _chooseOpenMenuItem(item: string): Promise<void> {
 	const menu = document.querySelector<HTMLElement>('.form-menu');
 
 	if (!menu) {

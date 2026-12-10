@@ -15,6 +15,7 @@ import { DocumentSubject } from '../hooks/use-form-blocks';
 import { BlockPlaces, useBlockPlaces } from '../hooks/use-block-places';
 import { useFormEditorCommand } from '../hooks/use-form-editor-command';
 import { useInsertionPointActions } from '../hooks/use-insertion-point-actions';
+import { useCardDrag } from '../hooks/use-card-drag';
 import { FormEditorCommand } from '../form-editor-command';
 import { CommentBlock } from './comment-block';
 import { CommentField } from './comment-field';
@@ -201,14 +202,15 @@ export function BlockList({ blocks: formBlocks, dataService, scrollElement, card
 	useFormEditorCommand(scrollRef, handleHeaderCommand);
 
 	const { gapActionsOf, cardActionsOf } = useInsertionPointActions(places, dataService.version, listRef, endRef);
+	const cardDrag = useCardDrag(places, listRef, endRef);
 
 	const renderGap = (index: number): React.JSX.Element => places.writable
-		? <InsertionPoint label={getInsertionGap(blocks, index).label} actions={gapActionsOf(index)} />
+		? <InsertionPoint label={getInsertionGap(blocks, index).label} actions={gapActionsOf(index)} dropTarget={cardDrag.dropGap === index} />
 		: <div className="insertion-point is-inert" />;
 
 	return (
 		<>
-			<div ref={listRef} className="block-list" style={{ height: window.totalSize, position: 'relative' }}>
+			<div ref={listRef} className="block-list" style={{ height: window.totalSize, position: 'relative' }} {...cardDrag.listDrop}>
 				{window.items.map(item => {
 					const block = blocks[item.index];
 
@@ -219,7 +221,7 @@ export function BlockList({ blocks: formBlocks, dataService, scrollElement, card
 					return (
 						<div
 							key={item.blockId}
-							className={`form-block is-${block.kind}`}
+							className={`form-block is-${block.kind}${cardDrag.dragged === item.index ? ' is-dragged' : ''}`}
 							ref={measureRow}
 							data-index={item.index}
 							data-block-id={block.id}
@@ -228,13 +230,13 @@ export function BlockList({ blocks: formBlocks, dataService, scrollElement, card
 							{renderGap(item.index)}
 							{_insertedAt(places, block.id, dataService.version)}
 							{block.kind === 'resource'
-								? <ResourceCard cardHeader={block.resource} dataService={dataService} expanded={isOpening(block.id) || cardStates.stateOf(block.id).open !== 'collapsed'} writing={busyIds?.has(block.id) === true} onToggle={onToggle} placeActions={cardActionsOf(item.index)} focusPlace={stopFocus.blockId === block.id ? stopFocus.place : undefined} onFocusTaken={stopFocus.onFocusTaken} draft={places.draftOf(block.id)} />
+								? <ResourceCard cardHeader={block.resource} dataService={dataService} expanded={isOpening(block.id) || cardStates.stateOf(block.id).open !== 'collapsed'} writing={busyIds?.has(block.id) === true} onToggle={onToggle} placeActions={cardActionsOf(item.index)} titleBarDrag={cardDrag.titleBarDragOf(item.index)} focusPlace={stopFocus.blockId === block.id ? stopFocus.place : undefined} onFocusTaken={stopFocus.onFocusTaken} draft={places.draftOf(block.id)} />
 								: <CommentBlock block={block} version={dataService.version} {...places.commentMovesOf(item.index)} onGoOn={() => focusCard(getNextResourceIndex(blocks, item.index, 1))} />}
 						</div>
 					);
 				})}
 			</div>
-			<div ref={endRef} className="block-list-end">
+			<div ref={endRef} className="block-list-end" {...cardDrag.listDrop}>
 				{renderGap(blocks.length)}
 				{_insertedAt(places, END_OF_DOCUMENT, dataService.version)}
 			</div>

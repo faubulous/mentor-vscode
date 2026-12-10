@@ -14,6 +14,7 @@ import { useValueReorder } from '../hooks/use-value-reorder';
 import { useValueCommentMoves } from '../hooks/use-value-comment-moves';
 import { FormEditorCommand } from '../form-editor-command';
 import { RowReorder } from '../hooks/use-row-reorder';
+import { usePredicateDrag } from '../hooks/use-predicate-drag';
 import { usePredicateRange } from '../hooks/use-predicate-range';
 import { useRowEditorState } from '../hooks/use-row-editor-state';
 import { StatementServices } from '../hooks/use-statement-services';
@@ -28,7 +29,6 @@ import { StatementRowEditor } from '../state/statement-row-editor';
 import { StatementRowState } from '../state/statement-row-state';
 import { getLiteralAnnotation, getPrefixedNameIn, PrefixedNameOf } from './datatype-labels';
 import { EditedRow } from './edited-row';
-import { RowHandle } from './row-handle';
 import { RowActions } from './row-actions';
 import { Menu } from './menu';
 import { focusRowField, focusRowNeighbour } from './row-focus';
@@ -203,10 +203,11 @@ interface ShownValue {
  * row shows the same layout as fields that are plain at rest and draw their box on intent: the
  * predicate field, a field per literal with the label of its language tag or datatype after the
  * text, and one box of the resources as pills and the blank nodes as their nested cards, in the
- * order the document writes them, with the input of the next value after them. The handle
- * before it moves it among the rows of its card and opens its context menu, as a right-click on
- * the row and Shift+F10 in it do: Reveal in Editor, the folding of its nested cards, Insert Above
- * and Below, the moves, the clipboard, Copy IRI of its predicate and Remove. A header row without
+ * order the document writes them, with the input of the next value after them. The row is dragged
+ * among the rows of its card by its predicate label while the label is not being edited. A
+ * right-click on the row and Shift+F10 in it open its context menu: Reveal in Editor, the folding
+ * of its nested cards, Insert Above and Below, the moves, the clipboard, Copy IRI of its predicate
+ * and Remove. A header row without
  * a value asks for it with a link that turns into the input in place. The row is written when the
  * focus leaves it or Enter is pressed in a literal; Escape gives up what was typed. Keys pressed in the
  * rows of a blank node shown in the row are theirs. While the form shows one language, the
@@ -222,6 +223,7 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 	const pressRef = useRef<Element | null>(null);
 	const [valueFocus, setValueFocus] = useState<{ index: number; caret?: number }>();
 	const [newValueFocus, setNewValueFocus] = useState(false);
+	const predicateDrag = usePredicateDrag(reorder?.moves);
 	const range = usePredicateRange(editor?.subject, state?.draft.predicate, property);
 	const defaultType = getDefaultValueType(header !== undefined, state?.draft.values ?? [], range);
 	const edited: EditedRow | undefined = editor && state && services
@@ -330,8 +332,8 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 		onInsert,
 		onComment: askComment,
 		onRename: renameProperty,
-		onMoveUp: reorder?.grip?.onMoveUp,
-		onMoveDown: reorder?.grip?.onMoveDown,
+		onMoveUp: reorder?.moves?.onMoveUp,
+		onMoveDown: reorder?.moves?.onMoveDown,
 		onRemove: removeProperty
 	};
 
@@ -340,7 +342,6 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 		predicate: predicateView?.term,
 		// A header leaves its menu to its card, and a row for a new statement has none yet.
 		offered: header === undefined && editor?.isNew !== true,
-		atHandle: editor !== undefined && !editor.isNew,
 		property,
 		inferred: inferredValues,
 		subject: context.visited[context.visited.length - 1],
@@ -348,7 +349,6 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 		actions: edited ? rowActions : {},
 		holdsNestedCards: wholes.some(entry => holdsNestedCard(entry.view))
 	});
-	const handle = edited !== undefined && menuTarget !== undefined;
 
 	useFormEditorCommand(rowRef, edited || menuTarget ? (command: FormEditorCommand, target: Element): boolean => {
 		if (target.closest('.statement-line') !== rowRef.current) {
@@ -356,7 +356,7 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 		}
 
 		if (command === 'openMenu') {
-			return _openRowMenu(menu, menuTarget !== undefined, handle, target) || header === undefined;
+			return _openRowMenu(menu, menuTarget !== undefined, target) || header === undefined;
 		}
 
 		return edited !== undefined && _runRowCommand(command, target, { header, editor, actions: rowActions, setDraftComment });
@@ -398,7 +398,6 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 		>
 			{propertyComment && <CommentLine className="statement-property-comment">{propertyComment}</CommentLine>}
 			<span className="row-gutter is-start">
-				{handle && _rowHandleOf(label, menu, rowActions, reorder)}
 				{menuTarget && <Menu control={menu} label={`Actions for ${label}`} groups={getContextMenuGroups(menuTarget)} />}
 				{header?.kind === 'type' && _chevron(header)}
 			</span>
@@ -406,7 +405,16 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 			<div className="statement-cells">
 				{header && !folded && _headerPredicate()}
 				{!header && (
-					<span className={`statement-predicate${_isIriLabel(predicateView, label) ? ' is-iri' : ''}`} {...getResourceTooltipAttributes(predicateView?.term)}>
+					<span
+						className={`statement-predicate${_isIriLabel(predicateView, label) ? ' is-iri' : ''}${predicateDrag.className}`}
+						{...getResourceTooltipAttributes(predicateView?.term)}
+						draggable={predicateDrag.draggable}
+						onFocus={predicateDrag.onFocus}
+						onBlur={predicateDrag.onBlur}
+						onClick={predicateDrag.onClick}
+						onDragStart={predicateDrag.onDragStart}
+						onDragEnd={predicateDrag.onDragEnd}
+					>
 						{edited && (renameProperty || onlyInferred) ? <PredicateField editor={edited.editor} state={edited.state} label={label} autoFocus={autoFocus} onPredicateTaken={() => setNewValueFocus(true)} inferred={onlyInferred} /> : _predicateText(label, onlyInferred)}
 						{wholes.length > 0 && <span className="statement-predicate-count">{wholes.length}</span>}
 						<PredicateAnnotations
@@ -441,43 +449,18 @@ function _collapsedSummaryOf(header: NestedCardHeader): React.JSX.Element | null
 }
 
 /**
- * The handle of an edited row, which opens its menu and moves the row where it can be moved.
- * @param label The label of the predicate of the row.
- * @param menu The menu of the row.
- * @param actions What the row does with its property.
- * @param reorder How the row moves, where it takes part.
- * @returns The handle.
- */
-function _rowHandleOf(label: string, menu: MenuControl, actions: RowActions, reorder: RowReorder | undefined): React.JSX.Element {
-	return (
-		<RowHandle
-			label={label}
-			control={menu}
-			onRemove={actions.onRemove}
-			{...reorder?.grip}
-		/>
-	);
-}
-
-/**
- * Open the menu of a row, as Shift+F10 does: under the handle of an edited row, else under the
- * element with the focus.
+ * Open the menu of a row, as Shift+F10 does: under the element with the focus.
  * @param menu The menu.
  * @param hasMenu Whether the row has a menu.
- * @param hasHandle Whether the row has a handle.
  * @param target The element with the focus.
  * @returns Whether the menu opened.
  */
-function _openRowMenu(menu: MenuControl, hasMenu: boolean, hasHandle: boolean, target: Element): boolean {
+function _openRowMenu(menu: MenuControl, hasMenu: boolean, target: Element): boolean {
 	if (!hasMenu) {
 		return false;
 	}
 
-	if (hasHandle) {
-		menu.openAtButton();
-	} else {
-		menu.openBelow(target);
-	}
+	menu.openBelow(target);
 
 	return true;
 }

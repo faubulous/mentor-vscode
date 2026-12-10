@@ -40,16 +40,16 @@ function renderCard(edited = false, valueCount = 1) {
 	return document.querySelector<HTMLElement>('.resource-card.is-nested')!;
 }
 
-describe('The handle and the gutters of a row, in a browser', () => {
-	it('opens its menu under the handle on a right-click on a row, over the rows after it in a nested card', async () => {
+describe('The predicate label and the gutters of a row, in a browser', () => {
+	it('opens its menu at the pointer on a right-click on a row, over the rows after it in a nested card', async () => {
 		const box = renderCard(true);
 
 		await userEvent.click(within(box).getByRole('button', { name: 'Expand' }));
 
 		const row = within(box).getByRole('group', { name: 'ex:q' });
-		const handle = row.querySelector<HTMLElement>('.row-handle')!;
+		const gutter = row.querySelector<HTMLElement>('.row-gutter.is-start')!;
 
-		await userEvent.click(row.querySelector<HTMLElement>('.row-gutter.is-start')!, { button: 'right' });
+		await userEvent.click(gutter, { button: 'right', position: { x: 2, y: 2 } });
 
 		await expect.poll(() => document.querySelector('.form-menu')).not.toBeNull();
 
@@ -57,78 +57,71 @@ describe('The handle and the gutters of a row, in a browser', () => {
 		const items = Array.from(menu.querySelectorAll<HTMLButtonElement>('.form-menu-item'));
 		const rect = items[items.length - 1].getBoundingClientRect();
 		const top = document.elementFromPoint(rect.left + rect.width / 2, rect.bottom - 2);
-		const icon = handle.querySelector('vscode-icon')!.getBoundingClientRect();
 		const menuBox = menu.getBoundingClientRect();
 
 		expect(menu.getAttribute('aria-label')).toBe('Actions for ex:q');
 		expect(top === menu || menu.contains(top)).toBe(true);
-		// The menu hangs under the line of the handle, from the start of its gutter.
-		expect(Math.round(menuBox.left)).toBe(Math.round(handle.getBoundingClientRect().left));
-		expect(menuBox.top).toBeGreaterThan(icon.bottom);
-		expect(menuBox.top - icon.bottom).toBeLessThanOrEqual(8);
+		expect(Math.abs(menuBox.left - gutter.getBoundingClientRect().left - 2)).toBeLessThanOrEqual(1);
+		expect(Math.abs(menuBox.top - gutter.getBoundingClientRect().top - 2)).toBeLessThanOrEqual(1);
 	});
 
-	it('fades in the handle of a row while the pointer is in the row', async () => {
+	it('shows the grab cursor on the predicate label of a row that can be moved, and the text cursor while the label is edited', async () => {
 		const box = renderCard(true);
 
 		await userEvent.click(within(box).getByRole('button', { name: 'Expand' }));
 
 		const row = within(box).getByRole('group', { name: 'ex:q' });
-		const handle = row.querySelector<HTMLElement>('.row-gutter.is-start > .row-handle')!;
+		const label = row.querySelector<HTMLElement>('.statement-predicate')!;
+		const field = label.querySelector<HTMLElement>('.input-field')!;
 
-		expect(getComputedStyle(handle).visibility).toBe('hidden');
+		expect(label.getAttribute('draggable')).toBe('true');
+		expect(getComputedStyle(label).cursor).toBe('grab');
+		expect(getComputedStyle(field).pointerEvents).toBe('none');
 
-		await userEvent.hover(row);
+		await userEvent.click(label);
 
-		// The handle shows after the pointer dwells on the row a moment.
-		await expect.poll(() => getComputedStyle(handle).opacity).toBe('1');
-		expect(handle.getAttribute('aria-label')).toBe('ex:q: actions. Drag or arrow up and down to move, Delete to remove');
+		await expect.poll(() => label.getAttribute('draggable')).toBe('false');
+		expect(label.contains(document.activeElement)).toBe(true);
+		expect(getComputedStyle(label).cursor).not.toBe('grab');
+		expect(getComputedStyle(field).pointerEvents).not.toBe('none');
 	});
 
-	it('puts the icon of the handle of a row of several lines on its first line, the handle filling the gutter', async () => {
-		const box = renderCard(true, 3);
+	it('puts the caret where the predicate label was clicked', async () => {
+		const box = renderCard(true);
 
 		await userEvent.click(within(box).getByRole('button', { name: 'Expand' }));
 
 		const row = within(box).getByRole('group', { name: 'ex:q' });
-		const handle = row.querySelector<HTMLElement>('.row-gutter.is-start > .row-handle')!;
-		const firstValue = row.querySelector<HTMLElement>('.literal-field')!.getBoundingClientRect();
-		const middleOf = (bounds: DOMRect): number => bounds.top + bounds.height / 2;
-		const rowBox = row.getBoundingClientRect();
-		const handleBox = handle.getBoundingClientRect();
+		const label = row.querySelector<HTMLElement>('.statement-predicate')!;
+		const input = (label.querySelector('.input-field') as HTMLElement & { wrappedElement: HTMLInputElement }).wrappedElement;
+		const inputBox = input.getBoundingClientRect();
+		const style = getComputedStyle(input);
+		const context = document.createElement('canvas').getContext('2d')!;
 
-		expect(rowBox.height).toBeGreaterThan(firstValue.height * 2);
-		expect(Math.abs(middleOf(handle.querySelector('vscode-icon')!.getBoundingClientRect()) - middleOf(firstValue))).toBeLessThanOrEqual(1);
-		expect(Math.round(handleBox.top)).toBe(Math.round(rowBox.top));
-		expect(Math.round(handleBox.bottom)).toBe(Math.round(rowBox.bottom - 1));
+		context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+
+		// The click falls between the colon and the local name of ex:q.
+		const x = inputBox.left + parseFloat(style.paddingLeft) + parseFloat(style.borderLeftWidth) + context.measureText('ex:').width;
+
+		await userEvent.click(label, { position: { x: x - label.getBoundingClientRect().left, y: inputBox.top + inputBox.height / 2 - label.getBoundingClientRect().top } });
+
+		await expect.poll(() => input.selectionStart).toBe(3);
+		expect(input.selectionEnd).toBe(3);
 	});
 
-	it('keeps the predicate field of a row of several lines on the first line of the row, one line box high, and draws the line solid and brighter and the grip in the colour of the text while the pointer is on the grip', async () => {
+	it('keeps the predicate field of a row of several lines on the first line of the row, one line box high', async () => {
 		const box = renderCard(true, 3);
 
-		box.style.setProperty('--form-row-border-highlight', 'rgb(1, 2, 3)');
-		box.style.setProperty('--vscode-foreground', 'rgb(4, 5, 6)');
 		await userEvent.click(within(box).getByRole('button', { name: 'Expand' }));
 
 		const row = within(box).getByRole('group', { name: 'ex:q' });
 		const cells = row.querySelector<HTMLElement>('.statement-cells')!;
 		const predicate = row.querySelector<HTMLElement>('.statement-predicate vscode-textfield')!;
-		const grip = row.querySelector<HTMLElement>('.row-gutter.is-start > .row-grip')!;
-
 		const firstField = row.querySelector<HTMLElement>('.literal-field-box')!.getBoundingClientRect();
 
 		expect(Math.round(predicate.getBoundingClientRect().top)).toBe(Math.round(firstField.top));
 		expect(predicate.getBoundingClientRect().height).toBeCloseTo(parseFloat(getComputedStyle(row).getPropertyValue('--line-box')), 0);
 		expect(predicate.getBoundingClientRect().bottom).toBeLessThan(cells.getBoundingClientRect().bottom);
-		expect(getComputedStyle(row, '::after').borderBottomColor).not.toBe('rgb(1, 2, 3)');
-
-		await userEvent.hover(row);
-		await expect.poll(() => getComputedStyle(grip).visibility).toBe('visible');
-		await userEvent.hover(grip);
-
-		expect(getComputedStyle(row, '::after').borderBottomColor).toBe('rgb(1, 2, 3)');
-		expect(getComputedStyle(row, '::after').borderBottomStyle).toBe('solid');
-		expect(getComputedStyle(grip).color).toBe('rgb(4, 5, 6)');
 	});
 
 	it('starts the rows of an expanded card where its title bar ends', async () => {
@@ -141,7 +134,7 @@ describe('The handle and the gutters of a row, in a browser', () => {
 		expect(Math.round(firstRow.getBoundingClientRect().top)).toBe(Math.round(titleBar.getBoundingClientRect().bottom));
 	});
 
-	it('keeps the chevron and the ⋮ of the card in from its sides, the handle of a row under the chevron, and the cells of a row up to its reach before the end of the row', async () => {
+	it('keeps the chevron and the ⋮ of the card in from its sides, the gutter of a row under the chevron, and the cells of a row up to its reach before the end of the row', async () => {
 		renderCard(true);
 
 		const card = document.querySelector<HTMLElement>('.resource-card:not(.is-nested)')!;

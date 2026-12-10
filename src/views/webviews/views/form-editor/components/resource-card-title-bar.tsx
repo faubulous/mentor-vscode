@@ -10,6 +10,7 @@ import { ResourceCardMenu } from './resource-card-menu';
 import { ResourceCardTitle } from './resource-card-title';
 import { ResourceIri } from './resource-iri';
 import { TypeTile } from './type-tile';
+import { TitleBarDrag } from '../hooks/use-card-drag';
 
 /**
  * Properties of the {@link ResourceCardTitleBar} component.
@@ -99,6 +100,12 @@ export interface ResourceCardTitleBarProps {
 	 * nothing about: no copy of its IRI, no removal and no reveal. Collapsed, it shows no types.
 	 */
 	drafted?: boolean;
+
+	/**
+	 * What makes the bar the handle the card is dragged by, which then takes no text selection;
+	 * absent where the card cannot be moved.
+	 */
+	drag?: TitleBarDrag;
 }
 
 /**
@@ -113,11 +120,12 @@ export interface ResourceCardTitleBarProps {
  * statements of the card. A click on the bar, but on its other buttons, its fields and its menu,
  * puts the focus on the chevron, which marks the card. The header of the form names its type on a
  * pill, expands by a click on its bar only while it is collapsed, and shows its own tools before the
- * menu, which offers nothing about a place in the list.
+ * menu, which offers nothing about a place in the list. A card that can be moved is dragged by its
+ * bar.
  * @param props The resource, the state of the card and what its buttons do.
  * @returns The title bar.
  */
-export function ResourceCardTitleBar({ cardHeader, expanded, onToggle, actions, menu, name, tools, barRef, labelled = false, description, inBlockList = true, trailingMenuGroups, collapsible = true, typeLabelled = false, drafted = false }: ResourceCardTitleBarProps): React.JSX.Element {
+export function ResourceCardTitleBar({ cardHeader, expanded, onToggle, actions, menu, name, tools, barRef, labelled = false, description, inBlockList = true, trailingMenuGroups, collapsible = true, typeLabelled = false, drafted = false, drag }: ResourceCardTitleBarProps): React.JSX.Element {
 	const { readOnly, onRevealInTextEditor, onRemoveResource, filterText, clipboard } = useFormEditorContext();
 	const described = !drafted;
 	const position = cardHeader.position;
@@ -161,7 +169,7 @@ export function ResourceCardTitleBar({ cardHeader, expanded, onToggle, actions, 
 	};
 
 	return (
-		<div ref={barRef} className={`resource-card-title-bar${expanded ? '' : ' is-collapsed'}`} onClick={handleClick}>
+		<div ref={barRef} className={`resource-card-title-bar${expanded ? '' : ' is-collapsed'}${drag ? ' is-draggable' : ''}`} onClick={handleClick} draggable={drag !== undefined} onDragStart={drag?.onDragStart} onDragEnd={drag?.onDragEnd}>
 			{collapsible && (
 				<button ref={chevronRef} type="button" className="icon-button resource-card-chevron" tabIndex={expanded ? -1 : 0} aria-expanded={expanded} aria-label={chevronLabel} title={chevronLabel} onClick={onToggle}>
 					<vscode-icon name={expanded ? 'chevron-down' : 'chevron-right'} size={16}></vscode-icon>

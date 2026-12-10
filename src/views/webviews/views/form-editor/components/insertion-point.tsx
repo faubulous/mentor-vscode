@@ -29,6 +29,11 @@ export interface InsertionPointProps {
 	 * comment, and paste resources.
 	 */
 	actions: InsertionPointActions;
+
+	/**
+	 * Whether a card dragged over the list drops here, which shows the line of the gap.
+	 */
+	dropTarget?: boolean;
 }
 
 /**
@@ -37,11 +42,12 @@ export interface InsertionPointProps {
  * bar across the column, in the accent while it has the focus or its menu is open. A click opens
  * its menu at the pointer, as a right-click does, Enter, Space or Shift+F10 at the start of the
  * column: Reveal in Editor, Insert Resource, which starts a card that asks for its type, Insert
- * Comment, opened for editing, and Paste. The gap takes no Tab stop; Ctrl+↑/↓ reach it.
- * @param props The name of the gap and what its menu does.
+ * Comment, opened for editing, and Paste. The gap takes no Tab stop; Ctrl+↑/↓ reach it. Where a
+ * dragged card drops, it shows its line in the accent.
+ * @param props The name of the gap, what its menu does and whether a dragged card drops there.
  * @returns The gap.
  */
-export function InsertionPoint({ label, actions }: InsertionPointProps): React.JSX.Element {
+export function InsertionPoint({ label, actions, dropTarget = false }: InsertionPointProps): React.JSX.Element {
 	const menu = useMenu();
 	const gapRef = useRef<HTMLDivElement>(null);
 	const open = menu.placement !== undefined;
@@ -89,7 +95,7 @@ export function InsertionPoint({ label, actions }: InsertionPointProps): React.J
 	return (
 		<div
 			ref={gapRef}
-			className={`insertion-point${open ? ' is-open' : ''}`}
+			className={`insertion-point${open ? ' is-open' : ''}${dropTarget ? ' is-drop-target' : ''}`}
 			role="button"
 			tabIndex={-1}
 			aria-label={label}

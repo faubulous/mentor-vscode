@@ -7,7 +7,7 @@ import { createEditingHostStub } from '@src/utilities/mocks/editing-host-fixture
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
 import { TEST_NAMESPACES, TEST_SUBJECT, createIriView, createLiteralView, createProperty, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
 import { createTermSearchStub } from '@src/utilities/mocks/term-search-fixtures';
-import { chooseMenuItem, renderWebview, runCommand, typeInto } from '@src/utilities/mocks/webview-test-utils';
+import { chooseContextMenuItem, renderWebview, runCommand, typeInto } from '@src/utilities/mocks/webview-test-utils';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { ResourceCardBodyData, TermData } from '../form-editor-model';
 import { EditingController } from '../state/editing-controller';
@@ -92,12 +92,12 @@ async function pick(item: string): Promise<void> {
 }
 
 /**
- * Choose an item of the menu of the handle of a row.
+ * Choose an item of the menu of a row, opened by a right-click on it.
  * @param row The row.
  * @param item The name of the item.
  */
 async function pickRowItem(row: HTMLElement, item: string): Promise<void> {
-	await chooseMenuItem(row.querySelector<HTMLElement>('.row-handle')!, item);
+	await chooseContextMenuItem(row, item);
 }
 
 /**
@@ -169,8 +169,6 @@ describe('StatementList, with a blank node', () => {
 
 	it('removes a row of the blank node with Remove of the menu of the row', async () => {
 		const { host } = await renderCard();
-
-		expect(within(nestedRowOf('rdfs:label')).getByRole('button', { name: /^rdfs:label: actions/ })).toBeTruthy();
 
 		await pickRowItem(nestedRowOf('rdfs:label'), 'Remove');
 

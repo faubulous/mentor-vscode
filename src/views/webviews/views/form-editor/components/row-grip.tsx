@@ -5,37 +5,37 @@ import { DragEvent, KeyboardEvent } from 'react';
  */
 export interface RowGripProps {
 	/**
-	 * The label of the property of the row, which the grip is named after.
+	 * The label of what the grip moves, which the grip is named after.
 	 */
 	label: string;
 
 	/**
-	 * Move the row one place up; absent where no row is above it.
+	 * Move the item one place up; absent where none is above it.
 	 */
 	onMoveUp?: () => void;
 
 	/**
-	 * Move the row one place down; absent where no row is below it.
+	 * Move the item one place down; absent where none is below it.
 	 */
 	onMoveDown?: () => void;
 
 	/**
-	 * Start dragging the row.
+	 * Start dragging the item.
 	 * @param event The event of the drag.
 	 */
 	onDragStart: (event: DragEvent<HTMLElement>) => void;
 
 	/**
-	 * End dragging the row, dropped or not.
+	 * End dragging the item, dropped or not.
 	 */
 	onDragEnd: () => void;
 }
 
 /**
- * The grip of a row, shown in the gutter before the row while the pointer or the focus is in the
- * row: dragging it moves the row among the rows of its card, and ↑ and ↓ on the focused grip move
- * the row one place. It is no Tab stop, as Shift+↑ and Shift+↓ move the row from any of its fields.
- * @param props The row and how it moves.
+ * The grip of a value or a comment in a row, shown beside it while the pointer or the focus is on
+ * it: dragging it moves the item among the items around it, and ↑ and ↓ on the focused grip move
+ * it one place. It is no Tab stop.
+ * @param props The item and how it moves.
  * @returns The grip.
  */
 export function RowGrip({ label, onMoveUp, onMoveDown, onDragStart, onDragEnd }: RowGripProps): React.JSX.Element {

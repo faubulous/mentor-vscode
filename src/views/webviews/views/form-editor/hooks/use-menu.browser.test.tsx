@@ -188,22 +188,20 @@ describe('useMenu, in a browser', () => {
 	it.each([
 		['the card', (card: HTMLElement) => _ownRowsOf(card).slice(-1)[0]],
 		['the nested card', (_card: HTMLElement, nested: HTMLElement) => _ownRowsOf(nested)[1]]
-	] as const)('opens the menu of a row of %s under its handle on a right-click wherever the row has no text field', async (_name, rowOf) => {
+	] as const)('opens the menu of a row of %s at the pointer on a right-click wherever the row has no text field', async (_name, rowOf) => {
 		const { card, nested } = await renderCard();
 		const row = rowOf(card, nested);
 		const gutter = _gutterOf(row);
-		const handle = row.querySelector<HTMLElement>(':scope > .row-gutter > .row-handle')!;
 		const { width, height } = gutter.getBoundingClientRect();
 
 		for (const y of [2, Math.round(height / 2)]) {
-			const { menu } = await rightClick(gutter, Math.round(width / 2), y);
-			const icon = handle.querySelector('vscode-icon')!.getBoundingClientRect();
+			const { pointer, menu } = await rightClick(gutter, Math.round(width / 2), y);
 
-			expect(Math.abs(menu.left - handle.getBoundingClientRect().left)).toBeLessThanOrEqual(1);
-			expect(menu.top).toBeGreaterThan(icon.bottom);
-			expect(menu.top - icon.bottom).toBeLessThanOrEqual(8);
+			expect(Math.abs(menu.left - pointer.x)).toBeLessThanOrEqual(1);
+			expect(Math.abs(menu.top - pointer.y)).toBeLessThanOrEqual(1);
 		}
 	});
+
 
 	it('opens the menu to the left of the pointer where it would run past the right edge of the view', async () => {
 		const { nested } = await renderCard();
