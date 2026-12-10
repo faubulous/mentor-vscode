@@ -8,7 +8,7 @@ import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-dat
 import { EXAMPLE_NAMESPACE, TEST_NAMESPACES, TEST_SUBJECT, createIriView, createListView, createProperty, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
 import { ResourceCardBodyData, TermData } from '../form-editor-model';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
-import { IValueClipboardService } from '../services/value-clipboard-service.interface';
+import { IFormClipboardService } from '../services/form-clipboard-service.interface';
 import { EditingController } from '../state/editing-controller';
 import { FormEditorContext } from '../state/form-editor-context';
 import { StatementList } from './statement-list';
@@ -32,7 +32,7 @@ const CARD_BODY = withAnchors(createTestCardBody([createProperty('rdfs:seeAlso',
 async function renderRow(pasted?: StatementValue[], cardBody: ResourceCardBodyData = CARD_BODY, boxSelector = '.resource-values') {
 	const host = createEditingHostStub();
 	const copied: { values: StatementValue[]; version: number }[] = [];
-	const clipboard: IValueClipboardService = {
+	const clipboard: IFormClipboardService = {
 		copy: (values, version) => copied.push({ values: [...values], version }),
 		readPasted: () => Promise.resolve(pasted)
 	};

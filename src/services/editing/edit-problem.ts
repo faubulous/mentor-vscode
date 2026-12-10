@@ -94,6 +94,10 @@ export type EditProblem =
 	 */
 	| { kind: 'resourceWithoutTypes' }
 	/**
+	 * Pasted text states no statements in Turtle, read with the prefixes the document declares.
+	 */
+	| { kind: 'unreadablePaste' }
+	/**
 	 * A resource or a comment cannot move one place: nothing it can change places with stands next
 	 * to it, the resource is described in more than one block, or more than blank lines stand
 	 * between it and its neighbour.

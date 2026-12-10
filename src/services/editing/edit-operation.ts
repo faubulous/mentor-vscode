@@ -80,6 +80,12 @@ export type EditOperation =
 	 */
 	| { op: 'addResource'; subject: NamedNode; types: NamedNode[]; before?: NamedNode | BlankNode; run?: number }
 	/**
+	 * Write pasted Turtle as it is, in a block of its own a blank line apart from what is around it,
+	 * where `addResource` writes a new resource. The text is read with the prefixes the document
+	 * declares, and every statement it states is expected to be added.
+	 */
+	| { op: 'pasteResources'; text: string; before?: NamedNode | BlankNode; run?: number }
+	/**
 	 * Move a resource described at the top level of the document one place up or down among the
 	 * resources: its block, with the comments above it, changes places with the block of the
 	 * resource before or after it, with the comments above that one. Both must be described in one

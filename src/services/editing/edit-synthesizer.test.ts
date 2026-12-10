@@ -91,6 +91,20 @@ describe('EditSynthesizer', () => {
 		});
 	});
 
+	describe('pasteResources', () => {
+		it('writes pasted Turtle as it is, at the end of the document or above another resource, with the prefixes of the document', () => {
+			const pasted = `ex:new a ex:C ;\n    ex:p [ ex:q ex:d ] .`;
+
+			expect(edit(`ex:a ex:p ex:b .\n`, [{ op: 'pasteResources', text: `${pasted}\n` }])).toBe(`ex:a ex:p ex:b .\n\n${pasted}\n`);
+			expect(edit(`# about s\nex:s ex:p ex:c .\n`, [{ op: 'pasteResources', text: pasted, before: subject }])).toBe(`${pasted}\n\n# about s\nex:s ex:p ex:c .\n`);
+		});
+
+		it('refuses text that states nothing in Turtle', () => {
+			expect(edit(`ex:a ex:p ex:b .\n`, [{ op: 'pasteResources', text: 'not turtle' }])).toBe('rejected:unreadablePaste');
+			expect(edit(`ex:a ex:p ex:b .\n`, [{ op: 'pasteResources', text: 'other:x ex:p ex:b .' }])).toBe('rejected:unreadablePaste');
+		});
+	});
+
 	describe('several operations', () => {
 		it('applies independent operations in one plan', () => {
 			const body = `ex:s ex:p ex:a ;\n    ex:q ex:b .\n`;

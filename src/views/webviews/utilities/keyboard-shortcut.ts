@@ -36,7 +36,9 @@ const KEY_LABELS: Readonly<Record<string, string>> = {
 	arrowdown: '↓',
 	arrowleft: '←',
 	arrowright: '→',
-	enter: 'Enter'
+	enter: 'Enter',
+	backspace: 'Backspace',
+	delete: 'Delete'
 };
 
 /**

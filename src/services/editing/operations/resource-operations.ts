@@ -8,6 +8,7 @@ import { CommentAttribution } from '@src/services/resource/comment-attribution';
 import { EditOperation } from '../edit-operation';
 import { EditPlan, createPlan } from '../edit-plan';
 import { EditRejectionError } from '../edit-rejection';
+import { PastedStatementReader } from '../pasted-statement-reader';
 import { StatementLocator } from '../statement-locator';
 import { SynthesisContext } from '../synthesis-context';
 import { ValueOperations } from './value-operations';
@@ -21,6 +22,11 @@ type RemoveResourceOperation = Extract<EditOperation, { op: 'removeResource' }>;
  * The `addResource` operation of the edit contract.
  */
 type AddResourceOperation = Extract<EditOperation, { op: 'addResource' }>;
+
+/**
+ * The `pasteResources` operation of the edit contract.
+ */
+type PasteResourcesOperation = Extract<EditOperation, { op: 'pasteResources' }>;
 
 /**
  * Edits that concern a resource as a whole rather than its properties.
@@ -90,7 +96,8 @@ export class ResourceOperations {
 			throw new EditRejectionError({ kind: 'resourceTaken' });
 		}
 
-		const edit = operation.before ? this._insertBefore(operation.before, operation) : this._insertAtEnd(operation);
+		const write = (indent: string): string => this._writeBlock(operation, indent);
+		const edit = operation.before ? this._insertBefore(operation.before, operation.run, write) : this._insertAtEnd(write(''));
 		const expectedChanges = operation.types.map(type => ({
 			subject: operation.subject,
 			predicate: RDF.type,
@@ -103,14 +110,39 @@ export class ResourceOperations {
 	}
 
 	/**
-	 * The edit writing a new resource above another: above the comments over it, or before the run
-	 * of them the operation names, or below them where it names a run past the last.
-	 * @param before The resource the new one goes before.
-	 * @param operation The new resource.
+	 * Write pasted Turtle as it is, in a block of its own where {@link addResource} writes a new
+	 * resource. Each statement the text states, read with the prefixes the document declares, is
+	 * expected to be added.
+	 * @param operation The operation.
+	 * @returns The plan writing the text.
+	 * @throws {EditRejectionError} If the text states nothing, or the resource it goes before is not
+	 * described at the top level.
+	 */
+	pasteResources(operation: PasteResourcesOperation): EditPlan {
+		const quads = new PastedStatementReader(this._context.namespaces).read(operation.text);
+
+		if (!quads) {
+			throw new EditRejectionError({ kind: 'unreadablePaste' });
+		}
+
+		const text = operation.text.trim();
+		const write = (indent: string): string => text.split(/\r?\n/).map(line => `${indent}${line}`).join(this._context.style.eol);
+		const edit = operation.before ? this._insertBefore(operation.before, operation.run, write) : this._insertAtEnd(write(''));
+		const expectedChanges = quads.map(quad => ({ subject: quad.subject, predicate: quad.predicate.value, object: quad.object, graph: RdfDataFactory.defaultGraph(), delta: 1 }));
+
+		return createPlan({ edits: [edit], expectedChanges });
+	}
+
+	/**
+	 * The edit writing a new block above a resource: above the comments over it, or before the run
+	 * of them given, or below them where a run past the last is given.
+	 * @param before The resource the block goes before.
+	 * @param run The run of the comments over the resource the block goes before.
+	 * @param write Writes the block with an indentation on each line.
 	 * @returns The edit.
 	 * @throws {EditRejectionError} If the resource it goes before is not described at the top level.
 	 */
-	private _insertBefore(before: NamedNode | BlankNode, operation: AddResourceOperation): TextEditSpec {
+	private _insertBefore(before: NamedNode | BlankNode, run: number | undefined, write: (indent: string) => string): TextEditSpec {
 		const { model, style } = this._context;
 		const attribution = new CommentAttribution(model.quadContexts, model.tokens);
 		const first = attribution.firstStatementOf(before);
@@ -121,21 +153,21 @@ export class ResourceOperations {
 		}
 
 		const runs = splitCommentRuns(attribution.resourceComments(before));
-		const offset = runs[operation.run ?? 0]?.[0].startOffset ?? first.subjectToken.startOffset;
+		const offset = runs[run ?? 0]?.[0].startOffset ?? first.subjectToken.startOffset;
 
-		return insertParagraphBefore(model.text, offset, style.eol, indent => this._writeBlock(operation, indent));
+		return insertParagraphBefore(model.text, offset, style.eol, write);
 	}
 
 	/**
-	 * The edit writing a new resource at the end of the document, a blank line after what is there.
-	 * @param operation The new resource.
+	 * The edit writing a new block at the end of the document, a blank line after what is there.
+	 * @param block The text of the block.
 	 * @returns The edit.
 	 */
-	private _insertAtEnd(operation: AddResourceOperation): TextEditSpec {
+	private _insertAtEnd(block: string): TextEditSpec {
 		const { model, style } = this._context;
 		const end = model.text.length;
 
-		return { start: end, end, newText: getParagraphPrefixAtEnd(model.text, style.eol) + this._writeBlock(operation, '') + style.eol };
+		return { start: end, end, newText: getParagraphPrefixAtEnd(model.text, style.eol) + block + style.eol };
 	}
 
 	/**

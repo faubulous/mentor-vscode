@@ -2,7 +2,7 @@ import { createContext, useContext } from 'react';
 import { BlankNode, NamedNode } from '@rdfjs/types';
 import { DocumentPosition, NamespaceData, ResourceListItemData } from '../form-editor-model';
 import { ITermSearchService } from '../services/term-search-service.interface';
-import { IValueClipboardService } from '../services/value-clipboard-service.interface';
+import { IFormClipboardService } from '../services/form-clipboard-service.interface';
 import { IEditingController } from './editing-controller.interface';
 import { LanguageFilter } from './language-filter';
 
@@ -32,7 +32,7 @@ export interface FormEditorContextValue {
 	 * Puts the values of the boxes on the clipboard and reads pasted text as values. Absent where
 	 * values are neither copied nor pasted as Turtle.
 	 */
-	clipboard?: IValueClipboardService;
+	clipboard?: IFormClipboardService;
 
 	/**
 	 * The namespace declarations of the document.
@@ -109,6 +109,14 @@ export interface FormEditorContextValue {
 	 * Show a position of the document in a text editor beside the form.
 	 */
 	onRevealInTextEditor?: (position: DocumentPosition) => void;
+
+	/**
+	 * Show an offset of the document in a text editor beside the form, as the anchor of a term
+	 * gives it, or the end of the document.
+	 * @param version The version of the document the offset is of.
+	 * @param offset The offset, or `undefined` for the end of the document.
+	 */
+	onRevealOffset?: (version: number, offset?: number) => void;
 
 	/**
 	 * Remove a resource with all its statements from the document, once the user confirms it.

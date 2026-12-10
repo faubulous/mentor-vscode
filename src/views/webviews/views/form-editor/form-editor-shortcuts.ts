@@ -38,3 +38,34 @@ export const FormEditorCommandShortcuts: Readonly<Record<FormEditorCommand, Keyb
 	openMenu: new KeyboardShortcut('f10', { primary: false, shift: true }),
 	openAnnotationPicker: new KeyboardShortcut('.')
 };
+
+/**
+ * The keys of a value box the menu of a value shows: the clipboard, as in a text input, and the keys
+ * that remove the value before the caret and the one after it.
+ */
+export const ValueBoxShortcuts = {
+	/**
+	 * Cut the selected values.
+	 */
+	cut: new KeyboardShortcut('x'),
+
+	/**
+	 * Copy the selected values.
+	 */
+	copy: new KeyboardShortcut('c'),
+
+	/**
+	 * Paste values at the caret.
+	 */
+	paste: new KeyboardShortcut('v'),
+
+	/**
+	 * Remove the value before the caret.
+	 */
+	removeBefore: new KeyboardShortcut('backspace', { primary: false }),
+
+	/**
+	 * Remove the value after the caret.
+	 */
+	removeAfter: new KeyboardShortcut('delete', { primary: false })
+};

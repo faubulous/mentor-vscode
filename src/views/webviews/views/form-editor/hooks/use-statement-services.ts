@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { ResourceCardBodyData, TermData } from '../form-editor-model';
 import { TermViewResolver } from '../services/statement/term-view-resolver';
 import { TypedTermReader } from '../services/statement/typed-term-reader';
-import { IValueClipboardService } from '../services/value-clipboard-service.interface';
+import { IFormClipboardService } from '../services/form-clipboard-service.interface';
 import { useFormEditorContext } from '../state/form-editor-context';
 
 /**
@@ -29,7 +29,7 @@ export interface StatementServices {
 	 * Puts values on the clipboard and reads pasted text as values; absent where values are not
 	 * copied and pasted as Turtle.
 	 */
-	clipboard?: IValueClipboardService;
+	clipboard?: IFormClipboardService;
 }
 
 /**

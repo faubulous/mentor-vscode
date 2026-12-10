@@ -28,7 +28,7 @@ import { handleArrowKey, handleMoveKey } from './components/arrow-key-navigation
 import { EditingHostService } from './services/editing-host-service';
 import { ResourceDataService } from './services/resource-data-service';
 import { TermSearchService } from './services/term-search-service';
-import { ValueClipboardService } from './services/value-clipboard-service';
+import { FormClipboardService } from './services/form-clipboard-service';
 import { EditingController } from './state/editing-controller';
 import { FormEditorContext, FormEditorContextValue } from './state/form-editor-context';
 import { PersistedViewState, ViewStateChanges } from './state/persisted-view-state';
@@ -86,7 +86,7 @@ function FormEditor(): React.JSX.Element {
 	const hostService = useMemo(() => new EditingHostService(message => messagingRef.current?.postMessage(message)), []);
 	const controller = useMemo(() => new EditingController(hostService), [hostService]);
 	const termSearch = useMemo(() => new TermSearchService(message => messagingRef.current?.postMessage(message)), []);
-	const clipboard = useMemo(() => new ValueClipboardService(message => messagingRef.current?.postMessage(message)), []);
+	const clipboard = useMemo(() => new FormClipboardService(message => messagingRef.current?.postMessage(message)), []);
 	const focusedBlockId = useFocusedBlock(scrollElement);
 	const busyIds = useBusyResources(controller);
 	const routeUndo = useUndoRouting(scrollElement);
@@ -242,6 +242,7 @@ function FormEditor(): React.JSX.Element {
 	const handleRemoveResource = useCallback((resource: NamedNode | BlankNode) => post({ id: 'RemoveResource', resource }), [post]);
 	const handleRevealProblem = useCallback((problem: DocumentProblem) => handleRevealInTextEditor(problem.line, problem.character), [handleRevealInTextEditor]);
 	const handleRevealPosition = useCallback((position: DocumentPosition) => handleRevealInTextEditor(position.line, position.character), [handleRevealInTextEditor]);
+	const handleRevealOffset = useCallback((version: number, offset?: number) => post({ id: 'RevealOffset', version, offset }), [post]);
 
 	// A new text or token narrows the list anew, and the steps start over.
 	useEffect(() => setMatchIndex(undefined), [filterText, typeFilter]);
@@ -321,9 +322,10 @@ function FormEditor(): React.JSX.Element {
 		onOpenExternal: handleOpenExternal,
 		onRenameResource: handleRenameResource,
 		onRevealInTextEditor: handleRevealPosition,
+		onRevealOffset: handleRevealOffset,
 		revealedResource: revealed,
 		filterText
-	}), [snapshot, editable, controller, termSearch, clipboard, languageFilter, inferredHidden, oneLine, handleRevealResource, handleOpenExternal, handleRenameResource, handleRevealPosition, handleRemoveResource, revealed, filterText]);
+	}), [snapshot, editable, controller, termSearch, clipboard, languageFilter, inferredHidden, oneLine, handleRevealResource, handleOpenExternal, handleRenameResource, handleRevealPosition, handleRevealOffset, handleRemoveResource, revealed, filterText]);
 
 	if (!snapshot) {
 		return (
