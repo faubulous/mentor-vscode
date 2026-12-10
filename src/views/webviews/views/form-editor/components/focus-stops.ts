@@ -91,9 +91,30 @@ export function collectFocusStops(root: Element): FocusStop[] {
 export function moveFocusInReadingOrder(root: HTMLElement, target: Element, step: 1 | -1): boolean {
 	const stops = collectFocusStops(root);
 	const current = _currentOf(root, stops, target, step);
-	const start = current.exact ? current.index + step : current.index;
+	const start = current.exact ? _startAfter(stops, current.index, step) : current.index;
 
 	return _focusNext(root, stops, start, step, current.column);
+}
+
+/**
+ * Where a move from the place of the focus looks for the next stop: past that place, and going down
+ * from a caret inside a line of values, past the end of that line too, so the move leaves the line
+ * as it does from its end.
+ * @param stops The stops.
+ * @param index The place of the focus among the stops.
+ * @param step The direction of the move.
+ * @returns The place to look from.
+ */
+function _startAfter(stops: readonly FocusStop[], index: number, step: 1 | -1): number {
+	const current = stops[index];
+
+	if (step < 0 || current.isStop || current.gap === undefined) {
+		return index + step;
+	}
+
+	const lineEnd = stops.findIndex((stop, position) => position > index && stop.isStop);
+
+	return lineEnd >= 0 && stops[lineEnd].element === current.element ? lineEnd + 1 : index + step;
 }
 
 /**
@@ -141,8 +162,8 @@ export function leaveNestedCard(root: HTMLElement, target: Element, step: 1 | -1
 
 /**
  * Move the focus to the other cell of the row it is in, by Ctrl+← and Ctrl+→: from the predicate to
- * the first stop among the values of the row, which may lie in a nested card the values start
- * with, or from a value to the predicate of its row; from the chevron of a collapsed nested card, to
+ * the caret before the first value of the row, or to the first stop among its values, which may lie
+ * in a nested card the values start with, or from a value to the predicate of its row; from the chevron of a collapsed nested card, to
  * the predicate of the row the card stands in. The column moved to is the one a move by
  * Ctrl+↑ and Ctrl+↓ goes on in.
  * @param root The list of the card.
@@ -162,9 +183,7 @@ export function moveFocusAcrossRow(root: HTMLElement, target: Element, step: 1 |
 		return false;
 	}
 
-	const next = step > 0
-		? stops.slice(position.index + 1).find(stop => stop.isStop && stop.column === 'value' && row.contains(stop.element))
-		: _predicateStopOf(stops, row);
+	const next = step > 0 ? _firstValueStopOf(stops, position.index, row) : _predicateStopOf(stops, row);
 
 	if (!next) {
 		return false;
@@ -174,6 +193,30 @@ export function moveFocusAcrossRow(root: HTMLElement, target: Element, step: 1 |
 	root.setAttribute(COLUMN_ATTRIBUTE, column);
 
 	return true;
+}
+
+/**
+ * The stop the focus goes to from the predicate of a row into its values, as reading goes on from
+ * the predicate: the gap before the first value of a box, where no nested card starts the box, else
+ * the first stop among the values.
+ * @param stops The stops.
+ * @param start The place of the predicate among the stops.
+ * @param row The row.
+ * @returns The stop, or `undefined` where the values of the row hold none.
+ */
+function _firstValueStopOf(stops: readonly FocusStop[], start: number, row: Element): FocusStop | undefined {
+	const isEntry = (stop: FocusStop): boolean => stop.isStop || (stop.gap === 0 && !_startsWithBlock(stop.element));
+
+	return stops.slice(start + 1).find(stop => stop.column === 'value' && row.contains(stop.element) && isEntry(stop));
+}
+
+/**
+ * Indicate whether a nested card starts a box of values, which leaves no gap before it to stop at.
+ * @param box The box.
+ * @returns `true` where the first value of the box is a nested card.
+ */
+function _startsWithBlock(box: HTMLElement): boolean {
+	return box.querySelector(':scope > .resource-values-block[data-position="0"]') !== null;
 }
 
 /**

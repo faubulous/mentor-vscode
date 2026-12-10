@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { handleArrowKey } from './arrow-key-navigation';
+import { handleArrowKey, handleMoveKey } from './arrow-key-navigation';
 
 /**
  * The commands that reached the page, by the event of the form editor that runs them.
@@ -135,5 +135,49 @@ describe('handleArrowKey', () => {
 		expect(listener).toHaveBeenCalledOnce();
 		expect(moved).toBe(false);
 		expect(event.defaultPrevented).toBe(false);
+	});
+});
+
+describe('handleMoveKey', () => {
+	afterEach(() => {
+		document.body.innerHTML = '';
+	});
+
+	/**
+	 * Press a key on an element, as the form editor hands it the key.
+	 * @param target The element.
+	 * @param init The key and its modifiers.
+	 * @returns The event, and whether the key was kept from the text.
+	 */
+	const pressOn = (target: HTMLElement, init: KeyboardEventInit): { event: KeyboardEvent; kept: boolean } => {
+		const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
+
+		target.dispatchEvent(event);
+
+		return { event, kept: handleMoveKey(event) };
+	};
+
+	it('keeps Shift+↑ and Shift+↓ from selecting text in a row, where they move the row', () => {
+		document.body.innerHTML = '<div class="statement-list"><div class="statement-line"><textarea data-target></textarea></div></div>';
+
+		const field = document.querySelector<HTMLElement>('[data-target]')!;
+
+		for (const key of ['ArrowUp', 'ArrowDown']) {
+			const { event, kept } = pressOn(field, { key, shiftKey: true });
+
+			expect(kept).toBe(true);
+			expect(event.defaultPrevented).toBe(true);
+		}
+
+		expect(pressOn(field, { key: 'ArrowUp' }).kept).toBe(false);
+		expect(pressOn(field, { key: 'ArrowUp', shiftKey: true, ctrlKey: true }).kept).toBe(false);
+		expect(pressOn(field, { key: 'ArrowLeft', shiftKey: true }).kept).toBe(false);
+	});
+
+	it('leaves Shift+↑ and Shift+↓ to the menus and to what moves nothing, as the find of the form', () => {
+		document.body.innerHTML = '<div class="statement-list"><div role="menu"><button data-target>Item</button></div></div><div class="search-toolbar"><input id="find"></div>';
+
+		expect(pressOn(document.querySelector<HTMLElement>('[data-target]')!, { key: 'ArrowDown', shiftKey: true }).kept).toBe(false);
+		expect(pressOn(document.getElementById('find')!, { key: 'ArrowDown', shiftKey: true }).event.defaultPrevented).toBe(false);
 	});
 });

@@ -1,4 +1,5 @@
 import { FormEditorCommand } from '../form-editor-command';
+import { FormEditorCommandShortcuts } from '../form-editor-shortcuts';
 import { runFormEditorCommand } from '../hooks/use-form-editor-command';
 
 /**
@@ -18,6 +19,12 @@ const ARROW_COMMANDS: Readonly<Record<string, FormEditorCommand>> = {
  * picker, the link field of the toolbar of a Markdown text, and the find of the form.
  */
 const OWN_ARROWS_SELECTOR = '[role="menu"], .literal-annotation-picker, .markdown-toolbar-link, .search-toolbar';
+
+/**
+ * What Shift+↑ and Shift+↓ move: the cards and comments of the list, and the rows of a card, the
+ * header of the form included.
+ */
+const MOVABLE_SELECTOR = '.form-block, .statement-list';
 
 /**
  * The hidden copy of the text of a text area that grows with its text, which wraps as the text area
@@ -52,6 +59,26 @@ export function handleArrowKey(event: KeyboardEvent): boolean {
 	}
 
 	if (!runFormEditorCommand(command, target)) {
+		return false;
+	}
+
+	event.preventDefault();
+
+	return true;
+}
+
+/**
+ * Keep Shift+↑ and Shift+↓ from selecting text where they move the row or the card that holds the
+ * focus: VS Code runs the move by its keybinding, and the text of the field keeps its caret. The
+ * menus, the pickers and the find of the form keep the keys.
+ * @param event The key event.
+ * @returns Whether the key is a move kept from the text.
+ */
+export function handleMoveKey(event: KeyboardEvent): boolean {
+	const target = event.target;
+	const move = FormEditorCommandShortcuts.moveUp.matches(event) || FormEditorCommandShortcuts.moveDown.matches(event);
+
+	if (!move || event.defaultPrevented || !(target instanceof Element) || !target.closest(MOVABLE_SELECTOR) || target.closest(OWN_ARROWS_SELECTOR)) {
 		return false;
 	}
 

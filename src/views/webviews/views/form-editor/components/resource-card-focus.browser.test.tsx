@@ -1,16 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
-import { render, within } from '@testing-library/react';
+import { act, render, within } from '@testing-library/react';
 import { useState } from 'react';
 import { createEditingHostStub } from '@src/utilities/mocks/editing-host-fixtures';
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
 import { createResourceListItem } from '@src/utilities/mocks/resource-list-item-fixtures';
 import { createLiteralView, createProperty, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
+import { runFormEditorCommand } from '../hooks/use-form-editor-command';
 import { EditingController } from '../state/editing-controller';
 import { FormEditorContext } from '../state/form-editor-context';
 import { ResourceCard } from './resource-card';
 
 const CARD_BODY = withAnchors(createTestCardBody([createProperty('rdfs:label', [createLiteralView('Tree')])]));
+
+/**
+ * The colours of a theme of VS Code the bar of a row and the fill of a row are mixed from.
+ */
+const THEME = { '--vscode-foreground': 'rgb(204, 204, 204)', '--vscode-editor-background': 'rgb(31, 31, 31)', '--vscode-list-hoverBackground': 'rgb(42, 45, 46)' } as React.CSSProperties;
 
 /**
  * A card that can be written, collapsed at first, expanding and collapsing by its chevron.
@@ -31,7 +37,7 @@ function Card(): React.JSX.Element {
 }
 
 describe('ResourceCard, its focus in a browser', () => {
-	it('gives the chevron the focus by a click on the title bar, which marks the chevron and draws no bar beside the card', async () => {
+	it('toggles the card by a click on its title bar, which gives the chevron the focus and outlines the whole card', async () => {
 		render(<div className="form-editor"><Card /></div>);
 
 		const card = document.querySelector<HTMLElement>('.resource-card')!;
@@ -42,15 +48,49 @@ describe('ResourceCard, its focus in a browser', () => {
 
 		expect(card.classList.contains('is-expanded')).toBe(true);
 		expect(document.activeElement).toBe(chevron);
-		expect(getComputedStyle(card, '::before').content).toBe('none');
+		expect(getComputedStyle(card, '::after').borderTopStyle).toBe('solid');
+		expect(getComputedStyle(chevron).outlineStyle).toBe('solid');
 
 		await expect.poll(() => within(card).queryByLabelText('Value 1')).not.toBeNull();
 		await userEvent.click(within(card).getByLabelText('Value 1'));
 
-		// A click on the title bar of the expanded card gives the chevron the focus again.
+		// The outline goes with the focus.
+		expect(getComputedStyle(card, '::after').content).toBe('none');
+
+		// A click on the title bar of the expanded card collapses it, and gives the chevron the focus again.
 		await userEvent.click(card.querySelector<HTMLElement>('.resource-card-title-bar')!, { position: { x: 200, y: 10 } });
 
 		expect(document.activeElement).toBe(chevron);
-		expect(card.classList.contains('is-expanded')).toBe(true);
+		expect(card.classList.contains('is-expanded')).toBe(false);
+	});
+
+	it('marks the row that holds the focus by a bar on its left, and keeps the bar with a fill on a row whose menu is open', async () => {
+		render(<div className="form-editor" style={THEME}><Card /></div>);
+
+		const card = document.querySelector<HTMLElement>('.resource-card')!;
+
+		await userEvent.click(card.querySelector<HTMLElement>('.resource-card-title-bar .type-tile')!);
+		await expect.poll(() => within(card).queryByLabelText('Value 1')).not.toBeNull();
+
+		const field = within(card).getByLabelText('Value 1');
+		const row = field.closest<HTMLElement>('.statement-line')!;
+		const typesRow = card.querySelector<HTMLElement>('.statement-line.is-types-row')!;
+
+		expect(getComputedStyle(row).boxShadow).toBe('none');
+
+		await userEvent.click(field);
+
+		expect(getComputedStyle(row).boxShadow).toContain('inset');
+		expect(getComputedStyle(typesRow).boxShadow).toBe('none');
+		expect(getComputedStyle(row).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+
+		act(() => {
+			runFormEditorCommand('openMenu', field);
+		});
+
+		await expect.poll(() => row.querySelector('.form-menu')).not.toBeNull();
+
+		expect(getComputedStyle(row).boxShadow).toContain('inset');
+		expect(getComputedStyle(row).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
 	});
 });

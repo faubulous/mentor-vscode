@@ -93,7 +93,7 @@ export interface ValueReordering {
  * Move the values of a row that stand whole, as the nested cards of blank nodes do, among each
  * other: a grip before each drags it into the gap between the values nearest to the pointer
  * anywhere over the row, above the first, between two or below the last, and a line marks the
- * place; ↑ and ↓ on the grip, or Alt+↑ and Alt+↓ in the header of a nested card, move it one place.
+ * place; ↑ and ↓ on the grip, or Shift+↑ and Shift+↓ in the header of a nested card, move it one place.
  * A move writes the new order at once, a value written in a statement of its own moving with that
  * statement and the comments above it, and the element that had the focus keeps it.
  * @param indices The indices among the values of the row of the values that stand whole, in the

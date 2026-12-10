@@ -290,6 +290,26 @@ describe('BlockList', () => {
 			expect(card.className).toBe('resource-card is-expanded');
 		});
 
+		it('opens the insert menu of an insertion point by Shift+F10 while it has the focus, and by a right-click on it', async () => {
+			await renderEditable();
+
+			const gap = screen.getByRole('button', { name: 'Insert between Thing0 and Thing1. Enter for the menu' });
+
+			act(() => gap.focus());
+
+			expect(await runCommand('openMenu', gap)).toBe(true);
+			expect(gap.getAttribute('aria-expanded')).toBe('true');
+			expect(within(gap).getByRole('menu', { hidden: true })).toBeTruthy();
+
+			await act(async () => fireEvent.keyDown(within(gap).getByRole('menu', { hidden: true }), { key: 'Escape' }));
+
+			expect(gap.getAttribute('aria-expanded')).toBe('false');
+
+			await act(async () => fireEvent.contextMenu(gap, { clientX: 40 }));
+
+			expect(gap.getAttribute('aria-expanded')).toBe('true');
+		});
+
 		it('adds a resource of a kind from an insertion point, with its type in the type field, below the comments over the resource after it', async () => {
 			const { host } = await renderEditable();
 

@@ -174,7 +174,7 @@ describe('ResourceCardTitleBar', () => {
 
 		const container = document.body;
 
-		expect((await itemsOf(container))[1]).toEqual(['Collapse Ctrl+Shift+[', 'Expand All', 'Collapse All', 'Move up Alt+↑ (disabled)', 'Move down Alt+↓ (disabled)']);
+		expect((await itemsOf(container))[1]).toEqual(['Collapse Ctrl+Shift+[', 'Expand All', 'Collapse All', 'Move up Shift+↑ (disabled)', 'Move down Shift+↓ (disabled)']);
 
 		await pick(container, 'Expand All');
 		await pick(container, 'Collapse All');
@@ -199,7 +199,7 @@ describe('ResourceCardTitleBar', () => {
 
 		expect(await itemsOf(container)).toEqual([
 			['Add property Ctrl+Enter (disabled)', 'Insert resource above (disabled)', 'Insert resource below (disabled)', 'Add comment above Ctrl+/ (disabled)'],
-			['Collapse Ctrl+Shift+[', 'Move up Alt+↑ (disabled)', 'Move down Alt+↓ (disabled)'],
+			['Collapse Ctrl+Shift+[', 'Move up Shift+↑ (disabled)', 'Move down Shift+↓ (disabled)'],
 			['Reveal in Editor', 'Copy IRI ex:Tree'],
 			['Remove resource Ctrl+Shift+K']
 		]);

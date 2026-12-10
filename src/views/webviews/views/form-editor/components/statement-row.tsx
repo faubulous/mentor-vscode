@@ -537,13 +537,6 @@ function _runRowCommand(command: FormEditorCommand, target: Element, context: Ro
 			}
 
 			return header === undefined;
-		case 'collapseCard':
-		case 'expandCard':
-			if (header?.kind === 'type' && header.collapsed !== (command === 'collapseCard')) {
-				header.onToggle();
-			}
-
-			return header?.kind === 'type';
 		default:
 			return false;
 	}
