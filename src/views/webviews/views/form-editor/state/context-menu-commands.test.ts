@@ -45,8 +45,8 @@ describe('getContextMenuGroups', () => {
 		const keysOf = (target: ContextMenuTarget): (string | undefined)[] => getContextMenuGroups(target, KeyLabels.DEFAULT).flat().map(item => item.shortcut);
 		const shortcuts = FormEditorCommandShortcuts;
 
-		expect(keysOf(targetOf('row', ['revealInEditor', 'insertAbove', 'moveUp', 'copy', 'remove']))).toEqual([undefined, shortcuts.insertPropertyAbove.label, shortcuts.moveUp.label, undefined, shortcuts.remove.label]);
-		expect(keysOf(targetOf('card', ['toggle', 'insertAbove'], { expanded: false }))).toEqual([shortcuts.expandCard.label, undefined]);
+		expect(keysOf(targetOf('row', ['revealInEditor', 'insertAbove', 'moveUp', 'copy', 'remove']))).toEqual([undefined, shortcuts.insertAbove.label, shortcuts.moveUp.label, undefined, shortcuts.remove.label]);
+		expect(keysOf(targetOf('card', ['toggle', 'insertAbove', 'revealInEditor'], { expanded: false }))).toEqual([undefined, shortcuts.expandCard.label, shortcuts.insertAbove.label]);
 		expect(keysOf(targetOf('value', ['cut', 'remove'], { side: 'after' }))).toEqual([ValueBoxShortcuts.cut.label, ValueBoxShortcuts.removeAfter.label]);
 		expect(keysOf(targetOf('value', ['remove'], { side: 'before' }))).toEqual([ValueBoxShortcuts.removeBefore.label]);
 		expect(keysOf(targetOf('literal', ['remove']))).toEqual([undefined]);

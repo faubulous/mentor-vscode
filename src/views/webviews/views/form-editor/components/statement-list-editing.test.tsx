@@ -98,7 +98,7 @@ function withValues(index: number, values: PredicateData['values']): ResourceCar
  * an insert.
  */
 async function addProperty(): Promise<void> {
-	await runCommand('insertPropertyBelow', screen.getByLabelText('Add property'));
+	await runCommand('insertBelow', screen.getByLabelText('Add property'));
 }
 
 /**
@@ -245,7 +245,7 @@ describe('StatementList, edited', () => {
 		expect(field.closest('.literal-field')?.classList.contains('is-problem')).toBe(true);
 		expect(field.getAttribute('aria-invalid')).toBe('true');
 
-		await runCommand('insertPropertyBelow', field);
+		await runCommand('insertBelow', field);
 		await leave(rows()[0]);
 
 		expect(host.submitted).toEqual([]);
@@ -356,7 +356,7 @@ describe('StatementList, edited', () => {
 	it('opens a row for a new statement above a row, and writes it before that predicate', async () => {
 		const { host } = renderList();
 
-		await runCommand('insertPropertyAbove', within(rows()[0]).getByLabelText('Value 1'));
+		await runCommand('insertAbove', within(rows()[0]).getByLabelText('Value 1'));
 
 		expect(rowLabels()).toEqual(['New statement', 'rdfs:label', 'rdfs:subClassOf']);
 
@@ -373,7 +373,7 @@ describe('StatementList, edited', () => {
 	it('turns a row for a new statement into the comment of the row under it when # is typed first into its predicate', async () => {
 		renderList();
 
-		await runCommand('insertPropertyAbove', within(rows()[0]).getByLabelText('Value 1'));
+		await runCommand('insertAbove', within(rows()[0]).getByLabelText('Value 1'));
 		await act(async () => {
 			fireEvent.keyDown(within(rows()[0]).getByLabelText('Predicate'), { key: '#' });
 		});
@@ -725,7 +725,7 @@ describe('StatementList, by its commands', () => {
 	it('inserts a row below and above a row, written next to it, with the focus in its predicate', async () => {
 		const { host } = renderList();
 
-		await runCommand('insertPropertyBelow', rows()[0]);
+		await runCommand('insertBelow', rows()[0]);
 
 		expect(rowLabels()).toEqual(['rdfs:label', 'New statement', 'rdfs:subClassOf']);
 		expect(document.activeElement?.closest('.statement-line')).toBe(rows()[1]);
@@ -744,7 +744,7 @@ describe('StatementList, by its commands', () => {
 	it('keeps the key that inserts a row below from the rows in the text of a literal, where it adds a value', async () => {
 		renderList();
 
-		expect(await runCommand('insertPropertyBelow', await focusLiteral(rows()[0]))).toBe(true);
+		expect(await runCommand('insertBelow', await focusLiteral(rows()[0]))).toBe(true);
 		expect(rowLabels()).toEqual(['rdfs:label', 'rdfs:subClassOf']);
 	});
 
@@ -776,7 +776,7 @@ describe('StatementList, by its commands', () => {
 		const { host } = renderList();
 		const field = await focusLiteral(rows()[0]);
 
-		await runCommand('insertPropertyAbove', field);
+		await runCommand('insertAbove', field);
 
 		expect(rowLabels()).toEqual(['New statement', 'rdfs:label', 'rdfs:subClassOf']);
 
@@ -815,7 +815,7 @@ describe('StatementList, by its commands', () => {
 	it('appends a row from the Add property row by the key of an insert', async () => {
 		renderList();
 
-		await runCommand('insertPropertyBelow', screen.getByLabelText('Add property'));
+		await runCommand('insertBelow', screen.getByLabelText('Add property'));
 
 		expect(rowLabels()).toEqual(['rdfs:label', 'rdfs:subClassOf', 'New statement']);
 	});

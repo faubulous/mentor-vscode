@@ -92,12 +92,12 @@ export const ContextMenuCommands: Readonly<Record<ContextMenuCommand, ContextMen
 	insertAbove: {
 		group: 'insert',
 		label: target => target.kind === 'card' ? 'Insert Above…' : 'Insert Above',
-		shortcut: _commandKeyOn(['row'], 'insertPropertyAbove')
+		shortcut: _commandKeyOn(['row', 'card'], 'insertAbove')
 	},
 	insertBelow: {
 		group: 'insert',
 		label: target => target.kind === 'card' ? 'Insert Below…' : 'Insert Below',
-		shortcut: _commandKeyOn(['row'], 'insertPropertyBelow')
+		shortcut: _commandKeyOn(['row', 'card'], 'insertBelow')
 	},
 	insertResource: { group: 'insert', label: _named('Insert Resource') },
 	insertBlankNode: { group: 'insert', label: _named('Insert Blank Node') },

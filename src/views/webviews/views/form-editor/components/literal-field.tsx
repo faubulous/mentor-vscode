@@ -183,7 +183,7 @@ export function LiteralField(props: LiteralFieldProps): React.JSX.Element {
 			return true;
 		}
 
-		if (command !== 'insertPropertyBelow' || !(target === inputRef.current || markdownRef.current?.contains(target))) {
+		if (command !== 'insertBelow' || !(target === inputRef.current || markdownRef.current?.contains(target))) {
 			return false;
 		}
 

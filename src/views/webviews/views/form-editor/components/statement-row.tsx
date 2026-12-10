@@ -515,10 +515,10 @@ function _runRowCommand(command: FormEditorCommand, target: Element, context: Ro
 	const { header, actions, editor, setDraftComment } = context;
 
 	switch (command) {
-		case 'insertPropertyAbove':
-		case 'insertPropertyBelow':
+		case 'insertAbove':
+		case 'insertBelow':
 		case 'insertPropertyAfterField':
-			actions.onInsert?.(command === 'insertPropertyAbove' && header === undefined ? 'above' : 'below');
+			actions.onInsert?.(command === 'insertAbove' && header === undefined ? 'above' : 'below');
 			return actions.onInsert !== undefined;
 		case 'insertCommentAbove': {
 			const draft = !header && editor && !editor.isNew ? _commentDraftAt(target) : undefined;

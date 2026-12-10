@@ -768,10 +768,10 @@ body {
 
 /*
  * The blocks stand apart by the insertion points between them, which belong to the block after them
- * and take no height: a point is a strip on the line between two cards, invisible until the pointer
- * or the focus is on it or its menu is open, which shows a blue line with a plus in the chevron
- * gutter. A point that shows stands over the title bar of the card after it, which would cover the
- * lower half of its plus.
+ * and take no height: a point is a strip on the line between two cards, invisible until the focus
+ * is on it or its menu is open, which shows a blue line with a plus in the chevron gutter. The
+ * pointer does not show it: a right-click on the strip opens its menu. A point that shows stands
+ * over the title bar of the card after it, which would cover the lower half of its plus.
  */
 .insertion-point {
 	position: relative;
@@ -807,11 +807,6 @@ body {
 	pointer-events: none;
 }
 
-.insertion-point:not(.is-inert) {
-	cursor: pointer;
-}
-
-.insertion-point:not(.is-inert):hover,
 .insertion-point:focus,
 .insertion-point.is-open {
 	z-index: 7;
@@ -819,7 +814,6 @@ body {
 	outline: none;
 }
 
-.insertion-point:not(.is-inert):hover::before,
 .insertion-point:focus::before,
 .insertion-point.is-open::before {
 	display: flex;

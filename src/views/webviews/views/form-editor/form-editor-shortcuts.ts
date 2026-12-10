@@ -17,8 +17,8 @@ export const FormEditorShortcuts = {
  * Code. The package manifest binds the same keys.
  */
 export const FormEditorCommandShortcuts: Readonly<Record<FormEditorCommand, KeyboardShortcut>> = {
-	insertPropertyBelow: new KeyboardShortcut('enter'),
-	insertPropertyAbove: new KeyboardShortcut('enter', { shift: true }),
+	insertBelow: new KeyboardShortcut('enter'),
+	insertAbove: new KeyboardShortcut('enter', { shift: true }),
 	insertPropertyAfterField: new KeyboardShortcut('enter', { primary: false, alt: true }),
 	insertCommentAbove: new KeyboardShortcut('/'),
 	moveUp: new KeyboardShortcut('arrowup', { primary: false, shift: true }),

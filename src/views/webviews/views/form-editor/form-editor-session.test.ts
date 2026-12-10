@@ -261,7 +261,7 @@ describe('FormEditorSession', () => {
 
 		await receive({ id: 'Ready' });
 
-		expect(postedOf(posted, 'Keybindings')[0].keybindings).toEqual({ insertPropertyBelow: 'alt+n', remove: 'ctrl+shift+k' });
+		expect(postedOf(posted, 'Keybindings')[0].keybindings).toEqual({ insertBelow: 'alt+n', remove: 'ctrl+shift+k' });
 
 		removeKey = 'alt+delete';
 		changes.fire();

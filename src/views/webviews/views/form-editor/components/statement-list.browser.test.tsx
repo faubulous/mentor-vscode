@@ -779,7 +779,7 @@ describe('StatementList, edited in a browser', () => {
 
 		await userEvent.click(field);
 		await userEvent.keyboard('{End}.5');
-		await runCommand('insertPropertyBelow');
+		await runCommand('insertBelow');
 
 		const problem = within(rows()[0]).getByText('Not a valid integer — expected 42');
 		const annotation = within(rows()[0]).getByRole('button', { name: 'Datatype integer, change' });
@@ -934,7 +934,7 @@ describe('StatementList, edited in a browser', () => {
 
 		expect(field.value).toBe('Tree\ntop\nend');
 
-		await runCommand('insertPropertyBelow');
+		await runCommand('insertBelow');
 
 		expect(document.activeElement).toBe(within(rows()[0]).getByLabelText('New value'));
 		expect(host.submitted[0].operations[0]).toEqual({ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.label, values: [{ kind: 'term', term: RdfDataFactory.literal('Tree\ntop\nend', 'en') }] });
@@ -1071,7 +1071,7 @@ describe('StatementList, edited in a browser', () => {
 
 		// The key of an insert opens an empty row from the Add property row.
 		await userEvent.click(lastAddProperty());
-		await runCommand('insertPropertyBelow');
+		await runCommand('insertBelow');
 
 		const row = rows()[2];
 		const value = within(row).getByLabelText('New value') as unknown as HTMLElement & { placeholder: string };
@@ -1961,7 +1961,7 @@ describe('StatementList, edited in a browser', () => {
 
 		// A row of literals shows the input of a new value once Ctrl+Enter in a literal gives it the focus.
 		await userEvent.click(within(rows()[1]).getByLabelText('Value 1'));
-		await runCommand('insertPropertyBelow');
+		await runCommand('insertBelow');
 		await expect.poll(() => document.activeElement).toBe(within(rows()[1]).getByLabelText('New value'));
 		await userEvent.keyboard('42');
 

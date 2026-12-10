@@ -38,6 +38,7 @@ const HINTS: Readonly<Record<StatusLineFocus, readonly HintSource[]>> = {
 		{ keys: 'Enter', text: 'Expand or Collapse' },
 		{ commands: ['openMenu'], text: 'Menu' },
 		{ commands: ['focusPreviousCard', 'focusNextCard'], text: 'Jump to card' },
+		{ commands: ['insertBelow'], text: 'Insert below' },
 		{ commands: ['moveUp', 'moveDown'], text: 'Move card' }
 	],
 	nestedCardChevron: [
@@ -52,7 +53,7 @@ const HINTS: Readonly<Record<StatusLineFocus, readonly HintSource[]>> = {
 	predicate: [
 		{ commands: ['focusNextCell'], text: 'Value' },
 		{ commands: ['openMenu'], text: 'Menu' },
-		{ commands: ['insertPropertyBelow'], text: 'Row below' },
+		{ commands: ['insertBelow'], text: 'Row below' },
 		{ commands: ['moveUp', 'moveDown'], text: 'Move row' }
 	],
 	inferredPredicate: [

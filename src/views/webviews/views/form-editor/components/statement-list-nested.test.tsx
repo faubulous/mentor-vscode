@@ -105,7 +105,7 @@ async function pickRowItem(row: HTMLElement, item: string): Promise<void> {
  * the key of an insert.
  */
 async function addNestedProperty(): Promise<void> {
-	await runCommand('insertPropertyBelow', within(nestedCard()).getByLabelText('Add property'));
+	await runCommand('insertBelow', within(nestedCard()).getByLabelText('Add property'));
 }
 
 /**

@@ -128,7 +128,7 @@ describe('The status line, in a browser', () => {
 		await expect.poll(shownHints).toEqual(['Property', 'Menu', 'Rename property', 'Next field']);
 
 		await act(async () => document.querySelector<HTMLElement>('.resource-card-chevron')!.focus());
-		await expect.poll(shownHints).toEqual(['Expand or Collapse', 'Menu', 'Jump to card', 'Move card']);
+		await expect.poll(shownHints).toEqual(['Expand or Collapse', 'Menu', 'Jump to card', 'Insert below', 'Move card']);
 
 		await userEvent.click(rowOf('rdfs:seeAlso').querySelector<HTMLElement>('.row-gutter')!, { button: 'right' });
 		await expect.poll(shownHints).toEqual(['Select', 'Run', 'Close']);

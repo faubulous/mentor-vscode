@@ -8,13 +8,13 @@ describe('getStatusLineHints', () => {
 		expect(getStatusLineHints('predicate', KeyLabels.DEFAULT)).toEqual([
 			{ keys: FormEditorCommandShortcuts.focusNextCell.label, text: 'Value' },
 			{ keys: FormEditorCommandShortcuts.openMenu.label, text: 'Menu' },
-			{ keys: FormEditorCommandShortcuts.insertPropertyBelow.label, text: 'Row below' },
+			{ keys: FormEditorCommandShortcuts.insertBelow.label, text: 'Row below' },
 			{ keys: 'Shift+↑↓', text: 'Move row' }
 		]);
 	});
 
 	it('writes the keys of two commands that differ only in their last key once, with both keys', () => {
-		expect(getStatusLineHints('cardChevron', KeyLabels.DEFAULT).map(hint => hint.keys)).toEqual(['Enter', 'Shift+F10', 'Ctrl+Alt+↑↓', 'Shift+↑↓']);
+		expect(getStatusLineHints('cardChevron', KeyLabels.DEFAULT).map(hint => hint.keys)).toEqual(['Enter', 'Shift+F10', 'Ctrl+Alt+↑↓', 'Ctrl+Enter', 'Shift+↑↓']);
 		expect(getStatusLineHints('nestedCardChevron', KeyLabels.DEFAULT).map(hint => hint.keys)).toContain('Ctrl+Shift+↑↓');
 	});
 
@@ -29,7 +29,7 @@ describe('getStatusLineHints', () => {
 
 		expect(getStatusLineHints('predicate', keys)).toEqual([
 			{ keys: 'Ctrl+M', text: 'Menu' },
-			{ keys: FormEditorCommandShortcuts.insertPropertyBelow.label, text: 'Row below' },
+			{ keys: FormEditorCommandShortcuts.insertBelow.label, text: 'Row below' },
 			{ keys: 'Alt+K / Alt+J', text: 'Move row' }
 		]);
 	});

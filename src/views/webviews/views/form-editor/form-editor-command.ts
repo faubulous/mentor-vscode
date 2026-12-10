@@ -5,8 +5,8 @@
  * the form that has the focus. Free of imports from 'vscode'.
  */
 export const FORM_EDITOR_COMMANDS = [
-	'insertPropertyBelow',
-	'insertPropertyAbove',
+	'insertBelow',
+	'insertAbove',
 	'insertPropertyAfterField',
 	'insertCommentAbove',
 	'moveUp',
@@ -47,7 +47,7 @@ export const FORM_EDITOR_FOCUSED_CONTEXT = 'mentor.formEditor.focused';
 /**
  * The identifier VS Code knows a command of the form editor by.
  * @param command The command.
- * @returns The identifier, such as `mentor.command.formEditor.insertPropertyBelow`.
+ * @returns The identifier, such as `mentor.command.formEditor.insertBelow`.
  */
 export function getFormEditorCommandId(command: FormEditorCommand): string {
 	return `mentor.command.formEditor.${command}`;

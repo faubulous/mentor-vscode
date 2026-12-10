@@ -257,7 +257,7 @@ export function StatementList({ cardBody, stale = false, dataService, depth, vis
  */
 function _runListCommand(command: FormEditorCommand, target: Element, list: HTMLElement, append: (() => void) | undefined): boolean {
 	const fromEndComment = command === 'insertPropertyAfterField' && target.closest('.statement-end-comment')?.parentElement === list;
-	const fromAddRow = target === getAddPropertyFieldOf(list) && (command === 'insertPropertyBelow' || command === 'insertPropertyAbove' || command === 'insertPropertyAfterField');
+	const fromAddRow = target === getAddPropertyFieldOf(list) && (command === 'insertBelow' || command === 'insertAbove' || command === 'insertPropertyAfterField');
 
 	if (!fromEndComment && !fromAddRow) {
 		return false;
