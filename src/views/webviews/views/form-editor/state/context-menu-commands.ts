@@ -12,7 +12,7 @@ interface ContextMenuCommandData {
 	/**
 	 * The group of the command, which a rule separates from the next.
 	 */
-	group: 'navigation' | 'folding' | 'insert' | 'clipboard' | 'remove';
+	group: 'navigation' | 'folding' | 'insert' | 'clipboard' | 'reveal' | 'remove';
 
 	/**
 	 * The name of the command on a target.
@@ -80,7 +80,7 @@ function _named(label: string): (target: ContextMenuTarget) => string {
  * once. A value removes by the key of the side of the caret it stands on.
  */
 export const ContextMenuCommands: Readonly<Record<ContextMenuCommand, ContextMenuCommandData>> = {
-	revealInEditor: { group: 'navigation', label: _named('Reveal in Editor') },
+	revealInEditor: { group: 'reveal', label: _named('Reveal in Editor') },
 	goToDefinition: { group: 'navigation', label: _named('Go to Definition') },
 	toggle: {
 		group: 'folding',
@@ -122,9 +122,10 @@ export const ContextMenuCommands: Readonly<Record<ContextMenuCommand, ContextMen
 };
 
 /**
- * The groups of commands, in the order every menu shows them.
+ * The groups of commands, in the order every menu shows them: Reveal in Editor, which leaves the
+ * form, comes last but for Remove.
  */
-const GROUPS: readonly ContextMenuCommandData['group'][] = ['navigation', 'folding', 'insert', 'clipboard', 'remove'];
+const GROUPS: readonly ContextMenuCommandData['group'][] = ['navigation', 'folding', 'insert', 'clipboard', 'reveal', 'remove'];
 
 /**
  * The items of the context menu of a target, in groups in the order every menu shows them. A

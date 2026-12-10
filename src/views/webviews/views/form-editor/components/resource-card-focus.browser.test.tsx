@@ -37,6 +37,19 @@ function Card(): React.JSX.Element {
 }
 
 describe('ResourceCard, its focus in a browser', () => {
+	it('shows the IRI of an expanded card in the blue of the resources, and draws its guide line as a border, which stays one screen pixel wide at any zoom', async () => {
+		render(<div className="form-editor" style={{ ...THEME, '--vscode-textLink-foreground': 'rgb(55, 148, 255)' } as React.CSSProperties}><Card /></div>);
+
+		const card = document.querySelector<HTMLElement>('.resource-card')!;
+
+		await userEvent.click(card.querySelector<HTMLElement>('.resource-card-title-bar .type-tile')!);
+
+		const guide = getComputedStyle(card.querySelector('.resource-card-body > .statement-list')!, '::before');
+
+		expect(getComputedStyle(card.querySelector('.resource-card-iri')!).color).toBe('rgb(55, 148, 255)');
+		expect([guide.borderLeftStyle, guide.borderLeftWidth, guide.width]).toEqual(['solid', '1px', '0px']);
+	});
+
 	it('toggles the card by a click on its title bar, which gives the chevron the focus and outlines the whole card', async () => {
 		render(<div className="form-editor"><Card /></div>);
 

@@ -1,9 +1,11 @@
+import { FormEditorView } from '../state/form-editor-view';
 import { useState } from 'react';
 import { NamedNode } from '@rdfjs/types';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { createEditingHostStub, EditingHostStub } from '@src/utilities/mocks/editing-host-fixtures';
+import { runCommand } from '@src/utilities/mocks/webview-test-utils';
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
 import { createResourceListItem, createTypePills } from '@src/utilities/mocks/resource-list-item-fixtures';
 import { createIriView, createLiteralView, createProperty, TEST_SUBJECT, withAnchors } from '@src/utilities/mocks/statement-fixtures';
@@ -99,6 +101,7 @@ function renderHeader(options: HeaderOptions = {}) {
 	function Harness(): React.JSX.Element {
 		const [expanded, setExpanded] = useState(false);
 		const [oneLine, setOneLine] = useState(false);
+		const [view, setView] = useState<FormEditorView>('content');
 		const [described, setDescribed] = useState(documentResource);
 		const resources = described ? [{ ...described, propertyCount: 1 }, ACCOUNT] : [ACCOUNT];
 		const draft = useDocumentHeaderDraft({ documentResource: described?.subject as NamedNode | undefined, resources, namespaces, editing, onOpen: () => setExpanded(true) });
@@ -117,8 +120,10 @@ function renderHeader(options: HeaderOptions = {}) {
 								expanded={draft.opening || expanded}
 								onToggle={() => setExpanded(!expanded)}
 								draft={draft}
-								tools={{ languages, oneLine, onOneLineChange: setOneLine }}
+								tools={{ languages }}
 								formMenuItems={[{ label: 'Hide Inferred Statements', onSelect: onHideInferred }]}
+								tabs={{ view, onChange: setView, onEnterView: () => false, panelId: 'view' }}
+								density={{ oneLine, onChange: setOneLine }}
 							/>
 							<div className="form-block is-resource">
 								<ResourceCard cardHeader={ACCOUNT} dataService={dataService} expanded={false} onToggle={() => undefined} />
@@ -211,25 +216,58 @@ afterEach(() => {
 });
 
 describe('DocumentHeader, in a real browser', () => {
-	it('lines up its title, description and IRI on the text edge the cards share, its chevron and the tile of its type with theirs', async () => {
+	it('starts its title, description, IRI and first tab where the labels of the cards start, its tile centred over theirs and its chevron over theirs', async () => {
 		renderHeader();
 		await waitForVersion();
 
 		const card = document.querySelector<HTMLElement>('.form-block .resource-card')!;
-		const column = document.querySelector('.form-editor-content')!;
-		const edge = column.getBoundingClientRect().left + parseFloat(getComputedStyle(column).paddingLeft) + 40;
+		const edge = card.querySelector('.resource-card-label')!.getBoundingClientRect().left;
 		const iri = header().querySelector<HTMLElement>('.document-header-iri')!;
+		const tab = header().querySelector<HTMLElement>('.view-tab')!;
+		const tile = header().querySelector('.type-tile')!.getBoundingClientRect();
+		const cardTile = card.querySelector('.type-tile')!.getBoundingClientRect();
 
 		expect(header().querySelector('.resource-card-iri')).toBeNull();
 		expect(iri.textContent).toBe(HEADER.subject.value);
 		expect(Math.abs(iri.getBoundingClientRect().left + parseFloat(getComputedStyle(iri).paddingLeft) - edge)).toBeLessThanOrEqual(1);
 		expect(Math.abs(leftOf('.document-header-description-text') - edge)).toBeLessThanOrEqual(1);
 		expect(Math.abs(textLeftOf('.document-header-title-field') - edge)).toBeLessThanOrEqual(2);
-		expect(Math.abs(card.querySelector('.resource-card-label')!.getBoundingClientRect().left - card.querySelector('.type-tile')!.getBoundingClientRect().right - 6)).toBeLessThanOrEqual(1);
+		expect(Math.abs(tab.getBoundingClientRect().left - edge)).toBeLessThanOrEqual(1);
 
-		expect(leftOf('.type-tile')).toBe(card.querySelector('.type-tile')!.getBoundingClientRect().left);
-		expect(leftOf('.resource-card-chevron')).toBeLessThan(edge);
+		expect([tile.width, tile.height]).toEqual([22, 22]);
+		expect(tile.left + tile.width / 2).toBe(cardTile.left + cardTile.width / 2);
 		expect(leftOf('.resource-card-chevron')).toBe(card.querySelector('.resource-card-chevron')!.getBoundingClientRect().left);
+	});
+
+	it('ends in the tabs, which Ctrl+↓ from its chevron goes on to, the density switch at their end', async () => {
+		renderHeader();
+		await waitForVersion();
+
+		const chevron = within(header()).getByRole('button', { name: /^Expand / });
+		const tabs = header().querySelector<HTMLElement>('.view-tabs')!;
+
+		expect(header().lastElementChild).toBe(tabs);
+		expect(tabs.querySelector('.view-tabs-end .density-switch')).not.toBeNull();
+
+		await act(async () => chevron.focus());
+
+		expect(await runCommand('focusNextRow', chevron)).toBe(true);
+		expect(document.activeElement).toBe(within(header()).getByRole('tab', { name: 'Content' }));
+	});
+
+	it('shows the title in its title row, after the tile and with no label of the type, and the language and the menu at the end of the row', async () => {
+		renderHeader();
+		await waitForVersion();
+
+		const bar = header().querySelector<HTMLElement>('.resource-card-title-bar')!;
+		const title = header().querySelector<HTMLElement>('.document-header-title-field')!;
+
+		expect(bar.querySelector('.type-tile + .document-header-title')).not.toBeNull();
+		expect(bar.querySelector('.type-tile')!.textContent).toBe('');
+		expect(getComputedStyle(title).fontSize).toBe('20px');
+		expect(getComputedStyle(title).fontWeight).toBe('600');
+		expect(bar.querySelector('.density-switch')).toBeNull();
+		expect(bar.getBoundingClientRect().height).toBeGreaterThanOrEqual(30);
 	});
 
 	it('shows its IRI in the title bar after the tile of its type while expanded, and no title: its rows follow the title bar, the label titling them', async () => {
@@ -261,6 +299,21 @@ describe('DocumentHeader, in a real browser', () => {
 		expect(version.left).toBeGreaterThan(title.right);
 		expect(version.bottom).toBeGreaterThan(title.top + title.height / 2);
 		expect(version.bottom).toBeLessThanOrEqual(title.bottom);
+	});
+
+	it('stays collapsed on a click on its bar, which only its chevron expands', async () => {
+		renderHeader();
+
+		const card = header().querySelector('article')!;
+		const bar = card.querySelector<HTMLElement>('.resource-card-title-bar')!;
+
+		await userEvent.click(card.querySelector<HTMLElement>('.type-tile')!);
+		await userEvent.click(bar.querySelector<HTMLElement>('.resource-card-title-end')!);
+
+		expect(card.classList.contains('is-expanded')).toBe(false);
+		expect(getComputedStyle(bar).cursor).not.toBe('pointer');
+
+		await expandHeader();
 	});
 
 	it('expands at the row of the version when the version is clicked, the description giving way to the rows', async () => {

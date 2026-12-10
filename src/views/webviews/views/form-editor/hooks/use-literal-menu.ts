@@ -26,7 +26,7 @@ export interface LiteralMenu {
 
 /**
  * Keep the context menu of a literal field, which a right-click on the field, its text included,
- * and Shift+F10 open: Reveal in Editor, Cut, Copy and Remove of the value as its row gives them,
+ * and Shift+F10 open: Cut, Copy, Reveal in Editor and Remove of the value as its row gives them,
  * and Paste, which puts the text on the clipboard into the text of the field where its caret
  * stands, as pasting into a text field does.
  * @param fieldRef Holds the field.

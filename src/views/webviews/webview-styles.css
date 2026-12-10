@@ -106,3 +106,72 @@ vscode-badge[variant="tab-header-counter"] {
 	--vscode-activityBarBadge-background: var(--vscode-checkbox-disabled\.background);
 	--vscode-activityBarBadge-foreground: var(--vscode-badge-foreground);
 }
+
+/* ── Lists reordered by dragging (useListReorder) ───────────────── */
+
+/* The handle and the room kept for it in rows without one are equally wide, so the rows line up. */
+:root {
+	--mentor-drag-handle-width: 20px;
+}
+
+.list-reorder-item {
+	position: relative;
+}
+
+.list-reorder-item.is-dragging {
+	opacity: 0.35;
+}
+
+/* Drop indicators on items: the items move apart and a line shows where the dragged item goes. */
+.list-reorder-item.drop-before {
+	margin-top: 20px;
+}
+
+.list-reorder-item.drop-after {
+	margin-bottom: 20px;
+}
+
+.list-reorder-item.drop-before::before,
+.list-reorder-item.drop-after::after {
+	content: '';
+	position: absolute;
+	left: 10px;
+	right: 0;
+	height: 3px;
+	background: var(--vscode-focusBorder);
+	border-radius: 1.5px;
+	pointer-events: none;
+}
+
+.list-reorder-item.drop-before::before {
+	top: -12px;
+}
+
+.list-reorder-item.drop-after::after {
+	bottom: -12px;
+}
+
+.drag-handle {
+	box-sizing: border-box;
+	width: var(--mentor-drag-handle-width);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	cursor: grab;
+	opacity: 0.3;
+	flex-shrink: 0;
+	font-size: 14px;
+	padding: 2px;
+	user-select: none;
+	-webkit-user-select: none;
+}
+
+.list-reorder-item:hover .drag-handle {
+	opacity: 0.65;
+}
+
+/* Keeps the room of the handle in rows that are not dragged, such as a header or a new row. */
+.drag-handle-spacer {
+	flex-shrink: 0;
+	width: var(--mentor-drag-handle-width);
+}

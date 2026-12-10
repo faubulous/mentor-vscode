@@ -21,6 +21,13 @@ describe('PersistedViewState', () => {
 		expect(PersistedViewState.read({ openIds: ['i:http://example.org/a'], documentUri: 'u' })).toEqual(new PersistedViewState([], 'u'));
 	});
 
+	it('keeps the view the tabs show where it is not the content, and reads a view it does not know as the content', () => {
+		expect(PersistedViewState.INITIAL.with({ view: 'namespaces' }).view).toBe('namespaces');
+		expect(PersistedViewState.read({ view: 'namespaces' }).view).toBe('namespaces');
+		expect(PersistedViewState.read({ view: 'content' }).view).toBeUndefined();
+		expect(PersistedViewState.read({ view: 'diagram' }).view).toBeUndefined();
+	});
+
 	it('round trips through the stored form', () => {
 		const state = new PersistedViewState(['x'], 'u', true);
 

@@ -26,27 +26,28 @@ function labelsOf(target: ContextMenuTarget): string[][] {
 }
 
 describe('getContextMenuGroups', () => {
-	it('shows the commands of a card in the fixed order of groups, the inserts asking for a choice', () => {
+	it('shows the commands of a card in the fixed order of groups, the inserts asking for a choice and Reveal in Editor above Remove', () => {
 		expect(labelsOf(targetOf('card', [...CONTEXT_MENU_COMMANDS].reverse(), { expanded: true }))).toEqual([
-			['Reveal in Editor', 'Go to Definition'],
+			['Go to Definition'],
 			['Collapse', 'Expand All', 'Collapse All'],
 			['Insert Above…', 'Insert Below…', 'Insert Resource', 'Insert Blank Node', 'Insert Comment', 'Move Up', 'Move Down'],
 			['Cut', 'Copy', 'Paste', 'Copy IRI'],
+			['Reveal in Editor'],
 			['Remove']
 		]);
 	});
 
 	it('leaves out what a target cannot do, and keeps only what reads an inferred target', () => {
-		expect(labelsOf(targetOf('row', ['revealInEditor', 'insertBelow', 'remove']))).toEqual([['Reveal in Editor'], [], ['Insert Below'], [], ['Remove']]);
-		expect(labelsOf(targetOf('value', ['revealInEditor', 'goToDefinition', 'cut', 'copy', 'copyIri', 'remove'], { inferred: true }))).toEqual([['Reveal in Editor', 'Go to Definition'], [], [], ['Copy', 'Copy IRI'], []]);
+		expect(labelsOf(targetOf('row', ['revealInEditor', 'insertBelow', 'remove']))).toEqual([[], [], ['Insert Below'], [], ['Reveal in Editor'], ['Remove']]);
+		expect(labelsOf(targetOf('value', ['revealInEditor', 'goToDefinition', 'cut', 'copy', 'copyIri', 'remove'], { inferred: true }))).toEqual([['Go to Definition'], [], [], ['Copy', 'Copy IRI'], ['Reveal in Editor'], []]);
 	});
 
 	it('shows the keys of the keyboard of the form, and only where it defines one', () => {
 		const keysOf = (target: ContextMenuTarget): (string | undefined)[] => getContextMenuGroups(target, KeyLabels.DEFAULT).flat().map(item => item.shortcut);
 		const shortcuts = FormEditorCommandShortcuts;
 
-		expect(keysOf(targetOf('row', ['revealInEditor', 'insertAbove', 'moveUp', 'copy', 'remove']))).toEqual([undefined, shortcuts.insertAbove.label, shortcuts.moveUp.label, undefined, shortcuts.remove.label]);
-		expect(keysOf(targetOf('card', ['toggle', 'insertAbove', 'revealInEditor'], { expanded: false }))).toEqual([undefined, shortcuts.expandCard.label, shortcuts.insertAbove.label]);
+		expect(keysOf(targetOf('row', ['revealInEditor', 'insertAbove', 'moveUp', 'copy', 'remove']))).toEqual([shortcuts.insertAbove.label, shortcuts.moveUp.label, undefined, undefined, shortcuts.remove.label]);
+		expect(keysOf(targetOf('card', ['toggle', 'insertAbove', 'revealInEditor'], { expanded: false }))).toEqual([shortcuts.expandCard.label, shortcuts.insertAbove.label, undefined]);
 		expect(keysOf(targetOf('value', ['cut', 'remove'], { side: 'after' }))).toEqual([ValueBoxShortcuts.cut.label, ValueBoxShortcuts.removeAfter.label]);
 		expect(keysOf(targetOf('value', ['remove'], { side: 'before' }))).toEqual([ValueBoxShortcuts.removeBefore.label]);
 		expect(keysOf(targetOf('literal', ['remove']))).toEqual([undefined]);

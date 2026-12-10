@@ -146,10 +146,11 @@ describe('ResourceIndexBuilder', () => {
 		expect(index.listItems.map(listItem => listItem.iconName)).toEqual(['mentor-rdf-ontology', 'mentor-rdf-concept-scheme', 'mentor-rdf-individual']);
 	});
 
-	it('lists the declared namespaces sorted by prefix', () => {
+	it('lists the declared namespaces in the order the document declares them', () => {
 		const index = indexOf('ex:A a ex:Class .\nex:B a ex:Class .\n');
 
-		expect(index.namespaces.map(namespace => namespace.prefix)).toEqual(['ex', 'owl', 'rdfs', 'sh', 'skos', 'xsd']);
+		// The prefixes are declared out of the order of the alphabet.
+		expect(index.namespaces.map(namespace => namespace.prefix)).toEqual(['ex', 'rdfs', 'owl', 'sh', 'skos', 'xsd']);
 	});
 
 	it('keeps the list nodes of a collection out of the resource list', () => {

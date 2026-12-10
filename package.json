@@ -1299,6 +1299,16 @@
         "command": "mentor.command.formEditor.openAnnotationPicker",
         "title": "Change Datatype or Language",
         "category": "Mentor Form Editor"
+      },
+      {
+        "command": "mentor.command.formEditor.showContent",
+        "title": "Show Content",
+        "category": "Mentor Form Editor"
+      },
+      {
+        "command": "mentor.command.formEditor.showNamespaces",
+        "title": "Show Namespaces",
+        "category": "Mentor Form Editor"
       }
     ],
     "submenus": [
@@ -1690,6 +1700,14 @@
         },
         {
           "command": "mentor.command.formEditor.openAnnotationPicker",
+          "when": "activeCustomEditorId == 'mentor.formEditor'"
+        },
+        {
+          "command": "mentor.command.formEditor.showContent",
+          "when": "activeCustomEditorId == 'mentor.formEditor'"
+        },
+        {
+          "command": "mentor.command.formEditor.showNamespaces",
           "when": "activeCustomEditorId == 'mentor.formEditor'"
         }
       ],

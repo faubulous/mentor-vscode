@@ -12,27 +12,24 @@ export interface TypeTileProps {
 	cardHeader: ResourceCardHeaderData;
 
 	/**
-	 * Whether the label of the type follows its icon on the tile, as on the header of the form; on a
-	 * card the icon stands for the type alone.
+	 * The size of the icon, larger on the bigger tile of the header of the form.
 	 */
-	labelled?: boolean;
+	iconSize?: number;
 }
 
 /**
  * The type of a resource where its card starts: the icon of the kind of the resource on a small
- * shaded tile before its label, the one fill a card has at rest. The header of the form shows the
- * label of the type after the icon, as a pill of the same shade. The tooltip tells the type.
- * @param props The resource and whether its type is labelled.
+ * shaded tile before its label, the one fill a card has at rest. The tooltip tells the type.
+ * @param props The resource and the size of its icon.
  * @returns The tile.
  */
-export function TypeTile({ cardHeader, labelled = false }: TypeTileProps): React.JSX.Element {
+export function TypeTile({ cardHeader, iconSize = 12 }: TypeTileProps): React.JSX.Element {
 	const label = _typeLabelOf(cardHeader);
 	const type = cardHeader.types?.[0]?.subject;
 
 	return (
-		<span className={`type-tile${labelled ? ' is-labelled' : ''}`} role="img" aria-label={label} {...getResourceTooltipAttributes(type)}>
-			<ResourceIcon iconName={cardHeader.iconName} size={10} />
-			{labelled && <span className="type-tile-label" aria-hidden="true">{label}</span>}
+		<span className="type-tile" role="img" aria-label={label} {...getResourceTooltipAttributes(type)}>
+			<ResourceIcon iconName={cardHeader.iconName} size={iconSize} />
 		</span>
 	);
 }

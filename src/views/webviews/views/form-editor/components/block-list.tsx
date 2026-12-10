@@ -19,7 +19,7 @@ import { useCardDrag } from '../hooks/use-card-drag';
 import { FormEditorCommand } from '../form-editor-command';
 import { CommentBlock } from './comment-block';
 import { CommentField } from './comment-field';
-import { focusCardEdge } from './focus-stops';
+import { focusSelectedViewTab } from './document-header-focus';
 import { InsertionPoint } from './insertion-point';
 import { OverviewRuler, RulerMark } from './overview-ruler';
 import { CardFocusPlace, ResourceCard } from './resource-card';
@@ -182,13 +182,13 @@ export function BlockList({ blocks: formBlocks, dataService, scrollElement, card
 		if (stop) {
 			stopFocus.focusStop(stop, stopStep);
 		} else if (stopStep < 0) {
-			_focusHeaderEnd(scrollElement);
+			focusSelectedViewTab(scrollElement);
 		}
 
 		return true;
 	};
 
-	// Ctrl+↓ past the end of the header goes on to the first stop of the list.
+	// Ctrl+↓ from the tabs of the header goes on to the first stop of the list.
 	const handleHeaderCommand = (command: FormEditorCommand, target: Element): boolean => {
 		const step = STOP_MOVES[command];
 
@@ -427,22 +427,6 @@ function _stopOf(target: Element, blocks: readonly FormBlock[], end: HTMLElement
 	const gap = target.closest(GAP_SELECTOR);
 
 	return { kind: gap && element.contains(gap) ? 'gap' : 'block', index };
-}
-
-/**
- * Put the focus on the end of the header of the form, as Ctrl+↑ goes back from the first stop of
- * the list: the last field of its card where it is expanded, else its chevron or its title.
- * @param scrollElement The scroll container, which holds the header.
- */
-function _focusHeaderEnd(scrollElement: HTMLElement | null): void {
-	const header = scrollElement?.querySelector<HTMLElement>('.document-header');
-	const list = header?.querySelector<HTMLElement>('.resource-card.is-expanded > .resource-card-body > .statement-list');
-
-	if (list && focusCardEdge(list, -1)) {
-		return;
-	}
-
-	header?.querySelector<HTMLElement>('.resource-card-chevron, .document-header-title-field[tabindex]')?.focus();
 }
 
 /**

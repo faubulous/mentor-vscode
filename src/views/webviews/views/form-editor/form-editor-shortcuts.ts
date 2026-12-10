@@ -1,5 +1,5 @@
 import { KeyboardShortcut } from '@src/views/webviews/utilities/keyboard-shortcut';
-import { FormEditorCommand } from './form-editor-command';
+import { FormEditorCommand, FormEditorKeyedCommand } from './form-editor-command';
 
 /**
  * The keyboard shortcuts the form editor handles itself.
@@ -14,9 +14,9 @@ export const FormEditorShortcuts = {
 /**
  * The default keys of the commands of the form editor, which VS Code binds and the menus and key
  * hints show. A row is treated as a line of text, so the keys are those of the line commands of VS
- * Code. The package manifest binds the same keys.
+ * Code. The package manifest binds the same keys. The commands that switch the view have none.
  */
-export const FormEditorCommandShortcuts: Readonly<Record<FormEditorCommand, KeyboardShortcut>> = {
+export const FormEditorCommandShortcuts: Readonly<Record<FormEditorKeyedCommand, KeyboardShortcut>> = {
 	insertBelow: new KeyboardShortcut('enter'),
 	insertAbove: new KeyboardShortcut('enter', { shift: true }),
 	insertPropertyAfterField: new KeyboardShortcut('enter', { primary: false, alt: true }),
@@ -69,3 +69,12 @@ export const ValueBoxShortcuts = {
 	 */
 	removeAfter: new KeyboardShortcut('delete', { primary: false })
 };
+
+/**
+ * The default key of a command of the form editor.
+ * @param command The command.
+ * @returns The key, or `undefined` for a command no key runs by default.
+ */
+export function getDefaultShortcut(command: FormEditorCommand): KeyboardShortcut | undefined {
+	return command in FormEditorCommandShortcuts ? FormEditorCommandShortcuts[command as FormEditorKeyedCommand] : undefined;
+}

@@ -1,4 +1,4 @@
-import { Ref, useMemo } from 'react';
+import { Ref, useMemo, useRef } from 'react';
 import { BlankNode, NamedNode } from '@rdfjs/types';
 import { ResourceCardHeaderData } from '../form-editor-model';
 import { DocumentHeaderDraft } from '../hooks/use-document-header-draft';
@@ -9,6 +9,10 @@ import { getDraftCardHeader } from '../state/resource-draft';
 import { DocumentHeaderCard } from './document-header-card';
 import { DocumentHeaderToolsProps } from './document-header-tools';
 import { MenuItemData } from './menu';
+import { useFormEditorCommand } from '../hooks/use-form-editor-command';
+import { DensitySwitch, DensitySwitchProps } from './density-switch';
+import { focusSelectedViewTab } from './document-header-focus';
+import { ViewTabs, ViewTabsProps } from './view-tabs';
 
 /**
  * Properties of the {@link DocumentHeader} component.
@@ -58,6 +62,18 @@ export interface DocumentHeaderProps {
 	 * The element of the title, which the context bar appears for once it has scrolled away.
 	 */
 	titleRef?: Ref<HTMLDivElement>;
+
+	/**
+	 * The tabs that end the header: the view they show, what selects a view and what puts the focus
+	 * into it.
+	 */
+	tabs: Omit<ViewTabsProps, 'end'>;
+
+	/**
+	 * The switch of the density of the content, which the tabs show at their end while the content
+	 * is shown.
+	 */
+	density: DensitySwitchProps;
 }
 
 /**
@@ -66,11 +82,13 @@ export interface DocumentHeaderProps {
  * state of a draft, titled by the file name: collapsed, it shows the title bar and the title, and
  * where the document can be written, its chevron expands it into a new resource describing the
  * document, with the focus in its type row. The card stays the card of the resource once the
- * document describes it; collapsing the draft gives the resource up.
- * @param props The document, the resource describing it and the tools of the form.
+ * document describes it; collapsing the draft gives the resource up. The tabs end the header, on
+ * its bottom rule, and Ctrl+↓ from the end of the card goes on to them.
+ * @param props The document, the resource describing it, the tools of the form and its tabs.
  * @returns The header.
  */
-export function DocumentHeader({ fileName, documentResource, dataService, expanded, onToggle, draft, tools, formMenuItems, titleRef }: DocumentHeaderProps): React.JSX.Element {
+export function DocumentHeader({ fileName, documentResource, dataService, expanded, onToggle, draft, tools, formMenuItems, titleRef, tabs, density }: DocumentHeaderProps): React.JSX.Element {
+	const headerRef = useRef<HTMLElement>(null);
 	const { readOnly, editing } = useFormEditorContext();
 	const { subject, close, toggle } = draft;
 	const draftHeader = useMemo(() => subject && getDraftCardHeader(subject, fileName), [subject, fileName]);
@@ -80,8 +98,18 @@ export function DocumentHeader({ fileName, documentResource, dataService, expand
 	// A document that cannot be written is not described from the header.
 	const describable = !readOnly && editing !== undefined;
 
+	useFormEditorCommand(headerRef, (command, target) => {
+		if (command !== 'focusNextRow' || target.closest('.view-tabs')) {
+			return false;
+		}
+
+		focusSelectedViewTab(headerRef.current);
+
+		return true;
+	});
+
 	return (
-		<header className="document-header">
+		<header ref={headerRef} className="document-header">
 			{cardHeader && (
 				<DocumentHeaderCard
 					cardHeader={cardHeader}
@@ -95,6 +123,7 @@ export function DocumentHeader({ fileName, documentResource, dataService, expand
 					draft={drafted ? cardDraft : undefined}
 				/>
 			)}
+			<ViewTabs {...tabs} end={tabs.view === 'content' ? <DensitySwitch {...density} /> : undefined} />
 		</header>
 	);
 }

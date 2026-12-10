@@ -62,9 +62,10 @@ const CONTENT_END = CARD_END_ROOM + ROW_REACH;
 const VALUE_EDGE = CONTENT_EDGE + 150 + 12;
 
 /**
- * Where the text of the IRI in the title bar of an expanded card starts: after the tile of its type.
+ * Where the text of the IRI in the title bar of an expanded card starts: after the tile of its type,
+ * which stands in a little from the content edge.
  */
-const IRI_EDGE = CONTENT_EDGE + 18 + 6;
+const IRI_EDGE = CONTENT_EDGE + 2 + 18 + 8;
 
 /**
  * The height of a line of a text, which wraps single spaced in the line box of a row: the line

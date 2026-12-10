@@ -57,6 +57,27 @@ export type EditOperation =
 	 */
 	| { op: 'declarePrefix'; prefix: string; namespace: string }
 	/**
+	 * Give a prefix the document declares another name: its declarations and every prefixed name
+	 * written with it take the new prefix, so no statement changes. The document must not declare
+	 * the new prefix yet.
+	 */
+	| { op: 'renamePrefix'; prefix: string; newPrefix: string }
+	/**
+	 * Remove the declarations of a prefix, with their lines where they are written on lines of
+	 * their own. No prefixed name may be written with the prefix.
+	 */
+	| { op: 'removePrefix'; prefix: string }
+	/**
+	 * Declare a prefix the document declares once for another namespace: only the declaration
+	 * changes, so the terms written with the prefix name IRIs of the new namespace.
+	 */
+	| { op: 'setNamespace'; prefix: string; namespace: string }
+	/**
+	 * Move the line of the declaration of a prefix before or after the line of the declaration of
+	 * another. Both must be declared once, each on a line of its own.
+	 */
+	| { op: 'movePrefix'; prefix: string; target: string; placement: 'before' | 'after' }
+	/**
 	 * Make `lines` the lines of the comment at an anchor: they replace the run written there, or
 	 * are written where it would stand, each as a comment line. A line is given as its Markdown
 	 * text, which is written after `# `, an empty one as `#` alone. No lines remove the run with

@@ -91,10 +91,15 @@ export interface ResourceCardTitleBarProps {
 	collapsible?: boolean;
 
 	/**
-	 * Whether the type of the resource is named after its icon, as a pill, as the header of the form
-	 * names it; a card of the list shows the icon alone on its tile.
+	 * The title the bar shows after the tile while the card is collapsed, as the header of the form
+	 * shows the title of the document; a card of the list shows its label where it is labelled.
 	 */
-	typeLabelled?: boolean;
+	heading?: ReactNode;
+
+	/**
+	 * The size of the icon of the tile of the type.
+	 */
+	tileIconSize?: number;
 
 	/**
 	 * Whether the card shows a resource the document does not describe yet, which its menu offers
@@ -119,14 +124,15 @@ export interface ResourceCardTitleBarProps {
  * stop. Expanded, the bar shows the IRI of the resource in place of the label, by its prefixed
  * name where the document declares a prefix for its namespace, and the row of the types leads the
  * statements of the card. A click on the bar, but on its other buttons, its fields and its menu,
- * puts the focus on the chevron, which marks the card. The header of the form names its type on a
- * pill, expands by a click on its bar only while it is collapsed, and shows its own tools before the
- * menu, which offers nothing about a place in the list. A card that can be moved is dragged by its
- * bar.
+ * puts the focus on the chevron, which marks the card. The header of the form shows the title of
+ * the document after the tile while it is collapsed, expands and collapses by its chevron only, and
+ * shows its own tools before the menu, which offers nothing about a place in the
+ * list. A part of the bar that opens a row of the card, as the title of the header does, does not
+ * toggle it. A card that can be moved is dragged by its bar.
  * @param props The resource, the state of the card and what its buttons do.
  * @returns The title bar.
  */
-export function ResourceCardTitleBar({ cardHeader, expanded, onToggle, actions, menu, name, tools, barRef, labelled = false, description, inBlockList = true, trailingMenuGroups, collapsible = true, typeLabelled = false, drafted = false, drag }: ResourceCardTitleBarProps): React.JSX.Element {
+export function ResourceCardTitleBar({ cardHeader, expanded, onToggle, actions, menu, name, tools, barRef, labelled = false, description, inBlockList = true, trailingMenuGroups, collapsible = true, heading, tileIconSize, drafted = false, drag }: ResourceCardTitleBarProps): React.JSX.Element {
 	const { readOnly, onRevealInTextEditor, onRemoveResource, filterText, clipboard } = useFormEditorContext();
 	const described = !drafted;
 	const position = cardHeader.position;
@@ -154,9 +160,9 @@ export function ResourceCardTitleBar({ cardHeader, expanded, onToggle, actions, 
 	const chevronRef = useRef<HTMLButtonElement>(null);
 
 	// A click on the bar puts the focus on the chevron, and on what is no button or field of the bar
-	// toggles the card; the header of the form only expands so.
+	// toggles a card of the list; the header of the form toggles by its chevron only.
 	const handleClick = (event: MouseEvent<HTMLDivElement>): void => {
-		const control = event.target instanceof Element ? event.target.closest('button, .form-menu, .input-field') : null;
+		const control = event.target instanceof Element ? event.target.closest('button, .form-menu, .input-field, .is-opener') : null;
 
 		if (control && control !== chevronRef.current) {
 			return;
@@ -164,7 +170,7 @@ export function ResourceCardTitleBar({ cardHeader, expanded, onToggle, actions, 
 
 		chevronRef.current?.focus();
 
-		if (!control && collapsible && (inBlockList || !expanded)) {
+		if (!control && collapsible && inBlockList) {
 			onToggle();
 		}
 	};
@@ -177,8 +183,9 @@ export function ResourceCardTitleBar({ cardHeader, expanded, onToggle, actions, 
 				</button>
 			)}
 			{/* A draft has no type yet, nor a kind to tell. */}
-			{!drafted && <TypeTile cardHeader={cardHeader} labelled={typeLabelled} />}
+			{!drafted && <TypeTile cardHeader={cardHeader} iconSize={tileIconSize} />}
 			{expanded && <ResourceIri cardHeader={cardHeader} />}
+			{!expanded && heading}
 			{labelled && !expanded && <ResourceCardTitle cardHeader={cardHeader} />}
 			{labelled && !expanded && description && <span className="resource-card-description"><HighlightedText text={description} query={filterText} /></span>}
 			<span className="resource-card-title-end">

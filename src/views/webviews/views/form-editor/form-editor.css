@@ -18,6 +18,15 @@ body {
 	--form-pane-top: 0px;
 	/* The edge all text shares in a card: after the room before the chevrons, the chevron and the gap after it. */
 	--form-text-edge: 40px;
+	/*
+	 * The tile of the type in the header, and the edge its title, its description, its tabs and the
+	 * namespaces start at, which the labels of the cards share; and the room the header and the
+	 * namespaces keep at their end, after the menu of the title row.
+	 */
+	--header-tile-size: 22px;
+	--header-tile-gap: 6px;
+	--header-text-edge: calc(var(--form-text-edge) + var(--header-tile-size) + var(--header-tile-gap));
+	--header-end-pad: 6px;
 	/* The height of the context bar, below which the title bars of the cards stay. */
 	--form-context-bar-height: 30px;
 	/* The inset of the text in a field, which plain text in its place takes too, so the two line up. */
@@ -424,50 +433,45 @@ body {
 
 /*
  * The header of the form is the card of the resource describing the document, drawn on the page
- * with no frame and no surface of its own: its toolbar, with a hairline under it across the whole
- * width of the editor, then the title with the version, the description and the IRI, all on the
- * text edge the cards share. A stronger rule closes it.
+ * with no frame, no surface and no line inside it: its title row, with the chevron, the type on a
+ * tile larger than that of a card, the title with the version, and the language and the menu at the
+ * end; then the description and the IRI; then the tabs, on the rule that closes the header. The
+ * title, the description, the IRI and the first tab start where the labels of the cards start: the
+ * tile of a card is centred under the tile of the header.
  */
 .document-header {
-	padding-top: calc(var(--form-pane-top) / 2);
+	padding-top: 12px;
 }
 
 .resource-card.is-document-header {
-	padding-bottom: 16px;
+	--type-tile-size: var(--header-tile-size);
+	--type-tile-inset: 0px;
+	--type-tile-gap: var(--header-tile-gap);
 	border: 0;
-	border-bottom: 1px solid var(--form-rule);
 }
 
-.resource-card.is-document-header.is-expanded {
-	padding-bottom: 0;
-}
-
-/* The toolbar of the header scrolls with the page, as the context bar takes over its title once it is gone. */
+/* The title row of the header scrolls with the page, as the context bar takes over its title once it is gone. */
 .resource-card.is-document-header > .resource-card-title-bar {
 	position: relative;
 	top: auto;
-	min-height: calc(24px + 2 * 8px);
-	padding-block: 8px;
+	min-height: 30px;
+	padding-block: 0;
 }
 
-.resource-card.is-document-header > .resource-card-title-bar::after {
-	content: '';
-	position: absolute;
-	left: -100vw;
-	right: -100vw;
-	bottom: 0;
-	height: 1px;
-	background: var(--form-hairline);
-	pointer-events: none;
-}
-
-/* The tools of the header, apart from each other and from the menu. */
+/* The tools of the header: clear of the title, and apart from the menu. */
 .document-header-tools {
 	display: inline-flex;
 	flex: none;
 	align-items: center;
 	gap: 10px;
-	margin-right: 10px;
+}
+
+.resource-card.is-document-header > .resource-card-title-bar > .resource-card-title-end {
+	padding-left: 16px;
+}
+
+.resource-card.is-document-header > .resource-card-title-bar > .resource-card-tools {
+	margin-left: 10px;
 }
 
 /* The language the form is read in: by its full name where the view is wide, by its tag where it is narrow. */
@@ -581,24 +585,25 @@ body {
 	box-shadow: inset 0 0 0 1px var(--form-focus);
 }
 
-/* The title of the document as the title of the page, its version small and muted on its baseline. */
+/*
+ * The title of the document in the title row, after the tile, its version small and muted after it.
+ * Where the row is too narrow the title is cut at its end; the version stays whole.
+ */
 .document-header-title {
 	display: flex;
-	flex-wrap: wrap;
-	align-items: baseline;
-	gap: 0 10px;
+	flex: 1 1 auto;
+	align-items: center;
+	gap: 10px;
 	min-width: 0;
-	margin: 16px 0 6px;
-	padding: 0 12px 0 var(--form-text-edge);
 }
 
 .document-header-title-field {
 	min-width: 0;
 	margin: 0;
 	color: var(--form-bright);
-	font-size: 24px;
-	font-weight: 500;
-	line-height: 1.25;
+	font-size: 20px;
+	font-weight: 600;
+	line-height: 1.3;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -630,13 +635,14 @@ body {
 }
 
 /*
- * The description of the collapsed header as text on the page, cut after two lines with Show more
- * under it, muted. A click on it expands the header at its row.
+ * The description of the collapsed header as text on the page under the title, cut after two lines
+ * with Show more under it. A click on it expands the header at its row.
  */
 .document-header-description {
 	max-width: 110ch;
+	margin-top: 4px;
 	line-height: 1.5;
-	padding: 0 12px 0 var(--form-text-edge);
+	padding: 0 12px 0 var(--header-text-edge);
 }
 
 .document-header-description-text {
@@ -673,14 +679,135 @@ body {
 	line-height: inherit;
 }
 
-/* The IRI of the document under its description, muted, in mono type, broken anywhere it must. */
+/* The IRI of the document under its description, muted, in mono type, cut at its end where it does not fit. */
 .document-header-iri {
-	margin: 6px 0 0;
-	padding: 0 12px 0 var(--form-text-edge);
+	margin: 4px 0 0;
+	padding: 0 12px 0 var(--header-text-edge);
+	overflow: hidden;
 	color: var(--form-muted);
 	font-family: var(--form-mono);
 	font-size: 12px;
-	overflow-wrap: anywhere;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/*
+ * The tabs that end the header, on the line that closes it across the whole width of the view, as
+ * thin and dark as the lines between the cards and drawn as a border, so it stays one pixel of the
+ * screen: the selected tab bright and underlined on the line, the others muted, and the density
+ * switch of the content at the end of the strip.
+ */
+.view-tabs {
+	position: relative;
+	display: flex;
+	align-items: flex-end;
+	margin-top: 12px;
+	padding: 0 var(--header-end-pad) 0 var(--header-text-edge);
+}
+
+.view-tabs::after {
+	content: '';
+	position: absolute;
+	left: -100vw;
+	right: -100vw;
+	bottom: 0;
+	border-top: 1px solid var(--form-hairline);
+	pointer-events: none;
+}
+
+.view-tab-list {
+	display: flex;
+	gap: 22px;
+}
+
+.view-tab {
+	position: relative;
+	z-index: 1;
+	padding: 5px 0 4px;
+	border: 0;
+	border-bottom: 2px solid transparent;
+	background: none;
+	color: var(--form-muted);
+	font-family: inherit;
+	font-size: 12px;
+	cursor: pointer;
+}
+
+.view-tab:hover {
+	color: var(--form-text);
+}
+
+.view-tab[aria-selected="true"] {
+	border-bottom-color: currentColor;
+	color: var(--form-bright);
+}
+
+.view-tab:focus {
+	outline: none;
+}
+
+.view-tab:focus-visible {
+	outline: 1px solid var(--form-focus);
+	outline-offset: -1px;
+}
+
+/* The density switch at the end of the strip, as high as the tabs, above the rule. */
+.view-tabs-end {
+	display: inline-flex;
+	align-items: center;
+	margin: 0 0 3px auto;
+}
+
+.view-tabs-end :is(.density-switch-segments, .icon-button.density-switch-toggle) {
+	height: 22px;
+}
+
+.view-tabs-end .density-switch-segment {
+	height: 18px;
+}
+
+/* The view the tabs show, a little apart from the rule. */
+.form-editor-view {
+	padding-top: 6px;
+}
+
+/*
+ * The content while the namespaces are shown: drawn, so its cards keep their sizes and the list
+ * returns to where it was, but taking no room and no focus.
+ */
+.form-editor-content-view.is-hidden-view {
+	height: 0;
+	overflow: hidden;
+	visibility: hidden;
+}
+
+.form-editor.is-namespaces-view .form-editor-ruler {
+	display: none;
+}
+
+/*
+ * The namespaces the document declares, in the list editor the settings use: the text of the
+ * fields starts at the text edge of the header, the handles of the rows standing before it, and the
+ * prefix column is as wide as the column of the predicates. The fields are set in mono type, and
+ * the rows reach to the end of the header.
+ */
+.namespace-list {
+	--namespace-handle-room: calc(var(--mentor-drag-handle-width) + var(--mentor-space-3));
+	--object-list-prefix-width: 150px;
+	--vscode-font-family: var(--form-mono);
+	--vscode-font-size: 12px;
+	padding: 4px var(--header-end-pad) 0 calc(var(--header-text-edge) - var(--namespace-handle-room) - var(--form-field-text-inset));
+}
+
+
+.namespace-list .row-error {
+	margin-left: var(--namespace-handle-room);
+}
+
+.namespace-list-empty {
+	margin: 8px 0;
+	padding-left: var(--header-text-edge);
+	color: var(--form-muted);
 }
 
 /* ---------- Resource cards ---------- */
@@ -706,10 +833,15 @@ body {
 	/* The size of the icon of a grip, which the grip of a row a box starts with puts on the first line of the box. */
 	--grip-icon-size: 14px;
 	--content-edge: calc(var(--card-pad-x) + var(--gutter) + var(--gutter-gap));
-	/* The tile of the type before the label, and the edge of the label after it. */
+	/*
+	 * The tile of the type before the label, and the edge of the label after it. The tile stands in
+	 * a little from the text edge, so it is centred under the larger tile of the header and the label
+	 * starts where the title of the header does.
+	 */
 	--type-tile-size: 18px;
-	--type-tile-gap: 6px;
-	--label-edge: calc(var(--content-edge) + var(--type-tile-size) + var(--type-tile-gap));
+	--type-tile-inset: 2px;
+	--type-tile-gap: 8px;
+	--label-edge: calc(var(--content-edge) + var(--type-tile-inset) + var(--type-tile-size) + var(--type-tile-gap));
 	/* The room a row reaches out before the text edge, where the fill of a row starts. */
 	--row-reach: 8px;
 	--predicate-column: 150px;
@@ -873,20 +1005,11 @@ body {
 	box-sizing: border-box;
 	width: var(--type-tile-size);
 	height: var(--type-tile-size);
+	margin-left: var(--type-tile-inset, 0px);
 	margin-right: var(--type-tile-gap);
-	border-radius: 3px;
+	border-radius: 50%;
 	background: var(--form-tile);
 	color: var(--form-resource);
-}
-
-/* The type of the header as a pill: its icon and its label. */
-.type-tile.is-labelled {
-	gap: 4px;
-	width: auto;
-	height: auto;
-	padding: 1px 6px;
-	line-height: 1.5;
-	white-space: nowrap;
 }
 
 .type-tile .resource-icon {
@@ -925,8 +1048,8 @@ body {
 }
 
 /*
- * The IRI of an expanded card in its title bar, in place of the label: the prefixed name, in muted
- * mono type, a field taking its place where the resource can be renamed. As text and as a link it
+ * The IRI of an expanded card in its title bar, in place of the label: the prefixed name, in mono
+ * type and the blue of the resources the pills name, a field taking its place where the resource can be renamed. As text and as a link it
  * is cut at its start, so the local name stays in view, and the title tells it whole. The field
  * takes the width of its text, which it has no measure of on its own, up to the room in the title
  * bar, and all of the room while it is edited and holds the full IRI.
@@ -938,7 +1061,7 @@ body {
 	width: calc(var(--iri-length) * 1ch + 2 * var(--form-field-text-inset) + 2px);
 	max-width: 100%;
 	min-width: 0;
-	color: var(--form-muted);
+	color: var(--form-resource);
 	font-family: var(--form-mono);
 	font-size: var(--tag-size);
 }
@@ -957,12 +1080,12 @@ body {
 	text-align: left;
 }
 
-/* The IRI as a mono field, muted until it has the focus, its text where the text of the IRI stands. */
+/* The IRI as a mono field, blue until it has the focus, its text where the text of the IRI stands. */
 .input-field.resource-card-iri-field {
 	margin-left: calc(-1 * var(--form-field-text-inset));
 	--vscode-font-family: var(--form-mono);
 	--vscode-font-size: 1em;
-	--vscode-settings-textInputForeground: var(--form-muted);
+	--vscode-settings-textInputForeground: var(--form-resource);
 }
 
 .input-field.resource-card-iri-field:focus-within {
@@ -1152,10 +1275,9 @@ body {
 
 /*
  * The title bar of a card is the handle of its card: a click toggles it, which the pointer and a
- * faint fill under the pointer tell. The header of the form expands by a click while it is
- * collapsed, and shows no fill, as it stands apart from the cards of the list.
+ * faint fill under the pointer tell. The header of the form toggles by its chevron only, and shows
+ * no fill, as it stands apart from the cards of the list.
  */
-.resource-card-title-bar.is-collapsed,
 .resource-card:not(.is-document-header) > .resource-card-title-bar {
 	cursor: pointer;
 }
@@ -1190,7 +1312,7 @@ body {
 	min-width: 0;
 	color: var(--form-bright);
 	font-size: var(--title-size);
-	font-weight: 600;
+	font-weight: 500;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -1219,14 +1341,14 @@ body {
 	padding: 0 var(--card-pad-end) 8px calc(var(--content-edge) - var(--row-reach));
 }
 
+/* The guide lines are drawn as borders, so they stay one screen pixel wide at any zoom of the window. */
 .resource-card:not(.is-nested) > .resource-card-body > .statement-list::before {
 	content: '';
 	position: absolute;
 	top: 3px;
 	bottom: 12px;
 	left: calc(var(--card-pad-x) + var(--gutter) / 2 - 1px);
-	width: 1px;
-	background: var(--form-guide);
+	border-left: 1px solid var(--form-guide);
 	pointer-events: none;
 }
 
@@ -1631,8 +1753,7 @@ body {
 	top: calc(var(--row-pad) + (var(--line-box) + 16px) / 2 + 3px);
 	bottom: 4px;
 	left: 7px;
-	width: 1px;
-	background: var(--form-guide);
+	border-left: 1px solid var(--form-guide);
 	pointer-events: none;
 }
 

@@ -1,3 +1,5 @@
+import { FORM_EDITOR_VIEWS, FormEditorView } from './form-editor-view';
+
 /**
  * The fields of the view state that can change.
  */
@@ -36,6 +38,11 @@ export interface ViewStateChanges {
 	 * description, the usages and the menu. A preference of the view, kept across documents.
 	 */
 	oneLine?: boolean;
+
+	/**
+	 * The view the tabs of the header show, where it is not the content.
+	 */
+	view?: FormEditorView;
 }
 
 /**
@@ -59,6 +66,7 @@ export class PersistedViewState {
 	 * @param allLanguages Whether the values of every language are shown.
 	 * @param hideInferred Whether the inferred statements are hidden.
 	 * @param oneLine Whether the collapsed cards show one line each.
+	 * @param view The view the tabs of the header show, where it is not the content.
 	 */
 	constructor(
 		readonly openCards: readonly string[] = [],
@@ -66,7 +74,8 @@ export class PersistedViewState {
 		readonly hideExternalDeclarations?: boolean,
 		readonly allLanguages?: boolean,
 		readonly hideInferred?: boolean,
-		readonly oneLine?: boolean
+		readonly oneLine?: boolean,
+		readonly view?: FormEditorView
 	) { }
 
 	/**
@@ -87,7 +96,8 @@ export class PersistedViewState {
 			state.hideExternalDeclarations === true ? true : undefined,
 			state.allLanguages === true ? true : undefined,
 			state.hideInferred === true ? true : undefined,
-			state.oneLine === true ? true : undefined
+			state.oneLine === true ? true : undefined,
+			_viewOf(state.view)
 		);
 	}
 
@@ -103,7 +113,8 @@ export class PersistedViewState {
 			'hideExternalDeclarations' in changes ? changes.hideExternalDeclarations : this.hideExternalDeclarations,
 			'allLanguages' in changes ? changes.allLanguages : this.allLanguages,
 			'hideInferred' in changes ? changes.hideInferred : this.hideInferred,
-			'oneLine' in changes ? changes.oneLine : this.oneLine
+			'oneLine' in changes ? changes.oneLine : this.oneLine,
+			'view' in changes ? changes.view : this.view
 		);
 	}
 
@@ -118,7 +129,8 @@ export class PersistedViewState {
 			hideExternalDeclarations: this.hideExternalDeclarations,
 			allLanguages: this.allLanguages,
 			hideInferred: this.hideInferred,
-			oneLine: this.oneLine
+			oneLine: this.oneLine,
+			view: this.view
 		};
 	}
 }
@@ -130,4 +142,15 @@ export class PersistedViewState {
  */
 function _stringArray(value: unknown): string[] | undefined {
 	return Array.isArray(value) && value.every(item => typeof item === 'string') ? value : undefined;
+}
+
+/**
+ * Read the view the tabs of the header show, where it is one other than the content.
+ * @param value The stored value.
+ * @returns The view, or `undefined` for the content and for a value that names no view.
+ */
+function _viewOf(value: unknown): FormEditorView | undefined {
+	const view = FORM_EDITOR_VIEWS.find(candidate => candidate === value);
+
+	return view === 'content' ? undefined : view;
 }

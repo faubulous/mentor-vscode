@@ -53,8 +53,8 @@ export interface DocumentHeaderCardProps {
 	formMenuItems: readonly MenuItemData[];
 
 	/**
-	 * The element of the title, or of the title bar of the expanded header, which shows no title,
-	 * which the context bar appears for once it has scrolled away.
+	 * The element of the title bar, which holds the title while the header is collapsed, which the
+	 * context bar appears for once it has scrolled away.
 	 */
 	titleRef?: Ref<HTMLDivElement>;
 
@@ -68,10 +68,11 @@ export interface DocumentHeaderCardProps {
 /**
  * The header of the form as the card of the resource describing the document, drawn on the page
  * rather than in a frame, with the same title bar, rows and menu as the cards of the list: the title
- * bar with the chevron, the tools of the form and the menu, which ends with the items of the form.
- * Collapsed, the title bar shows the type as a labelled tile, followed by the title with the
- * version, the description as text, which opens the header at its row, and the IRI of the resource.
- * Expanded, the title bar shows the IRI after the tile, and the rows of the resource follow it.
+ * bar with the chevron, the type as the icon on a tile, the tools of the form and the menu, which
+ * ends with the items of the form. Collapsed, the title bar shows the title with the version after
+ * the tile, and the description as text, which opens the header at its row, and the IRI of the
+ * resource follow it, all starting where the title starts. Expanded, the title bar shows the IRI
+ * after the tile, and the rows of the resource follow it.
  * @param props The resource, the state of the header and the tools of the form.
  * @returns The header.
  */
@@ -88,15 +89,15 @@ export function DocumentHeaderCard(props: DocumentHeaderCardProps): React.JSX.El
 				actions={nestedActions}
 				menu={menu}
 				name={cardHeader.label}
+				heading={<DocumentHeaderTitle cardHeader={cardHeader} cardBody={draft ? undefined : cardBody} onOpen={openAt} />}
 				tools={<DocumentHeaderTools {...tools} />}
-				barRef={expanded ? titleRef : undefined}
+				barRef={titleRef}
 				inBlockList={false}
-				typeLabelled
+				tileIconSize={14}
 				collapsible={collapsible}
 				drafted={draft !== undefined}
 				trailingMenuGroups={[formMenuItems]}
 			/>
-			{!expanded && <DocumentHeaderTitle cardHeader={cardHeader} cardBody={draft ? undefined : cardBody} onOpen={openAt} titleRef={titleRef} />}
 			{!expanded && cardHeader.description && <DocumentHeaderDescription description={cardHeader.description} cardBody={draft ? undefined : cardBody} onOpen={openAt} />}
 			{!expanded && !draft && cardHeader.subject.termType === 'NamedNode' && <p className="document-header-iri">{cardHeader.subject.value}</p>}
 			{showsStatements && <ResourceCardBody subject={cardHeader.subject} cardBody={cardBody} stale={stale} dataService={dataService} expanded={expanded} nestedCollapse={nestedCollapse} draft={draft} />}

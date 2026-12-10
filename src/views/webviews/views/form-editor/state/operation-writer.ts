@@ -20,8 +20,14 @@ export class OperationWriter implements EditWriter {
 	 * @param subject The resource the operations are about.
 	 * @param version The document version the operations were made for.
 	 * @param _operations The operations.
+	 * @param _onSettle Takes the answer of the host, such as to show why it did not write them.
 	 */
-	constructor(readonly subject: NamedNode | BlankNode, readonly version: number, private readonly _operations: EditOperation[]) { }
+	constructor(
+		readonly subject: NamedNode | BlankNode,
+		readonly version: number,
+		private readonly _operations: EditOperation[],
+		private readonly _onSettle?: (outcome: EditOutcome) => void
+	) { }
 
 	/**
 	 * The card the operations are about.
@@ -89,5 +95,7 @@ export class OperationWriter implements EditWriter {
 		} else {
 			this._rejection = outcome.problem;
 		}
+
+		this._onSettle?.(outcome);
 	}
 }

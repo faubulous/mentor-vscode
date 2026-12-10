@@ -121,6 +121,14 @@ function _focusOf(element: Element | null): StatusLineFocus | undefined {
 		return 'insertionPoint';
 	}
 
+	if (element.matches('.view-tab')) {
+		return 'viewTab';
+	}
+
+	if (element.matches('.namespace-cell')) {
+		return 'namespace';
+	}
+
 	if (element.matches('.nested-card-chevron')) {
 		return 'nestedCardChevron';
 	}

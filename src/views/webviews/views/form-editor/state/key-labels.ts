@@ -1,6 +1,6 @@
 import { getKeybindingLabel } from '@src/views/webviews/utilities/keyboard-shortcut';
 import { FormEditorCommand, FormEditorKeybindings } from '../form-editor-command';
-import { FormEditorCommandShortcuts } from '../form-editor-shortcuts';
+import { getDefaultShortcut } from '../form-editor-shortcuts';
 
 /**
  * The labels of the keys of the commands of the form editor, as the menus and the status line show
@@ -35,6 +35,6 @@ export class KeyLabels {
 			return undefined;
 		}
 
-		return keybinding === undefined ? FormEditorCommandShortcuts[command].label : getKeybindingLabel(keybinding, this._onMac);
+		return keybinding === undefined ? getDefaultShortcut(command)?.label : getKeybindingLabel(keybinding, this._onMac);
 	}
 }

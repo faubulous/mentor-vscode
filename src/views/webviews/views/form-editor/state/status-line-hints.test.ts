@@ -18,6 +18,11 @@ describe('getStatusLineHints', () => {
 		expect(getStatusLineHints('nestedCardChevron', KeyLabels.DEFAULT).map(hint => hint.keys)).toContain('Ctrl+Shift+↑↓');
 	});
 
+	it('tells how to switch the view and go into it on a tab, and how to walk the namespaces', () => {
+		expect(getStatusLineHints('viewTab', KeyLabels.DEFAULT)).toEqual([{ keys: '←→', text: 'Switch view' }, { keys: 'Ctrl+↓', text: 'Into the view' }]);
+		expect(getStatusLineHints('namespace', KeyLabels.DEFAULT).map(hint => hint.text)).toEqual(['Next row', 'Next cell']);
+	});
+
 	it('gives words alone where there is no key to press, and no hints for what has none', () => {
 		expect(getStatusLineHints('addProperty', KeyLabels.DEFAULT)[0]).toEqual({ text: 'Type to add a property' });
 		expect(getStatusLineHints('none', KeyLabels.DEFAULT)).toEqual([{ keys: 'Tab', text: 'Focus the view' }]);
