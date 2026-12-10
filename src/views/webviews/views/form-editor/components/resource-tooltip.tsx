@@ -34,13 +34,7 @@ export interface ResourceTooltipAttributes {
  */
 export interface ResourceTooltipProps {
 	/**
-	 * Supplies the statements of the resources of the document, which their compact cards show.
-	 */
-	documentDataService: IResourceDataService;
-
-	/**
-	 * Supplies the card headers and bodies of the resources the document does not define, read
-	 * from the store.
+	 * Supplies the card headers of the resources the document does not define, read from the store.
 	 */
 	storeDataService: IResourceDataService;
 }
@@ -67,10 +61,10 @@ export function getResourceTooltipAttributes(term: Term | undefined, anchor?: 'e
  * under it. Any element marked with {@link getResourceTooltipAttributes} is a resource; pressing a
  * key or a button, scrolling and leaving the element hide the tooltip, which never takes the
  * pointer.
- * @param props Where the card headers and bodies of the resources come from.
+ * @param props Where the card headers of the resources the document does not define come from.
  * @returns The tooltip, or nothing while no resource is hovered.
  */
-export function ResourceTooltip({ documentDataService, storeDataService }: ResourceTooltipProps): React.JSX.Element | null {
+export function ResourceTooltip({ storeDataService }: ResourceTooltipProps): React.JSX.Element | null {
 	const { resources } = useFormEditorContext();
 	const listItems = useMemo(() => _listItemsByIri(resources ?? []), [resources]);
 	const element = useHoveredElement('[data-tooltip-iri]', HOVER_DELAY);
@@ -102,7 +96,7 @@ export function ResourceTooltip({ documentDataService, storeDataService }: Resou
 
 	return (
 		<div ref={tooltipRef} className={`resource-tooltip${cardHeader ? ' is-card' : ''}`} role="tooltip">
-			{cardHeader ? <CompactResourceCard cardHeader={cardHeader} dataService={documentListItem ? documentDataService : storeDataService} /> : <div className="resource-tooltip-iri">{iri}</div>}
+			{cardHeader ? <CompactResourceCard cardHeader={cardHeader} /> : <div className="resource-tooltip-iri">{iri}</div>}
 		</div>
 	);
 }

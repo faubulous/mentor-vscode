@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from '@testing-library/react';
-import { RDFS } from '@faubulous/mentor-rdf';
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
-import { createLiteralView, createProperty, createTestCardBody } from '@src/utilities/mocks/statement-fixtures';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { FormEditorContext } from '../state/form-editor-context';
 import { createResourceListItem, createTypePills } from '@src/utilities/mocks/resource-list-item-fixtures';
@@ -20,7 +18,7 @@ function renderResources(): { top: HTMLElement; bottom: HTMLElement } {
 			<FormEditorContext.Provider value={{ readOnly: true, namespaces: [], languageTags: {} }}>
 				<span className="top" style={{ position: 'fixed', top: 40, left: 40 }} {...getResourceTooltipAttributes(RdfDataFactory.namedNode('http://example.org/top'))}>top</span>
 				<span className="bottom" style={{ position: 'fixed', bottom: 0, left: 40 }} {...getResourceTooltipAttributes(RdfDataFactory.namedNode('http://example.org/bottom'))}>bottom</span>
-				<ResourceTooltip documentDataService={createResourceDataServiceStub()} storeDataService={createResourceDataServiceStub()} />
+				<ResourceTooltip storeDataService={createResourceDataServiceStub()} />
 			</FormEditorContext.Provider>
 		</div>
 	);
@@ -76,7 +74,7 @@ describe('ResourceTooltip, in a browser', () => {
 		render(
 			<div className="form-editor">
 				<FormEditorContext.Provider value={{ readOnly: true, namespaces: [], languageTags: {} }}>
-					<CompactResourceCard cardHeader={header} dataService={createResourceDataServiceStub()} />
+					<CompactResourceCard cardHeader={header} />
 				</FormEditorContext.Provider>
 			</div>
 		);
@@ -93,21 +91,18 @@ describe('ResourceTooltip, in a browser', () => {
 		expect(card.querySelector('.compact-card-title-bar .value-pill')?.textContent).toBe('Property');
 	});
 
-	it('wraps a pinned description at the text line of the card, not at the line box of a row', async () => {
-		const cardBody = createTestCardBody([createProperty('rdfs:comment', [createLiteralView(Array.from({ length: 40 }, (_, index) => `word${index}`).join(' '))])]);
-		const header = createResourceListItem('card', { subject: cardBody.subject, pins: [{ predicate: RdfDataFactory.namedNode(RDFS.comment), scope: 'workspace' }] });
+	it('wraps the description at the text line of the card, not at the line box of a row', () => {
+		const header = createResourceListItem('card', { description: Array.from({ length: 40 }, (_, index) => `word${index}`).join(' ') });
 
 		render(
 			<div className="form-editor">
-				<FormEditorContext.Provider value={{ readOnly: true, namespaces: [], languageTags: {}, labelPredicates: [], descriptionPredicates: [RdfDataFactory.namedNode(RDFS.comment)] }}>
-					<CompactResourceCard cardHeader={header} dataService={createResourceDataServiceStub([cardBody])} />
+				<FormEditorContext.Provider value={{ readOnly: true, namespaces: [], languageTags: {} }}>
+					<CompactResourceCard cardHeader={header} />
 				</FormEditorContext.Provider>
 			</div>
 		);
 
-		await expect.poll(() => document.querySelector('.pinned-property.is-description > .pinned-property-values')).not.toBeNull();
-
-		const style = getComputedStyle(document.querySelector('.pinned-property.is-description > .pinned-property-values')!);
+		const style = getComputedStyle(document.querySelector('.resource-card.is-compact .resource-card-definition')!);
 
 		expect(parseFloat(style.lineHeight)).toBeCloseTo(1.3 * parseFloat(style.fontSize), 1);
 	});

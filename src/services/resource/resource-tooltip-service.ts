@@ -33,12 +33,7 @@ export class ResourceTooltipService {
 	 */
 	getTooltip(resource: NamedNode | BlankNode, context: IDocumentContext): vscode.MarkdownString {
 		const options: RevealDefinitionOptions = { scope: getConfig().get<RevealScope>('tooltips.revealScope', 'workspace') };
-		const markdown = new ResourceTooltipMarkdown({
-			labelPredicates: context.predicates.label,
-			descriptionPredicates: context.predicates.description,
-			language: context.activeLanguageTag,
-			linkOf: linked => _revealDefinitionUri(linked, options)
-		});
+		const markdown = new ResourceTooltipMarkdown({ linkOf: linked => _revealDefinitionUri(linked, options) });
 		const card = this._cards.getStoreCard(resource, context);
 		const text = card ? markdown.render(card) : markdown.renderUnknown(resource, context.getResourceLabel(resource.value).value);
 		const tooltip = new vscode.MarkdownString(text);

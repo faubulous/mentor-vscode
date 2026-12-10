@@ -22,12 +22,12 @@ const NAMESPACES = Object.entries(TEST_NAMESPACES).map(([prefix, iri]) => ({ pre
 async function renderCard(): Promise<{ card: HTMLElement; nested: HTMLElement }> {
 	const node = RdfDataFactory.blankNode('b1');
 	const nodeCardBody = withAnchors({ subject: node, predicates: ['rdfs:label', 'rdfs:comment', 'rdfs:seeAlso'].map(predicate => createProperty(predicate, [createLiteralView(`value of ${predicate}`)])) });
-	const nodeSummary = createResourceListItem('b1', { subject: node, pins: [] });
+	const nodeSummary = createResourceListItem('b1', { subject: node });
 	const cardBody = withAnchors(createTestCardBody([
 		createProperty('rdfs:label', [createLiteralView('Tree')]),
 		createProperty('rdfs:comment', [{ term: node, editable: true, nested: { term: node, propertyCount: 3 } }])
 	]));
-	const listItem = createResourceListItem('Tree', { subject: cardBody.subject, pins: [] });
+	const listItem = createResourceListItem('Tree', { subject: cardBody.subject });
 	const editing = new EditingController(createEditingHostStub());
 
 	render(

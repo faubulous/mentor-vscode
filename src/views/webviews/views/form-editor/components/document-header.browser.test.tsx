@@ -37,19 +37,11 @@ const bodyWith = (description: string) => withAnchors({
 	]
 });
 
-/**
- * Pin a property in the workspace.
- * @param iri The IRI of the predicate.
- * @returns The pin.
- */
-const pin = (iri: string) => ({ predicate: RdfDataFactory.namedNode(iri), scope: 'workspace' as const });
-
 const HEADER = createResourceListItem('gist', {
 	subject: TEST_SUBJECT,
 	label: 'gist',
 	localPart: 'Tree',
-	types: createTypePills('Ontology'),
-	pins: [pin(RDFS_LABEL), pin(`${DC}description`), pin(`${DC}creator`), pin('http://www.w3.org/2002/07/owl#versionInfo')]
+	types: createTypePills('Ontology')
 });
 
 const OWL_NAMESPACE = 'http://www.w3.org/2002/07/owl#';
@@ -91,7 +83,7 @@ interface HeaderOptions {
  */
 function renderHeader(options: HeaderOptions = {}) {
 	const { readOnly = false, description = SHORT_DESCRIPTION } = options;
-	const documentResource = options.documentResource === null ? undefined : options.documentResource ?? HEADER;
+	const documentResource = options.documentResource === null ? undefined : options.documentResource ?? { ...HEADER, description };
 	const languages = options.languages === null ? undefined : options.languages ?? LANGUAGES;
 	const host: EditingHostStub = createEditingHostStub();
 	const editing = new EditingController(host);
@@ -220,7 +212,7 @@ afterEach(() => {
 });
 
 describe('DocumentHeader, in a real browser', () => {
-	it('lines up its type, title and pinned properties with the content of the cards at the edge of the column, its chevron with theirs in the margin, and shows no IRI while collapsed', async () => {
+	it('lines up its type, title and description with the content of the cards at the edge of the column, its chevron with theirs in the margin, and shows no IRI while collapsed', async () => {
 		renderHeader();
 		await waitForVersion();
 
@@ -231,7 +223,7 @@ describe('DocumentHeader, in a real browser', () => {
 		expect(header().querySelector('.resource-card-iri')).toBeNull();
 		expect(Math.abs(card.querySelector('.resource-card-types')!.getBoundingClientRect().left - edge)).toBeLessThanOrEqual(1);
 
-		for (const selector of ['.resource-card-types', '.pinned-properties-list']) {
+		for (const selector of ['.resource-card-types', '.document-header-description']) {
 			expect(Math.abs(leftOf(selector) - edge), selector).toBeLessThanOrEqual(1);
 		}
 
@@ -272,25 +264,17 @@ describe('DocumentHeader, in a real browser', () => {
 		expect(version.bottom).toBeLessThanOrEqual(title.bottom);
 	});
 
-	it('expands at the row of the version when the version is clicked, the pinned properties giving way to the rows', async () => {
+	it('expands at the row of the version when the version is clicked, the description giving way to the rows', async () => {
 		renderHeader();
 		await waitForVersion();
 
-		expect(header().querySelector('.pinned-properties-list')).not.toBeNull();
+		expect(header().querySelector('.document-header-description')).not.toBeNull();
 
 		await userEvent.click(header().querySelector<HTMLElement>('.document-header-version')!);
 		await expectFocusInRowOf('13.0.0');
 
-		expect(header().querySelector('.pinned-properties-list')).toBeNull();
+		expect(header().querySelector('.document-header-description')).toBeNull();
 		expect(Math.abs(leftOf('.statement-line .statement-predicate') - leftOf('.resource-card-types'))).toBeLessThanOrEqual(1);
-	});
-
-	it('expands at the row of a pinned property when it is clicked', async () => {
-		renderHeader();
-		await waitForVersion();
-
-		await userEvent.click(within(header()).getByRole('button', { name: /^dcterms:creator/ }));
-		await expectFocusInRowOf('Semantic Arts');
 	});
 
 	it('expands with the focus in the value of the label when the title is clicked, the caret at its end, and only expands a read-only document', async () => {
@@ -318,7 +302,7 @@ describe('DocumentHeader, in a real browser', () => {
 		renderHeader();
 		await waitForVersion();
 
-		await userEvent.click(header().querySelector<HTMLElement>('.pinned-property.is-description .pinned-property-values')!);
+		await userEvent.click(header().querySelector<HTMLElement>('.document-header-description-text')!);
 		await waitFor(() => expect(document.activeElement?.classList.contains('ProseMirror')).toBe(true));
 
 		expect(document.activeElement?.closest('.statement-line')?.getAttribute('data-predicate')).toBe(`${DC}description`);
@@ -443,14 +427,21 @@ describe('DocumentHeader, in a real browser', () => {
 		renderHeader({ description: 'An upper ontology that is kept small. '.repeat(20) });
 		await waitForVersion();
 
-		const values = () => header().querySelector<HTMLElement>('.pinned-property.is-description > .pinned-property-values')!;
-		const cutHeight = values().getBoundingClientRect().height;
+		const text = () => header().querySelector<HTMLElement>('.document-header-description-text')!;
+		const cutHeight = text().getBoundingClientRect().height;
+
+		expect(text().scrollHeight).toBeGreaterThan(text().clientHeight);
 
 		await userEvent.click(await within(header()).findByRole('button', { name: 'Show more' }));
 
-		expect(values().getBoundingClientRect().height).toBeGreaterThan(cutHeight);
-		expect(header().querySelector('.pinned-properties-list')).not.toBeNull();
-		expect(within(header()).getByRole('button', { name: 'Show less' }).getBoundingClientRect().top).toBeLessThan(within(header()).getByRole('button', { name: /^dcterms:creator/ }).getBoundingClientRect().top);
+		expect(text().getBoundingClientRect().height).toBeGreaterThan(cutHeight);
+		expect(text().scrollHeight).toBeLessThanOrEqual(text().clientHeight);
+		expect(header().querySelector('article')?.classList.contains('is-expanded')).toBe(false);
+		expect(within(header()).getByRole('button', { name: 'Show less' }).getBoundingClientRect().top).toBeGreaterThanOrEqual(text().getBoundingClientRect().bottom);
+
+		await userEvent.click(within(header()).getByRole('button', { name: 'Show less' }));
+
+		expect(text().getBoundingClientRect().height).toBe(cutHeight);
 	});
 
 	it('keeps a trailing hash at the end of an IRI that cannot be renamed', async () => {

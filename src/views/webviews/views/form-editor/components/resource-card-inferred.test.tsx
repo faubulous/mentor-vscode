@@ -191,33 +191,29 @@ describe('ResourceCardTitleBar, with the types the reasoner infers', () => {
 
 describe('CompactResourceCard, with the statements the reasoner infers', () => {
 	/**
-	 * Render the compact card of the tree, whose pinned property the reasoner infers.
+	 * Render the compact card of the tree, whose types the reasoner infers in part.
 	 * @param showInferred Whether the view shows what is inferred.
 	 * @returns The card.
 	 */
 	function compactCardOf(showInferred: boolean): HTMLElement {
-		const pins = [{ predicate: RdfDataFactory.namedNode(RDFS.seeAlso), scope: 'workspace' as const }];
-		const dataService = createResourceDataServiceStub([cardBodyWithInferences()]);
 		const { container } = renderWebview(
 			<FormEditorContext.Provider value={{ readOnly: true, namespaces: [], languageTags: {}, showInferred }}>
-				<CompactResourceCard cardHeader={{ ...TREE, pins }} dataService={dataService} />
+				<CompactResourceCard cardHeader={TREE} />
 			</FormEditorContext.Provider>
 		);
 
 		return container.querySelector<HTMLElement>('.resource-card.is-compact')!;
 	}
 
-	it('shows the inferred types and the inferred values of the pinned properties in italics', () => {
+	it('shows the inferred types in italics', () => {
 		const card = compactCardOf(true);
 
 		expect(card.querySelector('.compact-card-title-bar .value-pill.is-inferred')?.textContent).toBe('Named individual');
-		expect(card.querySelector('.pinned-property-values .value-pill.is-inferred')?.textContent).toBe('Oak');
 	});
 
 	it('leaves them out where the view hides what is inferred', () => {
 		const card = compactCardOf(false);
 
 		expect(Array.from(card.querySelectorAll('.compact-card-title-bar .value-pill')).map(pill => pill.textContent)).toEqual(['Class']);
-		expect(card.querySelector('.pinned-properties-list')).toBeNull();
 	});
 });

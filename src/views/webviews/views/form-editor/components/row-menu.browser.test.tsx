@@ -1,35 +1,33 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render, within } from '@testing-library/react';
 import { createEditingHostStub } from '@src/utilities/mocks/editing-host-fixtures';
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
 import { createResourceListItem } from '@src/utilities/mocks/resource-list-item-fixtures';
-import { EXAMPLE_NAMESPACE, createLiteralView, createProperty, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
+import { createLiteralView, createProperty, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
-import { PinnedProperty } from '../form-editor-model';
 import { EditingController } from '../state/editing-controller';
 import { FormEditorContext } from '../state/form-editor-context';
 import { ResourceCard } from './resource-card';
 
 /**
- * Render an expanded card whose blank node has several rows, some of them pinned.
- * @param pins The pins of the blank node.
+ * Render an expanded card whose blank node has several rows.
  * @param edited Whether the form edits the document, so the rows can be moved and removed, or only reads it.
  * @param valueCount How many values each row has, each on a line of its own.
  */
-function renderCard(pins: PinnedProperty[] = [], edited = false, valueCount = 1) {
+function renderCard(edited = false, valueCount = 1) {
 	const node = RdfDataFactory.blankNode('b1');
 	const nodeStatements = withAnchors({
 		subject: node,
 		predicates: ['ex:q', 'ex:r', 'ex:s'].map(predicate => createProperty(predicate, Array.from({ length: valueCount }, (_, index) => createLiteralView(`value ${index + 1} of ${predicate}`))))
 	});
-	const nodeSummary = createResourceListItem('b1', { subject: node, pins });
+	const nodeSummary = createResourceListItem('b1', { subject: node });
 	const cardBody = withAnchors(createTestCardBody([createProperty('ex:p', [{ term: node, editable: edited, nested: { term: node, propertyCount: 3 } }])]));
-	const listItem = createResourceListItem('Tree', { subject: cardBody.subject, pins: [] });
+	const listItem = createResourceListItem('Tree', { subject: cardBody.subject });
 
 	render(
 		<div className="form-editor" style={{ height: 'auto', overflow: 'visible', '--form-context-bar-height': '0px' } as React.CSSProperties}>
-			<FormEditorContext.Provider value={{ readOnly: !edited, editing: edited ? new EditingController(createEditingHostStub()) : undefined, namespaces: [], languageTags: {}, labelPredicates: [], pinScopes: ['user', 'workspace'], onSetPin: vi.fn() }}>
+			<FormEditorContext.Provider value={{ readOnly: !edited, editing: edited ? new EditingController(createEditingHostStub()) : undefined, namespaces: [], languageTags: {}, labelPredicates: [] }}>
 				<div className="form-editor-content">
 					<div className="form-block is-resource" style={{ width: 1000 }}>
 						<ResourceCard cardHeader={listItem} dataService={createResourceDataServiceStub([cardBody, nodeStatements], [nodeSummary])} expanded onToggle={() => undefined} />
@@ -43,8 +41,8 @@ function renderCard(pins: PinnedProperty[] = [], edited = false, valueCount = 1)
 }
 
 describe('RowMenu, in a browser', () => {
-	it('opens its menu under the handle on a right-click on a row, over the rows after it in a nested card, with the pins first', async () => {
-		const box = renderCard();
+	it('opens its menu under the handle on a right-click on a row, over the rows after it in a nested card', async () => {
+		const box = renderCard(true);
 
 		await userEvent.click(within(box).getByRole('button', { name: 'Expand' }));
 
@@ -57,14 +55,12 @@ describe('RowMenu, in a browser', () => {
 
 		const menu = document.querySelector<HTMLElement>('.form-menu')!;
 		const items = Array.from(menu.querySelectorAll<HTMLButtonElement>('.form-menu-item'));
-		const labels = items.filter(item => !item.disabled).map(item => item.querySelector('.form-menu-label')?.textContent);
 		const rect = items[items.length - 1].getBoundingClientRect();
 		const top = document.elementFromPoint(rect.left + rect.width / 2, rect.bottom - 2);
 		const icon = handle.querySelector('vscode-icon')!.getBoundingClientRect();
 		const menuBox = menu.getBoundingClientRect();
 
-		// The document only reads: what changes it is dimmed, and the pin switches.
-		expect(labels).toEqual(['Pin for me', 'Pin for everyone']);
+		expect(menu.getAttribute('aria-label')).toBe('Actions for ex:q');
 		expect(top === menu || menu.contains(top)).toBe(true);
 		// The menu hangs under the line of the handle, from the start of its gutter.
 		expect(Math.round(menuBox.left)).toBe(Math.round(handle.getBoundingClientRect().left));
@@ -72,62 +68,14 @@ describe('RowMenu, in a browser', () => {
 		expect(menuBox.top - icon.bottom).toBeLessThanOrEqual(8);
 	});
 
-	it('marks a pinned property with a bar on the inner edge of its card along the whole row, which joins the bar of the next pinned row', async () => {
-		const box = renderCard([
-			{ predicate: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}q`), scope: 'workspace' },
-			{ predicate: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}r`), scope: 'user' }
-		]);
-
-		await userEvent.click(within(box).getByRole('button', { name: 'Expand' }));
-
-		const rowOf = (name: string): HTMLElement => within(box).getByRole('group', { name });
-		const barOf = (name: string): HTMLElement => rowOf(name).querySelector<HTMLElement>('.row-pin-bar')!;
-		const shared = barOf('ex:q').getBoundingClientRect();
-		const own = barOf('ex:r').getBoundingClientRect();
-		const inner = box.getBoundingClientRect().left + box.clientLeft;
-
-		expect(rowOf('ex:s').querySelector('.row-pin-bar')).toBeNull();
-		expect(Math.round(shared.left)).toBe(Math.round(inner));
-		expect(Math.round(shared.top)).toBe(Math.round(rowOf('ex:q').getBoundingClientRect().top));
-		expect(Math.round(shared.bottom)).toBe(Math.round(own.top));
-		expect(getComputedStyle(barOf('ex:q'), '::before').width).toBe('2px');
-		expect(getComputedStyle(barOf('ex:q'), '::before').backgroundImage).toBe('none');
-		expect(getComputedStyle(barOf('ex:r'), '::before').backgroundImage).toMatch(/^repeating-linear-gradient/);
-		expect(barOf('ex:q').title).toBe('Pinned for everyone: shown when the card is collapsed');
-	});
-
-	it('opens the menu of a row under its handle with a click on its pin bar, which leaves the focus where it was', async () => {
-		const box = renderCard([{ predicate: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}q`), scope: 'workspace' }], true);
-
-		await userEvent.click(within(box).getByRole('button', { name: 'Expand' }));
-
-		const row = within(box).getByRole('group', { name: 'ex:q' });
-		const field = within(row).getByLabelText('Value 1');
-
-		await userEvent.click(field);
-		await userEvent.click(row.querySelector<HTMLElement>('.row-pin-bar')!);
-
-		await expect.poll(() => document.querySelector('.form-menu')?.getAttribute('aria-label')).toBe('Actions for ex:q');
-
-		const checked = document.querySelector('.form-menu-item.is-checked')!;
-
-		expect(checked.textContent).toMatch(/^Pin for everyone/);
-		expect(getComputedStyle(checked.querySelector('.form-menu-label')!).color).not.toBe(getComputedStyle(document.querySelector('.form-menu-item:not(.is-checked) .form-menu-label')!).color);
-
-		await userEvent.keyboard('{Escape}');
-
-		expect(document.activeElement?.closest('.literal-field')).toBe(field.closest('.literal-field'));
-	});
-
-	it('fades in the handle and the × of a row while the pointer is in the row, and keeps its pin bar', async () => {
-		const box = renderCard([{ predicate: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}q`), scope: 'user' }], true);
+	it('fades in the handle and the × of a row while the pointer is in the row', async () => {
+		const box = renderCard(true);
 
 		await userEvent.click(within(box).getByRole('button', { name: 'Expand' }));
 
 		const row = within(box).getByRole('group', { name: 'ex:q' });
 		const handle = row.querySelector<HTMLElement>('.row-gutter.is-start > .row-handle')!;
 		const remove = row.querySelector<HTMLElement>('.row-gutter.is-end > .row-remove')!;
-		const bar = row.querySelector<HTMLElement>('.row-pin-bar')!;
 
 		expect(getComputedStyle(handle).visibility).toBe('hidden');
 		expect(getComputedStyle(remove).visibility).toBe('hidden');
@@ -137,12 +85,11 @@ describe('RowMenu, in a browser', () => {
 		// Both show after the pointer dwells on the row a moment.
 		await expect.poll(() => getComputedStyle(handle).opacity).toBe('1');
 		await expect.poll(() => getComputedStyle(remove).opacity).toBe('1');
-		expect(getComputedStyle(bar).visibility).toBe('visible');
-		expect(handle.getAttribute('aria-label')).toBe('ex:q: actions. Drag or arrow up and down to move, Delete to remove, P to change the pin, pinned for you');
+		expect(handle.getAttribute('aria-label')).toBe('ex:q: actions. Drag or arrow up and down to move, Delete to remove');
 	});
 
 	it('puts the icons of the handle and the × of a row of several lines on its first line, the handle filling the gutter', async () => {
-		const box = renderCard([], true, 3);
+		const box = renderCard(true, 3);
 
 		await userEvent.click(within(box).getByRole('button', { name: 'Expand' }));
 
@@ -162,7 +109,7 @@ describe('RowMenu, in a browser', () => {
 	});
 
 	it('fills a row of several lines with its predicate field, which ends on the line of the row, and draws the line solid and brighter and the grip in the colour of the text while the pointer is on the grip', async () => {
-		const box = renderCard([{ predicate: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}q`), scope: 'user' }], true, 3);
+		const box = renderCard(true, 3);
 
 		box.style.setProperty('--form-row-border-highlight', 'rgb(1, 2, 3)');
 		box.style.setProperty('--vscode-foreground', 'rgb(4, 5, 6)');
@@ -196,7 +143,7 @@ describe('RowMenu, in a browser', () => {
 	});
 
 	it('keeps the chevron and the ⋮ of the card as far from its sides as from its top, and the × of a row in a gutter at its end as wide as that of its handle', async () => {
-		renderCard([], true);
+		renderCard(true);
 
 		const card = document.querySelector<HTMLElement>('.resource-card:not(.is-nested)')!;
 		const bounds = card.getBoundingClientRect();

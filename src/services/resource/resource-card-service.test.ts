@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('vscode', () => import('@src/utilities/mocks/vscode'));
 
-import * as vscode from 'vscode';
 import { OWL, OwlReasoner, RDF, RDFS, Store, _OWL, _RDFS } from '@faubulous/mentor-rdf';
 import { RdfSyntax } from '@faubulous/mentor-rdf-parsers';
 import { ResourceReferenceProvider } from '@src/providers/resource-reference-provider';
@@ -25,7 +24,7 @@ ex:Oak a ex:Tree ;
 
 /**
  * A service over a store holding the vocabulary, with a reasoner, whose references the given
- * count tells, and pins for the type `ex:Tree`.
+ * count tells.
  * @param references How often each IRI is referred to.
  * @returns The service, the store and a context to show cards for.
  */
@@ -40,19 +39,15 @@ function createService(references: Record<string, number> = {}) {
 	context.predicates.label.push(RDFS.label);
 	context.predicates.description.push(RDFS.comment);
 
-	vi.spyOn(vscode.workspace, 'getConfiguration').mockReturnValue({ get: (_key: string, value?: unknown) => value, inspect: () => ({ workspaceValue: { [`${EX}Tree`]: [RDFS.comment] } }) } as unknown as vscode.WorkspaceConfiguration);
-
 	return { service: new ResourceCardService(store, referenceProvider), store, context };
 }
 
 describe('ResourceCardService', () => {
-	it('builds the card of a resource of the store with its usage count, the pins of every resource and those of its types', () => {
+	it('builds the card of a resource of the store with its usage count', () => {
 		const { service, context } = createService({ [`${EX}Oak`]: 4 });
 		const card = service.getStoreCard(RdfDataFactory.namedNode(`${EX}Oak`), context)!;
 
 		expect(card.cardHeader).toMatchObject({ label: 'Oak', typeIri: `${EX}Tree`, description: 'A tree of the genus Quercus.', usageCount: 3 });
-		// The label and description predicates are pinned for every resource; the comment once.
-		expect(card.cardHeader.pins).toEqual([RDFS.label, RDFS.comment].map(iri => ({ predicate: RdfDataFactory.namedNode(iri), scope: 'workspace' })));
 		expect(card.cardBody.predicates.map(property => property.predicate.term.value)).toEqual([RDF.type, RDFS.label, RDFS.comment, `${EX}leaf`]);
 	});
 

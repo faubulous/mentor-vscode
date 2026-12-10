@@ -3,11 +3,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { chooseMenuItem, renderWebview, runCommand } from '@src/utilities/mocks/webview-test-utils';
+import { createEditingHostStub } from '@src/utilities/mocks/editing-host-fixtures';
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
 import { createResourceListItem, createTypePills } from '@src/utilities/mocks/resource-list-item-fixtures';
 import { RDFS } from '@faubulous/mentor-rdf';
-import { createIriView, createLiteralView, createProperty, createTestCardBody } from '@src/utilities/mocks/statement-fixtures';
+import { createIriView, createLiteralView, createProperty, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
+import { EditingController } from '../state/editing-controller';
 import { FormEditorContext, FormEditorContextValue } from '../state/form-editor-context';
 import { ResourceCard } from './resource-card';
 
@@ -18,7 +20,7 @@ const TREE = createResourceListItem('Tree', { label: 'Apple tree', description: 
  */
 function renderCard(context: Partial<FormEditorContextValue> = {}, expanded = false, listItem = TREE, writing = false) {
 	const onToggle = vi.fn();
-	const dataService = createResourceDataServiceStub([createTestCardBody([createProperty('rdfs:label', [createLiteralView('Apple tree')]), createProperty('ex:p', [createIriView('ex:A', 'A')])])].map(cardBody => ({ ...cardBody, subject: listItem.subject })));
+	const dataService = createResourceDataServiceStub([createTestCardBody([createProperty('rdfs:label', [createLiteralView('Apple tree')]), createProperty('ex:p', [createIriView('ex:A', 'A')])])].map(cardBody => withAnchors({ ...cardBody, subject: listItem.subject })));
 	const result = renderWebview(
 		<FormEditorContext.Provider value={{ readOnly: true, namespaces: [], languageTags: {}, labelPredicates: [RdfDataFactory.namedNode(RDFS.label)], ...context }}>
 			<ResourceCard cardHeader={listItem} dataService={dataService} expanded={expanded} writing={writing} onToggle={onToggle} />
@@ -29,7 +31,7 @@ function renderCard(context: Partial<FormEditorContextValue> = {}, expanded = fa
 }
 
 describe('ResourceCard', () => {
-	it('is a collapsed card of a header with the type pills, the label after them and the usage count, and neither the description of the list nor the IRI', () => {
+	it('is a collapsed card of a header with the type pills, the label after them and the usage count, the description under it as text, and no IRI', () => {
 		const { container } = renderCard();
 		const titleBar = container.querySelector<HTMLElement>('.resource-card-title-bar')!;
 
@@ -41,7 +43,33 @@ describe('ResourceCard', () => {
 		expect(within(titleBar).getByTitle('1 usage').classList.contains('card-usage')).toBe(true);
 		expect(within(titleBar).getByRole('button', { name: 'Expand' }).getAttribute('aria-expanded')).toBe('false');
 		expect(within(titleBar).queryByRole('button', { name: /all nested/ })).toBeNull();
-		expect(screen.queryByText('A tree bearing apples')).toBeNull();
+		expect(titleBar.nextElementSibling?.classList.contains('resource-card-definition')).toBe(true);
+		expect(titleBar.nextElementSibling?.textContent).toBe('A tree bearing apples');
+		expect(within(titleBar).queryByText('A tree bearing apples')).toBeNull();
+	});
+
+	it('asks for no statements of a collapsed card, as its description comes with the list', () => {
+		const { dataService } = renderCard();
+
+		expect(dataService.requested).toEqual([]);
+	});
+
+	it('shows nothing under the title bar of a collapsed card of a resource without a description', () => {
+		const { container } = renderCard({}, false, { ...TREE, description: undefined });
+
+		expect(container.querySelector('.resource-card-title-bar')?.nextElementSibling).toBeNull();
+	});
+
+	it('marks the matches of the filter in the description of a collapsed card', () => {
+		const { container } = renderCard({ filterText: 'bearing' });
+
+		expect(container.querySelector('.resource-card-definition .filter-match')?.textContent).toBe('bearing');
+	});
+
+	it('shows the description of an expanded card only in its rows, not under its title bar', () => {
+		const { container } = renderCard({}, true);
+
+		expect(container.querySelector('.resource-card-definition')).toBeNull();
 	});
 
 	it('shows every type of a collapsed card as a pill, and reveals it in the editor from the ⋯ menu', async () => {
@@ -55,14 +83,13 @@ describe('ResourceCard', () => {
 		expect(onRevealInTextEditor).toHaveBeenCalledWith({ line: 4, character: 0 });
 	});
 
-	it('shows one line while collapsed in the one-line view: the description muted after the label, without the pinned properties', () => {
-		const pins = [{ predicate: RdfDataFactory.namedNode(RDFS.label), scope: 'workspace' as const }];
-		const { container, dataService } = renderCard({ oneLine: true }, false, { ...TREE, pins });
+	it('shows one line while collapsed in the one-line view: the description muted after the label, not under it', () => {
+		const { container, dataService } = renderCard({ oneLine: true });
 		const titleBar = container.querySelector<HTMLElement>('.resource-card-title-bar')!;
 
 		expect(container.querySelector('.resource-card')?.classList.contains('is-one-line')).toBe(true);
 		expect(within(titleBar).getByText('A tree bearing apples').previousElementSibling?.classList.contains('resource-card-label')).toBe(true);
-		expect(container.querySelector('.pinned-properties-list')).toBeNull();
+		expect(container.querySelector('.resource-card-definition')).toBeNull();
 		expect(dataService.requested).toEqual([]);
 	});
 
@@ -130,7 +157,7 @@ describe('ResourceCard', () => {
 	});
 
 	it('opens its ⋯ menu on a right-click on the card, and leaves a right-click in a row to the menu of the row', async () => {
-		const { container } = renderCard({ readOnly: false, onSetPin: vi.fn(), pinScopes: ['user'] }, true, { ...TREE, pins: [] });
+		const { container } = renderCard({ readOnly: false, editing: new EditingController(createEditingHostStub()) }, true);
 		const row = Array.from(container.querySelectorAll<HTMLElement>('.statement-line')).find(line => line.querySelector('.row-handle'))!;
 
 		await act(async () => fireEvent.contextMenu(row));
@@ -143,7 +170,7 @@ describe('ResourceCard', () => {
 	});
 
 	it('opens its ⋯ menu at the pointer on a right-click, and under the ⋯ button on a click on it, which closes it again', async () => {
-		const { container } = renderCard({ readOnly: false }, true, { ...TREE, pins: [] });
+		const { container } = renderCard({ readOnly: false }, true);
 		const button = container.querySelector<HTMLElement>('.resource-card-menu > .icon-button')!;
 		const menu = (): HTMLElement | null => document.querySelector<HTMLElement>('.form-menu');
 

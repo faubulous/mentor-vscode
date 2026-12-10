@@ -25,8 +25,7 @@ export interface DocumentHeaderToolsProps {
 	oneLine: boolean;
 
 	/**
-	 * Switches the collapsed cards between one line each and the cards with their pinned
-	 * properties.
+	 * Switches the collapsed cards between one line each and the cards with their descriptions.
 	 */
 	onToggleOneLine: () => void;
 }
@@ -34,7 +33,7 @@ export interface DocumentHeaderToolsProps {
 /**
  * The tools of the title bar of the header of the form, before its menu: the language the form is
  * read in, the button that switches the collapsed cards of the list between one line each and the
- * cards with their pinned properties, and the button that expands every card of the list below, or
+ * cards with their descriptions, and the button that expands every card of the list below, or
  * collapses every one once they are all expanded. Each button is named after what it does.
  * @param props The languages, the density and the state of the cards.
  * @returns The tools.

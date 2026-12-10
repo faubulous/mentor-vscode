@@ -99,8 +99,7 @@ export interface ResourceCardTitleBarProps {
 
 	/**
 	 * Whether the card shows a resource the document does not describe yet, which its menu offers
-	 * nothing about: no copy of its IRI, no removal, no reveal and no unpinning. Collapsed, it shows
-	 * no types.
+	 * nothing about: no copy of its IRI, no removal and no reveal. Collapsed, it shows no types.
 	 */
 	drafted?: boolean;
 }
@@ -121,11 +120,10 @@ export interface ResourceCardTitleBarProps {
  * @returns The header.
  */
 export function ResourceCardTitleBar({ cardHeader, expanded, nestedCollapsed, onToggle, onToggleNested, actions, menu, name, tools, barRef, labelled = false, description, inBlockList = true, trailingMenuGroups, collapsible = true, drafted = false }: ResourceCardTitleBarProps): React.JSX.Element {
-	const { readOnly, pinScopes = [], onRevealInTextEditor, onUnpinAll, onRemoveResource, filterText } = useFormEditorContext();
+	const { readOnly, onRevealInTextEditor, onRemoveResource, filterText } = useFormEditorContext();
 	const described = !drafted;
 	const position = cardHeader.position;
 	const term = cardHeader.subject;
-	const unpinnable = cardHeader.pins?.some(pin => pinScopes.includes(pin.scope)) === true;
 	const chevronLabel = `${expanded ? 'Collapse' : 'Expand'}${name ? ` ${name}` : ''}`;
 
 	const chevronRef = useRef<HTMLButtonElement>(null);
@@ -175,7 +173,6 @@ export function ResourceCardTitleBar({ cardHeader, expanded, nestedCollapsed, on
 						// The header of the form is revealed from the action bar of the editor.
 						onReveal: described && inBlockList && position && onRevealInTextEditor ? () => onRevealInTextEditor(position) : undefined,
 						onCopyIri: described && term.termType === 'NamedNode' ? () => void navigator.clipboard.writeText(term.value) : undefined,
-						onUnpinAll: described && unpinnable && onUnpinAll ? () => onUnpinAll(term) : undefined,
 						onRemove: described && !readOnly && onRemoveResource ? () => onRemoveResource(term) : undefined
 					}}
 					control={menu}

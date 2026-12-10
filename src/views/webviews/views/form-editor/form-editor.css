@@ -336,8 +336,8 @@ body {
 /*
  * The header of the form is the card of the resource describing the document, drawn on the page
  * with no frame and no surface of its own. Its gutters reach out into the room beside the column,
- * as those of the cards below do, so the type, the title, the description, the pinned fields and
- * the rows start at the edge of the column, where the rows of the cards start, and its chevron
+ * as those of the cards below do, so the type, the title, the description and the rows start at
+ * the edge of the column, where the rows of the cards start, and its chevron
  * stands over theirs. Its title bar is taller than theirs, its gutters as wide. The cards follow a
  * good way below it.
  */
@@ -513,61 +513,53 @@ body {
 }
 
 /*
- * The pinned properties of the collapsed header as text on the page: the description first, cut
- * after two lines with Show more under it, then the other properties on one line that wraps, each its caption before its
- * values. A click on one expands the header at its row.
+ * The description of the collapsed header as text on the page, cut after two lines with Show more
+ * under it. A click on it expands the header at its row.
  */
-.pinned-properties-list.is-page {
-	gap: 8px 18px;
-	margin: 6px var(--content-edge) 0;
-	padding: 0;
-	border-bottom: 0;
-}
-
-.pinned-properties-list.is-page > .pinned-property {
-	flex-direction: row;
-	align-items: center;
-	gap: 7px;
-}
-
-.pinned-properties-list.is-page .pinned-property-caption {
-	font-size: 13px;
-}
-
-.pinned-properties-list.is-page .pinned-property-values {
-	color: var(--vscode-foreground);
-	font-size: 14px;
-}
-
-.pinned-properties-list.is-page > .pinned-property.is-description {
-	order: -1;
-	display: block;
+.document-header-description {
 	max-width: 980px;
-	margin-bottom: 2px;
+	margin: 6px var(--content-edge) 0;
 }
 
-.pinned-properties-list.is-page > .pinned-property.is-description > .pinned-property-caption {
-	display: none;
-}
-
-.pinned-properties-list.is-page > .pinned-property.is-description > .pinned-property-values {
+.document-header-description-text {
+	display: -webkit-box;
 	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+	border-radius: var(--form-radius-field);
 	color: var(--vscode-descriptionForeground);
+	font-size: 14px;
+	line-height: var(--text-line);
+	outline: none;
 }
 
-.pinned-properties-list.is-page > .pinned-property.is-description:hover > .pinned-property-values {
+.document-header-description-text.is-opener {
+	cursor: pointer;
+}
+
+.document-header-description-text.is-opener:hover {
 	color: var(--vscode-foreground);
+}
+
+.document-header-description-text:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: 2px;
 }
 
 /* A description shown whole by Show more. */
-.pinned-properties-list.is-page > .pinned-property.is-description.is-whole > .pinned-property-values {
+.document-header-description-text.is-whole {
 	-webkit-line-clamp: none;
 }
 
-/* Show more and Show less stay under the description, before the other properties. */
-.pinned-properties-list.is-page > .pinned-property-more {
-	order: -1;
-	margin-top: -6px;
+/* Show more and Show less take the line under the description they act on, starting at its start. */
+.document-header-description-more {
+	display: flex;
+	margin-top: 2px;
+}
+
+.document-header-description-more > .add-link {
+	height: auto;
+	line-height: 20px;
 }
 
 /* ---------- Resource cards ---------- */
@@ -998,7 +990,7 @@ body {
 }
 
 /*
- * A title bar that ends its card, as that of a collapsed card without pinned properties, draws no
+ * A title bar that ends its card, as that of a collapsed card without a description, draws no
  * rule under it, which would double the border of the card and run past its rounded corners.
  */
 .resource-card-title-bar:last-child {
@@ -1683,21 +1675,6 @@ body {
 	white-space: nowrap;
 }
 
-/* The pinned properties of a collapsed box take most of the room the header leaves, before the caption. */
-.statement-line.is-card-header > .statement-cells > .statement-values > .nested-card-summary.is-pinned {
-	flex-grow: 3;
-	color: var(--vscode-foreground);
-}
-
-/* The pinned properties run on one line, each a muted label before its values, which ends in an ellipsis where it does not fit. */
-.nested-card-pinned + .nested-card-pinned {
-	margin-left: 16px;
-}
-
-.nested-card-pinned-label {
-	color: var(--form-muted);
-}
-
 /* The comment lines written above a blank node, as the quiet caption of the header of its box. */
 .nested-card-caption {
 	flex: 1 1 auto;
@@ -1835,37 +1812,6 @@ body {
 }
 
 /*
- * The bar of a pinned property, on the inner edge of the card, in the room the card keeps at its
- * side, along the whole row with its line, so the bars of pinned rows next to each other join:
- * solid where the property is pinned for everyone, dotted where it is pinned for you. The whole
- * room takes the click; the bar is drawn at its outer edge, and brightens under the pointer.
- */
-.statement-line > .row-pin-bar {
-	position: absolute;
-	top: 0;
-	bottom: 0;
-	left: calc(-1 * var(--card-pad-x));
-	width: var(--card-pad-x);
-	cursor: pointer;
-}
-
-.statement-line > .row-pin-bar::before {
-	content: '';
-	position: absolute;
-	inset: 0 auto 0 0;
-	width: 2px;
-	background: var(--vscode-descriptionForeground);
-}
-
-.statement-line > .row-pin-bar.is-user::before {
-	background: repeating-linear-gradient(to bottom, var(--vscode-descriptionForeground) 0 3px, transparent 3px 6px);
-}
-
-.statement-line > .row-pin-bar:hover::before {
-	filter: brightness(1.45);
-}
-
-/*
  * The menu of a row opens under the icon of its handle, aligned with the start of the gutter, or
  * above it where there is no room below.
  */
@@ -1893,105 +1839,10 @@ body {
 	z-index: 2;
 }
 
-/*
- * The pinned properties of a collapsed card, under its header: fields that flow from left to right,
- * the predicate as a caption above the values, a description the full width of the card. The room
- * under the chips is as wide as the room above the text of the captions, which their line box adds
- * to above the text.
- */
-.pinned-properties-list {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 12px var(--col-gap);
-	margin: 0 var(--content-edge);
-	padding: var(--row-pad) 0 calc(var(--row-pad) + 5px);
-	border-bottom: 1px solid var(--form-row-border);
-}
-
-.pinned-properties-list:last-child {
-	border-bottom: 0;
-}
-
-.pinned-property {
-	display: flex;
-	flex-direction: column;
-	gap: 1px;
-	min-width: 0;
-	max-width: 100%;
-	border-radius: var(--form-radius-field);
-	cursor: pointer;
-	outline: none;
-}
-
-.pinned-property:focus-visible {
-	outline: 1px solid var(--vscode-focusBorder);
-	outline-offset: 2px;
-}
-
-.pinned-property.is-description {
-	flex-basis: 100%;
-}
-
-.pinned-property-caption {
-	display: inline-flex;
-	align-items: center;
-	gap: 5px;
-	color: var(--form-muted);
-	font-size: 0.8em;
-	line-height: 16px;
-	white-space: nowrap;
-}
-
-.pinned-property-values {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 6px;
-	min-width: 0;
+/* The description of a collapsed card, as plain text under its title bar, wrapping at the text line. */
+.resource-card-definition {
+	padding: var(--row-pad) var(--content-edge);
 	line-height: var(--text-line);
-}
-
-.pinned-property:hover .pinned-property-values {
-	color: var(--vscode-foreground);
-}
-
-.pinned-property.is-description > .pinned-property-values {
-	display: -webkit-box;
-	-webkit-line-clamp: var(--clamp);
-	-webkit-box-orient: vertical;
-	overflow: hidden;
-}
-
-/* A description shown whole by Show more. */
-.pinned-property.is-description.is-whole > .pinned-property-values {
-	-webkit-line-clamp: none;
-}
-
-/* Show more and Show less take the line under the description they act on, starting at its start. */
-.pinned-property-more {
-	flex-basis: 100%;
-	display: flex;
-	margin-top: -4px;
-}
-
-.pinned-property-more > .add-link {
-	height: auto;
-	line-height: 20px;
-}
-
-.pinned-property-value {
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.pinned-property-value.is-numeric {
-	font-family: var(--form-mono);
-}
-
-.pinned-property-value.is-node {
-	color: var(--vscode-descriptionForeground);
 }
 
 /* The button that removes a new blank node, in the gutter on the right of its header, shown on hover and while the header has the focus. */
@@ -3059,7 +2910,7 @@ body {
 	color: var(--vscode-descriptionForeground);
 }
 
-/* The current choice of a choice, such as the pin of a property, is drawn in the accent, unless the highlight of the focus is under it. */
+/* The current choice of a choice, such as the language of the form, is drawn in the accent, unless the highlight of the focus is under it. */
 .form-menu-item.is-checked:not(:focus) > .form-menu-label {
 	color: var(--vscode-focusBorder);
 }
@@ -3644,7 +3495,7 @@ body {
 
 /*
  * The compact card, laid out as a collapsed card of the list: the title bar with the types and the
- * usage count, the label under it, the pinned properties, and the footer with the IRI under a
+ * usage count, the label under it, the description, and the footer with the IRI under a
  * hairline. It shows what lies behind it faintly, blurred, as the hovers of VS Code do, and clips
  * its bars to its rounded border.
  */
@@ -3666,12 +3517,6 @@ body {
 	min-width: 0;
 	padding: 4px var(--content-edge);
 	border-bottom: 1px solid var(--form-row-border);
-}
-
-.resource-card.is-compact .pinned-properties-list {
-	gap: 6px var(--col-gap);
-	padding: 2px 0 6px;
-	border-bottom: 0;
 }
 
 .compact-card-footer {

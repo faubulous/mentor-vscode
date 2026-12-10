@@ -13,7 +13,6 @@ import { FormErrorBoundary } from './components/form-error-boundary';
 import { ResourceTooltip } from './components/resource-tooltip';
 import { EmptyState, FilterBanner, LoadingState, ProblemState, ReadOnlyBanner } from './components/resource-list-states';
 import { DocumentPosition, DocumentProblem, DocumentSnapshot, NamespaceData, ResourceListItemData } from './form-editor-model';
-import { ScopeKey } from '@src/utilities/config-scope';
 import { FormEditorMessages, FormEditorWebviewMessage } from './form-editor-messages';
 import { FormEditorShortcuts } from './form-editor-shortcuts';
 import { useBusyResources } from './hooks/use-busy-resources';
@@ -250,8 +249,6 @@ function FormEditor(): React.JSX.Element {
 	const handleOpenExternal = useCallback((iri: string) => post({ id: 'ExecuteCommand', command: 'vscode.open', args: [iri] }), [post]);
 	const handleRenameResource = useCallback((resource: NamedNode, iri: string) => post({ id: 'RenameResource', resource, iri }), [post]);
 	const handleRemoveResource = useCallback((resource: NamedNode | BlankNode) => post({ id: 'RemoveResource', resource }), [post]);
-	const handleSetPin = useCallback((resource: NamedNode | BlankNode, predicate: NamedNode, scope: ScopeKey | undefined) => post({ id: 'SetPin', resource, predicate, scope }), [post]);
-	const handleUnpinAll = useCallback((resource: NamedNode | BlankNode) => post({ id: 'UnpinAll', resource }), [post]);
 	const handleRevealProblem = useCallback((problem: DocumentProblem) => handleRevealInTextEditor(problem.line, problem.character), [handleRevealInTextEditor]);
 	const handleRevealPosition = useCallback((position: DocumentPosition) => handleRevealInTextEditor(position.line, position.character), [handleRevealInTextEditor]);
 
@@ -327,9 +324,6 @@ function FormEditor(): React.JSX.Element {
 		labelPredicates: snapshot?.labelPredicates,
 		descriptionPredicates: snapshot?.descriptionPredicates,
 		markdownPredicates: snapshot?.markdownPredicates,
-		pinScopes: snapshot?.pinScopes,
-		onSetPin: handleSetPin,
-		onUnpinAll: handleUnpinAll,
 		onRemoveResource: handleRemoveResource,
 		onRevealResource: handleRevealResource,
 		onOpenExternal: handleOpenExternal,
@@ -337,7 +331,7 @@ function FormEditor(): React.JSX.Element {
 		onRevealInTextEditor: handleRevealPosition,
 		revealedResource: revealed,
 		filterText
-	}), [snapshot, editable, controller, termSearch, clipboard, languageFilter, inferredHidden, oneLine, handleRevealResource, handleOpenExternal, handleRenameResource, handleRevealPosition, handleSetPin, handleUnpinAll, handleRemoveResource, revealed, filterText]);
+	}), [snapshot, editable, controller, termSearch, clipboard, languageFilter, inferredHidden, oneLine, handleRevealResource, handleOpenExternal, handleRenameResource, handleRevealPosition, handleRemoveResource, revealed, filterText]);
 
 	if (!snapshot) {
 		return (
@@ -420,7 +414,7 @@ function FormEditor(): React.JSX.Element {
 							</div>
 						</FormErrorBoundary>
 					)}
-				<ResourceTooltip documentDataService={documentDataService} storeDataService={storeDataService} />
+				<ResourceTooltip storeDataService={storeDataService} />
 			</div>
 		</FormEditorContext.Provider>
 	);

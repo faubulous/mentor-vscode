@@ -60,11 +60,6 @@ export interface ResourceCardMenuState {
 	onCopyIri?: () => void;
 
 	/**
-	 * Unpin every property pinned for the resource in a scope that can be written.
-	 */
-	onUnpinAll?: () => void;
-
-	/**
 	 * Remove the resource with all its statements from the document.
 	 */
 	onRemove?: () => void;
@@ -98,8 +93,8 @@ export interface ResourceCardMenuProps {
 
 /**
  * The ⋮ button of the title bar of a card and its menu: Add property, Insert resource above and
- * below and Add comment above; Collapse or Expand and Move up and down; Reveal in Editor, Copy IRI
- * and Unpin All; and Remove resource, each group under a rule and each item with its key.
+ * below and Add comment above; Collapse or Expand and Move up and down; Reveal in Editor and Copy
+ * IRI; and Remove resource, each group under a rule and each item with its key.
  * @param props The state of the card and what the menu offers.
  * @returns The button and the menu.
  */
@@ -142,8 +137,7 @@ function _groupsOf(state: ResourceCardMenuState): (readonly MenuItemData[])[] {
 		],
 		[
 			...(state.onReveal ? [{ label: 'Reveal in Editor', onSelect: state.onReveal }] : []),
-			...(state.onCopyIri ? [{ label: 'Copy IRI', shortcut: state.prefixedName, onSelect: state.onCopyIri }] : []),
-			...(state.onUnpinAll ? [{ label: 'Unpin All', onSelect: state.onUnpinAll }] : [])
+			...(state.onCopyIri ? [{ label: 'Copy IRI', shortcut: state.prefixedName, onSelect: state.onCopyIri }] : [])
 		],
 		[{ label: 'Remove resource', shortcut: shortcuts.remove.label, disabled: !onRemove, onSelect: () => onRemove?.() }],
 		...trailingGroups

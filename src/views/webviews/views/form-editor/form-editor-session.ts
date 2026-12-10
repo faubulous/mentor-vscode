@@ -17,7 +17,7 @@ import { StatementValue } from '@src/services/editing/statement-value';
 import { StatementValueSerializer } from '@src/services/editing/statement-value-serializer';
 import { LocalPartCase, getLocalPartFromLabel } from '@src/utilities/uri';
 import { getLog } from '@src/utilities/vscode/log';
-import { getConfig, toConfigurationTarget } from '@src/utilities/vscode/config';
+import { getConfig } from '@src/utilities/vscode/config';
 import { getTokenAtPosition, tokensMatchText } from '@src/utilities/tokens';
 import { isPlainLocalName } from '@src/utilities/prefixed-name';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
@@ -26,8 +26,7 @@ import { WebviewComponentFactory } from '../../webview-component-factory';
 import { ExecuteCommandMessage } from '../../webview-messaging';
 import { ResourceIndex, ResourceIndexEntry, findCardResource, getEntry, typeIrisOf } from '@src/services/resource/resource-index';
 import { ResourceViewBuilder } from '@src/services/resource/resource-view-builder';
-import { PinChange, PinnedPropertiesService } from '@src/services/resource/pinned-properties-service';
-import { PINNED_PROPERTIES_SETTING, ResourceCardService } from '@src/services/resource/resource-card-service';
+import { ResourceCardService } from '@src/services/resource/resource-card-service';
 import { EditorSnapshotService } from '../../services/editing/editor-snapshot-service';
 import { PredicateRangeResolver } from '@src/services/vocabulary/predicate-range-resolver';
 import { FormEditorCommand } from './form-editor-command';
@@ -36,7 +35,6 @@ import { EditOutcome, FormEditorEditHandler } from './form-editor-edit-handler';
 import { FormEditorHostMessage, FormEditorWebviewMessage } from './form-editor-messages';
 import { getFormReadOnlyReason } from './form-editor-read-only';
 import { DocumentProblem, DocumentSnapshot, ReadOnlyReason, ResourceCardBodyData, ResourceCardHeaderData } from './form-editor-model';
-import { ScopeKey } from '@src/utilities/config-scope';
 import { QuadContextCache } from './quad-context-cache';
 import { reviveTerms } from '@src/utilities/rdf-terms';
 
@@ -539,12 +537,6 @@ export class FormEditorSession implements vscode.Disposable {
 			case 'RenameResource':
 				await this.renameResource(message.resource, message.iri);
 				break;
-			case 'SetPin':
-				await this.setPin(message.resource, message.predicate, message.scope);
-				break;
-			case 'UnpinAll':
-				await this.unpinAll(message.resource);
-				break;
 			case 'RemoveResource':
 				await this.removeResource(message.resource);
 				break;
@@ -733,10 +725,7 @@ export class FormEditorSession implements vscode.Disposable {
 			readOnly,
 			problems,
 			countUsages: iri => this._cards.countUsages(iri),
-			pins: this._cards.readPins(),
-			inferredTypesOf: resource => this._cards.getInferredTypes(context.graphs, resource),
 			shownTypesOf: resource => this._cards.getShownTypes(context.graphs, resource),
-			pinScopes: _pinScopes(),
 			markdownPredicates: getConfig('formEditor').get<string[]>(MARKDOWN_PROPERTIES_SETTING, [])
 		}).build();
 
@@ -762,8 +751,8 @@ export class FormEditorSession implements vscode.Disposable {
 	/**
 	 * Answer a request for the statements about resources as the document states them, editable
 	 * where the document can be written, with the card headers of those the snapshot does not list:
-	 * the blank nodes written inside another resource, whose cards pin by them. A resource the
-	 * document does not define is missing, without falling back to the store.
+	 * the blank nodes written inside another resource. A resource the document does not define is
+	 * missing, without falling back to the store.
 	 * @param requested The resources.
 	 */
 	private _publishDocumentResources(requested: (NamedNode | BlankNode)[]): void {
@@ -790,7 +779,7 @@ export class FormEditorSession implements vscode.Disposable {
 			cardBodies.push(views.buildCardBody(entry));
 
 			if (!listed.has(termToString(resource))) {
-				cardHeaders.push({ ...views.buildListItem(entry), ...this._cards.getPins(entry, context.graphs) });
+				cardHeaders.push(views.buildListItem(entry));
 			}
 		}
 
@@ -799,8 +788,8 @@ export class FormEditorSession implements vscode.Disposable {
 
 	/**
 	 * Answer a request for what the store states about resources the document does not define:
-	 * their card headers, with the usage count and the pins the snapshot adds to those of the document,
-	 * and their statements, which only read. The store is read across all its graphs, as the hover
+	 * their card headers, with the usage count the snapshot adds to those of the document, and their
+	 * statements, which only read. The store is read across all its graphs, as the hover
 	 * of the text editor reads it.
 	 * @param requested The resources.
 	 */
@@ -891,66 +880,6 @@ export class FormEditorSession implements vscode.Disposable {
 		this._publishSnapshot();
 
 		return true;
-	}
-
-	/**
-	 * Pin a property of a resource for its types, for oneself in the user settings or for everyone
-	 * in the workspace settings, or unpin it; a blank node written inside another resource pins as
-	 * any resource does. The pin is stored under the pin type of the resource, its primary asserted
-	 * type or else its first inferred one; unpinning takes it from every type of the resource. The
-	 * changed setting rebuilds the snapshot.
-	 * @param resource The resource.
-	 * @param predicate The predicate.
-	 * @param scope Who to pin it for, or `undefined` to unpin it.
-	 */
-	async setPin(resource: NamedNode | BlankNode, predicate: NamedNode, scope: ScopeKey | undefined): Promise<void> {
-		const types = this._pinTypesOf(resource);
-
-		if (!types || (scope && !_pinScopes().includes(scope))) {
-			return;
-		}
-
-		await _writePins(this._cards.readPins().withPin(types.typeIris, types.pinType, predicate.value, scope));
-	}
-
-	/**
-	 * Unpin every property pinned for the types of a resource in the settings that can be written:
-	 * the user settings, and the workspace settings while a workspace folder is open. The changed
-	 * setting rebuilds the snapshot.
-	 * @param resource The resource.
-	 */
-	async unpinAll(resource: NamedNode | BlankNode): Promise<void> {
-		const types = this._pinTypesOf(resource);
-
-		if (!types) {
-			return;
-		}
-
-		const pins = this._cards.readPins();
-		const predicates = pins.pinsOf(types.typeIris).map(pin => pin.predicate);
-
-		await _writePins(pins.withoutPins(types.typeIris, predicates, _pinScopes()));
-	}
-
-	/**
-	 * The types a resource is pinned by: all it has, asserted ones first, and the one new pins are
-	 * stored under.
-	 * @param resource The resource.
-	 * @returns The types, or `undefined` for a resource that is unknown.
-	 */
-	private _pinTypesOf(resource: NamedNode | BlankNode): { typeIris: string[]; pinType: string } | undefined {
-		const entry = this._index ? getEntry(this._index, resource) : undefined;
-		const context = this._getTokenizedContext();
-
-		if (!entry || !context) {
-			return undefined;
-		}
-
-		const asserted = typeIrisOf(entry);
-		const inferred = this._cards.getInferredTypes(context.graphs, resource);
-		const pinType = PinnedPropertiesService.pinTypeOf(asserted, inferred);
-
-		return { typeIris: Array.from(new Set([...asserted, ...inferred])), pinType };
 	}
 
 	/**
@@ -1185,31 +1114,6 @@ function _localPartCaseOf(types: readonly string[]): LocalPartCase | undefined {
 	}
 
 	return types.some(type => PROPERTY_TYPES.has(type)) ? 'camel' : undefined;
-}
-
-/**
- * Write the layers of the pinned properties setting a change of pins gives.
- * @param change The new values of the layers that change.
- */
-async function _writePins(change: PinChange): Promise<void> {
-	const configuration = getConfig('formEditor');
-
-	if (change.workspace) {
-		await configuration.update(PINNED_PROPERTIES_SETTING, change.workspace, toConfigurationTarget('workspace'));
-	}
-
-	if (change.user) {
-		await configuration.update(PINNED_PROPERTIES_SETTING, change.user, toConfigurationTarget('user'));
-	}
-}
-
-/**
- * The settings a property can be pinned in: the user settings, and the workspace settings, which
- * the pins for everyone are stored in, while a workspace folder is open.
- * @returns The scopes.
- */
-function _pinScopes(): ScopeKey[] {
-	return (vscode.workspace.workspaceFolders?.length ?? 0) > 0 ? ['user', 'workspace'] : ['user'];
 }
 
 /**

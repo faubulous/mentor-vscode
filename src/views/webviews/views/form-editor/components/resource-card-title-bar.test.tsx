@@ -21,17 +21,16 @@ const TREE = createResourceListItem('Tree', { usageCount: 2, position: { line: 3
 function renderTitleBar(listItem: ResourceListItemData = TREE, context: Partial<FormEditorContextValue> = {}, expanded = true) {
 	const onRevealInTextEditor = vi.fn();
 	const onRemoveResource = vi.fn();
-	const onUnpinAll = vi.fn();
 	const onToggle = vi.fn();
 	const onToggleNested = vi.fn();
 
 	const { container } = renderWebview(
-		<FormEditorContext.Provider value={{ readOnly: false, namespaces: [], languageTags: {}, pinScopes: ['user', 'workspace'], onRevealInTextEditor, onRemoveResource, onUnpinAll, ...context }}>
+		<FormEditorContext.Provider value={{ readOnly: false, namespaces: [], languageTags: {}, onRevealInTextEditor, onRemoveResource, ...context }}>
 			<TitleBar cardHeader={listItem} expanded={expanded} nestedCollapsed={false} onToggle={onToggle} onToggleNested={onToggleNested} labelled />
 		</FormEditorContext.Provider>
 	);
 
-	return { container, onRevealInTextEditor, onRemoveResource, onUnpinAll, onToggle, onToggleNested };
+	return { container, onRevealInTextEditor, onRemoveResource, onToggle, onToggleNested };
 }
 
 /**
@@ -198,22 +197,5 @@ describe('ResourceCardTitleBar', () => {
 		} finally {
 			vi.unstubAllGlobals();
 		}
-	});
-
-	it('unpins all while a property is pinned in a scope that can be written', async () => {
-		const pins = [{ predicate: RdfDataFactory.namedNode('http://x/p'), scope: 'workspace' as const }];
-		const { container, onUnpinAll } = renderTitleBar({ ...TREE, pins });
-
-		await pick(container, 'Unpin All');
-
-		expect((await itemsOf(container)).flat()).toContain('Unpin All');
-		expect(onUnpinAll).toHaveBeenCalledWith(TREE.subject);
-	});
-
-	it('offers no Unpin All while the pins are only in a scope that cannot be written', async () => {
-		const pins = [{ predicate: RdfDataFactory.namedNode('http://x/p'), scope: 'workspace' as const }];
-		const { container } = renderTitleBar({ ...TREE, pins }, { pinScopes: ['user'] });
-
-		expect((await itemsOf(container)).flat()).not.toContain('Unpin All');
 	});
 });

@@ -8,8 +8,6 @@ import { useResourceCardBody } from '../hooks/use-resource-card-body';
 import { IResourceDataService } from '../services/resource-data-service.interface';
 import { NestedCardActions, NestedCardMenu } from './nested-card-menu';
 import { NestedResourcePlaceholder } from './nested-resource-placeholder';
-import { PinnedPropertiesContext } from '../state/pinned-properties-context';
-import { useFormEditorContext } from '../state/form-editor-context';
 import { StatementList } from './statement-list';
 import { CommentField } from './comment-field';
 import { getCommentTarget } from '../state/comment-editor';
@@ -54,17 +52,14 @@ export interface NestedResourceCardProps {
 
 /**
  * A blank node rendered below the value that refers to it, as a nested card led by its type, with
- * the comment written at the head of the node as the caption of its header, edited in place, and
- * the pins of the types of the node, which its rows set and its collapsed header shows. Beyond the nesting
- * limit it is a placeholder that scrolls to the node. Where its row is edited, the card
- * has a ⋯ menu, which a right-click on the card opens too, except in a text field.
+ * the comment written at the head of the node as the caption of its header, edited in place.
+ * Beyond the nesting limit it is a placeholder that scrolls to the node. Where its row is edited,
+ * the card has a ⋯ menu, which a right-click on the card opens too, except in a text field.
  * @param props The blank node and where it stands.
  * @returns The card, or nothing for a node that holds this card already.
  */
 export function NestedResourceCard({ nested, dataService, depth, visited, actions }: NestedResourceCardProps): React.JSX.Element | null {
 	const { cardBody, stale } = useResourceCardBody(dataService, nested.term);
-	const pins = dataService.getCardHeader?.(nested.term)?.pins;
-	const { onSetPin } = useFormEditorContext();
 	const menu = useMenu();
 	const cardRef = useRef<HTMLDivElement>(null);
 
@@ -122,9 +117,7 @@ export function NestedResourceCard({ nested, dataService, depth, visited, action
 
 	return (
 		<div ref={cardRef} className="resource-card is-nested" data-resource-id={termToString(nested.term)} onContextMenu={actions ? menu.openOnContextMenu : undefined}>
-			<PinnedPropertiesContext.Provider value={{ pins: pins ?? [], onPin: pins && onSetPin ? (predicate, scope) => onSetPin(nested.term, predicate, scope) : undefined }}>
-				<StatementList cardBody={cardBody} dataService={dataService} depth={depth} visited={[...visited, nested.term]} caption={_captionOf(cardBody.leadingComments, { nested, visited, version: dataService.version })} />
-			</PinnedPropertiesContext.Provider>
+			<StatementList cardBody={cardBody} dataService={dataService} depth={depth} visited={[...visited, nested.term]} caption={_captionOf(cardBody.leadingComments, { nested, visited, version: dataService.version })} />
 			{actions && <NestedCardMenu actions={actions} control={menu} />}
 		</div>
 	);

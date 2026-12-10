@@ -24,7 +24,7 @@ async function renderCard(): Promise<{ row: HTMLElement; box: HTMLElement; other
 		createProperty('rdfs:label', [createLiteralView('Apple tree', 'en')]),
 		createProperty('ex:part', [createIriView('ex:Leaf', 'Leaf')])
 	]));
-	const listItem = createResourceListItem('Tree', { subject: cardBody.subject, types: createTypePills('Tree', 'Plant'), pins: [], usageCount: 3 });
+	const listItem = createResourceListItem('Tree', { subject: cardBody.subject, types: createTypePills('Tree', 'Plant'), usageCount: 3 });
 
 	render(
 		<div className="form-editor" style={{ height: 'auto', overflow: 'visible', '--form-context-bar-height': '0px' } as React.CSSProperties}>
