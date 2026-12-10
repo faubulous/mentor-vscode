@@ -47,11 +47,6 @@ export interface ResourceCardBodyProps {
 	nestedCollapse: NestedCardsCollapse;
 
 	/**
-	 * Whether the row of the label the card is titled by shows the label in the size of a title.
-	 */
-	titlesLabel?: boolean;
-
-	/**
 	 * The draft the rows belong to, while the document does not describe the resource yet.
 	 */
 	draft?: ResourceCardDraft;
@@ -63,14 +58,14 @@ export interface ResourceCardBodyProps {
  * @param props The statements and the state of the card.
  * @returns The body of the card.
  */
-export function ResourceCardBody({ subject, cardBody, stale, dataService, expanded, pins, nestedCollapse, titlesLabel, draft }: ResourceCardBodyProps): React.JSX.Element {
+export function ResourceCardBody({ subject, cardBody, stale, dataService, expanded, pins, nestedCollapse, draft }: ResourceCardBodyProps): React.JSX.Element {
 	return (
 		<PinnedPropertiesContext.Provider value={pins}>
 			<NestedCardsCollapseContext.Provider value={nestedCollapse}>
 				<ResourceCardDraftContext.Provider value={draft}>
 					<div className="resource-card-body" hidden={!expanded}>
 						{cardBody
-							? <StatementList cardBody={cardBody} stale={stale} dataService={dataService} depth={0} visited={[subject]} titlesLabel={titlesLabel} />
+							? <StatementList cardBody={cardBody} stale={stale} dataService={dataService} depth={0} visited={[subject]} />
 							: <div className="resource-form-loading">Loading…</div>}
 					</div>
 				</ResourceCardDraftContext.Provider>

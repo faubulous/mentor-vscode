@@ -29,15 +29,15 @@ function renderCard(context: Partial<FormEditorContextValue> = {}, expanded = fa
 }
 
 describe('ResourceCard', () => {
-	it('is a collapsed card of a header with the type pills and the usage count, the label under it in the content, and neither the description of the list nor the IRI', () => {
+	it('is a collapsed card of a header with the type pills, the label after them and the usage count, and neither the description of the list nor the IRI', () => {
 		const { container } = renderCard();
 		const titleBar = container.querySelector<HTMLElement>('.resource-card-title-bar')!;
 
 		expect(container.querySelector('.resource-card')?.firstElementChild).toBe(titleBar);
-		expect(container.querySelector('.resource-card-footer')).toBeNull();
+		expect(container.querySelector('.resource-card-iri')).toBeNull();
 		expect(within(titleBar).getByText('Class').closest('.resource-card-types .value-pill')).not.toBeNull();
-		expect(within(titleBar).queryByText('Apple tree')).toBeNull();
-		expect(screen.getByText('Apple tree').closest('.resource-card-heading')?.previousElementSibling).toBe(titleBar);
+		expect(within(titleBar).getByText('Apple tree').closest('.resource-card-label')?.previousElementSibling?.classList.contains('resource-card-types')).toBe(true);
+		expect(container.querySelector('.resource-card-heading')).toBeNull();
 		expect(within(titleBar).getByTitle('1 usage').classList.contains('card-usage')).toBe(true);
 		expect(within(titleBar).getByRole('button', { name: 'Expand' }).getAttribute('aria-expanded')).toBe('false');
 		expect(within(titleBar).queryByRole('button', { name: /all nested/ })).toBeNull();
@@ -53,6 +53,25 @@ describe('ResourceCard', () => {
 		await chooseMenuItem(container.querySelector<HTMLElement>('.resource-card-menu > .icon-button')!, 'Reveal in Editor');
 
 		expect(onRevealInTextEditor).toHaveBeenCalledWith({ line: 4, character: 0 });
+	});
+
+	it('shows one line while collapsed in the one-line view: the description muted after the label, without the pinned properties', () => {
+		const pins = [{ predicate: RdfDataFactory.namedNode(RDFS.label), scope: 'workspace' as const }];
+		const { container, dataService } = renderCard({ oneLine: true }, false, { ...TREE, pins });
+		const titleBar = container.querySelector<HTMLElement>('.resource-card-title-bar')!;
+
+		expect(container.querySelector('.resource-card')?.classList.contains('is-one-line')).toBe(true);
+		expect(within(titleBar).getByText('A tree bearing apples').previousElementSibling?.classList.contains('resource-card-label')).toBe(true);
+		expect(container.querySelector('.pinned-properties-list')).toBeNull();
+		expect(dataService.requested).toEqual([]);
+	});
+
+	it('shows the full card once expanded in the one-line view', () => {
+		const { container } = renderCard({ oneLine: true }, true);
+
+		expect(container.querySelector('.resource-card')?.classList.contains('is-one-line')).toBe(false);
+		expect(container.querySelector('.resource-card-description')).toBeNull();
+		expect(container.querySelector('.resource-card-body')).not.toBeNull();
 	});
 
 	it('dims a resource without a stated label and marks the match of the filter in it', () => {

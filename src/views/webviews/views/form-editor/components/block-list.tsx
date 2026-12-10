@@ -146,7 +146,8 @@ export function BlockList({ blocks: formBlocks, dataService, scrollElement, card
 	const endRef = useRef<HTMLDivElement>(null);
 	const scrollMargin = useListPlacement(listRef, scrollElement);
 	const stickyHeight = useStickyHeight(scrollElement);
-	const window = useBlockListVirtualizer({ scrollElement, blocks, cardStates, pinnedIds, scrollMargin, scrollPaddingStart: stickyHeight });
+	const { oneLine } = useFormEditorContext();
+	const window = useBlockListVirtualizer({ scrollElement, blocks, cardStates, oneLine, pinnedIds, scrollMargin, scrollPaddingStart: stickyHeight });
 	const { startIndex, endIndex } = window.visibleRange;
 
 	usePrefetch(dataService, blocks, startIndex, endIndex);

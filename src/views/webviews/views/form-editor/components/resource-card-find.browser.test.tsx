@@ -19,8 +19,10 @@ function renderCard(readOnly: boolean): void {
 	render(
 		<div className="form-editor">
 			<FormEditorContext.Provider value={{ readOnly, editing: readOnly ? undefined : new EditingController(createEditingHostStub()), namespaces: [], languageTags: {}, filterText: 'bank' }}>
-				<div className="form-block is-resource" style={{ width: 600 }}>
-					<ResourceCard cardHeader={createResourceListItem('Tree', { subject: CARD_BODY.subject })} dataService={createResourceDataServiceStub([CARD_BODY])} expanded onToggle={() => undefined} />
+				<div className="form-editor-content">
+					<div className="form-block is-resource" style={{ width: 600 }}>
+						<ResourceCard cardHeader={createResourceListItem('Tree', { subject: CARD_BODY.subject, prefixedName: undefined })} dataService={createResourceDataServiceStub([CARD_BODY])} expanded onToggle={() => undefined} />
+					</div>
 				</div>
 			</FormEditorContext.Provider>
 		</div>

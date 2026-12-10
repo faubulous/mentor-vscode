@@ -30,6 +30,12 @@ export interface ViewStateChanges {
 	 * documents.
 	 */
 	hideInferred?: boolean;
+
+	/**
+	 * Whether the collapsed cards of the list show one line each: the types, the label, the
+	 * description, the usages and the menu. A preference of the view, kept across documents.
+	 */
+	oneLine?: boolean;
 }
 
 /**
@@ -52,13 +58,15 @@ export class PersistedViewState {
 	 * @param hideExternalDeclarations Whether external declarations are hidden.
 	 * @param allLanguages Whether the values of every language are shown.
 	 * @param hideInferred Whether the inferred statements are hidden.
+	 * @param oneLine Whether the collapsed cards show one line each.
 	 */
 	constructor(
 		readonly openCards: readonly string[] = [],
 		readonly documentUri?: string,
 		readonly hideExternalDeclarations?: boolean,
 		readonly allLanguages?: boolean,
-		readonly hideInferred?: boolean
+		readonly hideInferred?: boolean,
+		readonly oneLine?: boolean
 	) { }
 
 	/**
@@ -78,7 +86,8 @@ export class PersistedViewState {
 			typeof state.documentUri === 'string' ? state.documentUri : undefined,
 			state.hideExternalDeclarations === true ? true : undefined,
 			state.allLanguages === true ? true : undefined,
-			state.hideInferred === true ? true : undefined
+			state.hideInferred === true ? true : undefined,
+			state.oneLine === true ? true : undefined
 		);
 	}
 
@@ -93,7 +102,8 @@ export class PersistedViewState {
 			'documentUri' in changes ? changes.documentUri : this.documentUri,
 			'hideExternalDeclarations' in changes ? changes.hideExternalDeclarations : this.hideExternalDeclarations,
 			'allLanguages' in changes ? changes.allLanguages : this.allLanguages,
-			'hideInferred' in changes ? changes.hideInferred : this.hideInferred
+			'hideInferred' in changes ? changes.hideInferred : this.hideInferred,
+			'oneLine' in changes ? changes.oneLine : this.oneLine
 		);
 	}
 
@@ -107,7 +117,8 @@ export class PersistedViewState {
 			openCards: [...this.openCards],
 			hideExternalDeclarations: this.hideExternalDeclarations,
 			allLanguages: this.allLanguages,
-			hideInferred: this.hideInferred
+			hideInferred: this.hideInferred,
+			oneLine: this.oneLine
 		};
 	}
 }

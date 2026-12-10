@@ -201,6 +201,11 @@ function FormEditor(): React.JSX.Element {
 	}, [updateViewState, declarationsHidden]);
 
 	const inferredHidden = viewState.hideInferred === true;
+	const oneLine = viewState.oneLine === true;
+
+	const handleToggleOneLine = useCallback(() => {
+		updateViewState({ oneLine: oneLine ? undefined : true });
+	}, [updateViewState, oneLine]);
 
 	const handleToggleInferred = useCallback(() => {
 		updateViewState({ hideInferred: inferredHidden ? undefined : true });
@@ -317,6 +322,7 @@ function FormEditor(): React.JSX.Element {
 		languageTags: snapshot?.languageTags ?? {},
 		languageFilter,
 		showInferred: !inferredHidden,
+		oneLine,
 		resources: snapshot?.resources,
 		labelPredicates: snapshot?.labelPredicates,
 		descriptionPredicates: snapshot?.descriptionPredicates,
@@ -331,7 +337,7 @@ function FormEditor(): React.JSX.Element {
 		onRevealInTextEditor: handleRevealPosition,
 		revealedResource: revealed,
 		filterText
-	}), [snapshot, editable, controller, termSearch, clipboard, languageFilter, inferredHidden, handleRevealResource, handleOpenExternal, handleRenameResource, handleRevealPosition, handleSetPin, handleUnpinAll, handleRemoveResource, revealed, filterText]);
+	}), [snapshot, editable, controller, termSearch, clipboard, languageFilter, inferredHidden, oneLine, handleRevealResource, handleOpenExternal, handleRenameResource, handleRevealPosition, handleSetPin, handleUnpinAll, handleRemoveResource, revealed, filterText]);
 
 	if (!snapshot) {
 		return (
@@ -346,7 +352,7 @@ function FormEditor(): React.JSX.Element {
 
 	return (
 		<FormEditorContext.Provider value={context}>
-			<div className="form-editor" onKeyDown={handleKeyDown}>
+			<div className={`form-editor${oneLine ? ' is-oneLine' : ''}`} onKeyDown={handleKeyDown}>
 				{snapshot.readOnly && !blocking && <ReadOnlyBanner readOnly={snapshot.readOnly} onOpenTextEditor={handleOpenTextEditor} />}
 				{blocking && snapshot.readOnly
 					? <ProblemState readOnly={snapshot.readOnly} problems={snapshot.problems} onRevealProblem={handleRevealProblem} onOpenTextEditor={handleOpenTextEditor} />
@@ -387,7 +393,7 @@ function FormEditor(): React.JSX.Element {
 											expanded={documentResource !== undefined && (headerDraft.opening || cardStates.stateOf(termToString(documentResource.subject)).open === 'open')}
 											onToggle={handleToggle}
 											draft={headerDraft}
-											tools={{ languages: pickerProps, allCardsExpanded, onToggleAllCards: listedKeys.length > 0 ? handleToggleAllCards : undefined }}
+											tools={{ languages: pickerProps, allCardsExpanded, onToggleAllCards: listedKeys.length > 0 ? handleToggleAllCards : undefined, oneLine, onToggleOneLine: handleToggleOneLine }}
 											formMenuItems={formMenuItems}
 											titleRef={setTitleElement}
 										/>

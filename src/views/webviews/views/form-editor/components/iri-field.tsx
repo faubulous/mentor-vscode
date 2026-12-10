@@ -20,19 +20,27 @@ export interface IriFieldProps {
 	 * Renames the resource to another IRI.
 	 */
 	onRename: (iri: string) => void;
+
+	/**
+	 * The shorter form the field shows at rest in place of the IRI, as its prefixed name where the
+	 * IRI does not fit; the field holds the whole IRI while it has the focus.
+	 */
+	abbreviation?: string;
 }
 
 /**
- * The field of the IRI of a resource, plain at rest, holding the whole IRI. It renames once the
- * text keeps the namespace and ends in a local name that can be written as it is, when Enter is
- * pressed or the field is left, and shows why the text is no such IRI otherwise; Escape gives the
- * text up.
- * @param props The IRI, its namespace and what renames the resource.
+ * The field of the IRI of a resource, plain at rest, holding the whole IRI, or at rest a shorter
+ * form of it where one is given. It renames once the text keeps the namespace and ends in a local
+ * name that can be written as it is, when Enter is pressed or the field is left, and shows why the
+ * text is no such IRI otherwise; Escape gives the text up.
+ * @param props The IRI, its namespace, what renames the resource and the shorter form.
  * @returns The field.
  */
-export function IriField({ iri, namespace, onRename }: IriFieldProps): React.JSX.Element {
+export function IriField({ iri, namespace, onRename, abbreviation }: IriFieldProps): React.JSX.Element {
 	const [text, setText] = useState(iri);
+	const [focused, setFocused] = useState(false);
 	const problem = _problemOf(text, namespace);
+	const shown = abbreviation !== undefined && !focused && text === iri ? abbreviation : text;
 
 	// The text follows the IRI the document writes, as after a rename.
 	useEffect(() => setText(iri), [iri]);
@@ -56,14 +64,18 @@ export function IriField({ iri, namespace, onRename }: IriFieldProps): React.JSX
 	return (
 		<vscode-textfield
 			className="input-field resource-card-iri-field"
-			value={text}
+			value={shown}
 			invalid={problem !== undefined}
 			aria-label="IRI"
 			title={problem ?? 'Rename the resource wherever the workspace uses it'}
 			autocomplete="off"
 			onInput={(event: FormEvent<VscodeTextfield>) => setText(event.currentTarget.value)}
 			onKeyDown={handleKeyDown}
-			onBlur={commit}
+			onFocus={() => setFocused(true)}
+			onBlur={() => {
+				setFocused(false);
+				commit();
+			}}
 		/>
 	);
 }

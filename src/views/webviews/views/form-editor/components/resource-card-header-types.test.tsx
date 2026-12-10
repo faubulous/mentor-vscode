@@ -64,12 +64,12 @@ function typesRow(): HTMLElement {
 }
 
 describe('ResourceCard, its types', () => {
-	it('shows the types of a collapsed card as pills in its title bar, and its label under it in the content', () => {
+	it('shows the types of a collapsed card as pills in its title bar, and its label after them', () => {
 		const { titleBar } = renderCard(OAK, false);
 		const types = within(titleBar).getByRole('group', { name: 'Types' });
 
 		expect(within(types).getByText('Tree').closest('.value-pill')).not.toBeNull();
-		expect(titleBar.nextElementSibling?.querySelector('.resource-card-label')?.textContent).toBe('Oak');
+		expect(titleBar.querySelector('.resource-card-types + .resource-card-label')?.textContent).toBe('Oak');
 	});
 
 	it('leads the rows of an expanded card with the row of its types, named type, then the pinned label, the title bar showing no types', () => {

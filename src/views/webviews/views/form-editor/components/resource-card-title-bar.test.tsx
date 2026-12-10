@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { chooseMenuItem, renderWebview } from '@src/utilities/mocks/webview-test-utils';
@@ -27,7 +27,7 @@ function renderTitleBar(listItem: ResourceListItemData = TREE, context: Partial<
 
 	const { container } = renderWebview(
 		<FormEditorContext.Provider value={{ readOnly: false, namespaces: [], languageTags: {}, pinScopes: ['user', 'workspace'], onRevealInTextEditor, onRemoveResource, onUnpinAll, ...context }}>
-			<TitleBar cardHeader={listItem} expanded={expanded} nestedCollapsed={false} onToggle={onToggle} onToggleNested={onToggleNested} />
+			<TitleBar cardHeader={listItem} expanded={expanded} nestedCollapsed={false} onToggle={onToggle} onToggleNested={onToggleNested} labelled />
 		</FormEditorContext.Provider>
 	);
 
@@ -91,12 +91,13 @@ describe('ResourceCardTitleBar', () => {
 		expect(screen.getByTitle('2 usages').textContent).toBe('2 usages');
 	});
 
-	it('leads a collapsed card with the types as pills, and leaves the label to the content of the card', () => {
+	it('leads a collapsed card with the types as pills, and names the resource after them where it is labelled', () => {
 		const { container } = renderTitleBar(TREE, {}, false);
 		const bar = container.querySelector<HTMLElement>('.resource-card-title-bar')!;
 		const types = within(bar).getByRole('group', { name: 'Types' });
 
-		expect(Array.from(bar.children).map(child => child.className.split(' ')[0])).toEqual(['icon-button', 'resource-card-types', 'card-usage', 'resource-card-tools']);
+		expect(Array.from(bar.children).map(child => child.className.split(' ')[0])).toEqual(['icon-button', 'resource-card-types', 'resource-card-label', 'card-usage', 'resource-card-tools']);
+		expect(bar.querySelector('.resource-card-label')?.textContent).toBe(TREE.label);
 		expect(Array.from(types.querySelectorAll('.value-pill')).map(pill => pill.textContent)).toEqual(['Tree', 'Plant']);
 		expect(bar.querySelector('.resource-card-kind-chip')).toBeNull();
 		expect(screen.queryByRole('button', { name: /all nested/ })).toBeNull();
@@ -108,11 +109,19 @@ describe('ResourceCardTitleBar', () => {
 		expect(container.querySelector('.resource-card-types > .resource-card-kind-chip .value-ring')?.getAttribute('data-icon')).toBe(TREE.iconName);
 	});
 
-	it('names no types in the header of an expanded card, whose statements lead with the row of its types', () => {
-		const { container } = renderTitleBar();
+	it('shows the IRI by its prefixed name in place of the types in the header of an expanded card, whose statements lead with the row of its types, and no IRI while collapsed', () => {
+		const { container } = renderTitleBar(TREE, { readOnly: true });
 
-		expect(container.querySelector('.resource-card-types')?.childElementCount).toBe(0);
+		expect(container.querySelector('.resource-card-types .value-pill')).toBeNull();
+		expect(container.querySelector('.resource-card-types > .resource-card-iri')?.textContent).toBe(TREE.prefixedName);
+		expect(container.querySelector('.resource-card-types > .resource-card-iri')?.getAttribute('title')).toBe(TREE.subject.value);
 		expect(container.querySelector('.resource-card-label')).toBeNull();
+
+		cleanup();
+
+		const collapsed = renderTitleBar(TREE, {}, false).container;
+
+		expect(collapsed.querySelector('.resource-card-iri')).toBeNull();
 	});
 
 	it('expands a collapsed card on a click anywhere on its header but its buttons', async () => {

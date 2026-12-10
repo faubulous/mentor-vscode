@@ -48,6 +48,17 @@ describe('PersistedViewState', () => {
 		expect(PersistedViewState.read(JSON.parse(JSON.stringify(state)))).toEqual(state);
 	});
 
+	it('reads and changes whether the collapsed cards show one line each', () => {
+		const state = PersistedViewState.read({ openCards: [], oneLine: true });
+
+		expect(state.oneLine).toBe(true);
+		expect(PersistedViewState.INITIAL.oneLine).toBeUndefined();
+		expect(PersistedViewState.read({ oneLine: 'yes' }).oneLine).toBeUndefined();
+		expect(state.with({ oneLine: undefined }).oneLine).toBeUndefined();
+		expect(state.with({ hideInferred: true }).oneLine).toBe(true);
+		expect(PersistedViewState.read(JSON.parse(JSON.stringify(state)))).toEqual(state);
+	});
+
 	it('changes only the fields named', () => {
 		const state = new PersistedViewState(['x'], 'u', true);
 

@@ -8,12 +8,13 @@ import { createResourceListItem } from '@src/utilities/mocks/resource-list-item-
 import { EXAMPLE_NAMESPACE, TEST_NAMESPACES, TEST_SUBJECT, createIriView, createListView, createLiteralView, createProperty, createSampleCardBody, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
 import { createTermOption, createTermSearchStub } from '@src/utilities/mocks/term-search-fixtures';
 import { runCommand } from '@src/utilities/mocks/webview-test-utils';
-import { ResourceCardBodyData } from '../form-editor-model';
+import { ResourceCardBodyData, ResourceCardHeaderData } from '../form-editor-model';
+import { useMenu } from '../hooks/use-menu';
 import { ITermSearchService } from '../services/term-search-service.interface';
 import { EditingController } from '../state/editing-controller';
 import { FormEditorContext } from '../state/form-editor-context';
-import { ResourceCardFooter } from './resource-card-footer';
 import { handleArrowKey } from './arrow-key-navigation';
+import { ResourceCardTitleBar } from './resource-card-title-bar';
 import { StatementList } from './statement-list';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 
@@ -60,6 +61,17 @@ const MIXED = withAnchors(createTestCardBody([createProperty('ex:note', [createL
 const RESOURCES = [createResourceListItem('Plant', { label: 'Plant' }), createResourceListItem('Shrub', { label: 'Shrub' })];
 
 /**
+ * The title bar of an expanded card, which shows the IRI of its resource.
+ * @param props The resource.
+ * @returns The title bar.
+ */
+function ExpandedTitleBar({ cardHeader }: { cardHeader: ResourceCardHeaderData }): React.JSX.Element {
+	const menu = useMenu();
+
+	return <ResourceCardTitleBar cardHeader={cardHeader} expanded nestedCollapsed={false} onToggle={() => undefined} onToggleNested={() => undefined} actions={{}} menu={menu} />;
+}
+
+/**
  * Render the edited statements about a resource in the form editor, written through a controller over
  * a recording host.
  * @param cardBody The statements.
@@ -76,10 +88,10 @@ async function renderList(cardBody: ResourceCardBodyData = SAMPLE, others: Resou
 		<div className="form-editor" style={NO_BARS} onKeyDown={event => handleArrowKey(event.nativeEvent)}>
 			<FormEditorContext.Provider value={{ readOnly: false, editing, termSearch, namespaces: NAMESPACES, languageTags: {}, resources }}>
 				<article className="resource-card is-expanded" style={{ width }}>
+					<ExpandedTitleBar cardHeader={createResourceListItem('Tree', { subject: current.subject })} />
 					<div className="resource-card-body">
 						<StatementList cardBody={current} dataService={dataService} depth={0} visited={[current.subject]} />
 					</div>
-					<ResourceCardFooter cardHeader={createResourceListItem('Tree', { subject: current.subject })} />
 				</article>
 			</FormEditorContext.Provider>
 			<button type="button" className="outside">Outside</button>
@@ -2429,25 +2441,25 @@ describe('StatementList, Ctrl+↑ and Ctrl+↓ through the fields in a browser',
 		expect(await walk('focusBeforeNestedCard', 1)).toEqual(['rdfs:label Tree']);
 	});
 
-	it('lays the field of each Add property row onto the line under it, the border of a nested card or the line over the footer, which follows the row at once in either', async () => {
+	it('lays the field of each Add property row onto the line under it, the border of its card, nested or not, which follows the row at once in either', async () => {
 		await renderNestedCards();
 
 		const restrictionCard = document.querySelector<HTMLElement>('.resource-card.is-nested[data-resource-id="_:restriction"]')!;
 		const nestedField = restrictionCard.querySelector<HTMLElement>(':scope > .statement-list > .add-property-row vscode-textfield')!;
 		const cardField = document.querySelector<HTMLElement>('.resource-card-body > .statement-list > .add-property-row vscode-textfield')!;
-		const footer = document.querySelector<HTMLElement>('.resource-card-footer')!;
+		const card = cardField.closest<HTMLElement>('.resource-card-body')!.closest<HTMLElement>('.resource-card')!;
 
 		expect(Math.round(nestedField.getBoundingClientRect().bottom)).toBe(Math.round(restrictionCard.getBoundingClientRect().bottom));
-		expect(Math.round(cardField.getBoundingClientRect().bottom)).toBe(Math.round(footer.getBoundingClientRect().top + parseFloat(getComputedStyle(footer).borderTopWidth)));
+		expect(Math.round(cardField.getBoundingClientRect().bottom)).toBe(Math.round(card.getBoundingClientRect().bottom));
 
 		// The rows are as high, and the line under each follows it at once.
 		const nestedRow = nestedField.closest<HTMLElement>('.add-property-row')!.getBoundingClientRect();
 		const cardRow = cardField.closest<HTMLElement>('.add-property-row')!.getBoundingClientRect();
 
 		expect(cardRow.height).toBe(nestedRow.height);
-		expect(Math.round(footer.getBoundingClientRect().top - cardRow.bottom)).toBe(Math.round(restrictionCard.getBoundingClientRect().bottom - 1 - nestedRow.bottom));
+		expect(Math.round(card.getBoundingClientRect().bottom - cardRow.bottom)).toBe(Math.round(restrictionCard.getBoundingClientRect().bottom - nestedRow.bottom));
 
-		// With the focus, the underline of the field of the card shows over the line over the footer.
+		// With the focus, the underline of the field of the card shows over the border of the card.
 		const field = cardField.getBoundingClientRect();
 
 		cardField.focus();

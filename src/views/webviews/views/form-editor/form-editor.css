@@ -336,8 +336,9 @@ body {
 /*
  * The header of the form is the card of the resource describing the document, drawn on the page
  * with no frame and no surface of its own. Its gutters reach out into the room beside the column,
- * so the type, the title, the description, the pinned fields and the IRI start at the edge of the
- * column, where the cards below start, and its rows run as wide as the column. The cards follow a
+ * as those of the cards below do, so the type, the title, the description, the pinned fields and
+ * the rows start at the edge of the column, where the rows of the cards start, and its chevron
+ * stands over theirs. Its title bar is taller than theirs, its gutters as wide. The cards follow a
  * good way below it.
  */
 .document-header {
@@ -345,17 +346,34 @@ body {
 }
 
 .resource-card.is-document-header {
-	--head-h: 40px;
 	margin-inline: calc(-1 * var(--content-edge));
 	border: 0;
 	border-radius: 0;
 	background: transparent;
 }
 
-/* A narrow pane has no room beside the column for the gutters: the header keeps them inside. */
+.resource-card.is-document-header > * {
+	--head-h: 40px;
+}
+
+/*
+ * The cards of the list reach out into the room beside the column by their gutters and border, so
+ * their rows start at the edge of the column, as those of the header do.
+ */
+.form-block > .resource-card {
+	margin-inline: calc(-1 * (var(--content-edge) + 1px));
+}
+
+/* A narrow pane has no room beside the column for the gutters: the header and the cards keep them inside. */
 @container pane (max-width: 600px) {
-	.resource-card.is-document-header {
+	.resource-card.is-document-header,
+	.form-block > .resource-card {
 		margin-inline: 0;
+	}
+
+	.insertion-point::before {
+		left: 0;
+		right: 0;
 	}
 }
 
@@ -552,43 +570,6 @@ body {
 	margin-top: -6px;
 }
 
-/* The IRI of the resource on the last line of the header, in mono type, with a button that copies it, shown on hover. */
-.document-header-iri {
-	display: flex;
-	align-items: center;
-	gap: 2px;
-	min-height: 28px;
-	margin: 8px var(--content-edge) 0;
-}
-
-/*
- * The IRI takes the width of its text, which its field has no measure of on its own, so the copy
- * button follows right after it; a long IRI is cut at the width of the column.
- */
-.document-header-iri > .resource-card-iri {
-	flex: 0 1 auto;
-	width: calc(var(--iri-length) * 1ch + 2 * var(--form-field-text-inset) + 2px);
-	max-width: 100%;
-	font-size: 12.5px;
-}
-
-.icon-button.document-header-copy {
-	width: 26px;
-	height: 26px;
-	opacity: 0;
-}
-
-.document-header-iri:hover > .document-header-copy,
-.document-header-copy:focus-visible {
-	opacity: 1;
-}
-
-/* Expanded, the rows of the resource follow the IRI under a line, as wide as the column. */
-.resource-card.is-document-header > .resource-card-body {
-	margin-top: 22px;
-	border-top: 1px solid var(--form-row-border);
-}
-
 /* ---------- Resource cards ---------- */
 
 /*
@@ -647,8 +628,8 @@ body {
 	padding: 0;
 	border: 1px solid var(--form-hairline);
 	border-radius: var(--card-radius);
-	background: var(--card-surface);
 	line-height: var(--line-box);
+	background: var(--card-surface);
 }
 
 /* A card in its most compact density, as the tooltip of a resource shows it. */
@@ -672,8 +653,8 @@ body {
 /*
  * The blocks stand apart by the insertion points between them, which belong to the block after them,
  * so the list measures them with it; the one after the last block ends the list. A point looks
- * empty until the pointer is on it, which shows a muted bar across the column, in the accent while
- * it has the focus or its menu is open.
+ * empty until the pointer is on it, which shows a muted bar as wide as the cards, in the accent
+ * while it has the focus or its menu is open.
  */
 .insertion-point {
 	position: relative;
@@ -688,11 +669,21 @@ body {
 	content: '';
 	position: absolute;
 	top: 7px;
-	left: 0;
-	right: 0;
+	/* The room, the gutter, the gap and the border by which the cards reach out beside the column. */
+	left: calc(-1 * (4px + 28px + 4px + 1px));
+	right: calc(-1 * (4px + 28px + 4px + 1px));
 	height: 3px;
 	border-radius: 2px;
 	pointer-events: none;
+}
+
+/* In the one-line view of the form the cards stand close together, the bar midway between them. */
+.form-editor.is-one-line .insertion-point {
+	height: 7px;
+}
+
+.form-editor.is-one-line .insertion-point::before {
+	top: 2px;
 }
 
 .insertion-point:not(.is-inert):hover::before {
@@ -737,7 +728,6 @@ body {
 	padding: 0 var(--card-pad-x);
 	border-bottom: 1px solid var(--form-row-border);
 	border-radius: calc(var(--card-radius) - 1px) calc(var(--card-radius) - 1px) 0 0;
-	background: var(--form-card-title-background);
 	line-height: 20px;
 }
 
@@ -778,18 +768,26 @@ body {
 }
 
 /*
- * The IRI of the resource in the footer, in mono type, a field taking its place where the resource
+ * The IRI of the resource in the title bar, in mono type, a field taking its place where the resource
  * can be renamed. As text and as a link it is cut at its start, so the local name stays in view,
  * and the title tells it whole. Its text starts at the content edge, where the predicates start.
+ * The field takes the width of its text, which it has no measure of on its own, up to the room in
+ * the title bar, and all of the room while it is edited and holds the full IRI.
  */
 .resource-card-iri {
-	flex: 1 1 auto;
+	flex: 0 1 auto;
 	display: flex;
 	align-items: center;
+	width: calc(var(--iri-length) * 1ch + 2 * var(--form-field-text-inset) + 2px);
+	max-width: 100%;
 	min-width: 0;
 	color: var(--vscode-descriptionForeground);
 	font-family: var(--form-mono);
 	font-size: var(--tag-size);
+}
+
+.resource-card-iri:focus-within {
+	width: 100%;
 }
 
 .resource-card-iri-text {
@@ -827,7 +825,45 @@ body {
 	overflow: hidden;
 }
 
-/* The label of a collapsed card, at the content edge under its header, which expands the card as the header does. */
+/*
+ * The label of a collapsed card of the list follows its types on the line of its header, a step
+ * smaller than a title, and takes the room the types leave, cut where it runs out of it; the types
+ * then take only the room they need.
+ */
+.resource-card-title-bar > .resource-card-types:has(+ .resource-card-label) {
+	flex: 0 1 auto;
+}
+
+.resource-card-title-bar > .resource-card-label {
+	flex: 1 1 auto;
+	margin-left: var(--chip-gap);
+	font-size: 14px;
+}
+
+/*
+ * In the one-line view of the form the description follows the label, muted, and takes the room
+ * the label leaves, cut where it runs out of it, a dot setting it apart from the label; the label
+ * then takes only the room it needs.
+ */
+.resource-card-title-bar > .resource-card-label:has(+ .resource-card-description) {
+	flex: 0 1 auto;
+}
+
+.resource-card-title-bar > .resource-card-description {
+	flex: 1 1 0;
+	min-width: 0;
+	color: var(--vscode-descriptionForeground);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.resource-card-title-bar > .resource-card-description::before {
+	content: '·' / '';
+	margin-right: var(--gutter-gap);
+}
+
+/* The label of a compact card, at the content edge under its header. */
 .resource-card-heading {
 	display: flex;
 	min-width: 0;
@@ -961,6 +997,14 @@ body {
 	cursor: pointer;
 }
 
+/*
+ * A title bar that ends its card, as that of a collapsed card without pinned properties, draws no
+ * rule under it, which would double the border of the card and run past its rounded corners.
+ */
+.resource-card-title-bar:last-child {
+	border-bottom: 0;
+}
+
 /* The kind of the resource as the ring of a chip alone, before the label. */
 .value-pill.resource-card-kind-chip {
 	flex: none;
@@ -972,24 +1016,6 @@ body {
 	position: relative;
 	display: inline-flex;
 }
-
-/*
- * The footer of a card holds the IRI, from the content edge to the content edge, under a rule that
- * spans the card. While the card is expanded it stays at the bottom of the view as the card
- * scrolls past it.
- */
-.resource-card-footer {
-	display: flex;
-	align-items: center;
-	padding: 0 var(--content-edge);
-	border-top: 1px solid var(--form-row-border);
-	position: sticky;
-	bottom: 0;
-	z-index: 6;
-	border-radius: 0 0 calc(var(--card-radius) - 1px) calc(var(--card-radius) - 1px);
-	background: var(--form-card-title-background);
-}
-
 
 /* How often the resource is used, before the buttons of the card; a narrow card leaves out the word. */
 .card-usage {
@@ -1135,7 +1161,7 @@ body {
  * The cells of a row: the predicate in its column and the values after the gap, each a line box
  * high after the space above the row and with the same space under it, so labels, chips and text
  * share their first line. The cells keep the room of the line of the row under them, which the row
- * draws; the rules of the title bar and the footer span the card.
+ * draws; the rule of the title bar spans the card.
  */
 .statement-cells {
 	position: relative;
@@ -2889,8 +2915,7 @@ body {
 
 /*
  * A list that ends with the Add property row keeps no room after it, so the row is as high in a
- * card as in a nested card, and the line under it, the border of a nested card or the line over the
- * footer, follows it at once.
+ * card as in a nested card, and the line under it, the border of the card, follows it at once.
  */
 .statement-list:has(> .add-property-row) {
 	padding-bottom: 0;
@@ -2898,8 +2923,8 @@ body {
 
 /*
  * The field of the Add property row reaches down onto the line under the row, as the field of a row
- * reaches the line of its row, so its underline lies on that line. The row of a card lies over the
- * footer while it has the focus, so the underline shows on the line over the footer too.
+ * reaches the line of its row, so its underline lies on that line. The row of a card lies over what
+ * follows while it has the focus, so the underline shows on the border of the card too.
  */
 .add-property-row > .statement-cells > .statement-predicate > .combobox > .input-field {
 	margin-bottom: calc(-1 * (var(--row-pad) + 2px));

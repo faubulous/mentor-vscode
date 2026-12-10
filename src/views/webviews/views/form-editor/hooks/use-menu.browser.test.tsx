@@ -33,8 +33,10 @@ async function renderCard(): Promise<{ card: HTMLElement; nested: HTMLElement }>
 	render(
 		<div className="form-editor" style={{ height: 'auto', overflow: 'visible', '--form-context-bar-height': '0px' } as React.CSSProperties}>
 			<FormEditorContext.Provider value={{ readOnly: false, editing, namespaces: NAMESPACES, languageTags: {}, resources: [], onRemoveResource: () => undefined }}>
-				<div className="form-block is-resource" style={{ width: 1000 }}>
-					<ResourceCard cardHeader={listItem} dataService={createResourceDataServiceStub([cardBody, nodeCardBody], [nodeSummary])} expanded onToggle={() => undefined} />
+				<div className="form-editor-content">
+					<div className="form-block is-resource" style={{ width: 1000 }}>
+						<ResourceCard cardHeader={listItem} dataService={createResourceDataServiceStub([cardBody, nodeCardBody], [nodeSummary])} expanded onToggle={() => undefined} />
+					</div>
 				</div>
 			</FormEditorContext.Provider>
 		</div>
