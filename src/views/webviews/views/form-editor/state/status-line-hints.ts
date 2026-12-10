@@ -1,53 +1,79 @@
-import { FormEditorCommandShortcuts } from '../form-editor-shortcuts';
 import { FormEditorCommand } from '../form-editor-command';
+import { KeyLabels } from './key-labels';
 import { StatusLineFocus } from './status-line-focus';
 import { StatusLineHint } from './status-line-hint';
+
+/**
+ * A hint as the table of hints holds it: a fixed key, the commands of the form whose keys it shows,
+ * or a word alone.
+ */
+interface HintSource {
+	/**
+	 * A key no binding changes, such as Enter on a chevron.
+	 */
+	keys?: string;
+
+	/**
+	 * The commands of the form whose keys the hint shows: one, or two that go up and down.
+	 */
+	commands?: readonly FormEditorCommand[];
+
+	/**
+	 * What the key does, or what to do.
+	 */
+	text: string;
+}
+
+/**
+ * The arrows two commands that go both ways are written with after the keys they share.
+ */
+const ARROWS = ['↑', '↓', '←', '→'];
 
 /**
  * The hints of the status line by what has the focus, most important first, so that the line
  * drops them from the end where it runs out of room.
  */
-const HINTS: Readonly<Record<StatusLineFocus, readonly StatusLineHint[]>> = {
+const HINTS: Readonly<Record<StatusLineFocus, readonly HintSource[]>> = {
 	cardChevron: [
 		{ keys: 'Enter', text: 'Expand or Collapse' },
-		_hintOf('openMenu', 'Menu'),
-		_pairHintOf('focusPreviousCard', 'focusNextCard', 'Jump to card'),
-		_pairHintOf('moveUp', 'moveDown', 'Move card')
+		{ commands: ['openMenu'], text: 'Menu' },
+		{ commands: ['focusPreviousCard', 'focusNextCard'], text: 'Jump to card' },
+		{ commands: ['moveUp', 'moveDown'], text: 'Move card' }
 	],
 	nestedCardChevron: [
 		{ keys: 'Enter', text: 'Expand or Collapse' },
-		_hintOf('openMenu', 'Menu'),
-		_pairHintOf('focusBeforeNestedCard', 'focusAfterNestedCard', 'Leave nested card')
+		{ commands: ['openMenu'], text: 'Menu' },
+		{ commands: ['focusBeforeNestedCard', 'focusAfterNestedCard'], text: 'Leave nested card' }
 	],
 	headerChevron: [
-		_hintOf('focusNextRow', 'To the terms'),
-		_hintOf('openMenu', 'Menu')
+		{ commands: ['focusNextRow'], text: 'To the terms' },
+		{ commands: ['openMenu'], text: 'Menu' }
 	],
 	predicate: [
-		_hintOf('focusNextCell', 'Value'),
-		_hintOf('openMenu', 'Menu'),
-		_hintOf('insertPropertyBelow', 'Row below'),
-		_pairHintOf('moveUp', 'moveDown', 'Move row')
+		{ commands: ['focusNextCell'], text: 'Value' },
+		{ commands: ['openMenu'], text: 'Menu' },
+		{ commands: ['insertPropertyBelow'], text: 'Row below' },
+		{ commands: ['moveUp', 'moveDown'], text: 'Move row' }
 	],
 	inferredPredicate: [
-		_hintOf('focusNextCell', 'Value'),
-		_hintOf('openMenu', 'Menu')
+		{ commands: ['focusNextCell'], text: 'Value' },
+		{ commands: ['openMenu'], text: 'Menu' }
 	],
 	valueBox: [
 		{ keys: '←→', text: 'Move caret' },
-		_hintOf('openMenu', 'Menu'),
-		_hintOf('focusPreviousCell', 'Property'),
-		_hintOf('renameProperty', 'Rename property')
+		{ commands: ['openMenu'], text: 'Menu' },
+		{ commands: ['focusPreviousCell'], text: 'Property' },
+		{ commands: ['renameProperty'], text: 'Rename property' }
 	],
 	literal: [
-		_hintOf('focusPreviousCell', 'Property'),
-		_hintOf('openMenu', 'Menu'),
-		_hintOf('renameProperty', 'Rename property'),
-		_pairHintOf('focusPreviousRow', 'focusNextRow', 'Next field')
+		{ commands: ['focusPreviousCell'], text: 'Property' },
+		{ commands: ['openMenu'], text: 'Menu' },
+		{ commands: ['renameProperty'], text: 'Rename property' },
+		{ commands: ['focusPreviousRow', 'focusNextRow'], text: 'Next field' }
 	],
 	addProperty: [
 		{ text: 'Type to add a property' },
-		_hintOf('focusPreviousRow', 'Back')
+		{ commands: ['focusPreviousRow'], text: 'Back' }
 	],
 	newRow: [
 		{ text: 'Type a property name' },
@@ -55,7 +81,7 @@ const HINTS: Readonly<Record<StatusLineFocus, readonly StatusLineHint[]>> = {
 	],
 	insertionPoint: [
 		{ keys: 'Enter', text: 'Insert…' },
-		_pairHintOf('focusPreviousRow', 'focusNextRow', 'Move on')
+		{ commands: ['focusPreviousRow', 'focusNextRow'], text: 'Move on' }
 	],
 	menu: [
 		{ keys: '↑↓', text: 'Select' },
@@ -68,40 +94,50 @@ const HINTS: Readonly<Record<StatusLineFocus, readonly StatusLineHint[]>> = {
 };
 
 /**
- * Get the key hints of the status line for what has the focus.
+ * Get the key hints of the status line for what has the focus, with the keys VS Code binds the
+ * commands of the form to. A hint of a command no key runs is left out.
  * @param focus What has the focus; `undefined` where it is on something without hints.
+ * @param keys The labels of the keys of the commands of the form.
  * @returns The hints, most important first.
  */
-export function getStatusLineHints(focus: StatusLineFocus | undefined): readonly StatusLineHint[] {
-	return focus ? HINTS[focus] : [];
-}
-
-/**
- * The hint of a command, with its key.
- * @param command The command.
- * @param text What the command does.
- * @returns The hint.
- */
-function _hintOf(command: FormEditorCommand, text: string): StatusLineHint {
-	return { keys: FormEditorCommandShortcuts[command].label, text };
-}
-
-/**
- * The hint of two commands whose keys differ only in their last key, as ↑ and ↓ do, written
- * once with both keys: `Shift+↑↓`.
- * @param first The first command.
- * @param second The second command.
- * @param text What the two commands do.
- * @returns The hint.
- */
-function _pairHintOf(first: FormEditorCommand, second: FormEditorCommand, text: string): StatusLineHint {
-	const firstLabel = FormEditorCommandShortcuts[first].label;
-	const secondLabel = FormEditorCommandShortcuts[second].label;
-	let shared = 0;
-
-	while (shared < firstLabel.length && firstLabel[shared] === secondLabel[shared]) {
-		shared++;
+export function getStatusLineHints(focus: StatusLineFocus | undefined, keys: KeyLabels): StatusLineHint[] {
+	if (!focus) {
+		return [];
 	}
 
-	return { keys: `${firstLabel}${secondLabel.slice(shared)}`, text };
+	return HINTS[focus].flatMap(({ commands, ...hint }) => {
+		if (!commands) {
+			return [hint];
+		}
+
+		const label = _labelOf(commands.map(command => keys.of(command)));
+
+		return label ? [{ keys: label, text: hint.text }] : [];
+	});
+}
+
+/**
+ * Write the keys of one command, or of two that go both ways: once with both arrows, as
+ * `Shift+↑↓`, where they differ only in their arrow, else one after the other.
+ * @param labels The labels of the keys, `undefined` for a command no key runs.
+ * @returns The label, or `undefined` where no key runs any of the commands.
+ */
+function _labelOf(labels: readonly (string | undefined)[]): string | undefined {
+	const bound = labels.filter((label): label is string => label !== undefined);
+
+	if (bound.length === 2 && _differInArrowOnly(bound[0], bound[1])) {
+		return `${bound[0]}${bound[1].slice(-1)}`;
+	}
+
+	return bound.length > 0 ? bound.join(' / ') : undefined;
+}
+
+/**
+ * Indicate whether two keys are the same but for the arrow they end in.
+ * @param first The first key.
+ * @param second The second key.
+ * @returns `true` where they differ only in their last character, an arrow in both.
+ */
+function _differInArrowOnly(first: string, second: string): boolean {
+	return first.slice(0, -1) === second.slice(0, -1) && ARROWS.includes(first.slice(-1)) && ARROWS.includes(second.slice(-1));
 }

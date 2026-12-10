@@ -12,6 +12,7 @@ import { LiteralAnnotationPickerSelection } from './literal-annotation-picker-it
 import { focusRowField, getRowsOf } from './row-focus';
 import { TermPicker } from './term-picker';
 import { ResourceValue } from './resource-value';
+import { useKeyLabels } from '../state/form-editor-context';
 
 /**
  * Where the input of a box stands among its values.
@@ -278,6 +279,7 @@ export interface ResourceValuesProps {
  * @returns The box.
  */
 export function ResourceValues(props: ResourceValuesProps): React.JSX.Element {
+	const keyLabels = useKeyLabels();
 	const { resources, inferred = [], targetType, statement, pendingText, placeholder, onPendingInput, onPick, onCreate, newValueType, readOnly = false, renderBlock, listItems = false, editing } = props;
 	const boxRef = useRef<HTMLSpanElement>(null);
 	const items = useRef<(HTMLElement | null)[]>([]);
@@ -472,7 +474,7 @@ export function ResourceValues(props: ResourceValuesProps): React.JSX.Element {
 			/>
 			{kindAtEnd && kind && <span className="resource-values-end" style={{ order: 2 * count + 1 }}>{kind}</span>}
 			<span className="resource-values-status" role="status" aria-live="polite">{announcement}</span>
-			{menu.target && <Menu control={menu.control} label="Actions for the value" groups={getContextMenuGroups(menu.target)} />}
+			{menu.target && <Menu control={menu.control} label="Actions for the value" groups={getContextMenuGroups(menu.target, keyLabels)} />}
 		</span>
 	);
 }

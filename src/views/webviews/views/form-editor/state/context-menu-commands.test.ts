@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FormEditorCommandShortcuts, ValueBoxShortcuts } from '../form-editor-shortcuts';
 import { CONTEXT_MENU_COMMANDS, ContextMenuCommand } from './context-menu-command';
 import { getContextMenuGroups } from './context-menu-commands';
+import { KeyLabels } from './key-labels';
 import { ContextMenuTarget, ContextMenuTargetKind } from './context-menu-target';
 
 /**
@@ -21,7 +22,7 @@ function targetOf(kind: ContextMenuTargetKind, commands: readonly ContextMenuCom
  * @returns The labels.
  */
 function labelsOf(target: ContextMenuTarget): string[][] {
-	return getContextMenuGroups(target).map(group => group.map(item => item.label));
+	return getContextMenuGroups(target, KeyLabels.DEFAULT).map(group => group.map(item => item.label));
 }
 
 describe('getContextMenuGroups', () => {
@@ -41,7 +42,7 @@ describe('getContextMenuGroups', () => {
 	});
 
 	it('shows the keys of the keyboard of the form, and only where it defines one', () => {
-		const keysOf = (target: ContextMenuTarget): (string | undefined)[] => getContextMenuGroups(target).flat().map(item => item.shortcut);
+		const keysOf = (target: ContextMenuTarget): (string | undefined)[] => getContextMenuGroups(target, KeyLabels.DEFAULT).flat().map(item => item.shortcut);
 		const shortcuts = FormEditorCommandShortcuts;
 
 		expect(keysOf(targetOf('row', ['revealInEditor', 'insertAbove', 'moveUp', 'copy', 'remove']))).toEqual([undefined, shortcuts.insertPropertyAbove.label, shortcuts.moveUp.label, undefined, shortcuts.remove.label]);

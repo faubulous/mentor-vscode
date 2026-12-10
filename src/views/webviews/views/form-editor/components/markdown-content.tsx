@@ -80,12 +80,33 @@ function _renderNode(node: Nodes, key: number, highlight: string | undefined): R
 			return <br key={key} />;
 		case 'text':
 		case 'html':
-			return highlight ? <HighlightedText key={key} text={node.value} query={highlight} /> : node.value;
+			return _renderText(node.type === 'text' ? _joinLines(node.value) : node.value, key, highlight);
 		case 'image':
 			return node.alt ?? '';
 		default:
 			return 'children' in node ? <span key={key}>{children(node)}</span> : null;
 	}
+}
+
+/**
+ * Render a text, with the matches of the find marked.
+ * @param text The text.
+ * @param key The key of the text among its siblings.
+ * @param highlight The text whose matches are marked.
+ * @returns The text.
+ */
+function _renderText(text: string, key: number, highlight: string | undefined): ReactNode {
+	return highlight ? <HighlightedText key={key} text={text} query={highlight} /> : text;
+}
+
+/**
+ * Join the lines of a text in a paragraph with spaces, as CommonMark reads a soft line break and the
+ * editor shows it, so the text wraps at the width of its box rather than where its source breaks.
+ * @param text The text.
+ * @returns The text on one line.
+ */
+function _joinLines(text: string): string {
+	return text.replace(/[ \t]*\n[ \t]*/g, ' ');
 }
 
 /**

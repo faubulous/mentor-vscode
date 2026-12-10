@@ -1,7 +1,7 @@
 import { BlankNode, NamedNode } from '@rdfjs/types';
 import { termToString } from 'rdf-string';
 import { ResourceCardHeaderData } from '../form-editor-model';
-import { TitleBarDrag } from '../hooks/use-card-drag';
+import { DragHandle } from '../state/drag-handle';
 import { useResourceCard } from '../hooks/use-resource-card';
 import { IResourceDataService } from '../services/resource-data-service.interface';
 import { ResourceCardBody } from './resource-card-body';
@@ -51,7 +51,7 @@ export interface ResourceCardProps {
 	 * What makes the title bar the handle the card is dragged by; absent where the card cannot be
 	 * moved.
 	 */
-	titleBarDrag?: TitleBarDrag;
+	titleBarDrag?: DragHandle;
 
 	/**
 	 * Where the card is asked to take the focus, as moving between the cards does; nothing is asked

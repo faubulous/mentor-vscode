@@ -2,9 +2,10 @@ import { useMemo, useRef } from 'react';
 import { getPrefixedName } from '@src/utilities/prefixed-name';
 import { useFittingCount } from '../hooks/use-fitting-count';
 import { useStatusLineSubject } from '../hooks/use-status-line-subject';
-import { useFormEditorContext } from '../state/form-editor-context';
+import { useFormEditorContext, useKeyLabels } from '../state/form-editor-context';
 import { StatusLineHint } from '../state/status-line-hint';
 import { getStatusLineHints } from '../state/status-line-hints';
+import { KeyLabel } from './key-label';
 
 /**
  * The status line at the bottom of the form, pinned while the form scrolls. On the left it shows
@@ -20,7 +21,7 @@ export function StatusLine(): React.JSX.Element {
 	const { focus, iri } = useStatusLineSubject();
 	const prefixes = useMemo(() => Object.fromEntries(namespaces.map(namespace => [namespace.prefix, namespace.iri])), [namespaces]);
 	const prefixedName = iri ? getPrefixedName(prefixes, iri) : undefined;
-	const hints = getStatusLineHints(focus);
+	const hints = getStatusLineHints(focus, useKeyLabels());
 	const hintsRef = useRef<HTMLDivElement>(null);
 	const fitting = useFittingCount(hintsRef, `${iri ?? ''} ${focus ?? ''}`);
 
@@ -40,7 +41,7 @@ export function StatusLine(): React.JSX.Element {
 }
 
 /**
- * Render a key hint: its key, in monospace, and the word after it, dimmer.
+ * Render a key hint: its key, in monospace but for its symbols, and the word after it, dimmer.
  * @param hint The hint.
  * @param dropped Whether the hint does not fit and is hidden.
  * @returns The hint.
@@ -48,7 +49,7 @@ export function StatusLine(): React.JSX.Element {
 function _hintOf(hint: StatusLineHint, dropped: boolean): React.JSX.Element {
 	return (
 		<span key={`${hint.keys ?? ''} ${hint.text}`} className={`status-line-hint${dropped ? ' is-dropped' : ''}`} aria-hidden={dropped || undefined}>
-			{hint.keys && <span className="status-line-key">{hint.keys}</span>}
+			{hint.keys && <KeyLabel className="status-line-key" keys={hint.keys} />}
 			<span className="status-line-word">{hint.text}</span>
 		</span>
 	);

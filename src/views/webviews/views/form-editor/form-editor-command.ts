@@ -33,6 +33,12 @@ export const FORM_EDITOR_COMMANDS = [
 export type FormEditorCommand = (typeof FORM_EDITOR_COMMANDS)[number];
 
 /**
+ * The keys of the commands of the form editor as VS Code binds them, which the host reads from the
+ * keybindings of the user: by command, its key as VS Code writes it, or `null` where no key runs it.
+ */
+export type FormEditorKeybindings = Partial<Record<FormEditorCommand, string | null>>;
+
+/**
  * The context key VS Code holds while a form editor has the focus, which the keybindings of the
  * commands are scoped to.
  */

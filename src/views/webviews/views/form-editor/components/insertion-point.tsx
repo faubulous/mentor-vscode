@@ -4,6 +4,7 @@ import { useMenu } from '../hooks/use-menu';
 import { getContextMenuGroups } from '../state/context-menu-commands';
 import { ContextMenuActions } from '../state/context-menu-target';
 import { Menu } from './menu';
+import { useKeyLabels } from '../state/form-editor-context';
 
 /**
  * The distance the insert menu opens left of the pointer, so the pointer stands over its items.
@@ -48,6 +49,7 @@ export interface InsertionPointProps {
  * @returns The gap.
  */
 export function InsertionPoint({ label, actions, dropTarget = false }: InsertionPointProps): React.JSX.Element {
+	const keyLabels = useKeyLabels();
 	const menu = useMenu();
 	const gapRef = useRef<HTMLDivElement>(null);
 	const open = menu.placement !== undefined;
@@ -105,7 +107,7 @@ export function InsertionPoint({ label, actions, dropTarget = false }: Insertion
 			onContextMenu={handleContextMenu}
 			onKeyDown={handleKeyDown}
 		>
-			<Menu control={menu} label="Insert" groups={getContextMenuGroups({ kind: 'gap', actions })} />
+			<Menu control={menu} label="Insert" groups={getContextMenuGroups({ kind: 'gap', actions }, keyLabels)} />
 		</div>
 	);
 }

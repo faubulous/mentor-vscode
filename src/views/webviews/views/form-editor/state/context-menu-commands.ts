@@ -1,7 +1,9 @@
-import { FormEditorCommandShortcuts, ValueBoxShortcuts } from '../form-editor-shortcuts';
+import { ValueBoxShortcuts } from '../form-editor-shortcuts';
+import { FormEditorCommand } from '../form-editor-command';
 import { MenuItemData } from '../components/menu';
 import { CONTEXT_MENU_COMMANDS, ContextMenuCommand } from './context-menu-command';
 import { ContextMenuTarget, ContextMenuTargetKind } from './context-menu-target';
+import { KeyLabels } from './key-labels';
 
 /**
  * How a command of the context menus shows.
@@ -22,9 +24,10 @@ interface ContextMenuCommandData {
 	/**
 	 * The key that does the same on a target, where the keyboard of the form defines one.
 	 * @param target The target.
+	 * @param keys The labels of the keys of the commands of the form, as VS Code binds them.
 	 * @returns The label of the key, or `undefined` where none does.
 	 */
-	shortcut?: (target: ContextMenuTarget) => string | undefined;
+	shortcut?: (target: ContextMenuTarget, keys: KeyLabels) => string | undefined;
 }
 
 /**
@@ -43,7 +46,17 @@ const STRUCTURE_KINDS: readonly ContextMenuTargetKind[] = ['card', 'nestedCard',
 const READING_COMMANDS: readonly ContextMenuCommand[] = ['revealInEditor', 'goToDefinition', 'copy', 'copyIri'];
 
 /**
- * The key of a command where the target is one of the given kinds.
+ * The key of a command of the form where the target is one of the given kinds, as VS Code binds it.
+ * @param kinds The kinds of target the key acts on.
+ * @param command The command of the form the key runs.
+ * @returns Gives the key of a target.
+ */
+function _commandKeyOn(kinds: readonly ContextMenuTargetKind[], command: FormEditorCommand): (target: ContextMenuTarget, keys: KeyLabels) => string | undefined {
+	return (target, keys) => kinds.includes(target.kind) ? keys.of(command) : undefined;
+}
+
+/**
+ * The key of a text input where the target is one of the given kinds, which no binding changes.
  * @param kinds The kinds of target the key acts on.
  * @param label The label of the key.
  * @returns Gives the key of a target.
@@ -72,25 +85,25 @@ export const ContextMenuCommands: Readonly<Record<ContextMenuCommand, ContextMen
 	toggle: {
 		group: 'folding',
 		label: target => target.expanded ? 'Collapse' : 'Expand',
-		shortcut: target => ['header', 'card', 'nestedCard'].includes(target.kind) ? (target.expanded ? FormEditorCommandShortcuts.collapseCard : FormEditorCommandShortcuts.expandCard).label : undefined
+		shortcut: (target, keys) => ['header', 'card', 'nestedCard'].includes(target.kind) ? keys.of(target.expanded ? 'collapseCard' : 'expandCard') : undefined
 	},
 	expandAll: { group: 'folding', label: _named('Expand All') },
 	collapseAll: { group: 'folding', label: _named('Collapse All') },
 	insertAbove: {
 		group: 'insert',
 		label: target => target.kind === 'card' ? 'Insert Above…' : 'Insert Above',
-		shortcut: _keyOn(['row'], FormEditorCommandShortcuts.insertPropertyAbove.label)
+		shortcut: _commandKeyOn(['row'], 'insertPropertyAbove')
 	},
 	insertBelow: {
 		group: 'insert',
 		label: target => target.kind === 'card' ? 'Insert Below…' : 'Insert Below',
-		shortcut: _keyOn(['row'], FormEditorCommandShortcuts.insertPropertyBelow.label)
+		shortcut: _commandKeyOn(['row'], 'insertPropertyBelow')
 	},
 	insertResource: { group: 'insert', label: _named('Insert Resource') },
 	insertBlankNode: { group: 'insert', label: _named('Insert Blank Node') },
 	insertComment: { group: 'insert', label: _named('Insert Comment') },
-	moveUp: { group: 'insert', label: _named('Move Up'), shortcut: _keyOn(STRUCTURE_KINDS, FormEditorCommandShortcuts.moveUp.label) },
-	moveDown: { group: 'insert', label: _named('Move Down'), shortcut: _keyOn(STRUCTURE_KINDS, FormEditorCommandShortcuts.moveDown.label) },
+	moveUp: { group: 'insert', label: _named('Move Up'), shortcut: _commandKeyOn(STRUCTURE_KINDS, 'moveUp') },
+	moveDown: { group: 'insert', label: _named('Move Down'), shortcut: _commandKeyOn(STRUCTURE_KINDS, 'moveDown') },
 	cut: { group: 'clipboard', label: _named('Cut'), shortcut: _keyOn(VALUE_KINDS, ValueBoxShortcuts.cut.label) },
 	copy: { group: 'clipboard', label: _named('Copy'), shortcut: _keyOn(VALUE_KINDS, ValueBoxShortcuts.copy.label) },
 	paste: { group: 'clipboard', label: _named('Paste'), shortcut: _keyOn(VALUE_KINDS, ValueBoxShortcuts.paste.label) },
@@ -98,12 +111,12 @@ export const ContextMenuCommands: Readonly<Record<ContextMenuCommand, ContextMen
 	remove: {
 		group: 'remove',
 		label: _named('Remove'),
-		shortcut: target => {
+		shortcut: (target, keys) => {
 			if (target.kind === 'value') {
 				return (target.side === 'after' ? ValueBoxShortcuts.removeAfter : ValueBoxShortcuts.removeBefore).label;
 			}
 
-			return STRUCTURE_KINDS.includes(target.kind) ? FormEditorCommandShortcuts.remove.label : undefined;
+			return STRUCTURE_KINDS.includes(target.kind) ? keys.of('remove') : undefined;
 		}
 	}
 };
@@ -116,16 +129,17 @@ const GROUPS: readonly ContextMenuCommandData['group'][] = ['navigation', 'foldi
 /**
  * The items of the context menu of a target, in groups in the order every menu shows them. A
  * command the target cannot do is left out, not dimmed, and an inferred target keeps only the
- * commands that read it.
+ * commands that read it. The keys shown are those VS Code binds the commands of the form to.
  * @param target The target.
+ * @param keys The labels of the keys of the commands of the form.
  * @returns The groups of items; a group without items is empty.
  */
-export function getContextMenuGroups(target: ContextMenuTarget): MenuItemData[][] {
+export function getContextMenuGroups(target: ContextMenuTarget, keys: KeyLabels): MenuItemData[][] {
 	const offered = CONTEXT_MENU_COMMANDS.filter(command => target.actions[command] !== undefined && (!target.inferred || READING_COMMANDS.includes(command)));
 
 	return GROUPS.map(group => offered.filter(command => ContextMenuCommands[command].group === group).map(command => ({
 		label: ContextMenuCommands[command].label(target),
-		shortcut: ContextMenuCommands[command].shortcut?.(target),
+		shortcut: ContextMenuCommands[command].shortcut?.(target, keys),
 		onSelect: () => target.actions[command]?.()
 	})));
 }

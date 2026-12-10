@@ -32,6 +32,7 @@ import { TermSearchService } from './services/term-search-service';
 import { FormClipboardService } from './services/form-clipboard-service';
 import { EditingController } from './state/editing-controller';
 import { FormEditorContext, FormEditorContextValue } from './state/form-editor-context';
+import { KeyLabels } from './state/key-labels';
 import { PersistedViewState, ViewStateChanges } from './state/persisted-view-state';
 import { ResourceCardStates } from './state/resource-card-states';
 import { NewResourcePosition } from './state/resource-draft';
@@ -64,6 +65,7 @@ function FormEditor(): React.JSX.Element {
 	const [cardStates, setCardStates] = useState(() => ResourceCardStates.fromOpenCards(PersistedViewState.read(storedViewState).openCards));
 	const [filterText, setFilterText] = useState('');
 	const [typeFilter, setTypeFilter] = useState<TypeFilter>();
+	const [keyLabels, setKeyLabels] = useState(KeyLabels.DEFAULT);
 	const [findOpen, setFindOpen] = useState(false);
 	const [findFocusRequest, setFindFocusRequest] = useState(0);
 	const [matchIndex, setMatchIndex] = useState<number>();
@@ -127,6 +129,9 @@ function FormEditor(): React.JSX.Element {
 				break;
 			case 'RunCommand':
 				runFormEditorCommand(message.command);
+				break;
+			case 'Keybindings':
+				setKeyLabels(new KeyLabels(message.keybindings));
 				break;
 			default:
 				break;
@@ -330,8 +335,9 @@ function FormEditor(): React.JSX.Element {
 		onRevealOffset: handleRevealOffset,
 		onPasteResources: editable ? handlePasteResources : undefined,
 		revealedResource: revealed,
-		filterText
-	}), [snapshot, editable, controller, termSearch, clipboard, languageFilter, inferredHidden, oneLine, handleRevealResource, handleOpenExternal, handleGoToDefinition, handleRenameResource, handleRevealPosition, handleRevealOffset, handlePasteResources, handleRemoveResource, revealed, filterText]);
+		filterText,
+		keyLabels
+	}), [snapshot, keyLabels, editable, controller, termSearch, clipboard, languageFilter, inferredHidden, oneLine, handleRevealResource, handleOpenExternal, handleGoToDefinition, handleRenameResource, handleRevealPosition, handleRevealOffset, handlePasteResources, handleRemoveResource, revealed, filterText]);
 
 	if (!snapshot) {
 		return (

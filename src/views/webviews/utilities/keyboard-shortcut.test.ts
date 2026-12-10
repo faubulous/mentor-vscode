@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { KeyboardShortcut, ShortcutKeyEvent } from './keyboard-shortcut';
+import { KeyboardShortcut, ShortcutKeyEvent, getKeybindingLabel } from './keyboard-shortcut';
 
 /**
  * A key event of the key given, with no modifier held unless given.
@@ -51,5 +51,19 @@ describe('KeyboardShortcut', () => {
 		expect(new KeyboardShortcut('f2', { primary: false }, false).label).toBe('F2');
 		expect(new KeyboardShortcut('arrowdown', { alt: true }, false).keybinding).toBe('ctrl+alt+down');
 		expect(new KeyboardShortcut('[', { shift: true }, true).keybinding).toBe('cmd+shift+[');
+	});
+});
+
+describe('getKeybindingLabel', () => {
+	it('writes a keybinding of VS Code as its menus do, its modifiers in the order of the platform', () => {
+		expect(getKeybindingLabel('shift+ctrl+k', false)).toBe('Ctrl+Shift+K');
+		expect(getKeybindingLabel('cmd+shift+k', true)).toBe('⇧⌘K');
+		expect(getKeybindingLabel('ctrl+alt+up', true)).toBe('⌃⌥↑');
+		expect(getKeybindingLabel('meta+escape', false)).toBe('Meta+Escape');
+	});
+
+	it('writes chords one after the other, and a key that is a plus sign', () => {
+		expect(getKeybindingLabel('ctrl+k ctrl+c', false)).toBe('Ctrl+K Ctrl+C');
+		expect(getKeybindingLabel('ctrl++', false)).toBe('Ctrl++');
 	});
 });

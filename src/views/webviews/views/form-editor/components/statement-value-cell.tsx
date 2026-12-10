@@ -66,7 +66,8 @@ export interface StatementValueCellProps extends StatementRowContext {
  * edited, a literal is its field, a blank node its nested card with the commands of its row, and a
  * list the box of its items; otherwise the value is shown as it is read. A value that moves among
  * the values of its row that stand whole has a grip before it, in the gap before the values, shown
- * while the pointer or the focus is on it, and a line marks where a dragged value drops.
+ * while the pointer or the focus is on it; a nested card has none, as it is dragged by its type
+ * label. A line marks where a dragged value drops.
  * @param props The value, its row and where the row stands.
  * @returns The value.
  */
@@ -82,7 +83,7 @@ export function StatementValueCell({ value, view, index, edited, comment, scope,
 			{reorder
 				? (
 					<span className="statement-value-movable">
-						<span className="value-grip"><RowGrip label={`value ${index + 1}`} {...reorder.grip} /></span>
+						{!isNode && <span className="value-grip"><RowGrip label={`value ${index + 1}`} {...reorder.grip} /></span>}
 						{shown}
 					</span>
 				)
@@ -186,7 +187,7 @@ interface EditedValue {
 
 /**
  * What the row does with the blank node of its nested card: reveal, copy, cut and remove it from
- * its menu, and comment on it and move it by its keys.
+ * its menu, comment on it and move it by its keys, and drag it by the type label of its card.
  * @param index The index of the node among the values of the row.
  * @param edited The row.
  * @param scope Where the comments of the values of the row are written.
@@ -210,6 +211,7 @@ function _nestedActionsOf(index: number, edited: EditedRow, scope: CommentScope,
 		remove,
 		onComment: onDraft ? () => onDraft(index) : undefined,
 		moveUp: reorder?.grip.onMoveUp,
-		moveDown: reorder?.grip.onMoveDown
+		moveDown: reorder?.grip.onMoveDown,
+		drag: reorder ? { onDragStart: reorder.grip.onDragStart, onDragEnd: reorder.grip.onDragEnd } : undefined
 	};
 }

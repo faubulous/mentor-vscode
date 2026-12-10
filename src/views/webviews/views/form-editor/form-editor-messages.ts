@@ -11,7 +11,7 @@ import type { PastedProperty } from '@src/services/editing/statement-text-serial
 import type { ExecuteCommandMessage } from '../../webview-messaging';
 import type { BlankNode, NamedNode } from '@rdfjs/types';
 import type { DocumentPosition, DocumentSnapshot, PredicateRangeData, ResourceCardBodyData, ResourceCardHeaderData, ResourceOptionData, ResourceSource, TermSearch } from './form-editor-model';
-import type { FormEditorCommand } from './form-editor-command';
+import type { FormEditorCommand, FormEditorKeybindings } from './form-editor-command';
 import type { LanguageChoice } from './state/language-choice';
 
 /**
@@ -73,6 +73,11 @@ export type FormEditorHostMessage =
 	 * states, or none where it is no object list.
 	 */
 	| { id: 'PastedValues'; requestId: number; values?: StatementValue[] }
+	/**
+	 * The keys that run the commands of the form editor, as the user may have bound them anew;
+	 * sent when the webview is ready and whenever the user changes their keybindings.
+	 */
+	| { id: 'Keybindings'; keybindings: FormEditorKeybindings }
 	/**
 	 * The answer to a {@link FormEditorWebviewMessage} `ReadPastedProperties`: the properties the
 	 * text states of the first resource it describes, or none where it is no Turtle.

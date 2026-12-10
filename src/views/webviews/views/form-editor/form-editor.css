@@ -259,6 +259,11 @@ body {
 	color: var(--form-text);
 }
 
+/* The arrows and the modifiers of macOS in a key are set in the font of the interface, as VS Code sets them. */
+.key-label-symbol {
+	font-family: var(--vscode-font-family, sans-serif);
+}
+
 .form-editor-scroll {
 	container: pane / inline-size;
 	flex: 1 1 auto;
@@ -592,7 +597,7 @@ body {
 	margin: 0;
 	color: var(--form-bright);
 	font-size: 24px;
-	font-weight: 600;
+	font-weight: 500;
 	line-height: 1.25;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -701,6 +706,10 @@ body {
 	/* The size of the icon of a grip, which the grip of a row a box starts with puts on the first line of the box. */
 	--grip-icon-size: 14px;
 	--content-edge: calc(var(--card-pad-x) + var(--gutter) + var(--gutter-gap));
+	/* The tile of the type before the label, and the edge of the label after it. */
+	--type-tile-size: 18px;
+	--type-tile-gap: 6px;
+	--label-edge: calc(var(--content-edge) + var(--type-tile-size) + var(--type-tile-gap));
 	/* The room a row reaches out before the text edge, where the fill of a row starts. */
 	--row-reach: 8px;
 	--predicate-column: 150px;
@@ -760,8 +769,9 @@ body {
 /*
  * The blocks stand apart by the insertion points between them, which belong to the block after them
  * and take no height: a point is a strip on the line between two cards, invisible until the pointer
- * is on it, which shows a grey line with a plus in the chevron gutter, blue while it has the focus
- * or its menu is open.
+ * or the focus is on it or its menu is open, which shows a blue line with a plus in the chevron
+ * gutter. A point that shows stands over the title bar of the card after it, which would cover the
+ * lower half of its plus.
  */
 .insertion-point {
 	position: relative;
@@ -801,12 +811,10 @@ body {
 	cursor: pointer;
 }
 
-.insertion-point:not(.is-inert):hover {
-	--insertion-color: var(--form-row-bar);
-}
-
+.insertion-point:not(.is-inert):hover,
 .insertion-point:focus,
 .insertion-point.is-open {
+	z-index: 7;
 	--insertion-color: var(--form-focus);
 	outline: none;
 }
@@ -869,9 +877,9 @@ body {
 	align-items: center;
 	justify-content: center;
 	box-sizing: border-box;
-	width: 18px;
-	height: 18px;
-	margin-right: 6px;
+	width: var(--type-tile-size);
+	height: var(--type-tile-size);
+	margin-right: var(--type-tile-gap);
 	border-radius: 3px;
 	background: var(--form-tile);
 	color: var(--form-resource);
@@ -1773,11 +1781,13 @@ body {
 /*
  * The predicate label of a row that can be moved is the handle it is dragged by while the label is
  * not being edited: the pointer shows a grab cursor over it, and its field takes no presses, which
- * would select its text. A line along the top or the bottom of the cells of a row marks where the
- * dragged row drops, over the rows next to it, which would otherwise cover the half of it that
- * reaches into them.
+ * would select its text. The type label of a nested card is the handle of the card, as is the line
+ * of its type while it is collapsed. A line along the top or the bottom of the cells of a row marks
+ * where the dragged row drops, over the rows next to it, which would otherwise cover the half of it
+ * that reaches into them.
  */
-.statement-predicate.is-draggable {
+.statement-predicate.is-draggable,
+.statement-cells.is-draggable {
 	cursor: grab;
 }
 
@@ -1826,9 +1836,11 @@ body {
 }
 
 /* The definition of a collapsed card in the detailed view, as plain text under its label, on the text edge. */
+/* The definition under the title bar of a collapsed card starts where the label does, in the tone of a definition. */
 .resource-card-definition {
 	max-width: 110ch;
-	padding: 0 44px 8px var(--content-edge);
+	padding: 0 44px 8px var(--label-edge);
+	color: var(--form-body);
 	line-height: 1.5;
 }
 
@@ -1943,7 +1955,8 @@ body {
 	box-sizing: content-box;
 }
 
-.statement-cells :is(.input-field:not(.is-new), .resource-values):hover {
+/* A box of values fills on hover only while the pointer is its own, not in a card nested in it. */
+.statement-cells :is(.input-field:not(.is-new), .resource-values):hover:not(:has(.resource-values-block:hover)) {
 	--field-fill: var(--form-hover);
 }
 
@@ -3002,26 +3015,14 @@ body {
 /* ---------- Comments ---------- */
 
 /*
- * A comment that stands on its own, between the cards, above a row or at the end of a card: a muted
- * `#` in the gutter where the grips of the rows stand, and beside it the comment across the columns
- * of the rows, its first line where the first line of a row stands. No line runs under it, so it
- * reads with the row below it.
+ * A comment that stands on its own, above a row or at the end of a card: the comment across the
+ * columns of the rows, its first line where the first line of a row stands, the gutter before it
+ * left free for the guide of the card. No line runs under it, so it reads with the row below it.
  */
 .comment-line {
 	display: flex;
-	gap: var(--gutter-gap, 4px);
 	min-width: 0;
-}
-
-.comment-gutter {
-	flex: none;
-	width: var(--gutter, 28px);
-	padding-top: calc(var(--row-pad, 3px) + var(--text-pad, 3px));
-	color: var(--form-muted);
-	font-family: var(--form-mono);
-	line-height: var(--text-line, 20px);
-	text-align: center;
-	user-select: none;
+	padding-left: calc(var(--gutter, 28px) + var(--gutter-gap, 4px));
 }
 
 .comment-line-body {
@@ -3044,7 +3045,7 @@ body {
 	flex: 1 1 100%;
 }
 
-/* The # of a comment above a row stands where the handle of the row stands, before the text edge. */
+/* A comment above a row reaches over the gutter of the row, so its text starts at the text edge. */
 .statement-property-comment {
 	flex: 0 0 calc(100% + var(--gutter) + var(--gutter-gap));
 	margin-left: calc(-1 * (var(--gutter) + var(--gutter-gap)));
@@ -3055,7 +3056,7 @@ body {
 	box-sizing: border-box;
 }
 
-/* A comment at the end of a card starts and ends where the cells of the rows do, its # where their handles stand. */
+/* A comment at the end of a card starts and ends where the cells of the rows do. */
 .statement-end-comment {
 	margin-left: calc(var(--row-reach) - var(--gutter) - var(--gutter-gap));
 	padding-right: var(--row-reach);
@@ -3092,7 +3093,7 @@ body {
  * A comment rendered from its Markdown, at the size of the values, and its editor, which draws the
  * text in the same elements and look, so nothing moves as it opens: paragraphs and lists apart by
  * half a line, headings a step larger and bold, lists with muted bullets, and code in the colour of
- * classes on the surface of the pills. Lines break where the text breaks them.
+ * classes on the surface of the pills. The lines of a paragraph wrap at the width of the comment.
  */
 .comment-field {
 	position: relative;
@@ -3162,7 +3163,6 @@ body {
 	padding: 1px 5px;
 	border-radius: 3px;
 	background: var(--form-tint);
-	color: var(--vscode-symbolIcon-classForeground, var(--vscode-foreground));
 	font-family: var(--form-mono);
 	font-size: 0.9em;
 }
@@ -3299,8 +3299,9 @@ body {
 	border-bottom: 1px solid var(--form-hairline);
 }
 
+/* The comment spans the width of the content, but for the room its ⋮ button takes at its end. */
 .comment-block > .comment-field {
-	max-width: 110ch;
+	padding-right: var(--gutter, 28px);
 }
 
 .comment-block .comment-body:focus-visible,

@@ -116,6 +116,9 @@ describe('The status line, in a browser', () => {
 
 		await expect.poll(shownHints).toEqual(['Value', 'Menu', 'Row below', 'Move row']);
 		expect(document.querySelector('.status-line-key')?.textContent).toBe('Ctrl+→');
+		// The arrow is set in the font of the interface, which draws it, the rest of the key in monospace.
+		expect(getComputedStyle(document.querySelector('.status-line-key .key-label-symbol')!).fontFamily).not.toBe(getComputedStyle(document.querySelector('.status-line-key')!).fontFamily);
+		expect(document.querySelector('.status-line-key .key-label-symbol')?.textContent).toBe('→');
 
 		await userEvent.hover(document.querySelector<HTMLElement>('.resource-card-title-bar')!);
 

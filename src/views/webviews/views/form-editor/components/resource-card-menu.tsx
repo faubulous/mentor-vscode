@@ -3,6 +3,7 @@ import { getContextMenuGroups } from '../state/context-menu-commands';
 import { ContextMenuTarget } from '../state/context-menu-target';
 import { Menu, MenuItemData } from './menu';
 import { MenuButton } from './menu-button';
+import { useKeyLabels } from '../state/form-editor-context';
 
 /**
  * Properties of the {@link ResourceCardMenu} component.
@@ -31,10 +32,11 @@ export interface ResourceCardMenuProps {
  * @returns The button and the menu.
  */
 export function ResourceCardMenu({ target, trailingGroups = [], control }: ResourceCardMenuProps): React.JSX.Element {
+	const keyLabels = useKeyLabels();
 	return (
 		<span className="resource-card-menu">
 			<MenuButton control={control} label="More actions" />
-			<Menu control={control} label="Actions for the resource" groups={[...getContextMenuGroups(target), ...trailingGroups]} />
+			<Menu control={control} label="Actions for the resource" groups={[...getContextMenuGroups(target, keyLabels), ...trailingGroups]} />
 		</span>
 	);
 }

@@ -137,6 +137,7 @@
     "@milkdown/kit": "^7.24.0",
     "@tanstack/react-virtual": "^3.14.23",
     "asynciterator": "^3.10.0",
+    "jsonc-parser": "^3.3.1",
     "mdast-util-from-markdown": "^2.1.0",
     "minimatch": "^11.0.9",
     "rdf-data-factory": "^2.1.0",

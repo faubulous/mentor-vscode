@@ -11,7 +11,7 @@ import { ResourceCardMenu } from './resource-card-menu';
 import { ResourceCardTitle } from './resource-card-title';
 import { ResourceIri } from './resource-iri';
 import { TypeTile } from './type-tile';
-import { TitleBarDrag } from '../hooks/use-card-drag';
+import { DragHandle } from '../state/drag-handle';
 
 /**
  * Properties of the {@link ResourceCardTitleBar} component.
@@ -106,7 +106,7 @@ export interface ResourceCardTitleBarProps {
 	 * What makes the bar the handle the card is dragged by, which then takes no text selection;
 	 * absent where the card cannot be moved.
 	 */
-	drag?: TitleBarDrag;
+	drag?: DragHandle;
 }
 
 /**

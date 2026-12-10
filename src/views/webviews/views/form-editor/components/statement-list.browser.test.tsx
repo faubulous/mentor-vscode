@@ -1294,28 +1294,44 @@ describe('StatementList, edited in a browser', () => {
 		expect(pill.getBoundingClientRect().width).toBe(width);
 	});
 
-	it('shows the grip of a nested card in the gap before the values after a dwell, and moves the card dropped under the last one to the end', async () => {
+	it('fills the box of values under the pointer, but not while the pointer is in a card nested in it', async () => {
+		const nodes = [RdfDataFactory.blankNode('n1'), RdfDataFactory.blankNode('n2')];
+		const cardBody = withAnchors(createTestCardBody([createProperty('rdfs:seeAlso', nodes.map(node => ({ term: node, editable: true, nested: { term: node, propertyCount: 1 } })))]));
+
+		await renderList(cardBody, nodes.map(node => withAnchors({ subject: node, predicates: [createProperty('rdfs:label', [createLiteralView(node.value)])] })));
+
+		const card = document.querySelector<HTMLElement>('.resource-values-block')!;
+		const box = card.closest<HTMLElement>('.resource-values')!;
+		const unfilled = getComputedStyle(box).backgroundColor;
+
+		await userEvent.hover(card);
+		await expect.poll(() => card.matches(':hover')).toBe(true);
+
+		expect(getComputedStyle(box).backgroundColor).toBe(unfilled);
+
+		const bounds = box.getBoundingClientRect();
+
+		await userEvent.hover(box, { position: { x: bounds.width - 4, y: bounds.height - 4 } });
+		await expect.poll(() => getComputedStyle(box).backgroundColor).not.toBe(unfilled);
+	});
+
+	it('moves a nested card dragged by the line of its type under the last one to the end, with no grip before it', async () => {
 		const nodes = [RdfDataFactory.blankNode('n1'), RdfDataFactory.blankNode('n2')];
 		const cardBody = withAnchors(createTestCardBody([createProperty('rdfs:seeAlso', nodes.map(node => ({ term: node, editable: true, nested: { term: node, propertyCount: 1 } })))]));
 		const { host } = await renderList(cardBody, nodes.map(node => withAnchors({ subject: node, predicates: [createProperty('rdfs:label', [createLiteralView(node.value)])] })));
 		const [first, second] = Array.from(document.querySelectorAll<HTMLElement>('.statement-value-movable'));
-		const grip = first.querySelector<HTMLElement>('.row-grip')!;
-		const card = first.querySelector('.resource-card.is-nested')!.getBoundingClientRect();
+		const handle = first.querySelector<HTMLElement>('.resource-card.is-nested .statement-cells.is-draggable')!;
 		const anchors = cardBody.predicates[0].values.map(value => value.anchor);
 
-		expect(getComputedStyle(grip).visibility).toBe('hidden');
-		expect(grip.getBoundingClientRect().right).toBeLessThanOrEqual(card.left);
-		expect(grip.getBoundingClientRect().left).toBeGreaterThanOrEqual(first.closest('.statement-line')!.querySelector('.statement-predicate')!.getBoundingClientRect().right);
-
-		await userEvent.hover(first);
-		await expect.poll(() => getComputedStyle(grip).visibility).toBe('visible');
+		expect(first.querySelector('.row-grip')).toBeNull();
+		expect(getComputedStyle(handle).cursor).toBe('grab');
 
 		const row = first.closest<HTMLElement>('.statement-line')!;
 		const rowBox = row.getBoundingClientRect();
 		const below = second.getBoundingClientRect().bottom + 2 - rowBox.top;
 
 		// Dropped in the room under the last card, not on a card.
-		await userEvent.dragAndDrop(grip, row, { targetPosition: { x: rowBox.width / 2, y: Math.min(below, rowBox.height - 1) } });
+		await userEvent.dragAndDrop(handle, row, { targetPosition: { x: rowBox.width / 2, y: Math.min(below, rowBox.height - 1) } });
 		await expect.poll(() => host.submitted.length).toBe(1);
 
 		expect(host.submitted[0].operations[0]).toMatchObject({ op: 'moveValue', anchor: anchors[0], target: anchors[1], placement: 'after' });
@@ -1455,7 +1471,7 @@ describe('StatementList, edited in a browser', () => {
 		expect(boxOf(document.querySelector('.resource-value-line [data-value-index="1"]')).top).toBeGreaterThanOrEqual(boxOf(field).bottom);
 	});
 
-	it('puts the comment of a property above its row, its # in the gutter of the grips and its text at the content edge, with no line under it', async () => {
+	it('puts the comment of a property above its row, with no mark in the gutter, its text at the content edge and no line under it', async () => {
 		const label = { ...createProperty('rdfs:label', [createLiteralView('Tree')]), comments: ['the name'] };
 
 		await renderList(withAnchors(createTestCardBody([createProperty('rdfs:comment', [createLiteralView('x')]), label])));
@@ -1464,13 +1480,10 @@ describe('StatementList, edited in a browser', () => {
 		const row = document.querySelector('.statement-line[aria-label="rdfs:label"]')!;
 		const comment = row.querySelector('.statement-property-comment')!;
 		const cells = boxOf(row.querySelector('.statement-cells'));
-		const gutter = boxOf(comment.querySelector('.comment-gutter'));
 		const body = boxOf(comment.querySelector('.comment-body'));
-		const grip = boxOf(row.querySelector('.row-gutter.is-start'));
 
 		expect(boxOf(comment).bottom).toBeLessThanOrEqual(cells.top);
-		expect(Math.round(gutter.left)).toBe(Math.round(grip.left));
-		expect(Math.round(gutter.width)).toBe(Math.round(grip.width));
+		expect(comment.textContent).toBe('the name');
 		expect(Math.round(body.left)).toBe(Math.round(cells.left));
 		expect(Math.round(body.right)).toBe(Math.round(cells.right));
 		expect(getComputedStyle(comment).borderBottomStyle).toBe('none');

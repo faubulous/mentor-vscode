@@ -29,17 +29,71 @@ export interface KeyboardShortcutModifiers {
 const IS_MAC = typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform);
 
 /**
- * How a menu shows the keys whose name is not their character, by the key of the event.
+ * How a menu shows the keys whose name is not their character, by the name a keybinding of VS Code
+ * gives the key.
  */
 const KEY_LABELS: Readonly<Record<string, string>> = {
-	arrowup: '↑',
-	arrowdown: '↓',
-	arrowleft: '←',
-	arrowright: '→',
+	up: '↑',
+	down: '↓',
+	left: '←',
+	right: '→',
 	enter: 'Enter',
+	escape: 'Escape',
+	tab: 'Tab',
+	space: 'Space',
 	backspace: 'Backspace',
-	delete: 'Delete'
+	delete: 'Delete',
+	insert: 'Insert',
+	home: 'Home',
+	end: 'End',
+	pageup: 'PageUp',
+	pagedown: 'PageDown'
 };
+
+/**
+ * How a menu off macOS writes the modifiers of a keybinding.
+ */
+const MODIFIER_LABELS: Readonly<Record<'ctrl' | 'shift' | 'alt' | 'meta', string>> = {
+	ctrl: 'Ctrl',
+	shift: 'Shift',
+	alt: 'Alt',
+	meta: 'Meta'
+};
+
+/**
+ * Matches a chord of a keybinding of VS Code: its modifiers, each followed by `+`, then its key,
+ * which may itself be `+`.
+ */
+const CHORD_PATTERN = /^((?:(?:ctrl|shift|alt|option|cmd|meta|win)\+)*)(.+)$/;
+
+/**
+ * Write a keybinding of VS Code, such as `ctrl+shift+k` or the chords `ctrl+k ctrl+c`, as a menu of
+ * VS Code shows it on the platform: `Ctrl+Shift+K`, or `⇧⌘K` on macOS.
+ * @param keybinding The keybinding.
+ * @param onMac Whether it is written for macOS; the platform of the webview by default.
+ * @returns The label.
+ */
+export function getKeybindingLabel(keybinding: string, onMac: boolean = IS_MAC): string {
+	return keybinding.trim().toLowerCase().split(/\s+/).map(chord => _chordLabelOf(chord, onMac)).join(' ');
+}
+
+/**
+ * Write a chord of a keybinding as a menu shows it.
+ * @param chord The chord, in lower case.
+ * @param onMac Whether it is written for macOS.
+ * @returns The label.
+ */
+function _chordLabelOf(chord: string, onMac: boolean): string {
+	const [, modifierText = '', name = chord] = CHORD_PATTERN.exec(chord) ?? [];
+	const modifiers = new Set(modifierText.split('+').filter(Boolean).map(modifier => modifier === 'option' ? 'alt' : modifier === 'win' || modifier === 'cmd' ? 'meta' : modifier));
+	const key = KEY_LABELS[name] ?? name.toUpperCase();
+
+	if (onMac) {
+		return `${modifiers.has('ctrl') ? '⌃' : ''}${modifiers.has('alt') ? '⌥' : ''}${modifiers.has('shift') ? '⇧' : ''}${modifiers.has('meta') ? '⌘' : ''}${key}`;
+	}
+
+	return [...(['ctrl', 'shift', 'alt', 'meta'] as const).filter(modifier => modifiers.has(modifier)).map(modifier => MODIFIER_LABELS[modifier]), key].join('+');
+}
 
 /**
  * How a keybinding of VS Code writes the keys whose name is not their character, by the key of the
@@ -81,8 +135,8 @@ export class KeyboardShortcut {
 		private readonly _modifiers: KeyboardShortcutModifiers = {},
 		private readonly _onMac: boolean = IS_MAC
 	) {
-		this.label = this._labelOf();
 		this.keybinding = this.keybindingOn(this._onMac);
+		this.label = getKeybindingLabel(this.keybinding, this._onMac);
 	}
 
 	/**
@@ -100,21 +154,6 @@ export class KeyboardShortcut {
 			&& event.key.toLowerCase() === this._key
 			&& event.shiftKey === shift
 			&& event.altKey === alt;
-	}
-
-	/**
-	 * Write the shortcut in the order VS Code writes it on the platform.
-	 * @returns The label.
-	 */
-	private _labelOf(): string {
-		const key = KEY_LABELS[this._key] ?? this._key.toUpperCase();
-		const { primary = true, shift = false, alt = false } = this._modifiers;
-
-		if (this._onMac) {
-			return `${alt ? '⌥' : ''}${shift ? '⇧' : ''}${primary ? '⌘' : ''}${key}`;
-		}
-
-		return [...(primary ? ['Ctrl'] : []), ...(shift ? ['Shift'] : []), ...(alt ? ['Alt'] : []), key].join('+');
 	}
 
 	/**

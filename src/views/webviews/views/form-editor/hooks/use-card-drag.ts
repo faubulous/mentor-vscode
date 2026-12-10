@@ -1,22 +1,7 @@
 import { DragEvent, RefObject, useRef, useState } from 'react';
+import { DragHandle } from '../state/drag-handle';
 import { FormBlock } from '../state/form-block';
 import { BlockPlaces } from './use-block-places';
-
-/**
- * What makes the title bar of a card the handle it is dragged by.
- */
-export interface TitleBarDrag {
-	/**
-	 * Start dragging the card.
-	 * @param event The event of the drag.
-	 */
-	onDragStart: (event: DragEvent<HTMLElement>) => void;
-
-	/**
-	 * End the drag, dropped or not.
-	 */
-	onDragEnd: () => void;
-}
 
 /**
  * How the list of blocks takes a card dragged over it.
@@ -47,7 +32,7 @@ export interface CardDrag {
 	 * @param index The index of the block of the card among the blocks shown.
 	 * @returns The handlers, or `undefined` where the card cannot be moved.
 	 */
-	titleBarDragOf: (index: number) => TitleBarDrag | undefined;
+	titleBarDragOf: (index: number) => DragHandle | undefined;
 
 	/**
 	 * The index of the block of the card being dragged.
@@ -94,7 +79,7 @@ export function useCardDrag(places: BlockPlaces, listRef: RefObject<HTMLElement 
 		setDropGap(undefined);
 	};
 
-	const titleBarDragOf = (index: number): TitleBarDrag | undefined => {
+	const titleBarDragOf = (index: number): DragHandle | undefined => {
 		if (!places.writable || blocks[index]?.kind !== 'resource' || places.cardActionsOf(index) === undefined) {
 			return undefined;
 		}

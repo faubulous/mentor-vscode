@@ -1,5 +1,6 @@
 export { ICredentialStorageService } from './credential-storage-service.interface';
 export { ISettingsService } from './settings-service.interface';
+export { IKeybindingService } from './keybinding-service.interface';
 export { ISettingsMigrationService } from './settings-migration-service.interface';
 export { IWorkspaceIndexerService } from './workspace-indexer.interface';
 export { IWorkspaceFileService } from './workspace-file-service.interface';

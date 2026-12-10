@@ -26,7 +26,7 @@ function renderCard(description: string | undefined): void {
 }
 
 describe('ResourceCard, its description in a browser', () => {
-	it('shows the description under the label on the text edge, with no rule under the title bar, and nothing for a card without one', () => {
+	it('shows the description under the label, aligned with it, with no rule under the title bar, and nothing for a card without one', () => {
 		renderCard('A tree bearing apples');
 
 		const definition = document.querySelector<HTMLElement>('.resource-card-title-bar + .resource-card-definition')!;
@@ -34,8 +34,7 @@ describe('ResourceCard, its description in a browser', () => {
 
 		expect(definition.textContent).toBe('A tree bearing apples');
 		expect(getComputedStyle(document.querySelector('.resource-card-title-bar')!).borderBottomWidth).toBe('0px');
-		expect(Math.round(definition.getBoundingClientRect().left + parseFloat(getComputedStyle(definition).paddingLeft) - definition.closest('.resource-card')!.getBoundingClientRect().left)).toBe(40);
-		expect(Math.round(definition.getBoundingClientRect().left + parseFloat(getComputedStyle(definition).paddingLeft))).toBe(Math.round(label.closest('.resource-card-title-bar')!.querySelector('.type-tile')!.getBoundingClientRect().left));
+		expect(Math.round(definition.getBoundingClientRect().left + parseFloat(getComputedStyle(definition).paddingLeft))).toBe(Math.round(label.getBoundingClientRect().left));
 
 		cleanup();
 		renderCard(undefined);
