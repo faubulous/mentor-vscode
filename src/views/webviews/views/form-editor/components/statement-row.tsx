@@ -43,6 +43,7 @@ import { StatementRowContext } from './statement-row-context';
 import { StatementValueCell } from './statement-value-cell';
 import { LiteralAnnotationPickerSelection } from './literal-annotation-picker-items';
 import { getResourceTooltipAttributes } from './resource-tooltip';
+import { getStatusLineAttributes } from '../hooks/use-status-line-subject';
 import { getTermLabel } from '@src/services/resource/term-labels';
 import { TermValue } from './term-value';
 import { ResourceValue } from './resource-value';
@@ -408,6 +409,7 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 					<span
 						className={`statement-predicate${_isIriLabel(predicateView, label) ? ' is-iri' : ''}${predicateDrag.className}`}
 						{...getResourceTooltipAttributes(predicateView?.term)}
+						{...getStatusLineAttributes(predicateView?.term)}
 						draggable={predicateDrag.draggable}
 						onFocus={predicateDrag.onFocus}
 						onBlur={predicateDrag.onBlur}
@@ -692,7 +694,9 @@ function _chevron(header: NestedCardHeader): React.JSX.Element {
  * @returns The predicate cell.
  */
 function _headerPredicate(): React.JSX.Element {
-	return <span className="statement-predicate" tabIndex={-1} {...getResourceTooltipAttributes(RdfDataFactory.namedNode(RDF.type))}>type</span>;
+	const type = RdfDataFactory.namedNode(RDF.type);
+
+	return <span className="statement-predicate" tabIndex={-1} {...getResourceTooltipAttributes(type)} {...getStatusLineAttributes(type)}>type</span>;
 }
 
 /**

@@ -11,6 +11,7 @@ import { SearchToolbar } from './components/search-toolbar';
 import { DocumentHeader } from './components/document-header';
 import { FormErrorBoundary } from './components/form-error-boundary';
 import { ResourceTooltip } from './components/resource-tooltip';
+import { StatusLine } from './components/status-line';
 import { EmptyState, FilterBanner, LoadingState, ProblemState, ReadOnlyBanner } from './components/resource-list-states';
 import { DocumentPosition, DocumentProblem, DocumentSnapshot, NamespaceData, ResourceListItemData } from './form-editor-model';
 import { FormEditorMessages, FormEditorWebviewMessage } from './form-editor-messages';
@@ -413,6 +414,7 @@ function FormEditor(): React.JSX.Element {
 							</div>
 						</FormErrorBoundary>
 					)}
+				{!blocking && <StatusLine />}
 				<ResourceTooltip storeDataService={storeDataService} />
 			</div>
 		</FormEditorContext.Provider>

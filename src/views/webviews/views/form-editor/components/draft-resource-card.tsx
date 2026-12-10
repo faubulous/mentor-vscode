@@ -5,7 +5,13 @@ import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { ResourceOptionData } from '../form-editor-model';
 import { EditedRow } from './edited-row';
 import { getResourceTooltipAttributes } from './resource-tooltip';
+import { getStatusLineAttributes } from '../hooks/use-status-line-subject';
 import { ResourceValues } from './resource-values';
+
+/**
+ * The predicate of the row of the type of a draft.
+ */
+const RDF_TYPE = RdfDataFactory.namedNode(RDF.type);
 
 /**
  * Properties of the {@link DraftResourceCard} component.
@@ -60,7 +66,7 @@ export function DraftResourceCard({ type, index, edited }: DraftResourceCardProp
 				<div className="nested-card-header" role="group" aria-label="New blank node">
 					<span className="row-gutter is-start"></span>
 					<div className="statement-cells">
-						<span className="statement-predicate" {...getResourceTooltipAttributes(RdfDataFactory.namedNode(RDF.type))}>type</span>
+						<span className="statement-predicate" {...getResourceTooltipAttributes(RDF_TYPE)} {...getStatusLineAttributes(RDF_TYPE)}>type</span>
 						<span className="statement-values">
 							<span className="statement-value is-adder">
 								<ResourceValues

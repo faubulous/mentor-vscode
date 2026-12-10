@@ -188,6 +188,77 @@ body {
 	min-height: 0;
 }
 
+/*
+ * The status line at the bottom edge of the view, pinned while the form scrolls: on the background
+ * of the view, set off by a hairline above it, one line that never wraps. The details on the left
+ * keep their room; the key hints on the right take what is left, wrapping onto lines the status
+ * line does not show, so that a hint that does not fit drops out whole.
+ */
+.status-line {
+	flex: none;
+	display: flex;
+	align-items: center;
+	height: 22px;
+	box-sizing: border-box;
+	padding: 0 var(--form-inset-end) 0 var(--form-inset);
+	border-top: 1px solid var(--form-hairline);
+	background: var(--vscode-editor-background);
+	font-size: 12px;
+	line-height: 21px;
+	white-space: nowrap;
+	overflow: hidden;
+}
+
+.status-line-details {
+	flex: 0 1 auto;
+	display: flex;
+	gap: 1ch;
+	min-width: 0;
+	font-family: var(--form-mono);
+}
+
+.status-line-name {
+	flex: none;
+	color: var(--form-text);
+}
+
+.status-line-iri {
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	color: var(--form-muted);
+}
+
+.status-line-hints {
+	flex: 1 1 0;
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	align-content: flex-start;
+	column-gap: 16px;
+	min-width: 0;
+	height: 21px;
+	margin-left: 24px;
+	overflow: hidden;
+}
+
+.status-line-hint {
+	flex: none;
+	display: flex;
+	gap: 0.6ch;
+	color: var(--form-muted);
+}
+
+.status-line-hint.is-dropped {
+	visibility: hidden;
+}
+
+.status-line-key {
+	font-family: var(--form-mono);
+	color: var(--form-text);
+}
+
 .form-editor-scroll {
 	container: pane / inline-size;
 	flex: 1 1 auto;

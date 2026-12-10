@@ -1,6 +1,7 @@
 import { MouseEvent, ReactNode, Ref, useRef } from 'react';
 import { ResourceCardHeaderData } from '../form-editor-model';
 import { MenuControl } from '../hooks/use-menu';
+import { getStatusLineAttributes } from '../hooks/use-status-line-subject';
 import { ContextMenuActions, ContextMenuTarget } from '../state/context-menu-target';
 import { useFormEditorContext } from '../state/form-editor-context';
 import { CardUsage } from './card-usage';
@@ -169,7 +170,7 @@ export function ResourceCardTitleBar({ cardHeader, expanded, onToggle, actions, 
 	};
 
 	return (
-		<div ref={barRef} className={`resource-card-title-bar${expanded ? '' : ' is-collapsed'}${drag ? ' is-draggable' : ''}`} onClick={handleClick} draggable={drag !== undefined} onDragStart={drag?.onDragStart} onDragEnd={drag?.onDragEnd}>
+		<div ref={barRef} className={`resource-card-title-bar${expanded ? '' : ' is-collapsed'}${drag ? ' is-draggable' : ''}`} {...getStatusLineAttributes(drafted ? undefined : cardHeader.subject)} onClick={handleClick} draggable={drag !== undefined} onDragStart={drag?.onDragStart} onDragEnd={drag?.onDragEnd}>
 			{collapsible && (
 				<button ref={chevronRef} type="button" className="icon-button resource-card-chevron" tabIndex={expanded ? -1 : 0} aria-expanded={expanded} aria-label={chevronLabel} title={chevronLabel} onClick={onToggle}>
 					<vscode-icon name={expanded ? 'chevron-down' : 'chevron-right'} size={16}></vscode-icon>
