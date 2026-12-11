@@ -2,7 +2,7 @@ import { RefObject, useCallback, useEffect, useMemo, useRef, useState } from 're
 import { NamedNode } from '@rdfjs/types';
 import type { CardFocusPlace, ResourceCardPlaceActions, ResourceCardProps } from '../components/resource-card';
 import { focusCardEdge } from '../components/focus-stops';
-import { focusCardStart } from '../components/row-focus';
+import { focusCardStart, focusRowField } from '../components/row-focus';
 import { FormEditorCommand } from '../form-editor-command';
 import { ResourceCardBodyData } from '../form-editor-model';
 import { useFormEditorContext } from '../state/form-editor-context';
@@ -127,6 +127,12 @@ export interface ResourceCardOptions {
 	 * does for its title and its version; a card of the list loads them only while it shows them.
 	 */
 	keepsStatements?: boolean;
+
+	/**
+	 * Whether the card shows one line while collapsed, without its pinned properties, which it then
+	 * does not load its statements for.
+	 */
+	oneLine?: boolean;
 }
 
 /**
@@ -135,10 +141,10 @@ export interface ResourceCardOptions {
  * focus it takes as it collapses or expands, or where it is asked to take it; and a pinned field
  * that opens it at the row of its property.
  * @param props The resource and the state of its card.
- * @param options How the card loads its statements.
+ * @param options How the card loads its statements, and whether it shows its pinned properties.
  * @returns What the card is drawn with.
  */
-export function useResourceCard(props: ResourceCardProps, { keepsStatements = false }: ResourceCardOptions = {}): ResourceCardControl {
+export function useResourceCard(props: ResourceCardProps, { keepsStatements = false, oneLine = false }: ResourceCardOptions = {}): ResourceCardControl {
 
 	const { cardHeader, dataService, expanded, writing = false, onToggle, placeActions, focusPlace, onFocusTaken } = props;
 	const { revealedResource, readOnly, editing, onSetPin, onRemoveResource } = useFormEditorContext();
@@ -152,7 +158,7 @@ export function useResourceCard(props: ResourceCardProps, { keepsStatements = fa
 		pins: cardHeader.pins ?? [],
 		onPin: cardHeader.pins && onSetPin ? (predicate, scope) => onSetPin(cardHeader.subject, predicate, scope) : undefined
 	}), [cardHeader.pins, cardHeader.subject, onSetPin]);
-	const showsPins = !expanded && pins.pins.length > 0;
+	const showsPins = !expanded && !oneLine && pins.pins.length > 0;
 	const [openedPredicate, setOpenedPredicate] = useState<NamedNode>();
 	const cardRef = useRef<HTMLElement>(null);
 	const menu = useMenu();
@@ -177,13 +183,18 @@ export function useResourceCard(props: ResourceCardProps, { keepsStatements = fa
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [expanded]);
 
-	// A pinned field opens the card at the row of its property, once the rows are there.
+	// A pinned field, and the title of the header, open the card at the row of its property once the
+	// rows are there, with the focus in the first value of the row, else on the row itself.
 	useEffect(() => {
 		const row = openedPredicate && expanded && cardBody ? cardRef.current?.querySelector<HTMLElement>(`.resource-card-body [data-predicate="${CSS.escape(openedPredicate.value)}"]`) : undefined;
 
 		if (row) {
 			setOpenedPredicate(undefined);
-			row.focus();
+
+			if (!focusRowField(row, 'value')) {
+				row.focus();
+			}
+
 			row.scrollIntoView({ block: 'nearest' });
 		}
 	}, [openedPredicate, expanded, cardBody]);

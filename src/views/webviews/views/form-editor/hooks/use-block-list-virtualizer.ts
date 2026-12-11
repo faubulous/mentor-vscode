@@ -1,5 +1,5 @@
 import { Virtualizer, measureElement, useVirtualizer } from '@tanstack/react-virtual';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { BlockSizeClass, BlockSizeStats, SizedBlock } from '../state/block-size-stats';
 import { FormBlock } from '../state/form-block';
 import { ResourceCardStates } from '../state/resource-card-states';
@@ -90,6 +90,11 @@ export interface BlockListVirtualizerOptions {
 	cardStates: ResourceCardStates;
 
 	/**
+	 * Whether the collapsed entries show one line each, as the one-line view of the form has them.
+	 */
+	oneLine?: boolean;
+
+	/**
 	 * Rows that must stay mounted even when scrolled out, such as the row being edited.
 	 */
 	pinnedIds?: ReadonlySet<string>;
@@ -118,11 +123,11 @@ export interface BlockListVirtualizerOptions {
  * @returns The visible window.
  */
 export function useBlockListVirtualizer(options: BlockListVirtualizerOptions): BlockListWindow {
-	const { scrollElement, blocks, cardStates, pinnedIds, scrollMargin = 0, scrollPaddingStart = 0, overscan = 8 } = options;
+	const { scrollElement, blocks, cardStates, oneLine = false, pinnedIds, scrollMargin = 0, scrollPaddingStart = 0, overscan = 8 } = options;
 
 	const stats = useRef(new BlockSizeStats());
 	const [estimates, setEstimates] = useState(0);
-	const sizedBlocks = useMemo(() => blocks.map(block => _sizedBlockOf(block, cardStates)), [blocks, cardStates]);
+	const sizedBlocks = useMemo(() => blocks.map(block => _sizedBlockOf(block, cardStates, oneLine)), [blocks, cardStates, oneLine]);
 
 	// The estimates are renewed with the averages of the measured blocks, so the blocks not
 	// measured yet take about the room they will take; `estimates` makes the callback new then.
@@ -149,6 +154,8 @@ export function useBlockListVirtualizer(options: BlockListVirtualizerOptions): B
 		// a render inside a render, which React refuses. The next frame shows the measured rows.
 		useFlushSync: false
 	});
+
+	useForgetSizesOnChange(virtualizer, oneLine);
 
 	const virtualItems = virtualizer.getVirtualItems();
 
@@ -256,28 +263,52 @@ function useSizeRecorder(
 }
 
 /**
+ * Forget the heights the virtualizer measured once a setting changes the heights of the blocks
+ * all at once, so the blocks not rendered take their estimates until they are measured again.
+ * It forgets them before the rendered blocks are measured anew, which keeps their new heights.
+ * @param virtualizer The virtualizer.
+ * @param setting The setting.
+ */
+function useForgetSizesOnChange(virtualizer: Virtualizer<HTMLElement, Element>, setting: unknown): void {
+	const previous = useRef(setting);
+
+	useLayoutEffect(() => {
+		if (previous.current !== setting) {
+			previous.current = setting;
+			virtualizer.measure();
+		}
+	}, [virtualizer, setting]);
+}
+
+/**
  * Describe a block by what its height depends on: its kind, and for an open entry its statements.
  * @param block The block.
  * @param cardStates Which entries are open.
+ * @param oneLine Whether the collapsed entries show one line each.
  * @returns The block as far as its height is concerned.
  */
-function _sizedBlockOf(block: FormBlock, cardStates: ResourceCardStates): SizedBlock {
-	return { id: block.id, sizeClass: _sizeClassOf(block, cardStates), units: _unitsOf(block) };
+function _sizedBlockOf(block: FormBlock, cardStates: ResourceCardStates, oneLine: boolean): SizedBlock {
+	return { id: block.id, sizeClass: _sizeClassOf(block, cardStates, oneLine), units: _unitsOf(block) };
 }
 
 /**
  * The kind of a block whose heights are alike.
  * @param block The block.
  * @param cardStates Which entries are open.
+ * @param oneLine Whether the collapsed entries show one line each.
  * @returns The kind.
  */
-function _sizeClassOf(block: FormBlock, cardStates: ResourceCardStates): BlockSizeClass {
+function _sizeClassOf(block: FormBlock, cardStates: ResourceCardStates, oneLine: boolean): BlockSizeClass {
 	if (block.kind === 'comment') {
 		return 'comment';
 	}
 
 	if (block.resource.subject.termType === 'BlankNode' || cardStates.stateOf(block.id).open !== 'collapsed') {
 		return 'open';
+	}
+
+	if (oneLine) {
+		return 'line';
 	}
 
 	return block.resource.description ? 'collapsedDescribed' : 'collapsed';

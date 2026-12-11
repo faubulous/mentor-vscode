@@ -1,4 +1,4 @@
-import { CSSProperties, Ref } from 'react';
+import { Ref } from 'react';
 import { BlankNode, NamedNode } from '@rdfjs/types';
 import { owl, rdf } from '@faubulous/mentor-rdf';
 import { termToString } from 'rdf-string';
@@ -11,7 +11,6 @@ import { MenuItemData } from './menu';
 import { PinnedPropertiesList } from './pinned-properties-list';
 import { ResourceCardBody } from './resource-card-body';
 import { ResourceCardTitleBar } from './resource-card-title-bar';
-import { ResourceIri } from './resource-iri';
 import { ResourceCardDraft } from '../state/resource-card-draft-context';
 
 /**
@@ -60,7 +59,8 @@ export interface DocumentHeaderCardProps {
 	formMenuItems: readonly MenuItemData[];
 
 	/**
-	 * The element of the title, which the context bar appears for once it has scrolled away.
+	 * The element of the title, or of the title bar of the expanded header, which shows no title,
+	 * which the context bar appears for once it has scrolled away.
 	 */
 	titleRef?: Ref<HTMLDivElement>;
 
@@ -74,19 +74,16 @@ export interface DocumentHeaderCardProps {
 /**
  * The header of the form as the card of the resource describing the document, drawn on the page
  * rather than in a frame, with the same title bar, rows and menu as the cards of the list: the title
- * bar with the chevron, the types, the tools of the form and the menu, which ends with the items of
- * the form; the title with the version; while collapsed the description and the other pinned fields
- * as text, which open the header at their row; and the IRI with a button that copies it. Expanded,
- * the rows of the resource follow, in place of the description and the pinned fields.
+ * bar with the chevron, the tools of the form and the menu, which ends with the items of the form.
+ * Collapsed, the title bar shows the types, followed by the title with the version, and the
+ * description and the other pinned fields as text, which open the header at their row. Expanded,
+ * the title bar shows the IRI in place of the types, and the rows of the resource follow it.
  * @param props The resource, the state of the header and the tools of the form.
  * @returns The header.
  */
 export function DocumentHeaderCard(props: DocumentHeaderCardProps): React.JSX.Element {
 	const { cardHeader, dataService, expanded, collapsible = true, tools, formMenuItems, titleRef } = props;
 	const { cardRef, cardBody, stale, revealed, draft, cardEvents, toggle, showsStatements, showsPins, pins, nestedCollapse, toggleNested, menu, addProperty, openAt } = useResourceCard(props, { keepsStatements: true });
-	const iri = cardHeader.subject.termType === 'NamedNode' ? cardHeader.subject.value : undefined;
-	// The field of the IRI is as wide as the IRI, which the mono font measures in characters.
-	const iriStyle = { '--iri-length': termToString(cardHeader.subject).length } as CSSProperties;
 
 	return (
 		<article ref={cardRef} aria-label={draft ? 'New resource' : undefined} onContextMenu={menu.openOnContextMenu} {...cardEvents} className={`resource-card is-document-header${expanded ? ' is-expanded' : ''}${revealed ? ' is-revealed' : ''}${draft ? ' is-draft' : ''}`} data-resource-id={termToString(cardHeader.subject)}>
@@ -100,25 +97,15 @@ export function DocumentHeaderCard(props: DocumentHeaderCardProps): React.JSX.El
 				menu={menu}
 				name={cardHeader.label}
 				tools={<DocumentHeaderTools {...tools} />}
-				keepsTypes
+				barRef={expanded ? titleRef : undefined}
 				inBlockList={false}
 				collapsible={collapsible}
 				drafted={draft !== undefined}
 				trailingMenuGroups={[formMenuItems]}
 			/>
-			<DocumentHeaderTitle cardHeader={cardHeader} cardBody={draft ? undefined : cardBody} onOpen={openAt} titleRef={titleRef} />
+			{!expanded && <DocumentHeaderTitle cardHeader={cardHeader} cardBody={draft ? undefined : cardBody} onOpen={openAt} titleRef={titleRef} />}
 			{showsPins && cardBody && <PinnedPropertiesList cardBody={cardBody} pins={pins.pins} excluded={SHOWN_BY_TITLE} layout="page" onOpen={openAt} />}
-			{(expanded || !draft) && (
-				<div className="document-header-iri" style={iriStyle}>
-					<ResourceIri cardHeader={cardHeader} />
-					{iri && (
-						<button type="button" className="icon-button document-header-copy" aria-label="Copy IRI" title="Copy IRI" onClick={() => void navigator.clipboard.writeText(iri)}>
-							<vscode-icon name="copy" size={14}></vscode-icon>
-						</button>
-					)}
-				</div>
-			)}
-			{showsStatements && <ResourceCardBody subject={cardHeader.subject} cardBody={cardBody} stale={stale} dataService={dataService} expanded={expanded} pins={pins} nestedCollapse={nestedCollapse} titlesLabel={false} draft={draft} />}
+			{showsStatements && <ResourceCardBody subject={cardHeader.subject} cardBody={cardBody} stale={stale} dataService={dataService} expanded={expanded} pins={pins} nestedCollapse={nestedCollapse} draft={draft} />}
 		</article>
 	);
 }

@@ -29,8 +29,10 @@ async function renderCard(): Promise<{ row: HTMLElement; box: HTMLElement; other
 	render(
 		<div className="form-editor" style={{ height: 'auto', overflow: 'visible', '--form-context-bar-height': '0px' } as React.CSSProperties}>
 			<FormEditorContext.Provider value={{ readOnly: false, editing: new EditingController(createEditingHostStub()), namespaces: NAMESPACES, languageTags: {}, resources: [], labelPredicates: [RdfDataFactory.namedNode(RDFS.label)] }}>
-				<div className="form-block is-resource" style={{ width: 760 }}>
-					<ResourceCard cardHeader={listItem} dataService={createResourceDataServiceStub([cardBody])} expanded onToggle={() => undefined} />
+				<div className="form-editor-content">
+					<div className="form-block is-resource" style={{ width: 760 }}>
+						<ResourceCard cardHeader={listItem} dataService={createResourceDataServiceStub([cardBody])} expanded onToggle={() => undefined} />
+					</div>
 				</div>
 			</FormEditorContext.Provider>
 		</div>

@@ -54,7 +54,7 @@ const HEADER = createResourceListItem('gist', {
 
 const OWL_NAMESPACE = 'http://www.w3.org/2002/07/owl#';
 
-const ACCOUNT = createResourceListItem('Account', { types: createTypePills('Class') });
+const ACCOUNT = createResourceListItem('Account', { description: 'A record of what is owed', types: createTypePills('Class'), usageCount: 2 });
 
 const LANGUAGES: LanguagePickerProps = { languageTags: { en: 'en', de: 'de' }, activeLanguage: 'en', allLanguages: false, onChoose: () => undefined };
 
@@ -107,6 +107,7 @@ function renderHeader(options: HeaderOptions = {}) {
 	 */
 	function Harness(): React.JSX.Element {
 		const [expanded, setExpanded] = useState(false);
+		const [oneLine, setOneLine] = useState(false);
 		const [described, setDescribed] = useState(documentResource);
 		const resources = described ? [{ ...described, propertyCount: 1 }, ACCOUNT] : [ACCOUNT];
 		const draft = useDocumentHeaderDraft({ documentResource: described?.subject as NamedNode | undefined, resources, namespaces, editing, onOpen: () => setExpanded(true) });
@@ -115,7 +116,7 @@ function renderHeader(options: HeaderOptions = {}) {
 
 		return (
 			<div className="form-editor" style={{ width: 1000, height: 'auto', overflow: 'visible' }}>
-				<FormEditorContext.Provider value={{ readOnly, editing: readOnly ? undefined : editing, namespaces, languageTags: languages?.languageTags ?? {}, resources: [ACCOUNT], onRenameResource: vi.fn(), labelPredicates: [RdfDataFactory.namedNode(RDFS_LABEL)], descriptionPredicates: [RdfDataFactory.namedNode(`${DC}description`)] }}>
+				<FormEditorContext.Provider value={{ readOnly, editing: readOnly ? undefined : editing, namespaces, languageTags: languages?.languageTags ?? {}, resources: [ACCOUNT], oneLine, onRenameResource: vi.fn(), labelPredicates: [RdfDataFactory.namedNode(RDFS_LABEL)], descriptionPredicates: [RdfDataFactory.namedNode(`${DC}description`)], markdownPredicates: [RdfDataFactory.namedNode(`${DC}description`)] }}>
 					<div className="form-editor-scroll" style={{ overflow: 'visible' }}>
 						<div className="form-editor-content">
 							<DocumentHeader
@@ -125,7 +126,7 @@ function renderHeader(options: HeaderOptions = {}) {
 								expanded={draft.opening || expanded}
 								onToggle={() => setExpanded(!expanded)}
 								draft={draft}
-								tools={{ languages, allCardsExpanded: false, onToggleAllCards }}
+								tools={{ languages, allCardsExpanded: false, onToggleAllCards, oneLine, onToggleOneLine: () => setOneLine(!oneLine) }}
 								formMenuItems={[{ label: 'Hide Inferred Statements', onSelect: onHideInferred }]}
 							/>
 							<div className="form-block is-resource">
@@ -197,24 +198,66 @@ async function expectFocusInRowOf(value: string): Promise<void> {
 	});
 }
 
+/**
+ * Expand the header by its chevron.
+ */
+async function expandHeader(): Promise<void> {
+	await userEvent.click(within(header()).getAllByRole('button', { name: /^Expand/ })[0]);
+	await waitFor(() => expect(header().querySelector('article')?.classList.contains('is-expanded')).toBe(true));
+}
+
+/**
+ * The input of the field of the IRI in an element.
+ * @param element The element.
+ * @returns The input, or `undefined` where there is no field.
+ */
+function iriInputOf(element: HTMLElement): HTMLInputElement | null | undefined {
+	return element.querySelector('.resource-card-iri-field')?.shadowRoot?.querySelector('input');
+}
+
 afterEach(() => {
 	cleanup();
 });
 
 describe('DocumentHeader, in a real browser', () => {
-	it('lines up its type, title, pinned properties and IRI with the cards, the chevron in the margin', async () => {
+	it('lines up its type, title and pinned properties with the content of the cards at the edge of the column, its chevron with theirs in the margin, and shows no IRI while collapsed', async () => {
 		renderHeader();
 		await waitForVersion();
 
-		const edge = document.querySelector('.form-block .resource-card')!.getBoundingClientRect().left;
+		const card = document.querySelector<HTMLElement>('.form-block .resource-card')!;
+		const column = document.querySelector('.form-editor-content')!;
+		const edge = column.getBoundingClientRect().left + parseFloat(getComputedStyle(column).paddingLeft);
 
-		for (const selector of ['.resource-card-types', '.pinned-properties-list', '.document-header-iri']) {
+		expect(header().querySelector('.resource-card-iri')).toBeNull();
+		expect(Math.abs(card.querySelector('.resource-card-types')!.getBoundingClientRect().left - edge)).toBeLessThanOrEqual(1);
+
+		for (const selector of ['.resource-card-types', '.pinned-properties-list']) {
 			expect(Math.abs(leftOf(selector) - edge), selector).toBeLessThanOrEqual(1);
 		}
 
 		expect(Math.abs(textLeftOf('.document-header-title-field') - edge)).toBeLessThanOrEqual(2);
 
 		expect(leftOf('.resource-card-chevron')).toBeLessThan(edge);
+		expect(leftOf('.resource-card-chevron')).toBe(card.querySelector('.resource-card-chevron')!.getBoundingClientRect().left);
+	});
+
+	it('shows its IRI in the title bar in place of its types while expanded, and no title: its rows follow the title bar, the label titling them', async () => {
+		renderHeader();
+		await waitForVersion();
+		await expandHeader();
+		await waitFor(() => expect(header().querySelector('.statement-line')).not.toBeNull());
+
+		expect(header().querySelector('.resource-card-types .value-pill')).toBeNull();
+		expect(header().querySelector('.document-header-title')).toBeNull();
+		await waitFor(() => expect(iriInputOf(header())?.value).toBe(HEADER.prefixedName));
+		expect(header().querySelector('.resource-card-title-bar .resource-card-iri')).not.toBeNull();
+
+		const input = iriInputOf(header())!;
+		const textLeft = input.getBoundingClientRect().left + parseFloat(getComputedStyle(input).paddingLeft);
+
+		expect(Math.abs(textLeft - leftOf('.statement-line .statement-predicate'))).toBeLessThanOrEqual(2);
+
+		expect(header().querySelector(`.statement-line[data-predicate="${RDFS_LABEL}"]`)?.classList.contains('is-card-label')).toBe(true);
 	});
 
 	it('sets the version after the title, on its baseline', async () => {
@@ -250,14 +293,18 @@ describe('DocumentHeader, in a real browser', () => {
 		await expectFocusInRowOf('Semantic Arts');
 	});
 
-	it('expands at the row of the label when the title is clicked, where the title is edited as any label is, and only expands a read-only document', async () => {
+	it('expands with the focus in the value of the label when the title is clicked, the caret at its end, and only expands a read-only document', async () => {
 		renderHeader();
 		await waitForVersion();
 
 		await userEvent.click(header().querySelector<HTMLElement>('.document-header-title-field')!);
 		await expectFocusInRowOf('gist');
 
-		expect(document.activeElement?.closest('.statement-line')?.getAttribute('data-predicate')).toBe(RDFS_LABEL);
+		const field = document.activeElement as HTMLTextAreaElement;
+
+		expect(field.closest('.statement-line')?.getAttribute('data-predicate')).toBe(RDFS_LABEL);
+		expect(field.classList.contains('literal-field-input')).toBe(true);
+		expect([field.selectionStart, field.selectionEnd]).toEqual([field.value.length, field.value.length]);
 
 		cleanup();
 		renderHeader({ readOnly: true });
@@ -265,6 +312,16 @@ describe('DocumentHeader, in a real browser', () => {
 
 		await userEvent.click(header().querySelector<HTMLElement>('.document-header-title-field')!);
 		await waitFor(() => expect(header().querySelector(`.statement-line[data-predicate="${RDFS_LABEL}"]`)).not.toBeNull());
+	});
+
+	it('expands with the description open for editing when the description is clicked', async () => {
+		renderHeader();
+		await waitForVersion();
+
+		await userEvent.click(header().querySelector<HTMLElement>('.pinned-property.is-description .pinned-property-values')!);
+		await waitFor(() => expect(document.activeElement?.classList.contains('ProseMirror')).toBe(true));
+
+		expect(document.activeElement?.closest('.statement-line')?.getAttribute('data-predicate')).toBe(`${DC}description`);
 	});
 
 	it('opens the language menu under its button, every language first, each language by its own name', async () => {
@@ -305,6 +362,31 @@ describe('DocumentHeader, in a real browser', () => {
 		expect(within(header()).queryByRole('button', { name: /^Language/ })).toBeNull();
 	});
 
+	it('switches the cards of the list to one line each from its tool, the description muted after the label, and back', async () => {
+		renderHeader();
+
+		const card = (): HTMLElement => document.querySelector<HTMLElement>('.form-block > .resource-card')!;
+
+		expect(document.querySelector('.resource-card-description')).toBeNull();
+
+		await userEvent.click(within(header()).getByRole('button', { name: 'Show one line per resource' }));
+
+		const titleBar = card().querySelector<HTMLElement>('.resource-card-title-bar')!;
+		const label = within(titleBar).getByText('Account');
+		const description = within(titleBar).getByText('A record of what is owed');
+
+		expect(card().classList.contains('is-one-line')).toBe(true);
+		expect(card().getBoundingClientRect().height).toBe(titleBar.getBoundingClientRect().height + 2);
+		expect(description.getBoundingClientRect().left).toBeGreaterThan(label.getBoundingClientRect().right);
+		expect(getComputedStyle(description).color).not.toBe(getComputedStyle(label).color);
+		expect(within(titleBar).getByTitle('2 usages')).toBeTruthy();
+
+		await userEvent.click(within(header()).getByRole('button', { name: 'Show cards' }));
+
+		expect(card().classList.contains('is-one-line')).toBe(false);
+		expect(document.querySelector('.resource-card-description')).toBeNull();
+	});
+
 	it('expands every card from its tool, and offers the toggles of the form after the actions of the resource in its menu', async () => {
 		const { onToggleAllCards, onHideInferred } = renderHeader();
 
@@ -324,18 +406,37 @@ describe('DocumentHeader, in a real browser', () => {
 		expect(onHideInferred).toHaveBeenCalledOnce();
 	});
 
-	it('shows the whole IRI in its field, the copy button right after it', async () => {
-		renderHeader();
+	it('shows the whole IRI of a resource without a prefixed name in its field, as wide as its text', async () => {
+		renderHeader({ documentResource: { ...HEADER, prefixedName: undefined } });
+		await expandHeader();
+		await waitFor(() => expect(iriInputOf(header())?.value).toBe(TEST_SUBJECT.value));
 
-		const field = header().querySelector<HTMLElement>('.resource-card-iri-field')!;
-		const copy = within(header()).getByRole('button', { name: 'Copy IRI', hidden: true });
-
-		await waitFor(() => expect(field.shadowRoot?.querySelector('input')?.value).toBe(TEST_SUBJECT.value));
-
-		const input = field.shadowRoot!.querySelector('input')!;
+		const input = iriInputOf(header())!;
 
 		expect(input.scrollWidth).toBeLessThanOrEqual(input.clientWidth);
-		expect(copy.getBoundingClientRect().left - field.getBoundingClientRect().right).toBeLessThan(12);
+		expect(input.clientWidth).toBeLessThan(TEST_SUBJECT.value.length * 12);
+	});
+
+	it('shows the IRI by its prefixed name, as wide as its text, and whole while the field has the focus', async () => {
+		const namespace = `http://example.org/${'a-namespace-that-runs-long/'.repeat(8)}`;
+
+		renderHeader({ documentResource: { ...HEADER, subject: RdfDataFactory.namedNode(`${namespace}Tree`), prefixedName: 'long:Tree', localPart: 'Tree' } });
+		await expandHeader();
+		await waitFor(() => expect(iriInputOf(header())?.value).toBe('long:Tree'));
+
+		expect(iriInputOf(header())!.clientWidth).toBeLessThan('long:Tree'.length * 12);
+
+		await userEvent.click(header().querySelector<HTMLElement>('.resource-card-iri .resource-card-iri-field')!);
+
+		const input = iriInputOf(header())!;
+
+		expect(input.value).toBe(`${namespace}Tree`);
+		expect(input.clientWidth).toBeGreaterThan('long:Tree'.length * 20);
+		expect(header().querySelector('.resource-card-chevron')).not.toBe(document.activeElement);
+
+		await userEvent.keyboard('{Tab}');
+
+		expect(iriInputOf(header())?.value).toBe('long:Tree');
 	});
 
 	it('offers Show more under a long description, which shows it whole without expanding the header', async () => {
@@ -355,7 +456,8 @@ describe('DocumentHeader, in a real browser', () => {
 	it('keeps a trailing hash at the end of an IRI that cannot be renamed', async () => {
 		const subject = RdfDataFactory.namedNode('http://www.w3.org/2000/01/rdf-schema#');
 
-		renderHeader({ documentResource: { ...HEADER, subject, localPart: undefined } });
+		renderHeader({ documentResource: { ...HEADER, subject, prefixedName: undefined, localPart: undefined } });
+		await expandHeader();
 
 		const text = header().querySelector<HTMLElement>('.resource-card-iri-text')!;
 		const range = document.createRange();
@@ -379,17 +481,6 @@ describe('DocumentHeader, in a real browser', () => {
 		expect(within(header()).queryByRole('button', { name: 'Show more' })).toBeNull();
 	});
 
-	it('copies the IRI of the resource', async () => {
-		const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
-
-		renderHeader();
-
-		await act(async () => within(header()).getByRole('button', { name: 'Copy IRI' }).click());
-
-		expect(writeText).toHaveBeenCalledWith(TEST_SUBJECT.value);
-		writeText.mockRestore();
-	});
-
 	it('titles a document no resource describes by its file name, with the tools and the menu of the form', async () => {
 		const { onHideInferred } = renderHeader({ documentResource: null });
 
@@ -411,7 +502,7 @@ describe('DocumentHeader, in a real browser', () => {
 
 		await waitFor(() => expect(document.activeElement).toBe(input));
 
-		expect(header().querySelector('.document-header-iri')?.textContent).toBe('http://example.org');
+		expect(header().querySelector('.resource-card-types > .resource-card-iri')?.textContent).toBe('http://example.org');
 		expect(host.submitted).toEqual([]);
 
 		await userEvent.keyboard('owl:Ontology{Enter}');
@@ -436,7 +527,7 @@ describe('DocumentHeader, in a real browser', () => {
 		await userEvent.keyboard('{Escape}');
 
 		expect(within(header()).queryByLabelText('New value')).toBeNull();
-		expect(header().querySelector('.document-header-iri')).toBeNull();
+		expect(header().querySelector('.resource-card-iri')).toBeNull();
 		expect(host.submitted).toEqual([]);
 
 		await userEvent.click(within(header()).getByRole('button', { name: 'Expand gist.ttl' }));

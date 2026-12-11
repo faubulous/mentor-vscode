@@ -59,6 +59,12 @@ export interface FormEditorContextValue {
 	showInferred?: boolean;
 
 	/**
+	 * Whether the collapsed cards of the list show one line each, with the description of the
+	 * resource after its label and no pinned properties under it.
+	 */
+	oneLine?: boolean;
+
+	/**
 	 * The resources of the document, which the lines complete and label local terms from.
 	 */
 	resources?: ResourceListItemData[];

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { RDFS } from '@faubulous/mentor-rdf';
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
 import { createResourceListItem } from '@src/utilities/mocks/resource-list-item-fixtures';
@@ -10,20 +10,23 @@ import { FormEditorContext } from '../state/form-editor-context';
 import { ResourceCard } from './resource-card';
 
 /**
- * Render a collapsed card whose pinned description has the given text.
+ * Render a collapsed card whose description has the given text, pinned or not.
  * @param description The text of the description.
+ * @param pinned Whether the description is pinned, and shown under the title bar.
  * @returns What a click on the card opens.
  */
-function renderCard(description: string) {
+function renderCard(description: string, pinned = true) {
 	const onToggle = vi.fn();
 	const cardBody = createTestCardBody([createProperty('rdfs:comment', [createLiteralView(description)])]);
-	const listItem = createResourceListItem('Tree', { subject: cardBody.subject, pins: [{ predicate: RdfDataFactory.namedNode(RDFS.comment), scope: 'workspace' }] });
+	const listItem = createResourceListItem('Tree', { subject: cardBody.subject, pins: pinned ? [{ predicate: RdfDataFactory.namedNode(RDFS.comment), scope: 'workspace' }] : [] });
 
 	render(
 		<div className="form-editor" style={{ height: 'auto', overflow: 'visible' }}>
 			<FormEditorContext.Provider value={{ readOnly: true, namespaces: [], languageTags: {}, labelPredicates: [], descriptionPredicates: [RdfDataFactory.namedNode(RDFS.comment)] }}>
-				<div className="form-block is-resource" style={{ width: 600 }}>
-					<ResourceCard cardHeader={listItem} dataService={createResourceDataServiceStub([cardBody])} expanded={false} onToggle={onToggle} />
+				<div className="form-editor-content">
+					<div className="form-block is-resource" style={{ width: 600 }}>
+						<ResourceCard cardHeader={listItem} dataService={createResourceDataServiceStub([cardBody])} expanded={false} onToggle={onToggle} />
+					</div>
 				</div>
 			</FormEditorContext.Provider>
 		</div>
@@ -52,6 +55,19 @@ describe('ResourceCard, its pinned description in a browser', () => {
 
 		expect(values().getBoundingClientRect().height).toBe(cutHeight);
 		expect(onToggle).not.toHaveBeenCalled();
+	});
+
+	it('draws the rule under the title bar only over the pinned properties, so a card without them ends on its own border', async () => {
+		renderCard('A tree bearing apples');
+		await expect.poll(() => document.querySelector('.pinned-properties-list')).not.toBeNull();
+
+		expect(getComputedStyle(document.querySelector('.resource-card-title-bar')!).borderBottomWidth).toBe('1px');
+
+		cleanup();
+		renderCard('A tree bearing apples', false);
+
+		expect(document.querySelector('.resource-card-title-bar')?.nextElementSibling).toBeNull();
+		expect(getComputedStyle(document.querySelector('.resource-card-title-bar')!).borderBottomWidth).toBe('0px');
 	});
 
 	it('offers no Show more under a description that fits', async () => {

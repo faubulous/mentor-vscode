@@ -1,8 +1,9 @@
 /**
  * The kinds of block whose heights are alike: comments, collapsed entries with and without a
- * description line, and open entries, whose height grows with their statements.
+ * description line, collapsed entries of one line in the one-line view of the form, and open
+ * entries, whose height grows with their statements.
  */
-export type BlockSizeClass = 'comment' | 'collapsed' | 'collapsedDescribed' | 'open';
+export type BlockSizeClass = 'comment' | 'collapsed' | 'collapsedDescribed' | 'line' | 'open';
 
 /**
  * A block of the list, as far as its height is concerned.
@@ -31,6 +32,7 @@ const DEFAULT_SIZES: Record<BlockSizeClass, number> = {
 	comment: 44,
 	collapsed: 66,
 	collapsedDescribed: 90,
+	line: 45,
 	open: 30
 };
 
@@ -96,12 +98,15 @@ export class BlockSizeStats {
 	}
 
 	/**
-	 * The height of a block: as measured, or as estimated while it was not measured.
+	 * The height of a block: as measured, or as estimated while it was not measured as the kind
+	 * it is now, such as an entry measured collapsed that was opened since.
 	 * @param block The block.
 	 * @returns The height.
 	 */
 	sizeOf(block: SizedBlock): number {
-		return this._measured.get(block.id)?.size ?? this.estimate(block.sizeClass, block.units);
+		const measured = this._measured.get(block.id);
+
+		return measured?.sizeClass === block.sizeClass ? measured.size : this.estimate(block.sizeClass, block.units);
 	}
 
 	/**

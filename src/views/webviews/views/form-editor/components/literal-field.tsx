@@ -18,11 +18,6 @@ import { MarkdownLiteralText } from './markdown-literal-text';
 const PLAIN_ANNOTATION: LiteralAnnotationData = { text: 'string', tooltip: 'Choose a datatype or language', accessibleName: 'Datatype string, change' };
 
 /**
- * A whole number, which ↑ and ↓ step by one.
- */
-const WHOLE_NUMBER = /^[+-]?\d+$/;
-
-/**
  * Properties of the {@link LiteralField} component.
  */
 export interface LiteralFieldProps {
@@ -66,11 +61,6 @@ export interface LiteralFieldProps {
 	 * Whether the value is a number, written in the editor font.
 	 */
 	numeric: boolean;
-
-	/**
-	 * Whether the value is a whole number, which ↑ and ↓ step by one.
-	 */
-	integer: boolean;
 
 	/**
 	 * The languages of the card, which the annotation picker offers first.
@@ -234,9 +224,9 @@ export function LiteralField(props: LiteralFieldProps): React.JSX.Element {
 /**
  * Handle a key pressed in the text of a literal: Enter breaks the line, kept from the row, which
  * would go on to the next row, while Ctrl+Enter, which finishes the value as a command of the form,
- * and Alt+Enter, which adds a property after the row, type nothing; Tab accepts the suggested datatype, where there is one; Backspace removes an empty
- * value; Escape goes to the field of a new value; ↑ and ↓ step a whole number by one, as a number
- * field does, while with a modifier they are left to the commands of the form, such as Ctrl+↓.
+ * and Alt+Enter, which adds a property after the row, type nothing; Tab accepts the suggested
+ * datatype, where there is one; Backspace removes an empty value; Escape goes to the field of a new
+ * value. The arrows are left to the text and, at its edges, to the form, which moves the focus.
  * @param event The event.
  * @param props The literal and its callbacks.
  */
@@ -245,7 +235,7 @@ function _handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>, props: Litera
 		return;
 	}
 
-	const { text, integer, suggestion, onInput, onLeave, onRemove, onAcceptSuggestion } = props;
+	const { text, suggestion, onLeave, onRemove, onAcceptSuggestion } = props;
 
 	if (event.key === 'Tab' && !event.shiftKey && suggestion) {
 		event.preventDefault();
@@ -262,18 +252,5 @@ function _handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>, props: Litera
 		event.preventDefault();
 		event.stopPropagation();
 		onLeave();
-	} else if (integer && (event.key === 'ArrowUp' || event.key === 'ArrowDown') && !_hasModifier(event) && WHOLE_NUMBER.test(text)) {
-		event.preventDefault();
-		onInput((BigInt(text) + (event.key === 'ArrowUp' ? 1n : -1n)).toString());
 	}
-}
-
-/**
- * Indicate whether a key is pressed with a modifier, which makes it a command of the form rather
- * than a key of the field.
- * @param event The key event.
- * @returns `true` when Ctrl, Cmd, Alt or Shift is held.
- */
-function _hasModifier(event: KeyboardEvent<HTMLElement>): boolean {
-	return event.ctrlKey || event.metaKey || event.altKey || event.shiftKey;
 }

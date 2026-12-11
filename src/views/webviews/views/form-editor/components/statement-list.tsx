@@ -58,13 +58,6 @@ export interface StatementListProps {
 	 * The comment written at the head of a blank node, which the header of its nested card shows.
 	 */
 	caption?: ReactNode;
-
-	/**
-	 * Whether the row of the label the card is titled by shows the label in the size of a title, as
-	 * it does in a card of the list; the header of the form, whose title stands above its rows,
-	 * shows it as any row. A nested card titles no row.
-	 */
-	titlesLabel?: boolean;
 }
 
 /**
@@ -91,7 +84,7 @@ const TYPE_ROW: LeadingRow = { predicates: [RDF.type], predicateText: 'a' };
  * @param props The resource and where the list stands.
  * @returns The rows.
  */
-export function StatementList({ cardBody, stale = false, dataService, depth, visited, caption, titlesLabel = true }: StatementListProps): React.JSX.Element {
+export function StatementList({ cardBody, stale = false, dataService, depth, visited, caption }: StatementListProps): React.JSX.Element {
 	const { editing, readOnly, labelPredicates = [] } = useFormEditorContext();
 	const { pins } = usePinnedProperties();
 	const editable = !readOnly && editing !== undefined;
@@ -120,8 +113,8 @@ export function StatementList({ cardBody, stale = false, dataService, depth, vis
 	const header: RowHeader = nested
 		? { kind: 'type', collapsed: collapsed.value, summary: _summaryOf(written), pinned: _pinnedOf(written, pins), caption, onToggle: collapsed.toggle }
 		: { kind: 'types' };
-	// The label a card of the list is titled by is shown in the size of a title.
-	const titlePredicate = nested || !titlesLabel ? undefined : getLabelPredicateOf(cardBody.predicates, labelPredicates);
+	// The label a card is titled by is shown in the size of a title; a nested card titles no row.
+	const titlePredicate = nested ? undefined : getLabelPredicateOf(cardBody.predicates, labelPredicates);
 	const listRef = useRef<HTMLDivElement>(null);
 	const { reorderOf, listDrop } = useRowReorder(rows, listRef);
 	const [commentRequest, setCommentRequest] = useState<{ key: string; count: number }>();

@@ -30,6 +30,15 @@ describe('BlockSizeStats', () => {
 		expect(stats.estimate('open', 2)).toBe(120);
 	});
 
+	it('estimates a block measured as another kind, as an entry measured collapsed that was opened since', () => {
+		const stats = new BlockSizeStats();
+
+		stats.record('a', 'collapsed', 80);
+
+		expect(stats.sizeOf({ id: 'a', sizeClass: 'collapsed', units: 1 })).toBe(80);
+		expect(stats.sizeOf({ id: 'a', sizeClass: 'line', units: 1 })).toBe(45);
+	});
+
 	it('keeps the estimates while the averages stay within the tolerance', () => {
 		const stats = new BlockSizeStats();
 

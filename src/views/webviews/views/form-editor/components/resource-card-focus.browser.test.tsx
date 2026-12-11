@@ -21,8 +21,10 @@ function Card(): React.JSX.Element {
 
 	return (
 		<FormEditorContext.Provider value={{ readOnly: false, editing: new EditingController(createEditingHostStub()), namespaces: [], languageTags: {} }}>
-			<div className="form-block is-resource" style={{ width: 600 }}>
-				<ResourceCard cardHeader={createResourceListItem('Tree', { subject: CARD_BODY.subject })} dataService={createResourceDataServiceStub([CARD_BODY])} expanded={expanded} onToggle={() => setExpanded(current => !current)} />
+			<div className="form-editor-content">
+				<div className="form-block is-resource" style={{ width: 600 }}>
+					<ResourceCard cardHeader={createResourceListItem('Tree', { subject: CARD_BODY.subject })} dataService={createResourceDataServiceStub([CARD_BODY])} expanded={expanded} onToggle={() => setExpanded(current => !current)} />
+				</div>
 			</div>
 		</FormEditorContext.Provider>
 	);
