@@ -108,11 +108,56 @@ describe('DocumentHeader, in a real browser', () => {
 		expect(getComputedStyle(element).textOverflow).toBe('ellipsis');
 	});
 
-	it('does nothing on a click, and offers Copy IRI and Reveal in Editor on a right-click', async () => {
+	it('opens the metadata on a click on the title, compact, with the focus in the title', async () => {
+		renderDocumentView();
+		await waitForVersion();
+
+		await userEvent.click(within(header()).getByRole('button', { name: 'gist' }));
+
+		await waitFor(() => expect(document.activeElement?.closest('.statement-line.is-card-label')?.getAttribute('aria-label')).toBe('rdfs:label'));
+		expect(document.querySelector('.document-settings-section.is-selected')?.id).toBe('document-settings-metadata');
+		expect(header().classList.contains('is-compact')).toBe(true);
+		expect(header().querySelector('.document-header-description, .document-header-iri')).toBeNull();
+		expect(within(header()).getByRole('button', { name: 'gist' }).tabIndex).toBe(-1);
+	});
+
+	it('is compact while the document settings are shown: its title row alone, in the height of the running head', async () => {
+		renderDocumentView({ view: 'settings' });
+
+		const row = header().querySelector<HTMLElement>('.document-header-title-row')!;
+		const icon = header().querySelector('.type-icon')!.getBoundingClientRect();
+
+		expect(Math.round(header().getBoundingClientRect().height)).toBe(30);
+		expect(Math.round(row.getBoundingClientRect().height)).toBe(30);
+		expect([icon.width, icon.height]).toEqual([16, 16]);
+		expect(getComputedStyle(header().querySelector('.document-header-title-field')!).fontSize).toBe(getComputedStyle(row).fontSize);
+	});
+
+	it('looks the same compact in the running head as while the document settings are shown', async () => {
+		renderDocumentView({ view: 'settings', runningHead: true });
+		await waitForVersion();
+
+		const runningHead = document.querySelector<HTMLElement>('.context-bar .document-header-title-row')!;
+		const compact = header().querySelector<HTMLElement>('.document-header-title-row')!;
+		const leftOf = (row: HTMLElement, selector: string): number => Math.round(row.querySelector(selector)!.getBoundingClientRect().left);
+		const styleOf = (row: HTMLElement): string[] => {
+			const title = getComputedStyle(row.querySelector('.document-header-title-field')!);
+
+			return [title.fontSize, title.fontWeight, title.color];
+		};
+
+		for (const selector of ['.type-icon', '.document-header-title-field', '.document-header-version', '.language-picker', '.settings-button']) {
+			expect(leftOf(runningHead, selector)).toBe(leftOf(compact, selector));
+		}
+
+		expect(styleOf(runningHead)).toEqual(styleOf(compact));
+		expect(within(runningHead).getByRole('button', { name: 'gist' }).title).toBe('Back to the top');
+	});
+
+	it('does nothing on a click on the description, and offers Copy IRI and Reveal in Editor on a right-click', async () => {
 		const { onRevealInTextEditor } = renderDocumentView();
 		const before = header().innerHTML;
 
-		await userEvent.click(header().querySelector<HTMLElement>('.document-header-title-field')!);
 		await userEvent.click(header().querySelector<HTMLElement>('.document-header-description-text')!);
 
 		expect(header().innerHTML).toBe(before);

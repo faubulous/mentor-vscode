@@ -389,41 +389,17 @@ body {
 	transition: opacity 120ms ease, visibility 0s;
 }
 
+/* The bar holds the title row of the header, compact, in the column of the content. */
 .context-bar-content {
 	box-sizing: border-box;
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 16px;
 	max-width: var(--form-column);
 	height: 100%;
 	margin: 0 auto;
 	padding: 0 var(--form-inset-end) 0 var(--form-inset);
 }
 
-.context-bar-title {
-	display: inline-flex;
-	align-items: center;
-	gap: 8px;
-	min-width: 0;
-	padding: 0;
-	border: 0;
-	background: transparent;
-	color: var(--vscode-foreground);
-	font: inherit;
-	font-weight: 600;
-	white-space: nowrap;
-	cursor: pointer;
-}
-
-.context-bar-title > span {
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-
-/* The icon of the document is drawn in the colour of the links, as in the title row of the header. */
-.context-bar-title .resource-icon {
-	color: var(--form-resource);
+.context-bar-content > .document-header-title-row {
+	height: 100%;
 }
 
 /* ---------- Document header ---------- */
@@ -449,6 +425,34 @@ body {
 .document-header {
 	position: relative;
 	padding: 20px 0;
+}
+
+/*
+ * While the document settings are shown the header is compact, as the metadata shows what else it
+ * tells: its title row alone, compact as the running head shows it.
+ */
+.document-header.is-compact {
+	padding: 0;
+}
+
+/*
+ * The compact title row, in the running head and in the compact header: in their height, the icon
+ * and the title smaller, the title on the text edge the labels of the cards and the sections of the
+ * settings line up with, its icon just before it.
+ */
+.document-header-title-row.is-compact {
+	height: var(--form-context-bar-height);
+	min-height: 0;
+}
+
+.document-header-title-row.is-compact > .type-icon {
+	width: 16px;
+	height: 16px;
+	margin-left: calc(var(--form-text-edge) - 24px);
+}
+
+.document-header-title-row.is-compact .document-header-title-field {
+	font-size: inherit;
 }
 
 .document-header::after {
@@ -620,7 +624,8 @@ body {
 /*
  * The title of the document in the title row, after the icon, its version muted after it on the
  * baseline of the title. Where the row is too narrow the title is cut at its end; the version stays
- * whole, and drops out where the view is very narrow, as the metadata still shows it.
+ * whole, and drops out where the view is very narrow, as the metadata still shows it. A click on the
+ * title opens the metadata, where it is edited.
  */
 .document-header-title {
 	display: flex;
@@ -644,6 +649,21 @@ body {
 
 .document-header-title-field.is-unnamed {
 	color: var(--form-muted);
+}
+
+.document-header-title-button {
+	display: block;
+	max-width: 100%;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	cursor: pointer;
 }
 
 .document-header-version {
@@ -804,7 +824,9 @@ body {
 	display: none;
 }
 
+/* A section is named by its entry in the list; its heading shows only where the list is not shown. */
 .document-settings-heading {
+	display: none;
 	margin: 0 0 6px;
 	color: var(--settings-white);
 	font-size: 16px;
@@ -825,6 +847,10 @@ body {
 
 	.settings-section-list {
 		display: none;
+	}
+
+	.document-settings-heading {
+		display: block;
 	}
 
 	.document-settings-section:not(.is-selected) {
@@ -1054,10 +1080,13 @@ body {
 
 /*
  * The title bar stays in view under the context bar while the card scrolls: the chevron, the icon
- * of the type, the label, or the prefixed name of an expanded card, the usages and the menu. It
- * keeps a little room above its line, and under it in an open card, before the rows.
+ * of the type, the label, or the prefixed name of an expanded card and its label while it is stuck,
+ * the usages and the menu. It keeps a little room above its line, and under it in an open card,
+ * before the rows. It is a container of its scroll state, which tells its contents whether it is
+ * stuck to the top.
  */
 .resource-card-title-bar {
+	container-type: scroll-state;
 	position: sticky;
 	top: var(--form-context-bar-height);
 	z-index: 6;
@@ -1207,13 +1236,24 @@ body {
 	overflow: hidden;
 }
 
-/* The label of a card after its icon, cut where it runs out of room; the IRI of an open card follows it. */
+/* The label of a card after its icon, cut where it runs out of room. */
 .resource-card-title-bar > .resource-card-label {
 	flex: 0 1 auto;
 }
 
-.resource-card-title-bar > .resource-card-label + .resource-card-iri {
+/*
+ * The label of an open card follows its IRI only while the title bar is stuck to the top of the
+ * view, where the row of the label has scrolled away.
+ */
+.resource-card-title-bar > .resource-card-iri + .resource-card-label {
+	display: none;
 	margin-left: 8px;
+}
+
+@container scroll-state(stuck: top) {
+	.resource-card-title-bar > .resource-card-iri + .resource-card-label {
+		display: inline;
+	}
 }
 
 /*

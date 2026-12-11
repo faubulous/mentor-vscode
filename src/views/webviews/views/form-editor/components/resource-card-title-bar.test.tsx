@@ -118,12 +118,12 @@ describe('ResourceCardTitleBar', () => {
 		expect(container.querySelector('.type-icon')?.getAttribute('aria-label')).toBe('Tree');
 	});
 
-	it('names an expanded card by its label in its sticky title bar, its IRI by its prefixed name after it, and shows no IRI while collapsed', () => {
+	it('names an expanded card by its IRI as its prefixed name, followed by the label it shows while stuck, and shows no IRI while collapsed', () => {
 		const { container } = renderTitleBar(TREE, { readOnly: true });
 		const bar = container.querySelector<HTMLElement>('.resource-card-title-bar')!;
 
-		expect(bar.querySelector('.type-icon + .resource-card-label')?.textContent).toBe(TREE.label);
-		expect(bar.querySelector('.resource-card-label + .resource-card-iri')?.textContent).toBe(TREE.prefixedName);
+		expect(bar.querySelector('.type-icon + .resource-card-iri')?.textContent).toBe(TREE.prefixedName);
+		expect(bar.querySelector('.resource-card-iri + .resource-card-label')?.textContent).toBe(TREE.label);
 		expect(bar.querySelector('.resource-card-iri')?.getAttribute('title')).toBe(TREE.subject.value);
 
 		cleanup();
@@ -133,7 +133,7 @@ describe('ResourceCardTitleBar', () => {
 		expect(collapsed.querySelector('.resource-card-iri')).toBeNull();
 	});
 
-	it('shows the IRI right after the icon of an expanded card the document gives no label', () => {
+	it('shows no label after the IRI of an expanded card the document gives none', () => {
 		const { container } = renderTitleBar({ ...TREE, hasLabel: false }, { readOnly: true });
 		const bar = container.querySelector<HTMLElement>('.resource-card-title-bar')!;
 
@@ -181,7 +181,7 @@ describe('ResourceCardTitleBar', () => {
 		const { container } = renderTitleBar();
 		const bar = container.querySelector('.resource-card-title-bar')!;
 
-		expect(Array.from(bar.children).map(child => child.className.split(' ')[0])).toEqual(['icon-button', 'type-icon', 'resource-card-label', 'resource-card-iri', 'resource-card-title-end', 'resource-card-tools']);
+		expect(Array.from(bar.children).map(child => child.className.split(' ')[0])).toEqual(['icon-button', 'type-icon', 'resource-card-iri', 'resource-card-label', 'resource-card-title-end', 'resource-card-tools']);
 		expect(bar.querySelector('.resource-card-title-end > .card-usage')?.textContent).toBe('2 usages');
 	});
 
