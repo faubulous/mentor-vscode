@@ -101,7 +101,8 @@ export class MemoryUsageTester {
 	/**
 	 * Builds the production object graph of the indexing pipeline the same way
 	 * the service container builds it.
-	 * @returns The store, the document factory and the context and diagnostics services.
+	 * @returns The store, its vocabulary, the document factory, the token source and the context
+	 * and diagnostics services.
 	 */
 	createPipeline() {
 		const store = new Store(new OwlReasoner());
@@ -117,7 +118,7 @@ export class MemoryUsageTester {
 
 		const diagnostics = new DocumentDiagnosticsService(tokenSource, key => contextService.contexts[key]);
 
-		return { store, factory, contextService, diagnostics };
+		return { store, vocabulary, factory, tokenSource, contextService, diagnostics };
 	}
 
 	/**
