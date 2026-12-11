@@ -2,7 +2,6 @@ import { BlankNode, NamedNode } from '@rdfjs/types';
 import { ResourceCardBodyData } from '../form-editor-model';
 import { IResourceDataService } from '../services/resource-data-service.interface';
 import { NestedCardsCollapse, NestedCardsCollapseContext } from '../state/nested-cards-collapse-context';
-import { PinnedProperties, PinnedPropertiesContext } from '../state/pinned-properties-context';
 import { ResourceCardDraft, ResourceCardDraftContext } from '../state/resource-card-draft-context';
 import { StatementList } from './statement-list';
 
@@ -37,11 +36,6 @@ export interface ResourceCardBodyProps {
 	expanded: boolean;
 
 	/**
-	 * The properties pinned for the resource and what pins them, which the rows offer.
-	 */
-	pins: PinnedProperties;
-
-	/**
 	 * Whether the nested cards were last asked to collapse or expand.
 	 */
 	nestedCollapse: NestedCardsCollapse;
@@ -53,23 +47,21 @@ export interface ResourceCardBodyProps {
 }
 
 /**
- * The statements of a card as its rows, with the pins and the state of the nested cards the rows
- * take from the card, or a note while they are loading.
+ * The statements of a card as its rows, with the state of the nested cards the rows take from the
+ * card, or a note while they are loading.
  * @param props The statements and the state of the card.
  * @returns The body of the card.
  */
-export function ResourceCardBody({ subject, cardBody, stale, dataService, expanded, pins, nestedCollapse, draft }: ResourceCardBodyProps): React.JSX.Element {
+export function ResourceCardBody({ subject, cardBody, stale, dataService, expanded, nestedCollapse, draft }: ResourceCardBodyProps): React.JSX.Element {
 	return (
-		<PinnedPropertiesContext.Provider value={pins}>
-			<NestedCardsCollapseContext.Provider value={nestedCollapse}>
-				<ResourceCardDraftContext.Provider value={draft}>
-					<div className="resource-card-body" hidden={!expanded}>
-						{cardBody
-							? <StatementList cardBody={cardBody} stale={stale} dataService={dataService} depth={0} visited={[subject]} />
-							: <div className="resource-form-loading">Loading…</div>}
-					</div>
-				</ResourceCardDraftContext.Provider>
-			</NestedCardsCollapseContext.Provider>
-		</PinnedPropertiesContext.Provider>
+		<NestedCardsCollapseContext.Provider value={nestedCollapse}>
+			<ResourceCardDraftContext.Provider value={draft}>
+				<div className="resource-card-body" hidden={!expanded}>
+					{cardBody
+						? <StatementList cardBody={cardBody} stale={stale} dataService={dataService} depth={0} visited={[subject]} />
+						: <div className="resource-form-loading">Loading…</div>}
+				</div>
+			</ResourceCardDraftContext.Provider>
+		</NestedCardsCollapseContext.Provider>
 	);
 }

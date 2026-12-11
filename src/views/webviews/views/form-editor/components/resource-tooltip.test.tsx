@@ -2,12 +2,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NamedNode } from '@rdfjs/types';
 import { act, fireEvent, screen } from '@testing-library/react';
-import { RDFS } from '@faubulous/mentor-rdf';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { renderWebview } from '@src/utilities/mocks/webview-test-utils';
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
 import { createResourceListItem, createTypePills } from '@src/utilities/mocks/resource-list-item-fixtures';
-import { createLiteralView, createProperty, createTestCardBody } from '@src/utilities/mocks/statement-fixtures';
 import { ResourceListItemData } from '../form-editor-model';
 import { IResourceDataService } from '../services/resource-data-service.interface';
 import { ResourceDataService } from '../services/resource-data-service';
@@ -32,22 +30,17 @@ class FakeResizeObserver {
  * Render the tooltip beside a resource of the document, an IRI of no resource of it anchored at its
  * end, and a blank node.
  * @param tree The list item of the resource of the document.
- * @param loaded Whether the statements of the resource are at hand.
  * @param storeDataService Supplies the resources of the store.
  */
-function renderTooltip(tree: ResourceListItemData = TREE, loaded = true, storeDataService: IResourceDataService = createResourceDataServiceStub()) {
-	const cardBody = { ...createTestCardBody([createProperty('rdfs:comment', [createLiteralView('A tree bearing apples')])]), subject: tree.subject };
-	const documentDataService = createResourceDataServiceStub(loaded ? [cardBody] : []);
-	const result = renderWebview(
-		<FormEditorContext.Provider value={{ readOnly: true, namespaces: [], languageTags: {}, resources: [tree], descriptionPredicates: [RdfDataFactory.namedNode(RDFS.comment)] }}>
+function renderTooltip(tree: ResourceListItemData = TREE, storeDataService: IResourceDataService = createResourceDataServiceStub()) {
+	return renderWebview(
+		<FormEditorContext.Provider value={{ readOnly: true, namespaces: [], languageTags: {}, resources: [tree] }}>
 			<span className="tree" {...getResourceTooltipAttributes(tree.subject)}>Apple tree</span>
 			<span className="other" {...getResourceTooltipAttributes(RdfDataFactory.namedNode('http://x/y'), 'end')}>y</span>
 			<span className="node" {...getResourceTooltipAttributes(RdfDataFactory.blankNode('b1'))}>node</span>
-			<ResourceTooltip documentDataService={documentDataService} storeDataService={storeDataService} />
+			<ResourceTooltip storeDataService={storeDataService} />
 		</FormEditorContext.Provider>
 	);
-
-	return { ...result, documentDataService };
 }
 
 /**
@@ -90,7 +83,7 @@ describe('ResourceTooltip', () => {
 		expect(card.getAttribute('data-density')).toBe('tooltip');
 		expect(card.querySelector('.resource-card-label')?.textContent).toBe('Apple tree');
 		// Laid out as a collapsed card: the types as pills and the usages in the title bar, the label under it.
-		expect(Array.from(card.querySelectorAll('.compact-card-title-bar .value-pill')).map(pill => pill.textContent)).toEqual(['Class', 'Plant']);
+		expect(Array.from(card.querySelectorAll('.compact-card-title-bar .resource-value')).map(pill => pill.textContent)).toEqual(['Class', 'Plant']);
 		expect(card.querySelector('.compact-card-title-bar .card-usage')?.textContent).toBe('3 usages');
 		expect(card.querySelector('.compact-card-title-bar + .resource-card-heading .resource-card-label')?.textContent).toBe('Apple tree');
 		expect(card.querySelector('.resource-card-heading .resource-icon, .resource-card-kind')).toBeNull();
@@ -98,31 +91,15 @@ describe('ResourceTooltip', () => {
 		expect(card.querySelector('[role="button"], button')).toBeNull();
 	});
 
-	it('asks for no statements of a resource without pins', () => {
-		const { container, documentDataService } = renderTooltip({ ...TREE, pins: [] }, false);
+	it('shows the description of a resource under its label as text that opens nothing', () => {
+		const { container } = renderTooltip();
 
 		hover(container.querySelector('.tree')!);
 
-		expect(documentDataService.requested).toEqual([]);
-	});
+		const description = container.querySelector('.resource-tooltip .resource-card-heading + .resource-card-definition')!;
 
-	it('asks for the statements its pinned properties are read from', () => {
-		const { container, documentDataService } = renderTooltip({ ...TREE, pins: [{ predicate: RdfDataFactory.namedNode(RDFS.comment), scope: 'workspace' }] }, false);
-
-		hover(container.querySelector('.tree')!);
-
-		expect(documentDataService.requested).toEqual([TREE.subject]);
-	});
-
-	it('shows the pinned properties of a resource as items that open nothing', () => {
-		const { container } = renderTooltip({ ...TREE, pins: [{ predicate: RdfDataFactory.namedNode(RDFS.comment), scope: 'workspace' }] });
-
-		hover(container.querySelector('.tree')!);
-
-		const item = container.querySelector('.resource-tooltip .pinned-property')!;
-
-		expect(item.textContent).toContain('A tree bearing apples');
-		expect(item.getAttribute('role')).toBeNull();
+		expect(description.textContent).toBe('A tree bearing apples');
+		expect(description.getAttribute('role')).toBeNull();
 	});
 
 	it('asks the store for a resource the document does not define, and shows its card once it comes', () => {
@@ -132,7 +109,7 @@ describe('ResourceTooltip', () => {
 
 		storeDataService.setSnapshot(1, 1);
 
-		const { container } = renderTooltip(TREE, true, storeDataService);
+		const { container } = renderTooltip(TREE, storeDataService);
 
 		hover(container.querySelector('.other')!);
 		act(() => {
@@ -147,12 +124,12 @@ describe('ResourceTooltip', () => {
 		});
 
 		expect(screen.getByRole('tooltip').querySelector('.resource-card-label')?.textContent).toBe('Other');
-		expect(screen.getByRole('tooltip').querySelector('.compact-card-title-bar .value-pill')?.textContent).toBe('Property');
+		expect(screen.getByRole('tooltip').querySelector('.compact-card-title-bar .resource-value')?.textContent).toBe('Property');
 	});
 
 	it('never asks the store for a resource of the document', () => {
 		const storeDataService = createResourceDataServiceStub();
-		const { container } = renderTooltip(TREE, true, storeDataService);
+		const { container } = renderTooltip(TREE, storeDataService);
 
 		hover(container.querySelector('.tree')!);
 

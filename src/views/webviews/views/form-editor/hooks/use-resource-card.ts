@@ -1,14 +1,14 @@
-import { RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Dispatch, RefObject, SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NamedNode } from '@rdfjs/types';
 import type { CardFocusPlace, ResourceCardPlaceActions, ResourceCardProps } from '../components/resource-card';
 import { focusCardEdge } from '../components/focus-stops';
 import { focusCardStart, focusRowField } from '../components/row-focus';
 import { FormEditorCommand } from '../form-editor-command';
-import { ResourceCardBodyData } from '../form-editor-model';
+import { ResourceCardBodyData, TermData } from '../form-editor-model';
 import { useFormEditorContext } from '../state/form-editor-context';
 import { NestedCardsCollapse } from '../state/nested-cards-collapse-context';
-import { PinnedProperties } from '../state/pinned-properties-context';
 import { useFormEditorCommand } from './use-form-editor-command';
+import { ResourceCardMenuState } from '../components/resource-card-menu';
 import { MenuControl, useMenu } from './use-menu';
 import { useResourceCardBody } from './use-resource-card-body';
 import { useResourceCardDraftState } from './use-resource-card-draft';
@@ -82,24 +82,15 @@ export interface ResourceCardControl {
 	showsStatements: boolean;
 
 	/**
-	 * Whether the pinned properties are shown, as they are while the card is collapsed.
-	 */
-	showsPins: boolean;
-
-	/**
-	 * The properties pinned for the resource and what pins them.
-	 */
-	pins: PinnedProperties;
-
-	/**
 	 * Whether the nested cards were last asked to collapse or expand.
 	 */
 	nestedCollapse: NestedCardsCollapse;
 
 	/**
-	 * Collapses every nested card of the card, or expands them again.
+	 * What the menu of the card offers for its nested cards: to expand or collapse them all, where
+	 * the expanded card holds any.
 	 */
-	toggleNested: () => void;
+	nestedActions: Pick<ResourceCardMenuState, 'onExpandNested' | 'onCollapseNested'>;
 
 	/**
 	 * The ⋮ menu of the card.
@@ -112,7 +103,8 @@ export interface ResourceCardControl {
 	addProperty?: () => void;
 
 	/**
-	 * Expands the card and puts the focus on the row of a property, as a pinned field does.
+	 * Expands the card and puts the focus on the row of a property, as the title of the header and
+	 * its description do.
 	 * @param predicate The predicate of the property.
 	 */
 	openAt: (predicate: NamedNode) => void;
@@ -127,38 +119,27 @@ export interface ResourceCardOptions {
 	 * does for its title and its version; a card of the list loads them only while it shows them.
 	 */
 	keepsStatements?: boolean;
-
-	/**
-	 * Whether the card shows one line while collapsed, without its pinned properties, which it then
-	 * does not load its statements for.
-	 */
-	oneLine?: boolean;
 }
 
 /**
  * The state and the behaviour of the card of a resource: its statements, loaded while they are
  * shown; its menu and the commands it takes where no row, nested card or comment takes them; the
- * focus it takes as it collapses or expands, or where it is asked to take it; and a pinned field
- * that opens it at the row of its property.
+ * focus it takes as it collapses or expands, or where it is asked to take it; and the opening of
+ * the card at the row of a property.
  * @param props The resource and the state of its card.
- * @param options How the card loads its statements, and whether it shows its pinned properties.
+ * @param options How the card loads its statements.
  * @returns What the card is drawn with.
  */
-export function useResourceCard(props: ResourceCardProps, { keepsStatements = false, oneLine = false }: ResourceCardOptions = {}): ResourceCardControl {
+export function useResourceCard(props: ResourceCardProps, { keepsStatements = false }: ResourceCardOptions = {}): ResourceCardControl {
 
 	const { cardHeader, dataService, expanded, writing = false, onToggle, placeActions, focusPlace, onFocusTaken } = props;
-	const { revealedResource, readOnly, editing, onSetPin, onRemoveResource } = useFormEditorContext();
+	const { revealedResource, readOnly, editing, onRemoveResource } = useFormEditorContext();
 	const { cardBody, stale, draft, onBlur, onKeyDown } = useResourceCardDraftState(cardHeader.subject, useResourceCardBody(dataService, cardHeader.subject), props.draft);
 	const revealed = revealedResource?.equals(cardHeader.subject) === true;
 	const toggle = useCallback((): void => onToggle(cardHeader.subject), [onToggle, cardHeader.subject]);
 	const showsStatements = expanded || writing;
 	const [nestedCollapse, setNestedCollapse] = useState<NestedCardsCollapse>({ collapsed: true, revision: 0 });
-	const toggleNested = useCallback((): void => setNestedCollapse(current => ({ collapsed: !current.collapsed, revision: current.revision + 1 })), []);
-	const pins = useMemo<PinnedProperties>(() => ({
-		pins: cardHeader.pins ?? [],
-		onPin: cardHeader.pins && onSetPin ? (predicate, scope) => onSetPin(cardHeader.subject, predicate, scope) : undefined
-	}), [cardHeader.pins, cardHeader.subject, onSetPin]);
-	const showsPins = !expanded && !oneLine && pins.pins.length > 0;
+	const nestedActions = useMemo(() => _nestedActionsOf(expanded ? cardBody : undefined, setNestedCollapse), [expanded, cardBody]);
 	const [openedPredicate, setOpenedPredicate] = useState<NamedNode>();
 	const cardRef = useRef<HTMLElement>(null);
 	const menu = useMenu();
@@ -166,13 +147,12 @@ export function useResourceCard(props: ResourceCardProps, { keepsStatements = fa
 	const [focusRequest, setFocusRequest] = useState<CardFocusRequest>();
 	const writable = !readOnly && editing !== undefined;
 
-	// A card showing its statements, or the pinned ones while collapsed, holds them current,
-	// wherever the list is scrolled to.
+	// A card showing its statements holds them current, wherever the list is scrolled to.
 	useEffect(() => {
-		if (!draft && (showsStatements || showsPins || keepsStatements) && (!cardBody || stale)) {
+		if (!draft && (showsStatements || keepsStatements) && (!cardBody || stale)) {
 			dataService.request([cardHeader.subject]);
 		}
-	}, [draft, showsStatements, showsPins, keepsStatements, cardBody, stale, dataService, cardHeader.subject]);
+	}, [draft, showsStatements, keepsStatements, cardBody, stale, dataService, cardHeader.subject]);
 
 	// A draft takes the focus into its type field as it appears expanded, or as its chevron expands it.
 	useEffect(() => {
@@ -183,8 +163,8 @@ export function useResourceCard(props: ResourceCardProps, { keepsStatements = fa
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [expanded]);
 
-	// A pinned field, and the title of the header, open the card at the row of its property once the
-	// rows are there, with the focus in the first value of the row, else on the row itself.
+	// The title and the description of the header open the card at the row of their property once
+	// the rows are there, with the focus in the first value of the row, else on the row itself.
 	useEffect(() => {
 		const row = openedPredicate && expanded && cardBody ? cardRef.current?.querySelector<HTMLElement>(`.resource-card-body [data-predicate="${CSS.escape(openedPredicate.value)}"]`) : undefined;
 
@@ -272,7 +252,7 @@ export function useResourceCard(props: ResourceCardProps, { keepsStatements = fa
 		}
 	}, [onToggle, cardHeader.subject, expanded]);
 
-	return { cardRef, cardBody, stale, revealed, draft, cardEvents: { onBlur, onKeyDown }, toggle, showsStatements, showsPins, pins, nestedCollapse, toggleNested, menu, addProperty, openAt };
+	return { cardRef, cardBody, stale, revealed, draft, cardEvents: { onBlur, onKeyDown }, toggle, showsStatements, nestedCollapse, nestedActions, menu, addProperty, openAt };
 }
 
 /**
@@ -459,4 +439,31 @@ function _focus(element: HTMLElement): boolean {
 	element.focus();
 
 	return true;
+}
+
+/**
+ * What the menu of an expanded card offers for its nested cards, where it holds any.
+ * @param cardBody The statements of the expanded card, absent while collapsed.
+ * @param setNestedCollapse Sets whether the nested cards are collapsed.
+ * @returns The actions of the menu.
+ */
+function _nestedActionsOf(cardBody: ResourceCardBodyData | undefined, setNestedCollapse: Dispatch<SetStateAction<NestedCardsCollapse>>): Pick<ResourceCardMenuState, 'onExpandNested' | 'onCollapseNested'> {
+	const hasNested = cardBody?.predicates.some(property => property.values.some(_holdsNested)) === true;
+
+	if (!hasNested) {
+		return {};
+	}
+
+	const collapseNested = (collapsed: boolean): void => setNestedCollapse(current => ({ collapsed, revision: current.revision + 1 }));
+
+	return { onExpandNested: () => collapseNested(false), onCollapseNested: () => collapseNested(true) };
+}
+
+/**
+ * Whether a value is the nested card of a blank node, or a list holding one.
+ * @param value The value.
+ * @returns Whether it holds a nested card.
+ */
+function _holdsNested(value: TermData): boolean {
+	return value.nested !== undefined || value.collection?.items.some(_holdsNested) === true;
 }

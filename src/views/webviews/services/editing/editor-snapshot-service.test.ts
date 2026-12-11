@@ -2,12 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('vscode', () => import('@src/utilities/mocks/vscode'));
 
-import { RDF, RDFS, SKOS, _OWL, _RDFS, _SKOS } from '@faubulous/mentor-rdf';
+import { RDFS, SKOS, _OWL, _RDFS, _SKOS } from '@faubulous/mentor-rdf';
 import { createResolvingDocumentContext, readTurtleQuadContexts } from '@src/utilities/mocks/factories';
 import { DocumentSnapshot } from '@src/views/webviews/views/form-editor/form-editor-model';
-import { PinnedPropertiesService } from '@src/services/resource/pinned-properties-service';
 import { EditorSnapshotService, SnapshotInput } from './editor-snapshot-service';
-import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 
 const EX = 'http://example.org/';
 const DCTERMS = 'http://purl.org/dc/terms/';
@@ -45,40 +43,8 @@ describe('EditorSnapshotService', () => {
 		expect(snapshotOf('ex:A a owl:Class .').activeLanguage).toBeUndefined();
 	});
 
-	it('names the properties pinned for the asserted types of a resource, leaving out the type, and those of every resource for an untyped one', () => {
-		const pins = PinnedPropertiesService.fromSetting({ workspaceValue: { [_OWL + 'Class']: [RDF.type, `${_RDFS}subClassOf`, `${_RDFS}comment`] } });
-		const snapshot = snapshotOf('ex:A a owl:Class ; rdfs:label "A" ; rdfs:comment "a class" .\nex:B ex:p "x" .', undefined, { pins });
-		const [classA, untyped] = snapshot.resources;
-
-		expect(classA.pins).toEqual([
-			{ predicate: RdfDataFactory.namedNode(`${_RDFS}subClassOf`), scope: 'workspace' },
-			{ predicate: RdfDataFactory.namedNode(`${_RDFS}comment`), scope: 'workspace' }
-		]);
-		expect(untyped.pins).toEqual([]);
-	});
-
-	it('keeps a label predicate among the pins, as sh:path, which names a property shape, is one', () => {
-		const sh = 'http://www.w3.org/ns/shacl#';
-		const pins = PinnedPropertiesService.fromSetting({ workspaceValue: { [`${sh}PropertyShape`]: [RDFS.label] } });
-		const snapshot = snapshotOf('[] rdfs:label "the path" .', undefined, { pins, inferredTypesOf: () => [`${sh}PropertyShape`] });
-
-		expect(snapshot.resources[0].pins).toEqual([{ predicate: RdfDataFactory.namedNode(RDFS.label), scope: 'workspace' }]);
-	});
-
-	it('pins by the types the store infers, as for an untyped blank node a property shape is', () => {
-		const sh = 'http://www.w3.org/ns/shacl#';
-		const pins = PinnedPropertiesService.fromSetting({ workspaceValue: { [`${sh}PropertyShape`]: [`${sh}path`] } });
-		const snapshot = snapshotOf('[] ex:p "x" .', undefined, { pins, inferredTypesOf: () => [`${sh}PropertyShape`] });
-		const [shape] = snapshot.resources;
-
-		expect(shape.pins).toEqual([{ predicate: RdfDataFactory.namedNode(`${sh}path`), scope: 'workspace' }]);
-	});
-
-	it('names the description predicates and the settings a property can be pinned in', () => {
-		const snapshot = snapshotOf('ex:A a owl:Class .', undefined, { pinScopes: ['user', 'workspace'] });
-
-		expect(snapshot.descriptionPredicates.map(predicate => predicate.value)).toEqual([SKOS.definition, RDFS.comment]);
-		expect(snapshot.pinScopes).toEqual(['user', 'workspace']);
+	it('names the description predicates Mentor is configured with, most preferred first', () => {
+		expect(snapshotOf('ex:A a owl:Class .').descriptionPredicates.map(predicate => predicate.value)).toEqual([SKOS.definition, RDFS.comment]);
 	});
 
 	it('names the label predicates Mentor is configured with, most preferred first', () => {

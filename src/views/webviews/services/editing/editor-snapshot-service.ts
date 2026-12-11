@@ -7,8 +7,6 @@ import { getFileName } from '@src/utilities/uri';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { DocumentProblem, DocumentSnapshot, ReadOnlyReason, ResourceListItemData } from '@src/views/webviews/views/form-editor/form-editor-model';
 import { ExternalDeclarationDetector } from './external-declaration-detector';
-import { ScopeKey } from '@src/utilities/config-scope';
-import { PinnedPropertiesService } from '@src/services/resource/pinned-properties-service';
 import { ResourceIndex, ResourceIndexEntry, getEntry, typeIrisOf } from '@src/services/resource/resource-index';
 import { ResourceIndexBuilder } from '@src/services/resource/resource-index-builder';
 import { getLanguageTagSpellings } from '@faubulous/mentor-rdf-serializers';
@@ -63,28 +61,11 @@ export interface SnapshotInput {
 	countUsages?: (iri: string) => number;
 
 	/**
-	 * The properties pinned for the types of resources; none when absent.
-	 */
-	pins?: PinnedPropertiesService;
-
-	/**
-	 * The types the store gives a resource, inferred ones included, as an untyped blank node that a
-	 * property shape is gets one, which the pins follow; none when absent.
-	 */
-	inferredTypesOf?: (resource: NamedNode | BlankNode) => readonly string[];
-
-	/**
 	 * The types a card names for a resource, inferred ones included, without those that are
 	 * superclasses of its other types: the list items name those the document does not assert as
 	 * inferred. None when absent.
 	 */
 	shownTypesOf?: (resource: NamedNode | BlankNode) => readonly string[];
-
-	/**
-	 * The settings a property can be pinned in, in the order the pin menu offers them: the user
-	 * settings, and the workspace settings where a workspace is open.
-	 */
-	pinScopes?: readonly ScopeKey[];
 
 	/**
 	 * The IRIs of the properties whose text values are Markdown, as the settings name them.
@@ -132,8 +113,7 @@ export class EditorSnapshotService {
 		const resources = index.listItems.map(listItem => ({
 			...listItem,
 			usageCount: this._countUsages(listItem, index),
-			externalDeclaration: externals.isExternalDeclaration(getEntry(index, listItem.subject)!) || undefined,
-			...this._pinsOf(listItem, getEntry(index, listItem.subject)!)
+			externalDeclaration: externals.isExternalDeclaration(getEntry(index, listItem.subject)!) || undefined
 		}));
 
 		return {
@@ -153,23 +133,9 @@ export class EditorSnapshotService {
 				problems: this._input.problems ?? [],
 				labelPredicates: context.predicates.label.map(predicate => RdfDataFactory.namedNode(predicate)),
 				descriptionPredicates: context.predicates.description.map(predicate => RdfDataFactory.namedNode(predicate)),
-				markdownPredicates: (this._input.markdownPredicates ?? []).map(predicate => RdfDataFactory.namedNode(predicate)),
-				pinScopes: this._input.pinScopes
+				markdownPredicates: (this._input.markdownPredicates ?? []).map(predicate => RdfDataFactory.namedNode(predicate))
 			}
 		};
-	}
-
-	/**
-	 * The pins of a resource: those of every resource, then those of its asserted types and of those
-	 * the store infers.
-	 * @param listItem The resource.
-	 * @param entry The entry of the resource.
-	 * @returns The pins.
-	 */
-	private _pinsOf(listItem: ResourceListItemData, entry: ResourceIndexEntry): Pick<ResourceListItemData, 'pins'> {
-		const inferred = this._input.inferredTypesOf?.(listItem.subject) ?? [];
-
-		return { pins: (this._input.pins ?? new PinnedPropertiesService()).resolve(typeIrisOf(entry), inferred) };
 	}
 
 	/**

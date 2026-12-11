@@ -6,7 +6,6 @@
  */
 
 import type { BlankNode, Literal, NamedNode } from '@rdfjs/types';
-import type { ScopeKey } from '@src/utilities/config-scope';
 import type { PredicateRangeData } from '@src/services/vocabulary/predicate-range';
 
 /**
@@ -175,15 +174,15 @@ export interface ResourcePillData {
 }
 
 /**
- * The data a card shows above its statements: the title with the types, the description or the
- * pinned properties, the usage count, the actions of the title bar and the IRI in the footer. The
- * compact card of a tooltip shows nothing else. The host sends it along with the statements of a
- * resource the snapshot does not list, such as a blank node written inside another resource or a
- * resource read from the store.
+ * The data a card shows above its statements: the title with the types, the description, the
+ * usage count, the actions of the title bar and the IRI in the footer. The compact card of a
+ * tooltip shows nothing else. The host sends it along with the statements of a resource the
+ * snapshot does not list, such as a blank node written inside another resource or a resource read
+ * from the store.
  */
 export interface ResourceCardHeaderData extends ResourcePillData {
 	/**
-	 * The type the definition is shown and pinned by: the first it asserts, past `owl:NamedIndividual`.
+	 * The type the definition is shown by: the first it asserts, past `owl:NamedIndividual`.
 	 */
 	typeIri?: string;
 
@@ -208,13 +207,6 @@ export interface ResourceCardHeaderData extends ResourcePillData {
 	 * Human readable description, resolved from the configured description predicates.
 	 */
 	description?: string;
-
-	/**
-	 * The properties pinned for every resource and for the types of the resource, asserted or
-	 * inferred, which its collapsed card shows and its expanded card shows first: empty when none
-	 * is pinned, and absent where the resource cannot pin.
-	 */
-	pins?: PinnedProperty[];
 
 	/**
 	 * How often other statements refer to the resource, across the indexed documents. IRIs only.
@@ -257,22 +249,6 @@ export interface ResourceListItemData extends ResourceCardHeaderData {
 	 * How many properties the resource has.
 	 */
 	propertyCount: number;
-}
-
-/**
- * A property pinned on the cards of a resource.
- */
-export interface PinnedProperty {
-	/**
-	 * The predicate.
-	 */
-	predicate: NamedNode;
-
-	/**
-	 * The settings it is pinned in: the user settings pin it for oneself, the workspace settings
-	 * for everyone.
-	 */
-	scope: ScopeKey;
 }
 
 /**
@@ -322,7 +298,7 @@ export interface NamespaceData {
 
 /**
  * The data of a card of a resource read from the store, which no document defines: its header,
- * with the usage count and the pins, and the statements of its body.
+ * with the usage count, and the statements of its body.
  */
 export interface ResourceCardData {
 	/**

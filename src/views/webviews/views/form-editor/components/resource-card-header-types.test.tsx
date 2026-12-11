@@ -8,17 +8,12 @@ import { createResourceListItem, createTypePills } from '@src/utilities/mocks/re
 import { EXAMPLE_NAMESPACE, TEST_NAMESPACES, TEST_SUBJECT, createIriView, createLiteralView, createProperty, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
 import { pressKeys, renderWebview, typeInto } from '@src/utilities/mocks/webview-test-utils';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
-import { PinnedProperty, PredicateData } from '../form-editor-model';
+import { PredicateData } from '../form-editor-model';
 import { EditingController } from '../state/editing-controller';
 import { FormEditorContext, FormEditorContextValue } from '../state/form-editor-context';
 import { ResourceCard } from './resource-card';
 
 const NAMESPACES = Object.entries(TEST_NAMESPACES).map(([prefix, iri]) => ({ prefix, iri }));
-
-/**
- * The label pinned for every resource.
- */
-const LABEL_PIN: PinnedProperty = { predicate: RdfDataFactory.namedNode(RDFS.label), scope: 'workspace' };
 
 /**
  * Render the card of a resource with the given properties, edited.
@@ -28,7 +23,7 @@ const LABEL_PIN: PinnedProperty = { predicate: RdfDataFactory.namedNode(RDFS.lab
 function renderCard(properties: PredicateData[], expanded = true) {
 	const host = createEditingHostStub();
 	const cardBody = withAnchors(createTestCardBody(properties));
-	const listItem = createResourceListItem('Oak', { subject: TEST_SUBJECT, types: createTypePills('Tree'), pins: [LABEL_PIN] });
+	const listItem = createResourceListItem('Oak', { subject: TEST_SUBJECT, types: createTypePills('Tree') });
 	const context: FormEditorContextValue = {
 		readOnly: false,
 		editing: new EditingController(host),
@@ -64,24 +59,23 @@ function typesRow(): HTMLElement {
 }
 
 describe('ResourceCard, its types', () => {
-	it('shows the types of a collapsed card as pills in its title bar, and its label after them', () => {
+	it('shows the types of a collapsed card as the tile in its title bar, and its label after it', () => {
 		const { titleBar } = renderCard(OAK, false);
-		const types = within(titleBar).getByRole('group', { name: 'Types' });
 
-		expect(within(types).getByText('Tree').closest('.value-pill')).not.toBeNull();
-		expect(titleBar.querySelector('.resource-card-types + .resource-card-label')?.textContent).toBe('Oak');
+		expect(within(titleBar).getByRole('img', { name: 'Tree' }).classList.contains('type-tile')).toBe(true);
+		expect(titleBar.querySelector('.type-tile + .resource-card-label')?.textContent).toBe('Oak');
 	});
 
-	it('leads the rows of an expanded card with the row of its types, named type, then the pinned label, the title bar showing no types', () => {
+	it('leads the rows of an expanded card with the row of its types, named type, then the others in document order, the title bar showing no types', () => {
 		const { titleBar } = renderCard(OAK);
 		const types = typesRow();
 		const rows = Array.from(document.querySelectorAll('.resource-card-body .statement-list > .statement-line')).map(row => row.getAttribute('aria-label'));
 
 		expect(types.classList.contains('is-types-row')).toBe(true);
 		expect(types.querySelector('.statement-predicate')?.textContent).toBe('type');
-		expect(within(types).getByText('Tree').closest('.value-pill')).not.toBeNull();
-		expect(rows).toEqual(['Type', 'rdfs:label', 'ex:p']);
-		expect(titleBar.querySelector('.value-pill')).toBeNull();
+		expect(within(types).getByText('Tree').closest('.resource-value')).not.toBeNull();
+		expect(rows).toEqual(['Type', 'ex:p', 'rdfs:label']);
+		expect(titleBar.querySelector('.resource-value')).toBeNull();
 		// The label the card is titled by is shown in the size of a title, the title bar showing none.
 		expect(document.querySelector('.statement-line.is-card-label')?.getAttribute('aria-label')).toBe('rdfs:label');
 		expect(titleBar.querySelector('.resource-card-label')).toBeNull();

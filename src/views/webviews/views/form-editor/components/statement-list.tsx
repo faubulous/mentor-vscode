@@ -1,7 +1,7 @@
 import { BlankNode, NamedNode } from '@rdfjs/types';
 import { RDF } from '@faubulous/mentor-rdf/ontologies';
 import { ReactNode, useRef, useState } from 'react';
-import { PinnedProperty, ResourceCardBodyData, TermData } from '../form-editor-model';
+import { ResourceCardBodyData } from '../form-editor-model';
 import { useNestedCollapse } from '../hooks/use-nested-collapse';
 import { useNestedHeaderKeys } from '../hooks/use-nested-header-keys';
 import { useRowReorder } from '../hooks/use-row-reorder';
@@ -11,7 +11,6 @@ import { FormEditorCommand } from '../form-editor-command';
 import { useStatementServices } from '../hooks/use-statement-services';
 import { useDraftTypeRow } from '../hooks/use-draft-type-row';
 import { IResourceDataService } from '../services/resource-data-service.interface';
-import { usePinnedProperties } from '../state/pinned-properties-context';
 import { useFormEditorContext } from '../state/form-editor-context';
 import { LeadingRow, StatementRowEntry } from '../state/statement-rows';
 import { PropertyPosition } from '../state/property-position';
@@ -66,27 +65,25 @@ export interface StatementListProps {
 const TYPE_ROW: LeadingRow = { predicates: [RDF.type], predicateText: 'a' };
 
 /**
- * The statements of a card as rows, the pinned properties first in the order they are pinned and
- * the others in document order, each with the comment lines written above it, and the comment
- * lines written after the last of them. Where the document can be written, the rows are edited in
- * place, except those whose values cannot all be kept by their place, which only read, and the
- * property actions row ends the card. It and the menu and the keys of a row insert a row for a new
- * statement, at the end or above or below the row, with the focus in its predicate; the row closes
- * again when it is left with nothing typed, and Escape gives it up and returns the focus to where it
- * was asked for. The row of the label a card of the list is titled by shows it in the size of a
- * title. The types of the resource lead the rows as the row of `type`, asking to choose one while
- * there is none; in the nested card of a blank node that row is its header, with a chevron that
- * collapses the card to the header, which then names the other properties, and the comments of the
- * node. The ⋮ menu of a row pins its property and removes it, and its grip
- * moves it among the other rows. The title bar of the card collapses and expands the nested cards
- * all at once. Ctrl+↑ and Ctrl+↓ move the focus between the rows, in the same column, and past the
+ * The statements of a card as rows, in document order, each with the comment lines written above
+ * it, and the comment lines written after the last of them. Where the document can be written, the
+ * rows are edited in place, except those whose values cannot all be kept by their place, which
+ * only read, and the property actions row ends the card. It and the menu and the keys of a row
+ * insert a row for a new statement, at the end or above or below the row, with the focus in its
+ * predicate; the row closes again when it is left with nothing typed, and Escape gives it up and
+ * returns the focus to where it was asked for. The row of the label a card of the list is titled
+ * by shows it in the size of a title. The types of the resource lead the rows as the row of
+ * `type`, asking to choose one while there is none; in the nested card of a blank node that row is
+ * its header, with a chevron that collapses the card to the header, which then names the other
+ * properties, and the comments of the node. The ⋮ menu of a row inserts, moves and removes its
+ * property, and its grip moves it among the other rows. The title bar of the card collapses and
+ * expands the nested cards all at once. Ctrl+↑ and Ctrl+↓ move the focus between the rows, in the same column, and past the
  * last row to the property actions row.
  * @param props The resource and where the list stands.
  * @returns The rows.
  */
 export function StatementList({ cardBody, stale = false, dataService, depth, visited, caption }: StatementListProps): React.JSX.Element {
 	const { editing, readOnly, labelPredicates = [] } = useFormEditorContext();
-	const { pins } = usePinnedProperties();
 	const editable = !readOnly && editing !== undefined;
 	const nested = depth > 0;
 	const services = useStatementServices(cardBody, editable);
@@ -107,11 +104,10 @@ export function StatementList({ cardBody, stale = false, dataService, depth, vis
 	const addRow = draft ? undefined : rowAdder;
 
 	useDraftTypeRow(draft, leadingEntry?.editor);
-	const written = entries.filter(entry => entry !== leadingEntry);
-	const rows = _pinnedFirst(written, pins);
+	const rows = entries.filter(entry => entry !== leadingEntry);
 	// A collapsed nested card names its properties as the document writes them.
 	const header: RowHeader = nested
-		? { kind: 'type', collapsed: collapsed.value, summary: _summaryOf(written), pinned: _pinnedOf(written, pins), caption, onToggle: collapsed.toggle }
+		? { kind: 'type', collapsed: collapsed.value, summary: _summaryOf(rows), caption, onToggle: collapsed.toggle }
 		: { kind: 'types' };
 	// The label a card is titled by is shown in the size of a title; a nested card titles no row.
 	const titlePredicate = nested ? undefined : getLabelPredicateOf(cardBody.predicates, labelPredicates);
@@ -315,26 +311,6 @@ function _writtenPredicateOf(entry: StatementRowEntry): string | undefined {
 }
 
 /**
- * The rows with the pinned properties first, in the order they are pinned, and the others after
- * them in the order they come; a row for a new statement keeps its place among the others.
- * @param rows The rows.
- * @param pins The pins of the resource.
- * @returns The rows in the order they are shown.
- */
-function _pinnedFirst(rows: readonly StatementRowEntry[], pins: readonly PinnedProperty[]): StatementRowEntry[] {
-	const rankOf = (entry: StatementRowEntry): number => {
-		const predicate = entry.property?.predicate.term;
-		const rank = predicate ? pins.findIndex(pin => pin.predicate.equals(predicate)) : -1;
-
-		return rank < 0 ? pins.length : rank;
-	};
-
-	return rows.map((entry, index) => ({ entry, index, rank: rankOf(entry) }))
-		.sort((a, b) => a.rank - b.rank || a.index - b.index)
-		.map(({ entry }) => entry);
-}
-
-/**
  * The row that leads the rows: the one the rows mark, or where the rows only read, the property of
  * the most preferred leading predicate the resource has.
  * @param entries The rows.
@@ -352,39 +328,6 @@ function _leadingEntryOf(entries: readonly StatementRowEntry[], leadingRow: Lead
 	const predicate = leadingRow.predicates.find(candidate => entries.some(entry => predicateOf(entry) === candidate));
 
 	return predicate ? entries.find(entry => predicateOf(entry) === predicate) : undefined;
-}
-
-/**
- * The pinned properties a nested card has, with their values by their labels, which its collapsed
- * header shows.
- * @param rows The rows of the card other than its type.
- * @param pins The pins of the node.
- * @returns The properties, in the order of the rows, as the document has them.
- */
-function _pinnedOf(rows: readonly StatementRowEntry[], pins: readonly PinnedProperty[]): { label: string; text: string }[] {
-	return rows.flatMap(entry => {
-		const property = entry.property;
-		const values = [...property?.values ?? [], ...entry.inferredValues ?? []];
-
-		if (!property || values.length === 0 || !pins.some(pin => property.predicate.term.equals(pin.predicate))) {
-			return [];
-		}
-
-		return [{ label: getTermLabel(property.predicate), text: values.map(_valueTextOf).join(', ') }];
-	});
-}
-
-/**
- * The text a value stands for in the header of a collapsed nested card.
- * @param view The value.
- * @returns The text.
- */
-function _valueTextOf(view: TermData): string {
-	if (view.term.termType === 'Literal') {
-		return view.term.value;
-	}
-
-	return view.nested || view.collection ? '[…]' : getTermLabel(view);
 }
 
 /**

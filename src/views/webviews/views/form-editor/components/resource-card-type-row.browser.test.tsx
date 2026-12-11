@@ -24,7 +24,7 @@ async function renderCard(): Promise<{ row: HTMLElement; box: HTMLElement; other
 		createProperty('rdfs:label', [createLiteralView('Apple tree', 'en')]),
 		createProperty('ex:part', [createIriView('ex:Leaf', 'Leaf')])
 	]));
-	const listItem = createResourceListItem('Tree', { subject: cardBody.subject, types: createTypePills('Tree', 'Plant'), pins: [], usageCount: 3 });
+	const listItem = createResourceListItem('Tree', { subject: cardBody.subject, types: createTypePills('Tree', 'Plant'), usageCount: 3 });
 
 	render(
 		<div className="form-editor" style={{ height: 'auto', overflow: 'visible', '--form-context-bar-height': '0px' } as React.CSSProperties}>
@@ -62,7 +62,7 @@ describe('ResourceCard, the row of its types in a browser', () => {
 
 		expect(row.querySelector('.statement-predicate')?.textContent).toBe('type');
 		expect(leftOf(row.querySelector('.statement-predicate'))).toBe(leftOf(other.querySelector('.statement-predicate')));
-		expect(leftOf(row.querySelector('.value-pill'))).toBe(leftOf(other.querySelector('.value-pill')));
+		expect(leftOf(row.querySelector('.resource-value'))).toBe(leftOf(other.querySelector('.resource-value')));
 		expect(Math.round(rect.right)).toBe(Math.round(other.querySelector('.resource-values')!.getBoundingClientRect().right));
 
 		await userEvent.click(box, { position: { x: rect.width - 10, y: rect.height / 2 } });

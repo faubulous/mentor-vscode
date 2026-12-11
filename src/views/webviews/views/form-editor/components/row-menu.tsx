@@ -1,4 +1,3 @@
-import { ScopeKey } from '@src/utilities/config-scope';
 import { FormEditorCommandShortcuts } from '../form-editor-shortcuts';
 import { MenuControl } from '../hooks/use-menu';
 import { Menu, MenuItemData } from './menu';
@@ -49,93 +48,37 @@ export interface RowMenuProps {
 	label: string;
 
 	/**
-	 * Who the property is pinned for, or `undefined` while it is not pinned.
-	 */
-	scope?: ScopeKey;
-
-	/**
-	 * The settings the property can be pinned in, in the order the menu offers them.
-	 */
-	pinScopes: readonly ScopeKey[];
-
-	/**
-	 * Pin the property in a scope, or unpin it; absent where the property cannot be pinned.
-	 * @param scope Who to pin it for, or `undefined` to unpin it.
-	 */
-	onPin?: (scope: ScopeKey | undefined) => void;
-
-	/**
 	 * What the menu does with the row.
 	 */
 	actions: RowMenuActions;
 
 	/**
-	 * The menu, which the handle of the row, its pin bar, a right-click on the row and Shift+F10 open.
+	 * The menu, which the handle of the row, a right-click on the row and Shift+F10 open.
 	 */
 	control: MenuControl;
 }
 
 /**
- * The item of the menu for each scope a property can be pinned in: its label, and who it is pinned for.
- */
-const PIN_SCOPE_ITEMS: Readonly<Record<ScopeKey, { label: string; detail: string }>> = {
-	user: { label: 'Pin for me', detail: 'only you' },
-	workspace: { label: 'Pin for everyone', detail: 'shared' }
-};
-
-/**
- * The menu of a row, which opens under the handle of the row: the pin of the property, with the
- * scope it is pinned in drawn as chosen; Insert property above and below and Add comment above;
- * Rename property and Move up and down; and Remove property, each item with its key. What the row
- * cannot do is dimmed.
+ * The menu of a row, which opens under the handle of the row: Insert property above and below and
+ * Add comment above; Rename property and Move up and down; and Remove property, each item with its
+ * key. What the row cannot do is dimmed.
  * @param props The row and what its menu does.
  * @returns The menu, or nothing while it is closed.
  */
-export function RowMenu({ label, scope, pinScopes, onPin, actions, control }: RowMenuProps): React.JSX.Element | null {
-	return <Menu control={control} label={`Actions for ${label}`} groups={_groupsOf(actions, scope, pinScopes, onPin)} />;
-}
-
-/**
- * The pin a property takes next as P is pressed on the handle of its row: from none through the
- * scopes in the order they are offered, and back to none.
- * @param scope Who the property is pinned for, if it is pinned.
- * @param pinScopes The settings it can be pinned in, in order.
- * @returns The scope to pin it in, or `undefined` to unpin it.
- */
-export function nextPinScopeOf(scope: ScopeKey | undefined, pinScopes: readonly ScopeKey[]): ScopeKey | undefined {
-	const cycle = [undefined, ...pinScopes];
-
-	return cycle[(cycle.indexOf(scope) + 1) % cycle.length];
+export function RowMenu({ label, actions, control }: RowMenuProps): React.JSX.Element | null {
+	return <Menu control={control} label={`Actions for ${label}`} groups={_groupsOf(actions)} />;
 }
 
 /**
  * The items of the menu of a row, in groups.
  * @param actions What the menu does with the row.
- * @param scope Who the property is pinned for, if it is pinned.
- * @param pinScopes The settings it can be pinned in.
- * @param onPin Pins the property, where it can be pinned.
  * @returns The groups of items.
  */
-function _groupsOf(actions: RowMenuActions, scope: ScopeKey | undefined, pinScopes: readonly ScopeKey[], onPin: RowMenuProps['onPin']): MenuItemData[][] {
+function _groupsOf(actions: RowMenuActions): MenuItemData[][] {
 	const { onInsert, onComment, onRename, onMoveUp, onMoveDown, onRemove } = actions;
 	const shortcuts = FormEditorCommandShortcuts;
-	const pins: MenuItemData[] = onPin
-		? [
-			...pinScopes.map(candidate => ({
-				...PIN_SCOPE_ITEMS[candidate],
-				checked: candidate === scope,
-				onSelect: () => {
-					if (candidate !== scope) {
-						onPin(candidate);
-					}
-				}
-			})),
-			...(scope ? [{ label: 'Unpin', onSelect: () => onPin(undefined) }] : [])
-		]
-		: [];
 
 	return [
-		pins,
 		[
 			{ label: 'Insert property above', shortcut: shortcuts.insertPropertyAbove.label, disabled: !onInsert, onSelect: () => onInsert?.('above') },
 			{ label: 'Insert property below', shortcut: shortcuts.insertPropertyBelow.label, disabled: !onInsert, onSelect: () => onInsert?.('below') },

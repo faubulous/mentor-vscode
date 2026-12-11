@@ -1,5 +1,4 @@
 import { DragEvent, KeyboardEvent } from 'react';
-import { ScopeKey } from '@src/utilities/config-scope';
 import { MenuControl } from '../hooks/use-menu';
 
 /**
@@ -15,16 +14,6 @@ export interface RowHandleProps {
 	 * The menu of the row, which a click on the handle opens under it.
 	 */
 	control: MenuControl;
-
-	/**
-	 * Who the property is pinned for, or `undefined` while it is not pinned.
-	 */
-	scope?: ScopeKey;
-
-	/**
-	 * Pin the property in the next scope, or unpin it, as P does; absent where it cannot be pinned.
-	 */
-	onCyclePin?: () => void;
 
 	/**
 	 * Remove the row, as Delete does; absent where the row cannot be removed.
@@ -54,19 +43,11 @@ export interface RowHandleProps {
 }
 
 /**
- * What the pin of a property is called in the name of the handle, by its scope.
- */
-const PIN_STATES: Readonly<Record<ScopeKey, string>> = {
-	user: 'pinned for you',
-	workspace: 'pinned for everyone'
-};
-
-/**
  * The handle of a row, in the gutter before the row while the pointer or the focus is in the row,
  * or its menu is open: dragging it moves the row among the rows of its card, and a click opens the
  * menu of the row under it. While it has the focus, Enter and Space open the menu, ↑ and ↓ move the
- * row one place, Delete and Backspace remove it and P changes its pin. It is no Tab stop, as
- * Shift+F10 opens the menu from any field of the row.
+ * row one place and Delete and Backspace remove it. It is no Tab stop, as Shift+F10 opens the menu
+ * from any field of the row.
  * @param props The row, its menu and what the keys do.
  * @returns The handle.
  */
@@ -127,26 +108,21 @@ function _keyActionOf(event: KeyboardEvent<HTMLElement>, props: RowHandleProps):
 		case 'Delete':
 		case 'Backspace':
 			return props.onRemove;
-		case 'p':
-		case 'P':
-			return props.onCyclePin;
 		default:
 			return null;
 	}
 }
 
 /**
- * The name of the handle for assistive technology: the property, what the keys do with it, and its pin.
+ * The name of the handle for assistive technology: the property and what the keys do with it.
  * @param props What the handle can do.
  * @returns The name.
  */
-function _nameOf({ label, scope, onDragStart, onRemove, onCyclePin }: RowHandleProps): string {
+function _nameOf({ label, onDragStart, onRemove }: RowHandleProps): string {
 	const keys = [
 		onDragStart ? 'Drag or arrow up and down to move' : undefined,
-		onRemove ? 'Delete to remove' : undefined,
-		onCyclePin ? 'P to change the pin' : undefined
+		onRemove ? 'Delete to remove' : undefined
 	].filter(key => key !== undefined);
-	const pin = scope ? `, ${PIN_STATES[scope]}` : '';
 
-	return `${label}: actions${keys.length > 0 ? `. ${keys.join(', ')}` : ''}${pin}`;
+	return `${label}: actions${keys.length > 0 ? `. ${keys.join(', ')}` : ''}`;
 }

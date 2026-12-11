@@ -234,17 +234,17 @@ describe('CommentField, edited as formatted text', () => {
 		expect(comment.querySelector('p')!.getBoundingClientRect().left).toBe(left);
 	});
 
-	it('starts its text on the edge of the column, as the title of the header does, and past the gutter of a card in a narrow pane', async () => {
+	it('starts its text on the text edge the cards share, as the title of the header does, in a wide pane and a narrow one', async () => {
 		const textEdge = () => restingComment().querySelector('p')!.getBoundingClientRect().left - document.querySelector('.form-block')!.getBoundingClientRect().left;
 
 		renderComment(['the text']);
 
-		expect(textEdge()).toBe(0);
+		expect(textEdge()).toBe(40);
 
 		cleanup();
 		renderComment(['the text'], 500);
 
-		expect(textEdge()).toBe(36);
+		expect(textEdge()).toBe(40);
 	});
 });
 

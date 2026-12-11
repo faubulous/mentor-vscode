@@ -38,7 +38,7 @@ describe('ResourceCard, its focus in a browser', () => {
 		const chevron = card.querySelector<HTMLElement>('.resource-card-chevron')!;
 
 		// A click on the title bar of the collapsed card expands it, and gives the chevron the focus.
-		await userEvent.click(card.querySelector<HTMLElement>('.resource-card-title-bar .resource-card-types')!);
+		await userEvent.click(card.querySelector<HTMLElement>('.resource-card-title-bar .type-tile')!);
 
 		expect(card.classList.contains('is-expanded')).toBe(true);
 		expect(document.activeElement).toBe(chevron);

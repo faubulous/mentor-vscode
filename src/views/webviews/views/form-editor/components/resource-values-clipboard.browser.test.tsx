@@ -204,7 +204,7 @@ describe('ResourceValues, the clipboard and selecting by the pointer in a browse
 
 	it('joins selected pills side by side into one band, from the caret over the gaps between them, as selected text shows', async () => {
 		const { row, input } = await renderRow();
-		const bandOf = (label: string): DOMRect => pillOf(row, label).querySelector('.value-pill')!.getBoundingClientRect();
+		const bandOf = (label: string): DOMRect => pillOf(row, label).querySelector('.resource-value')!.getBoundingClientRect();
 		const text = input.shadowRoot!.querySelector('input')!;
 		const style = getComputedStyle(text);
 
@@ -217,7 +217,7 @@ describe('ResourceValues, the clipboard and selecting by the pointer in a browse
 		expect(bandOf('B').left).toBeCloseTo(caret, 1);
 		expect(bandOf('B').right).toBeCloseTo(bandOf('C').left, 1);
 		expect(pillOf(row, 'C').className).not.toContain('is-selection-reaches-caret');
-		expect(getComputedStyle(pillOf(row, 'C').querySelector('.value-pill')!).borderTopRightRadius).toBe('0px');
+		expect(getComputedStyle(pillOf(row, 'C').querySelector('.resource-value')!).borderTopRightRadius).toBe('0px');
 	});
 
 	it('takes inferred pills into the caret and the selection, copies them as terms, removes none of them, and writes a value typed among them after the asserted ones', async () => {
@@ -236,7 +236,7 @@ describe('ResourceValues, the clipboard and selecting by the pointer in a browse
 
 		await userEvent.keyboard('{Backspace}');
 
-		expect(Array.from(row.querySelectorAll('.value-pill'), pill => pill.textContent)).toEqual(['A', 'B', 'C']);
+		expect(Array.from(row.querySelectorAll('.resource-value'), pill => pill.textContent)).toEqual(['A', 'B', 'C']);
 
 		await userEvent.keyboard('{ArrowLeft}{ArrowRight}ex:D{Enter}');
 		await act(async () => userEvent.click(document.querySelector<HTMLElement>('.outside')!));

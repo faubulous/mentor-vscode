@@ -4,7 +4,7 @@ import { LiteralValue } from './literal-value';
 import { NestedCardActions } from './nested-card-menu';
 import { NestedResourceCard } from './nested-resource-card';
 import { StatementRowContext } from './statement-row-context';
-import { ValuePill } from './value-pill';
+import { ResourceValue } from './resource-value';
 
 /**
  * Properties of the {@link TermValue} component.
@@ -57,9 +57,9 @@ export function TermValue({ view, dataService, depth, visited, nestedActions, ma
 		case 'NamedNode': {
 			const iri = view.term.value;
 
-			return <ValuePill view={view} onNavigate={() => navigate(iri)} />;
+			return <ResourceValue view={view} onNavigate={() => navigate(iri)} />;
 		}
 		default:
-			return <ValuePill view={view} />;
+			return <ResourceValue view={view} />;
 	}
 }

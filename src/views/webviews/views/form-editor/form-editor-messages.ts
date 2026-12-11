@@ -10,7 +10,6 @@ import type { StatementValue } from '@src/services/editing/statement-value';
 import type { ExecuteCommandMessage } from '../../webview-messaging';
 import type { BlankNode, NamedNode } from '@rdfjs/types';
 import type { DocumentPosition, DocumentSnapshot, PredicateRangeData, ResourceCardBodyData, ResourceCardHeaderData, ResourceOptionData, ResourceSource, TermSearch } from './form-editor-model';
-import type { ScopeKey } from '@src/utilities/config-scope';
 import type { FormEditorCommand } from './form-editor-command';
 import type { LanguageChoice } from './state/language-choice';
 
@@ -110,15 +109,6 @@ export type FormEditorWebviewMessage =
 	 * writes it.
 	 */
 	| { id: 'RenameResource'; resource: NamedNode; iri: string }
-	/**
-	 * Pin a property of a resource for the types of the resource, for oneself or for everyone, or
-	 * unpin it when no scope is given.
-	 */
-	| { id: 'SetPin'; resource: NamedNode | BlankNode; predicate: NamedNode; scope?: ScopeKey }
-	/**
-	 * Unpin every property pinned for a resource in a scope that can be written.
-	 */
-	| { id: 'UnpinAll'; resource: NamedNode | BlankNode }
 	/**
 	 * Remove a resource with all its statements from the document, once the user confirms it.
 	 */

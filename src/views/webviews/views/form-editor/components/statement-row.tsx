@@ -1,9 +1,7 @@
 import { FocusEvent, KeyboardEvent, MouseEvent, ReactNode, useEffect, useRef, useState } from 'react';
-import { NamedNode } from '@rdfjs/types';
 import { RDF } from '@faubulous/mentor-rdf/ontologies';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { StatementValue } from '@src/services/editing/statement-value';
-import { ScopeKey } from '@src/utilities/config-scope';
 import { NamespaceData, PredicateData, TermData, TermSearchTargetType } from '../form-editor-model';
 import { MenuControl, useMenu } from '../hooks/use-menu';
 import { runFormEditorCommand, useFormEditorCommand } from '../hooks/use-form-editor-command';
@@ -23,12 +21,10 @@ import { CommentDraft, CommentScope } from '../state/comment-scope';
 import { getCommentTarget } from '../state/comment-editor';
 import { StatementRowEditor } from '../state/statement-row-editor';
 import { StatementRowState } from '../state/statement-row-state';
-import { PinnedProperties, usePinnedProperties } from '../state/pinned-properties-context';
 import { getLiteralAnnotation, getPrefixedNameIn, PrefixedNameOf } from './datatype-labels';
 import { EditedRow } from './edited-row';
 import { RowHandle } from './row-handle';
-import { RowMenu, RowMenuActions, RowMenuProps, nextPinScopeOf } from './row-menu';
-import { RowPinBar } from './row-pin-bar';
+import { RowMenu, RowMenuActions, RowMenuProps } from './row-menu';
 import { focusRowField, focusRowNeighbour } from './row-focus';
 import { PredicateField } from './predicate-field';
 import { PredicateAnnotations } from './predicate-annotations';
@@ -44,7 +40,7 @@ import { LiteralAnnotationPickerSelection } from './literal-annotation-picker-it
 import { getResourceTooltipAttributes } from './resource-tooltip';
 import { getTermLabel } from '@src/services/resource/term-labels';
 import { TermValue } from './term-value';
-import { ValuePill } from './value-pill';
+import { ResourceValue } from './resource-value';
 
 /**
  * The predicates that only read but take the focus: the "type" of a header and the predicate of a
@@ -56,7 +52,7 @@ const READ_ONLY_PREDICATE_SELECTOR = '.statement-predicate[tabindex], .statement
  * The elements of a row a click acts on itself; a click on anything else puts the focus into the
  * values of the row.
  */
-const INTERACTIVE_SELECTOR = 'button, input, textarea, a, [tabindex], vscode-textfield, .comment-field, .resource-card, .value-pills, .resource-values';
+const INTERACTIVE_SELECTOR = 'button, input, textarea, a, [tabindex], vscode-textfield, .comment-field, .resource-card, .resource-value-list, .resource-values';
 
 /**
  * The header of the nested card of a blank node, which the row of its type leads.
@@ -73,15 +69,9 @@ interface NestedCardHeader {
 	collapsed: boolean;
 
 	/**
-	 * The other properties of the node, named in the header while the card is collapsed.
+	 * The other properties of the node, named in the header of a collapsed card without a type.
 	 */
 	summary: string;
-
-	/**
-	 * The pinned properties the node has, with their values, which the header shows in place of
-	 * the summary while the card is collapsed.
-	 */
-	pinned?: PinnedSummaryItem[];
 
 	/**
 	 * The comment written at the head of the node, shown in the header as its caption.
@@ -92,21 +82,6 @@ interface NestedCardHeader {
 	 * Collapse or expand the card.
 	 */
 	onToggle: () => void;
-}
-
-/**
- * A pinned property of a nested card as its collapsed header names it.
- */
-interface PinnedSummaryItem {
-	/**
-	 * The label of the predicate.
-	 */
-	label: string;
-
-	/**
-	 * The values, by their labels.
-	 */
-	text: string;
 }
 
 /**
@@ -224,10 +199,9 @@ interface ShownValue {
  * predicate field, a field per literal with the label of its language tag or datatype after the
  * text, and one box of the resources as pills and the blank nodes as their nested cards, in the
  * order the document writes them, with the input of the next value after them. The handle
- * before it moves it among the rows of its card and opens its menu, which pins the property and
- * removes it; the × at its end removes it with all its values, as its shortcut does in the row, and
- * a bar on the edge of the card marks a pinned property. A header row without a value
- * asks for it with a link that turns into the input in place. The row is written when the focus
+ * before it moves it among the rows of its card and opens its menu, which inserts, moves and
+ * removes it; the × at its end removes it with all its values, as its shortcut does in the row. A
+ * header row without a value asks for it with a link that turns into the input in place. The row is written when the focus
  * leaves it or Enter is pressed in a literal; Escape gives up what was typed. Keys pressed in the
  * rows of a blank node shown in the row are theirs. While the form shows one language, the
  * literals of the others are left out, and an edited row whose literals lack the language has an
@@ -247,9 +221,8 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 	const edited: EditedRow | undefined = editor && state && services
 		? { editor, state, services, defaultType, focusNewValue: () => _focusNewValueField(rowRef.current), focusValue: (index, caret) => setValueFocus({ index, caret }) }
 		: undefined;
-	const { languageFilter = LanguageFilter.ALL, pinScopes = [], namespaces, markdownPredicates = [] } = useFormEditorContext();
+	const { languageFilter = LanguageFilter.ALL, namespaces, markdownPredicates = [] } = useFormEditorContext();
 	const menu = useMenu({ contextMenuAtButton: true });
-	const cardPins = usePinnedProperties();
 	const values = _shownValues(state?.draft.values ?? property?.values.map(view => ({ kind: 'written' as const, view })) ?? [], services, languageFilter);
 	const literals = [...values.filter(entry => _kindOf(entry.view) === 'literal'), ..._missingLanguageField(edited, languageFilter)];
 	const resources = values.filter(entry => _kindOf(entry.view) === 'resource');
@@ -365,7 +338,7 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 		return _runRowCommand(command, target, { header, editor, menu, actions: menuActions, setDraftComment });
 	} : undefined);
 
-	const rowMenu = header ? undefined : _rowMenuOf(predicateView, label, cardPins, pinScopes, edited, menu, menuActions);
+	const rowMenu = header ? undefined : _rowMenuOf(predicateView, label, edited, menu, menuActions);
 	const removeRow = removeProperty ?? (editor?.isNew && !header ? (): void => _revert(editor, onInsertCancelled) : undefined);
 
 	// A click on what is no field of the row puts the focus into its values.
@@ -403,7 +376,6 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 			{...(valueDrop.onDragOver ? valueDrop : commentMoving.rowDrop)}
 		>
 			{propertyComment && <CommentLine className="statement-property-comment">{propertyComment}</CommentLine>}
-			{rowMenu?.scope && <RowPinBar scope={rowMenu.scope} control={menu} />}
 			<span className="row-gutter is-start">
 				{rowMenu && _rowHandleOf(rowMenu, reorder)}
 				{rowMenu && <RowMenu {...rowMenu} />}
@@ -426,7 +398,7 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 					{boxed && edited ? _resourceBox(edited, resources, { header: header?.kind, inferred: inferredResources.map(entry => entry.view), scope, wholes: boxedWholes, renderWhole }) : !edited || folded ? _resourcePills(resources, context, scope) : undefined}
 					{ownWholes.map(renderWhole)}
 					{inferred.length > 0 && _inferredValuesOf(boxed ? inferred.filter(entry => _kindOf(entry.view) !== 'resource') : inferred, context, scope, markdown)}
-					{header?.kind === 'type' && header.collapsed && _collapsedSummaryOf(header)}
+					{header?.kind === 'type' && header.collapsed && resources.length === 0 && inferredResources.length === 0 && _collapsedSummaryOf(header)}
 					{header?.kind === 'type' && header.caption && <span className="nested-card-caption">{header.caption}</span>}
 				</span>
 				{error && <RowError message={error} onDismiss={state?.rejection ? () => editor?.dismissRejection() : undefined} />}
@@ -439,64 +411,31 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 }
 
 /**
- * What the header of a collapsed nested card names after its type: the pinned properties of the
- * node with their values, else the other properties of the node.
+ * What the header of a collapsed nested card names where it has no type to show: the other
+ * properties of the node.
  * @param header The header.
  * @returns The summary, or nothing when the node has no other properties.
  */
 function _collapsedSummaryOf(header: NestedCardHeader): React.JSX.Element | null {
-	if (header.pinned && header.pinned.length > 0) {
-		return (
-			<span className="nested-card-summary is-pinned">
-				{header.pinned.map(item => (
-					<span key={item.label} className="nested-card-pinned">
-						<span className="nested-card-pinned-label">{item.label}</span> {item.text}
-					</span>
-				))}
-			</span>
-		);
-	}
-
 	return header.summary ? <span className="nested-card-summary">{header.summary}</span> : null;
 }
 
 /**
- * The menu of a row: what the row does with its property, where it is edited, and the pin of its
- * predicate, for a predicate other than the type where the resource of its card, or the blank node
- * of its nested card, can pin. A row for a new statement has none, and neither has a row that only
- * reads and pins nothing.
+ * The menu of a row: what the row does with its property, where it is edited. A row for a new
+ * statement has none, and neither has a row that only reads.
  * @param predicateView The predicate of the row, once it names one.
  * @param label The label of the predicate.
- * @param cardPins The pins of the card.
- * @param pinScopes The settings a property can be pinned in.
  * @param edited The row, where it is edited.
  * @param menu The menu, which the handle of the row opens.
  * @param actions What the menu does with the row.
  * @returns The properties of the menu, or `undefined` where the row has none.
  */
-function _rowMenuOf(predicateView: TermData | undefined, label: string, cardPins: PinnedProperties, pinScopes: readonly ScopeKey[], edited: EditedRow | undefined, menu: MenuControl, actions: RowMenuActions): RowMenuProps | undefined {
-	const predicate = predicateView?.term;
-	const onPin = cardPins.onPin;
-
-	if (predicate?.termType !== 'NamedNode' || edited?.editor.isNew) {
+function _rowMenuOf(predicateView: TermData | undefined, label: string, edited: EditedRow | undefined, menu: MenuControl, actions: RowMenuActions): RowMenuProps | undefined {
+	if (predicateView?.term.termType !== 'NamedNode' || !edited || edited.editor.isNew) {
 		return undefined;
 	}
 
-	const pinnable = onPin !== undefined && _isPinnable(predicate, cardPins);
-
-	// A row that only reads and pins nothing would have a menu of dimmed items only.
-	if (!edited && !pinnable) {
-		return undefined;
-	}
-
-	return {
-		label,
-		scope: _pinScopeOf(predicateView, cardPins, edited),
-		pinScopes,
-		onPin: pinnable ? next => onPin(predicate, next) : undefined,
-		actions,
-		control: menu
-	};
+	return { label, actions, control: menu };
 }
 
 /**
@@ -506,46 +445,16 @@ function _rowMenuOf(predicateView: TermData | undefined, label: string, cardPins
  * @returns The handle.
  */
 function _rowHandleOf(rowMenu: RowMenuProps, reorder: RowReorder | undefined): React.JSX.Element {
-	const { label, scope, pinScopes, onPin, actions, control } = rowMenu;
+	const { label, actions, control } = rowMenu;
 
 	return (
 		<RowHandle
 			label={label}
 			control={control}
-			scope={scope}
-			onCyclePin={onPin ? () => onPin(nextPinScopeOf(scope, pinScopes)) : undefined}
 			onRemove={actions.onRemove}
 			{...reorder?.grip}
 		/>
 	);
-}
-
-/**
- * Who the predicate of a row is pinned for, where the card can pin it: a predicate other than the
- * type, in a row that is not a new statement.
- * @param predicateView The predicate of the row, once it names one.
- * @param cardPins The pins of the card.
- * @param edited The row, where it is edited.
- * @returns The scope of the pin, or `undefined` where the predicate is not pinned.
- */
-function _pinScopeOf(predicateView: TermData | undefined, cardPins: PinnedProperties, edited: EditedRow | undefined): ScopeKey | undefined {
-	const predicate = predicateView?.term;
-
-	if (predicate?.termType !== 'NamedNode' || edited?.editor.isNew || !_isPinnable(predicate, cardPins)) {
-		return undefined;
-	}
-
-	return cardPins.pins.find(pin => pin.predicate.equals(predicate))?.scope;
-}
-
-/**
- * Whether the card can pin a predicate: any but the type, where the card pins at all.
- * @param predicate The predicate.
- * @param cardPins The pins of the card.
- * @returns `true` where it can.
- */
-function _isPinnable(predicate: NamedNode, cardPins: PinnedProperties): boolean {
-	return cardPins.onPin !== undefined && predicate.value !== RDF.type;
 }
 
 /**
@@ -676,7 +585,7 @@ function _moveOnAfterEnter(row: HTMLElement | null, target: EventTarget, editor:
 }
 
 /**
- * The IRI of the predicate of a row, which a pinned field of a collapsed card finds the row by.
+ * The IRI of the predicate of a row, which a card opened at a property finds the row by.
  * @param predicateView The predicate, once the row names one.
  * @returns The IRI, or `undefined`.
  */
@@ -1011,13 +920,13 @@ function _resourcePills(resources: readonly ShownValue[], context: StatementRowC
 
 	return (
 		<span className="statement-value">
-			<span className="value-pills">
+			<span className="resource-value-list">
 				{resources.map(({ value, view, index }) => {
 					const comment = _commentOf(value, view, index, scope);
 					const pill = <TermValue key={index} view={view} {...context} />;
 
 					// A pill with a comment takes a line of its own, under its comment.
-					return comment ? <span key={index} className="value-pill-line">{comment}{pill}</span> : pill;
+					return comment ? <span key={index} className="resource-value-line">{comment}{pill}</span> : pill;
 				})}
 			</span>
 		</span>
@@ -1133,8 +1042,8 @@ function _inferredValuesOf(inferred: readonly ShownValue[], context: StatementRo
 			{inferred.filter(entry => _kindOf(entry.view) === 'literal').map(cellOf)}
 			{resources.length > 0 && (
 				<span className="statement-value">
-					<span className="value-pills">
-						{resources.map(({ view, index }) => <ValuePill key={index} view={view} />)}
+					<span className="resource-value-list">
+						{resources.map(({ view, index }) => <ResourceValue key={index} view={view} />)}
 					</span>
 				</span>
 			)}

@@ -24,6 +24,16 @@ export interface ResourceCardMenuState {
 	onToggle?: () => void;
 
 	/**
+	 * Expand every nested card of the card; absent where it has none.
+	 */
+	onExpandNested?: () => void;
+
+	/**
+	 * Collapse every nested card of the card; absent where it has none.
+	 */
+	onCollapseNested?: () => void;
+
+	/**
 	 * Add a row for a new property at the end of the card.
 	 */
 	onAddProperty?: () => void;
@@ -60,11 +70,6 @@ export interface ResourceCardMenuState {
 	onCopyIri?: () => void;
 
 	/**
-	 * Unpin every property pinned for the resource in a scope that can be written.
-	 */
-	onUnpinAll?: () => void;
-
-	/**
 	 * Remove the resource with all its statements from the document.
 	 */
 	onRemove?: () => void;
@@ -98,8 +103,8 @@ export interface ResourceCardMenuProps {
 
 /**
  * The ⋮ button of the title bar of a card and its menu: Add property, Insert resource above and
- * below and Add comment above; Collapse or Expand and Move up and down; Reveal in Editor, Copy IRI
- * and Unpin All; and Remove resource, each group under a rule and each item with its key.
+ * below and Add comment above; Collapse or Expand and Move up and down; Reveal in Editor and Copy
+ * IRI; and Remove resource, each group under a rule and each item with its key.
  * @param props The state of the card and what the menu offers.
  * @returns The button and the menu.
  */
@@ -135,6 +140,8 @@ function _groupsOf(state: ResourceCardMenuState): (readonly MenuItemData[])[] {
 			state.expanded
 				? { label: 'Collapse', shortcut: shortcuts.collapseCard.label, disabled: !state.onToggle, onSelect: () => state.onToggle?.() }
 				: { label: 'Expand', shortcut: shortcuts.expandCard.label, disabled: !state.onToggle, onSelect: () => state.onToggle?.() },
+			...(state.onExpandNested ? [{ label: 'Expand All', onSelect: state.onExpandNested }] : []),
+			...(state.onCollapseNested ? [{ label: 'Collapse All', onSelect: state.onCollapseNested }] : []),
 			...placeItems([
 				{ label: 'Move up', shortcut: shortcuts.moveUp.label, disabled: !onMoveUp, onSelect: () => onMoveUp?.() },
 				{ label: 'Move down', shortcut: shortcuts.moveDown.label, disabled: !onMoveDown, onSelect: () => onMoveDown?.() }
@@ -142,8 +149,7 @@ function _groupsOf(state: ResourceCardMenuState): (readonly MenuItemData[])[] {
 		],
 		[
 			...(state.onReveal ? [{ label: 'Reveal in Editor', onSelect: state.onReveal }] : []),
-			...(state.onCopyIri ? [{ label: 'Copy IRI', shortcut: state.prefixedName, onSelect: state.onCopyIri }] : []),
-			...(state.onUnpinAll ? [{ label: 'Unpin All', onSelect: state.onUnpinAll }] : [])
+			...(state.onCopyIri ? [{ label: 'Copy IRI', shortcut: state.prefixedName, onSelect: state.onCopyIri }] : [])
 		],
 		[{ label: 'Remove resource', shortcut: shortcuts.remove.label, disabled: !onRemove, onSelect: () => onRemove?.() }],
 		...trailingGroups

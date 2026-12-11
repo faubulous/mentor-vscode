@@ -262,7 +262,7 @@ export async function chooseMenuItem(button: HTMLElement, item: string): Promise
 
 	await act(async () => {
 		// jsdom shows no popover, so the item is found among the hidden elements; an item of a choice,
-		// as a pin, is a radio item.
+		// as a language, is a radio item.
 		fireEvent.click(within(menu).queryByRole('menuitem', { name: item, hidden: true }) ?? within(menu).getByRole('menuitemradio', { name: item, hidden: true }));
 	});
 }

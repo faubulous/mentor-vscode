@@ -13,7 +13,6 @@ import { FormErrorBoundary } from './components/form-error-boundary';
 import { ResourceTooltip } from './components/resource-tooltip';
 import { EmptyState, FilterBanner, LoadingState, ProblemState, ReadOnlyBanner } from './components/resource-list-states';
 import { DocumentPosition, DocumentProblem, DocumentSnapshot, NamespaceData, ResourceListItemData } from './form-editor-model';
-import { ScopeKey } from '@src/utilities/config-scope';
 import { FormEditorMessages, FormEditorWebviewMessage } from './form-editor-messages';
 import { FormEditorShortcuts } from './form-editor-shortcuts';
 import { useBusyResources } from './hooks/use-busy-resources';
@@ -203,9 +202,9 @@ function FormEditor(): React.JSX.Element {
 	const inferredHidden = viewState.hideInferred === true;
 	const oneLine = viewState.oneLine === true;
 
-	const handleToggleOneLine = useCallback(() => {
-		updateViewState({ oneLine: oneLine ? undefined : true });
-	}, [updateViewState, oneLine]);
+	const handleOneLineChange = useCallback((changed: boolean) => {
+		updateViewState({ oneLine: changed ? true : undefined });
+	}, [updateViewState]);
 
 	const handleToggleInferred = useCallback(() => {
 		updateViewState({ hideInferred: inferredHidden ? undefined : true });
@@ -231,15 +230,6 @@ function FormEditor(): React.JSX.Element {
 
 	revealResourceRef.current = handleRevealResource;
 
-	// Expand all in the header expands every card of the list, or collapses every one once they all are.
-	const listedKeys = useMemo(() => listed.map(resource => termToString(resource.subject)), [listed]);
-	const allCardsExpanded = listedKeys.length > 0 && listedKeys.every(key => cardStates.stateOf(key).open === 'open');
-
-	const handleToggleAllCards = useCallback(() => {
-		setRevealed(undefined);
-		setCardStates(current => current.withAll(listedKeys, !allCardsExpanded));
-	}, [listedKeys, allCardsExpanded]);
-
 	const formMenuItems = useMemo(() => [
 		{ label: declarationsHidden ? 'Show External Declarations' : 'Hide External Declarations', onSelect: handleToggleExternalDeclarations },
 		{ label: inferredHidden ? 'Show Inferred Statements' : 'Hide Inferred Statements', onSelect: handleToggleInferred }
@@ -250,8 +240,6 @@ function FormEditor(): React.JSX.Element {
 	const handleOpenExternal = useCallback((iri: string) => post({ id: 'ExecuteCommand', command: 'vscode.open', args: [iri] }), [post]);
 	const handleRenameResource = useCallback((resource: NamedNode, iri: string) => post({ id: 'RenameResource', resource, iri }), [post]);
 	const handleRemoveResource = useCallback((resource: NamedNode | BlankNode) => post({ id: 'RemoveResource', resource }), [post]);
-	const handleSetPin = useCallback((resource: NamedNode | BlankNode, predicate: NamedNode, scope: ScopeKey | undefined) => post({ id: 'SetPin', resource, predicate, scope }), [post]);
-	const handleUnpinAll = useCallback((resource: NamedNode | BlankNode) => post({ id: 'UnpinAll', resource }), [post]);
 	const handleRevealProblem = useCallback((problem: DocumentProblem) => handleRevealInTextEditor(problem.line, problem.character), [handleRevealInTextEditor]);
 	const handleRevealPosition = useCallback((position: DocumentPosition) => handleRevealInTextEditor(position.line, position.character), [handleRevealInTextEditor]);
 
@@ -327,9 +315,6 @@ function FormEditor(): React.JSX.Element {
 		labelPredicates: snapshot?.labelPredicates,
 		descriptionPredicates: snapshot?.descriptionPredicates,
 		markdownPredicates: snapshot?.markdownPredicates,
-		pinScopes: snapshot?.pinScopes,
-		onSetPin: handleSetPin,
-		onUnpinAll: handleUnpinAll,
 		onRemoveResource: handleRemoveResource,
 		onRevealResource: handleRevealResource,
 		onOpenExternal: handleOpenExternal,
@@ -337,7 +322,7 @@ function FormEditor(): React.JSX.Element {
 		onRevealInTextEditor: handleRevealPosition,
 		revealedResource: revealed,
 		filterText
-	}), [snapshot, editable, controller, termSearch, clipboard, languageFilter, inferredHidden, oneLine, handleRevealResource, handleOpenExternal, handleRenameResource, handleRevealPosition, handleSetPin, handleUnpinAll, handleRemoveResource, revealed, filterText]);
+	}), [snapshot, editable, controller, termSearch, clipboard, languageFilter, inferredHidden, oneLine, handleRevealResource, handleOpenExternal, handleRenameResource, handleRevealPosition, handleRemoveResource, revealed, filterText]);
 
 	if (!snapshot) {
 		return (
@@ -352,7 +337,7 @@ function FormEditor(): React.JSX.Element {
 
 	return (
 		<FormEditorContext.Provider value={context}>
-			<div className={`form-editor${oneLine ? ' is-oneLine' : ''}`} onKeyDown={handleKeyDown}>
+			<div className={`form-editor${oneLine ? ' is-one-line' : ''}`} onKeyDown={handleKeyDown}>
 				{snapshot.readOnly && !blocking && <ReadOnlyBanner readOnly={snapshot.readOnly} onOpenTextEditor={handleOpenTextEditor} />}
 				{blocking && snapshot.readOnly
 					? <ProblemState readOnly={snapshot.readOnly} problems={snapshot.problems} onRevealProblem={handleRevealProblem} onOpenTextEditor={handleOpenTextEditor} />
@@ -393,7 +378,7 @@ function FormEditor(): React.JSX.Element {
 											expanded={documentResource !== undefined && (headerDraft.opening || cardStates.stateOf(termToString(documentResource.subject)).open === 'open')}
 											onToggle={handleToggle}
 											draft={headerDraft}
-											tools={{ languages: pickerProps, allCardsExpanded, onToggleAllCards: listedKeys.length > 0 ? handleToggleAllCards : undefined, oneLine, onToggleOneLine: handleToggleOneLine }}
+											tools={{ languages: pickerProps, oneLine, onOneLineChange: handleOneLineChange }}
 											formMenuItems={formMenuItems}
 											titleRef={setTitleElement}
 										/>
@@ -420,7 +405,7 @@ function FormEditor(): React.JSX.Element {
 							</div>
 						</FormErrorBoundary>
 					)}
-				<ResourceTooltip documentDataService={documentDataService} storeDataService={storeDataService} />
+				<ResourceTooltip storeDataService={storeDataService} />
 			</div>
 		</FormEditorContext.Provider>
 	);

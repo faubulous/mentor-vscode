@@ -6,7 +6,6 @@
  */
 
 import type { NamedNode } from '@rdfjs/types';
-import type { ScopeKey } from '@src/utilities/config-scope';
 import type { NamespaceData, ResourceListItemData } from '@src/services/resource/resource-card-data';
 
 // The terms the pickers search and the ranges of predicates are shared with the text editor's
@@ -16,7 +15,7 @@ export type { PredicateRangeData } from '@src/services/vocabulary/predicate-rang
 
 // The data of the resource cards is shared with the tooltips of the definition tree and the
 // text editor; the form editor exchanges it as it is.
-export type { DocumentPosition, TermData, NestedResourceData, PredicateData, ResourcePillData, ResourceCardHeaderData, ResourceListItemData, PinnedProperty, ResourceCardBodyData, NamespaceData } from '@src/services/resource/resource-card-data';
+export type { DocumentPosition, TermData, NestedResourceData, PredicateData, ResourcePillData, ResourceCardHeaderData, ResourceListItemData, ResourceCardBodyData, NamespaceData } from '@src/services/resource/resource-card-data';
 
 /**
  * Where the statements of a resource are read from: the document, which they can be edited in, or
@@ -123,13 +122,14 @@ export interface DocumentSnapshot {
 
 	/**
 	 * The label predicates Mentor is configured with, most preferred first: the title of a card
-	 * shows the most preferred one the resource has, which its pinned fields leave out.
+	 * shows the most preferred one the resource has.
 	 */
 	labelPredicates: NamedNode[];
 
 	/**
-	 * The description predicates Mentor is configured with, most preferred first, whose values the
-	 * pinned fields of a collapsed card show as text across the card.
+	 * The description predicates Mentor is configured with, most preferred first: the description
+	 * of the collapsed header of the form opens the header at the row of the most preferred one the
+	 * resource has.
 	 */
 	descriptionPredicates: NamedNode[];
 
@@ -138,10 +138,4 @@ export interface DocumentSnapshot {
 	 * formatted text.
 	 */
 	markdownPredicates: NamedNode[];
-
-	/**
-	 * The settings a property can be pinned in, in the order the pin menu offers them: the user
-	 * settings, and the workspace settings where a workspace is open.
-	 */
-	pinScopes?: readonly ScopeKey[];
 }

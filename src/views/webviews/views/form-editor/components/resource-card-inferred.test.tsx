@@ -94,10 +94,10 @@ describe('ResourceCard, with the statements the reasoner infers', () => {
 	it('shows an inferred value in italics after the asserted values of its row, and a property only inferred', () => {
 		renderCard();
 
-		const pills = Array.from(titleTypes().querySelectorAll('.value-pill'));
+		const pills = Array.from(titleTypes().querySelectorAll('.resource-value'));
 
 		expect(pills.map(pill => [pill.textContent, pill.classList.contains('is-inferred')])).toEqual([['Class', false], ['Named individual', true]]);
-		expect(rowOf('rdfs:seeAlso').querySelector('.value-pill.is-inferred')?.textContent).toBe('Oak');
+		expect(rowOf('rdfs:seeAlso').querySelector('.resource-value.is-inferred')?.textContent).toBe('Oak');
 	});
 
 	it('edits the asserted values of a row next to an inferred one, which only reads, and adds asserted values to a property only inferred', async () => {
@@ -106,7 +106,7 @@ describe('ResourceCard, with the statements the reasoner infers', () => {
 		renderCard({ readOnly: false, editing, resources: [] });
 
 		const types = titleTypes();
-		const inferred = within(types).getByText('Named individual').closest('.value-pill')!;
+		const inferred = within(types).getByText('Named individual').closest('.resource-value')!;
 
 		const field = within(types).getByLabelText('New value');
 
@@ -147,7 +147,7 @@ describe('ResourceCard, with the statements the reasoner infers', () => {
 			</FormEditorContext.Provider>
 		);
 
-		const pill = screen.getByText('Class').closest('.value-pill')!;
+		const pill = screen.getByText('Class').closest('.resource-value')!;
 
 		expect(pill.classList.contains('is-inferred')).toBe(true);
 		expect(pill.getAttribute('role')).toBeNull();
@@ -162,62 +162,46 @@ describe('ResourceCard, with the statements the reasoner infers', () => {
 });
 
 describe('ResourceCardTitleBar, with the types the reasoner infers', () => {
-	/**
-	 * Render the title bar of the collapsed card of the tree.
-	 * @param showInferred Whether the view shows what is inferred.
-	 * @returns The types the header names.
-	 */
-	function typesOf(showInferred: boolean): HTMLElement {
-		const { container } = renderWebview(
-			<FormEditorContext.Provider value={{ readOnly: true, namespaces: [], languageTags: {}, showInferred }}>
-				<ResourceCardTitleBar cardHeader={TREE} expanded={false} nestedCollapsed={false} onToggle={() => undefined} onToggleNested={() => undefined} actions={{}} menu={ClosedMenu} />
-			</FormEditorContext.Provider>
-		);
+	it('names the asserted types in the tile of a collapsed card, whatever the view shows of what is inferred', () => {
+		for (const showInferred of [true, false]) {
+			const { container, unmount } = renderWebview(
+				<FormEditorContext.Provider value={{ readOnly: true, namespaces: [], languageTags: {}, showInferred }}>
+					<ResourceCardTitleBar cardHeader={TREE} expanded={false} onToggle={() => undefined} actions={{}} menu={ClosedMenu} />
+				</FormEditorContext.Provider>
+			);
 
-		return container.querySelector<HTMLElement>('.resource-card-types')!;
-	}
+			expect(container.querySelector('.type-tile')?.getAttribute('aria-label')).toBe('Class');
 
-	it('shows the inferred types as pills after the asserted ones, in italics', () => {
-		const types = typesOf(true);
-
-		expect(Array.from(types.querySelectorAll('.value-pill')).map(pill => pill.textContent)).toEqual(['Class', 'Named individual']);
-		expect(types.querySelector('.value-pill.is-inferred')?.textContent).toBe('Named individual');
-	});
-
-	it('shows the asserted types only where the view hides what is inferred', () => {
-		expect(Array.from(typesOf(false).querySelectorAll('.value-pill')).map(pill => pill.textContent)).toEqual(['Class']);
+			unmount();
+		}
 	});
 });
 
 describe('CompactResourceCard, with the statements the reasoner infers', () => {
 	/**
-	 * Render the compact card of the tree, whose pinned property the reasoner infers.
+	 * Render the compact card of the tree, whose types the reasoner infers in part.
 	 * @param showInferred Whether the view shows what is inferred.
 	 * @returns The card.
 	 */
 	function compactCardOf(showInferred: boolean): HTMLElement {
-		const pins = [{ predicate: RdfDataFactory.namedNode(RDFS.seeAlso), scope: 'workspace' as const }];
-		const dataService = createResourceDataServiceStub([cardBodyWithInferences()]);
 		const { container } = renderWebview(
 			<FormEditorContext.Provider value={{ readOnly: true, namespaces: [], languageTags: {}, showInferred }}>
-				<CompactResourceCard cardHeader={{ ...TREE, pins }} dataService={dataService} />
+				<CompactResourceCard cardHeader={TREE} />
 			</FormEditorContext.Provider>
 		);
 
 		return container.querySelector<HTMLElement>('.resource-card.is-compact')!;
 	}
 
-	it('shows the inferred types and the inferred values of the pinned properties in italics', () => {
+	it('shows the inferred types in italics', () => {
 		const card = compactCardOf(true);
 
-		expect(card.querySelector('.compact-card-title-bar .value-pill.is-inferred')?.textContent).toBe('Named individual');
-		expect(card.querySelector('.pinned-property-values .value-pill.is-inferred')?.textContent).toBe('Oak');
+		expect(card.querySelector('.compact-card-title-bar .resource-value.is-inferred')?.textContent).toBe('Named individual');
 	});
 
 	it('leaves them out where the view hides what is inferred', () => {
 		const card = compactCardOf(false);
 
-		expect(Array.from(card.querySelectorAll('.compact-card-title-bar .value-pill')).map(pill => pill.textContent)).toEqual(['Class']);
-		expect(card.querySelector('.pinned-properties-list')).toBeNull();
+		expect(Array.from(card.querySelectorAll('.compact-card-title-bar .resource-value')).map(pill => pill.textContent)).toEqual(['Class']);
 	});
 });

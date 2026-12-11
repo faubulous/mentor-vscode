@@ -5,18 +5,11 @@ import { IDocumentContext } from '@src/services/document/document-context.interf
 import { ResourceReferenceProvider } from '@src/providers/resource-reference-provider';
 import { PredicateRangeResolver } from '@src/services/vocabulary/predicate-range-resolver';
 import { StoreIconResolver } from '@src/services/vocabulary/store-icon-resolver';
-import { getConfig, getPredicatesConfig } from '@src/utilities/vscode/config';
 import { getClassWithSuperClasses } from '@src/utilities/store-statements';
-import { PinnedPropertiesService } from './pinned-properties-service';
-import { ResourceCardData, ResourceCardHeaderData } from './resource-card-data';
+import { ResourceCardData } from './resource-card-data';
 import { ResourceIndexEntry, ResourceIndexOptions, getEntry, getStatementKey, typeIrisOf } from './resource-index';
 import { ResourceIndexBuilder } from './resource-index-builder';
 import { ResourceViewBuilder } from './resource-view-builder';
-
-/**
- * The key of the setting of the form editor that holds the pinned properties.
- */
-export const PINNED_PROPERTIES_SETTING = 'pinnedProperties';
 
 /**
  * What was read from the store about the inferences on resources, at one version of it.
@@ -48,8 +41,7 @@ interface InferenceCache {
 /**
  * Builds what the cards of resources show besides their statements, as the form editor and the
  * tooltips of the definition tree and the text editor show it: the cards of resources read from
- * the store, the properties pinned for the types of a resource, the types it has, asserted and
- * inferred, and how often it is used.
+ * the store, the types a resource has, asserted and inferred, and how often it is used.
  */
 export class ResourceCardService {
 	/**
@@ -73,8 +65,7 @@ export class ResourceCardService {
 
 	/**
 	 * The card of a resource as the store states it, across all its graphs: its header, with the
-	 * usage count and the pins of its types, and its statements, which only read, those the
-	 * reasoner inferred included.
+	 * usage count, and its statements, which only read, those the reasoner inferred included.
 	 * @param resource The resource.
 	 * @param context The document the card is shown for, which resolves labels and prefixes.
 	 * @returns The card, or `undefined` where the store states nothing about the resource.
@@ -92,23 +83,9 @@ export class ResourceCardService {
 		const usageCount = resource.termType === 'NamedNode' ? this.countUsages(resource.value) : this._countReferences(resource);
 
 		return {
-			cardHeader: { ...listItem, usageCount, ...this.getPins(entry, undefined) },
+			cardHeader: { ...listItem, usageCount },
 			cardBody: new ResourceViewBuilder(index, context, options).buildCardBody(entry)
 		};
-	}
-
-	/**
-	 * The properties pinned for the types of a resource, asserted and inferred, as a card header
-	 * holds them.
-	 * @param entry The resource.
-	 * @param graphs The graphs its inferred types are read from: those of a document, or all graphs
-	 * for a resource of the store.
-	 * @returns The pins, absent for a resource of no known type.
-	 */
-	getPins(entry: ResourceIndexEntry, graphs: string[] | undefined): Pick<ResourceCardHeaderData, 'pins'> {
-		const pins = this.readPins().resolve(typeIrisOf(entry), this.getInferredTypes(graphs, entry.term));
-
-		return pins ? { pins } : {};
 	}
 
 	/**
@@ -309,18 +286,6 @@ export class ResourceCardService {
 			inferredQuadsOf: resource => this.getShownInferredQuads(graphs, resource),
 			shownTypesOf: resource => this.getShownTypes(graphs, resource)
 		};
-	}
-
-	/**
-	 * Read the pinned properties from the layers of the setting: the default value and the workspace
-	 * one for everyone, the user one for oneself. Every resource pins the label and description
-	 * predicates by default.
-	 * @returns The pins.
-	 */
-	readPins(): PinnedPropertiesService {
-		const predicates = getPredicatesConfig();
-
-		return PinnedPropertiesService.fromSetting(getConfig('formEditor').inspect<unknown>(PINNED_PROPERTIES_SETTING), [...predicates.label, ...predicates.description]);
 	}
 }
 

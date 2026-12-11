@@ -195,10 +195,10 @@ describe('CommentField', () => {
 	it('puts a pill with a comment on a line of its own under the comment, and writes the comment of that value', async () => {
 		const cardBody = withAnchors(createTestCardBody([createProperty('rdfs:seeAlso', [createIriView('ex:A', 'A'), { ...createIriView('ex:B', 'B'), comments: ['about B'] }])]));
 		const { host } = renderList(cardBody);
-		const line = document.querySelector('.value-pill-line')!;
+		const line = document.querySelector('.resource-value-line')!;
 		const field = within(line as HTMLElement).getByRole('group', { name: 'Comment on the value' });
 
-		expect(line.querySelector('.value-pill')?.textContent).toBe('B');
+		expect(line.querySelector('.resource-value')?.textContent).toBe('B');
 
 		await write(field, 'about B, edited');
 

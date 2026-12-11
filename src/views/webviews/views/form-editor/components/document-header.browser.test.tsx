@@ -37,19 +37,11 @@ const bodyWith = (description: string) => withAnchors({
 	]
 });
 
-/**
- * Pin a property in the workspace.
- * @param iri The IRI of the predicate.
- * @returns The pin.
- */
-const pin = (iri: string) => ({ predicate: RdfDataFactory.namedNode(iri), scope: 'workspace' as const });
-
 const HEADER = createResourceListItem('gist', {
 	subject: TEST_SUBJECT,
 	label: 'gist',
 	localPart: 'Tree',
-	types: createTypePills('Ontology'),
-	pins: [pin(RDFS_LABEL), pin(`${DC}description`), pin(`${DC}creator`), pin('http://www.w3.org/2002/07/owl#versionInfo')]
+	types: createTypePills('Ontology')
 });
 
 const OWL_NAMESPACE = 'http://www.w3.org/2002/07/owl#';
@@ -91,12 +83,11 @@ interface HeaderOptions {
  */
 function renderHeader(options: HeaderOptions = {}) {
 	const { readOnly = false, description = SHORT_DESCRIPTION } = options;
-	const documentResource = options.documentResource === null ? undefined : options.documentResource ?? HEADER;
+	const documentResource = options.documentResource === null ? undefined : options.documentResource ?? { ...HEADER, description };
 	const languages = options.languages === null ? undefined : options.languages ?? LANGUAGES;
 	const host: EditingHostStub = createEditingHostStub();
 	const editing = new EditingController(host);
 	const dataService = createResourceDataServiceStub([bodyWith(description)]);
-	const onToggleAllCards = vi.fn();
 	const onHideInferred = vi.fn();
 	const namespaces = [{ prefix: 'owl', iri: OWL_NAMESPACE }];
 	let describe: (resource: ResourceCardHeaderData) => void = () => undefined;
@@ -126,7 +117,7 @@ function renderHeader(options: HeaderOptions = {}) {
 								expanded={draft.opening || expanded}
 								onToggle={() => setExpanded(!expanded)}
 								draft={draft}
-								tools={{ languages, allCardsExpanded: false, onToggleAllCards, oneLine, onToggleOneLine: () => setOneLine(!oneLine) }}
+								tools={{ languages, oneLine, onOneLineChange: setOneLine }}
 								formMenuItems={[{ label: 'Hide Inferred Statements', onSelect: onHideInferred }]}
 							/>
 							<div className="form-block is-resource">
@@ -149,7 +140,7 @@ function renderHeader(options: HeaderOptions = {}) {
 		await act(async () => describe(resource));
 	};
 
-	return { host, onToggleAllCards, onHideInferred, describeDocument };
+	return { host, onHideInferred, describeDocument };
 }
 
 /**
@@ -220,42 +211,42 @@ afterEach(() => {
 });
 
 describe('DocumentHeader, in a real browser', () => {
-	it('lines up its type, title and pinned properties with the content of the cards at the edge of the column, its chevron with theirs in the margin, and shows no IRI while collapsed', async () => {
+	it('lines up its title, description and IRI on the text edge the cards share, its chevron and the tile of its type with theirs', async () => {
 		renderHeader();
 		await waitForVersion();
 
 		const card = document.querySelector<HTMLElement>('.form-block .resource-card')!;
 		const column = document.querySelector('.form-editor-content')!;
-		const edge = column.getBoundingClientRect().left + parseFloat(getComputedStyle(column).paddingLeft);
+		const edge = column.getBoundingClientRect().left + parseFloat(getComputedStyle(column).paddingLeft) + 40;
+		const iri = header().querySelector<HTMLElement>('.document-header-iri')!;
 
 		expect(header().querySelector('.resource-card-iri')).toBeNull();
-		expect(Math.abs(card.querySelector('.resource-card-types')!.getBoundingClientRect().left - edge)).toBeLessThanOrEqual(1);
-
-		for (const selector of ['.resource-card-types', '.pinned-properties-list']) {
-			expect(Math.abs(leftOf(selector) - edge), selector).toBeLessThanOrEqual(1);
-		}
-
+		expect(iri.textContent).toBe(HEADER.subject.value);
+		expect(Math.abs(iri.getBoundingClientRect().left + parseFloat(getComputedStyle(iri).paddingLeft) - edge)).toBeLessThanOrEqual(1);
+		expect(Math.abs(leftOf('.document-header-description-text') - edge)).toBeLessThanOrEqual(1);
 		expect(Math.abs(textLeftOf('.document-header-title-field') - edge)).toBeLessThanOrEqual(2);
+		expect(Math.abs(card.querySelector('.resource-card-label')!.getBoundingClientRect().left - card.querySelector('.type-tile')!.getBoundingClientRect().right - 6)).toBeLessThanOrEqual(1);
 
+		expect(leftOf('.type-tile')).toBe(card.querySelector('.type-tile')!.getBoundingClientRect().left);
 		expect(leftOf('.resource-card-chevron')).toBeLessThan(edge);
 		expect(leftOf('.resource-card-chevron')).toBe(card.querySelector('.resource-card-chevron')!.getBoundingClientRect().left);
 	});
 
-	it('shows its IRI in the title bar in place of its types while expanded, and no title: its rows follow the title bar, the label titling them', async () => {
+	it('shows its IRI in the title bar after the tile of its type while expanded, and no title: its rows follow the title bar, the label titling them', async () => {
 		renderHeader();
 		await waitForVersion();
 		await expandHeader();
 		await waitFor(() => expect(header().querySelector('.statement-line')).not.toBeNull());
 
-		expect(header().querySelector('.resource-card-types .value-pill')).toBeNull();
 		expect(header().querySelector('.document-header-title')).toBeNull();
+		expect(header().querySelector('.document-header-iri')).toBeNull();
 		await waitFor(() => expect(iriInputOf(header())?.value).toBe(HEADER.prefixedName));
-		expect(header().querySelector('.resource-card-title-bar .resource-card-iri')).not.toBeNull();
+		expect(header().querySelector('.resource-card-title-bar > .type-tile + .resource-card-iri')).not.toBeNull();
 
 		const input = iriInputOf(header())!;
 		const textLeft = input.getBoundingClientRect().left + parseFloat(getComputedStyle(input).paddingLeft);
 
-		expect(Math.abs(textLeft - leftOf('.statement-line .statement-predicate'))).toBeLessThanOrEqual(2);
+		expect(Math.abs(textLeft - header().querySelector('.type-tile')!.getBoundingClientRect().right - 6)).toBeLessThanOrEqual(2);
 
 		expect(header().querySelector(`.statement-line[data-predicate="${RDFS_LABEL}"]`)?.classList.contains('is-card-label')).toBe(true);
 	});
@@ -272,25 +263,17 @@ describe('DocumentHeader, in a real browser', () => {
 		expect(version.bottom).toBeLessThanOrEqual(title.bottom);
 	});
 
-	it('expands at the row of the version when the version is clicked, the pinned properties giving way to the rows', async () => {
+	it('expands at the row of the version when the version is clicked, the description giving way to the rows', async () => {
 		renderHeader();
 		await waitForVersion();
 
-		expect(header().querySelector('.pinned-properties-list')).not.toBeNull();
+		expect(header().querySelector('.document-header-description')).not.toBeNull();
 
 		await userEvent.click(header().querySelector<HTMLElement>('.document-header-version')!);
 		await expectFocusInRowOf('13.0.0');
 
-		expect(header().querySelector('.pinned-properties-list')).toBeNull();
-		expect(Math.abs(leftOf('.statement-line .statement-predicate') - leftOf('.resource-card-types'))).toBeLessThanOrEqual(1);
-	});
-
-	it('expands at the row of a pinned property when it is clicked', async () => {
-		renderHeader();
-		await waitForVersion();
-
-		await userEvent.click(within(header()).getByRole('button', { name: /^dcterms:creator/ }));
-		await expectFocusInRowOf('Semantic Arts');
+		expect(header().querySelector('.document-header-description')).toBeNull();
+		expect(Math.abs(leftOf('.statement-line .statement-predicate') - leftOf('.type-tile'))).toBeLessThanOrEqual(1);
 	});
 
 	it('expands with the focus in the value of the label when the title is clicked, the caret at its end, and only expands a read-only document', async () => {
@@ -318,7 +301,7 @@ describe('DocumentHeader, in a real browser', () => {
 		renderHeader();
 		await waitForVersion();
 
-		await userEvent.click(header().querySelector<HTMLElement>('.pinned-property.is-description .pinned-property-values')!);
+		await userEvent.click(header().querySelector<HTMLElement>('.document-header-description-text')!);
 		await waitFor(() => expect(document.activeElement?.classList.contains('ProseMirror')).toBe(true));
 
 		expect(document.activeElement?.closest('.statement-line')?.getAttribute('data-predicate')).toBe(`${DC}description`);
@@ -369,30 +352,26 @@ describe('DocumentHeader, in a real browser', () => {
 
 		expect(document.querySelector('.resource-card-description')).toBeNull();
 
-		await userEvent.click(within(header()).getByRole('button', { name: 'Show one line per resource' }));
+		await userEvent.click(within(header()).getByRole('button', { name: 'Single line' }));
 
 		const titleBar = card().querySelector<HTMLElement>('.resource-card-title-bar')!;
 		const label = within(titleBar).getByText('Account');
 		const description = within(titleBar).getByText('A record of what is owed');
 
 		expect(card().classList.contains('is-one-line')).toBe(true);
-		expect(card().getBoundingClientRect().height).toBe(titleBar.getBoundingClientRect().height + 2);
+		expect(card().getBoundingClientRect().height).toBe(titleBar.getBoundingClientRect().height + 1);
 		expect(description.getBoundingClientRect().left).toBeGreaterThan(label.getBoundingClientRect().right);
 		expect(getComputedStyle(description).color).not.toBe(getComputedStyle(label).color);
 		expect(within(titleBar).getByTitle('2 usages')).toBeTruthy();
 
-		await userEvent.click(within(header()).getByRole('button', { name: 'Show cards' }));
+		await userEvent.click(within(header()).getByRole('button', { name: 'Detailed' }));
 
 		expect(card().classList.contains('is-one-line')).toBe(false);
 		expect(document.querySelector('.resource-card-description')).toBeNull();
 	});
 
-	it('expands every card from its tool, and offers the toggles of the form after the actions of the resource in its menu', async () => {
-		const { onToggleAllCards, onHideInferred } = renderHeader();
-
-		await userEvent.click(within(header()).getByRole('button', { name: 'Expand all cards' }));
-
-		expect(onToggleAllCards).toHaveBeenCalledOnce();
+	it('offers the toggles of the form after the actions of the resource in its menu', async () => {
+		const { onHideInferred } = renderHeader();
 
 		await userEvent.click(within(header()).getByRole('button', { name: 'More actions' }));
 
@@ -443,14 +422,21 @@ describe('DocumentHeader, in a real browser', () => {
 		renderHeader({ description: 'An upper ontology that is kept small. '.repeat(20) });
 		await waitForVersion();
 
-		const values = () => header().querySelector<HTMLElement>('.pinned-property.is-description > .pinned-property-values')!;
-		const cutHeight = values().getBoundingClientRect().height;
+		const text = () => header().querySelector<HTMLElement>('.document-header-description-text')!;
+		const cutHeight = text().getBoundingClientRect().height;
+
+		expect(text().scrollHeight).toBeGreaterThan(text().clientHeight);
 
 		await userEvent.click(await within(header()).findByRole('button', { name: 'Show more' }));
 
-		expect(values().getBoundingClientRect().height).toBeGreaterThan(cutHeight);
-		expect(header().querySelector('.pinned-properties-list')).not.toBeNull();
-		expect(within(header()).getByRole('button', { name: 'Show less' }).getBoundingClientRect().top).toBeLessThan(within(header()).getByRole('button', { name: /^dcterms:creator/ }).getBoundingClientRect().top);
+		expect(text().getBoundingClientRect().height).toBeGreaterThan(cutHeight);
+		expect(text().scrollHeight).toBeLessThanOrEqual(text().clientHeight);
+		expect(header().querySelector('article')?.classList.contains('is-expanded')).toBe(false);
+		expect(within(header()).getByRole('button', { name: 'Show less' }).getBoundingClientRect().top).toBeGreaterThanOrEqual(text().getBoundingClientRect().bottom);
+
+		await userEvent.click(within(header()).getByRole('button', { name: 'Show less' }));
+
+		expect(text().getBoundingClientRect().height).toBe(cutHeight);
 	});
 
 	it('keeps a trailing hash at the end of an IRI that cannot be renamed', async () => {
@@ -502,7 +488,7 @@ describe('DocumentHeader, in a real browser', () => {
 
 		await waitFor(() => expect(document.activeElement).toBe(input));
 
-		expect(header().querySelector('.resource-card-types > .resource-card-iri')?.textContent).toBe('http://example.org');
+		expect(header().querySelector('.resource-card-title-bar > .resource-card-iri')?.textContent).toBe('http://example.org');
 		expect(host.submitted).toEqual([]);
 
 		await userEvent.keyboard('owl:Ontology{Enter}');
@@ -540,7 +526,7 @@ describe('DocumentHeader, in a real browser', () => {
 		renderHeader({ documentResource: null });
 
 		expect(header().querySelector('article')?.className).toBe('resource-card is-document-header is-draft');
-		expect(header().querySelector('.resource-card-types')?.childElementCount).toBe(0);
+		expect(header().querySelector('.type-tile')).toBeNull();
 
 		await userEvent.click(within(header()).getByRole('button', { name: 'More actions' }));
 

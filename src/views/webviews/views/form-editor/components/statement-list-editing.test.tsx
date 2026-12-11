@@ -138,7 +138,7 @@ describe('StatementList, edited', () => {
 		expect((within(rows()[0]).getByLabelText('Value 1') as HTMLInputElement).value).toBe('Tree');
 		expect(within(rows()[0]).getByText('en', { selector: '.literal-field-annotation' })).toBeTruthy();
 		expect(within(rows()[0]).getByRole('button', { name: 'en' }).classList.contains('statement-predicate-annotation')).toBe(true);
-		expect(within(types()).getByText('Class').closest('.value-pill')).not.toBeNull();
+		expect(within(types()).getByText('Class').closest('.resource-value')).not.toBeNull();
 		// The predicate of an edited row tells its card in the tooltip, as that of a row that only reads, and has no title of its own.
 		expect(rows()[0].querySelector('.statement-predicate')?.getAttribute('data-tooltip-iri')).toBe(RDFS.label);
 		expect(within(rows()[0]).getByLabelText('Predicate').getAttribute('title')).toBeNull();
