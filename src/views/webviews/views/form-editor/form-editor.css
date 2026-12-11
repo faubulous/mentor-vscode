@@ -19,11 +19,12 @@ body {
 	--form-inset: 32px;
 	--form-inset-end: 32px;
 	/*
-	 * The edge everything that is read starts at: the title, the description and the IRI of the
-	 * header, and the labels, the definitions and the rows of the cards, after the column of the
-	 * chevrons and the column of the type icons.
+	 * The edge everything that is read in the cards starts at: their labels, definitions and rows,
+	 * after the column of the chevrons and the column of the type icons.
 	 */
 	--form-text-edge: 38px;
+	/* How far a card of the list reaches past the column on each side, which the header reaches too. */
+	--form-card-reach: 8px;
 	/* The height of the context bar, below which the title bars of the cards stay. */
 	--form-context-bar-height: 30px;
 	/* The inset of the text in a field, which plain text in its place takes too, so the two line up. */
@@ -407,9 +408,9 @@ body {
 /*
  * The header of the form is a summary of the document in three lines that never opens: the title
  * row, with the icon of the type, the title with the version, and the four controls at its end;
- * then the description and the IRI on the text edge the labels of the cards share; then the line
- * that closes the header across the whole width of the view, drawn as a border, so it stays one
- * pixel of the screen. Its colours are those of the Settings editor of VS Code: the title in the
+ * then the description and the IRI on the text edge of the header; then the line that closes the
+ * header across the whole width of the view, drawn as a border, so it stays one pixel of the
+ * screen. Its colours are those of the Settings editor of VS Code: the title in the
  * colour of its headings, the description softer than the text, the version muted. The running
  * head repeats its controls, and draws them alike.
  */
@@ -422,9 +423,27 @@ body {
 	--header-hover: var(--vscode-list-hoverBackground, var(--form-hover));
 }
 
+/*
+ * The header is wider than the cards: its text starts on the edge of the cards and its icon stands
+ * in the margin before them. Where the view is too narrow for that margin, the text starts on the
+ * text edge of the cards, the icon where their chevrons stand.
+ */
 .document-header {
+	--header-text-edge: calc(-1 * var(--form-card-reach));
 	position: relative;
 	padding: 20px 0;
+}
+
+/* The lines of the header start on its text edge, reaching past the column as the cards do. */
+.document-header > :is(.document-header-title-row:not(.is-compact), .document-header-description, .document-header-iri) {
+	margin-left: min(0px, var(--header-text-edge));
+	padding-left: max(0px, var(--header-text-edge));
+}
+
+@container pane (max-width: 983px) {
+	.document-header {
+		--header-text-edge: var(--form-text-edge);
+	}
 }
 
 /*
@@ -443,49 +462,35 @@ body {
 .document-header-title-row.is-compact {
 	height: var(--form-context-bar-height);
 	min-height: 0;
+	padding-left: var(--form-text-edge);
 }
 
 .document-header-title-row.is-compact > .type-icon {
 	width: 16px;
 	height: 16px;
-	margin-left: calc(var(--form-text-edge) - 24px);
+	margin-left: -24px;
 }
 
 .document-header-title-row.is-compact .document-header-title-field {
 	font-size: inherit;
 }
 
-.document-header::after {
-	content: '';
-	position: absolute;
-	left: -100vw;
-	right: -100vw;
-	bottom: 0;
-	border-top: 1px solid var(--header-line);
-	pointer-events: none;
-}
-
 /*
  * The title row scrolls with the page, as the context bar takes over its title once it is gone. The
- * icon of the type stands where the icons of the chevrons of the cards start and ends a little
- * before the title, which starts on the text edge; without a resource describing the document there
- * is no icon, and the file name starts on the text edge.
+ * title starts on the text edge of the header, the icon of the type a little before it; without a
+ * resource describing the document there is no icon, and the file name starts there alone.
  */
 .document-header-title-row {
 	display: flex;
 	align-items: center;
 	min-height: 30px;
-	padding-left: var(--form-text-edge);
-}
-
-.document-header-title-row:has(> .type-icon) {
-	padding-left: 0;
+	margin-right: calc(-1 * var(--form-card-reach));
 }
 
 .document-header-title-row > .type-icon {
 	width: 28px;
 	height: 28px;
-	margin: 0 8px 0 2px;
+	margin: 0 8px 0 -36px;
 	cursor: default;
 }
 
@@ -684,7 +689,7 @@ body {
 	max-width: 110ch;
 	margin-top: 8px;
 	line-height: 1.5;
-	padding: 0 12px 0 var(--form-text-edge);
+	padding-right: 12px;
 }
 
 .document-header-description-text {
@@ -713,8 +718,8 @@ body {
 
 /* The IRI of the document under its description, as a link on one line, cut with an ellipsis at its end. */
 .document-header-iri {
-	margin: 2px 0 0;
-	padding-left: var(--form-text-edge);
+	margin-top: 2px;
+	margin-bottom: 0;
 	color: var(--form-resource);
 	font-size: 13px;
 	line-height: 22px;
@@ -759,52 +764,49 @@ body {
 }
 
 /*
- * The document settings, in two columns as the Settings editor of VS Code: the list of the
- * sections, their names on the text edge, a line after it, and the selected section under its
- * heading, its rows within its column. Where the view is narrow, the list and its line give way,
- * and the sections follow one another under their headings on the text edge.
+ * The document settings, as the Settings editor of VS Code: a row of tabs on a line across the
+ * column, the word of the first tab on the text edge, the selected tab bright and underlined on the
+ * line, the others in a softer tone; under it the selected section, on the text edge.
  */
 .document-settings {
-	--settings-entry-inset: 8px;
 	--settings-white: var(--form-white);
-	--settings-soft: color-mix(in srgb, var(--vscode-foreground) 90%, transparent);
+	--settings-soft: color-mix(in srgb, var(--vscode-foreground) 75%, transparent);
 	--settings-line: var(--vscode-widget-border, var(--form-hairline));
-	--settings-hover: var(--vscode-list-hoverBackground, var(--form-hover));
-	display: grid;
+	--settings-mark: var(--vscode-panelTitle-activeBorder, var(--vscode-focusBorder));
+	display: flex;
 	flex: 1 1 auto;
-	grid-template-columns: 140px minmax(0, 1fr);
-	column-gap: 28px;
-	margin-left: calc(var(--form-text-edge) - var(--settings-entry-inset));
+	flex-direction: column;
+	margin-left: var(--form-text-edge);
 }
 
 .settings-section-list {
 	display: flex;
-	flex-direction: column;
-	border-right: 1px solid var(--settings-line);
+	gap: 20px;
+	margin-bottom: 14px;
+	border-bottom: 1px solid var(--settings-line);
 }
 
-/* An entry is a box with round corners, as the tabs, which ends short of the line after the list. */
+/* A tab is its word alone; its underline lies on the line under the tabs. */
 .settings-section-entry {
-	height: 22px;
-	margin-right: var(--settings-entry-inset);
-	padding: 0 var(--settings-entry-inset);
+	height: 28px;
+	margin-bottom: -1px;
+	padding: 0;
 	border: 0;
-	border-radius: 4px;
+	border-bottom: 1px solid transparent;
 	background: none;
 	color: var(--settings-soft);
 	font-family: inherit;
 	font-size: 13px;
-	text-align: left;
 	cursor: pointer;
 }
 
-.settings-section-entry:hover {
-	background: var(--settings-hover);
+.settings-section-entry:hover,
+.settings-section-entry[aria-selected="true"] {
+	color: var(--settings-white);
 }
 
 .settings-section-entry[aria-selected="true"] {
-	color: var(--settings-white);
-	font-weight: 600;
+	border-bottom-color: var(--settings-mark);
 }
 
 .settings-section-entry:focus {
@@ -813,7 +815,7 @@ body {
 
 .settings-section-entry:focus-visible {
 	outline: 1px solid var(--form-focus);
-	outline-offset: -1px;
+	outline-offset: 2px;
 }
 
 .document-settings-sections {
@@ -824,42 +826,9 @@ body {
 	display: none;
 }
 
-/* A section is named by its entry in the list; its heading shows only where the list is not shown. */
-.document-settings-heading {
-	display: none;
-	margin: 0 0 6px;
-	color: var(--settings-white);
-	font-size: 16px;
-	font-weight: 600;
-	line-height: 22px;
-}
-
 .document-settings-empty {
 	margin: 4px 0;
 	color: var(--form-muted);
-}
-
-@container pane (max-width: 639px) {
-	.document-settings {
-		display: block;
-		margin-left: var(--form-text-edge);
-	}
-
-	.settings-section-list {
-		display: none;
-	}
-
-	.document-settings-heading {
-		display: block;
-	}
-
-	.document-settings-section:not(.is-selected) {
-		display: block;
-	}
-
-	.document-settings-section + .document-settings-section {
-		margin-top: 14px;
-	}
 }
 
 /*
@@ -940,8 +909,8 @@ body {
 	container: card / inline-size;
 	--card-radius: 6px;
 	/* The room the box keeps before the chevron and after the menu of the title bar, by which it reaches past the column. */
-	--card-pad-x: 8px;
-	--card-pad-end: 8px;
+	--card-pad-x: var(--form-card-reach, 8px);
+	--card-pad-end: var(--form-card-reach, 8px);
 	--card-pad-y: 0px;
 	/* The title bar: the room above it and the height of its line. */
 	--head-h: 28px;
@@ -1110,7 +1079,13 @@ body {
 	background: var(--card-surface);
 }
 
+/*
+ * A collapsed card scrolls as one box: its title bar does not stay in view over its definition,
+ * which would show through the bar, as it lies on the box.
+ */
 .form-block > .resource-card:not(.is-expanded) > .resource-card-title-bar {
+	position: relative;
+	top: auto;
 	background: transparent;
 }
 
