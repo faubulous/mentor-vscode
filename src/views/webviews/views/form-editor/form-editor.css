@@ -919,10 +919,14 @@ body {
 	--card-pad-y: 0px;
 	/* The title bar: the room above it and the height of its line. */
 	--head-h: 28px;
-	/* The column of the chevrons, and after it the column of the type icons, up to the text edge. */
+	/*
+	 * The column of the chevrons, and after it the column of the type icons, up to the text edge.
+	 * The icon is drawn at the size of the definition tree; its glyph leaves room inside its box,
+	 * so the gap after the box is small.
+	 */
 	--gutter: 20px;
-	--type-icon-size: 12px;
-	--type-icon-gap: 6px;
+	--type-icon-size: 16px;
+	--type-icon-gap: 2px;
 	--gutter-gap: calc(var(--type-icon-size) + var(--type-icon-gap));
 	/* The size of the icon of a grip, which the grip of a row a box starts with puts on the first line of the box. */
 	--grip-icon-size: 14px;
@@ -1119,8 +1123,8 @@ body {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	width: var(--type-icon-size, 12px);
-	margin-right: var(--type-icon-gap, 6px);
+	width: var(--type-icon-size, 16px);
+	margin-right: var(--type-icon-gap, 2px);
 	color: var(--form-resource);
 }
 
@@ -2249,11 +2253,13 @@ body {
 
 /*
  * The cell with the focus. Each cell takes its frame afresh, so a box of values that holds a nested
- * card frames itself only while the focus is its own, not in that card.
+ * card frames itself only while the focus is its own, not in that card. The frame lies inside the
+ * cell, so the sticky title bar over the row above does not cover its top edge.
  */
 .statement-cells :is(.input-field:not(.is-new), .resource-values):focus-within {
 	--field-fill: var(--form-field-focus-background);
 	outline: 1px solid var(--form-focus);
+	outline-offset: -1px;
 }
 
 /* The input of the box of values is framed and filled by the box; the fields of a card nested in the box keep their own. */
@@ -2289,6 +2295,7 @@ body {
 .statement-cells .resource-values.is-editing-value > .combobox > .input-field:focus-within {
 	border-radius: var(--form-radius-field);
 	outline: 1px solid var(--form-focus);
+	outline-offset: -1px;
 	background: var(--form-field-background);
 }
 

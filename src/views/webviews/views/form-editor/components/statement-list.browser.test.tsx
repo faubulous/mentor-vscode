@@ -32,7 +32,7 @@ const NO_BARS = { height: 'auto', overflow: 'visible', '--form-context-bar-heigh
  */
 const CARD_ROOM = 8;
 const GUTTER = 20;
-const GUTTER_GAP = 12 + 6;
+const GUTTER_GAP = 16 + 2;
 
 /**
  * Where the text of a card starts, from its left edge: past the room before the chevron, the

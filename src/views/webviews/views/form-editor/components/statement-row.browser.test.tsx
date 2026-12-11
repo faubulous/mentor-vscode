@@ -153,7 +153,7 @@ describe('The predicate label and the gutters of a row, in a browser', () => {
 		expect(Math.round(bounds.right - cardMenu.right)).toBe(8);
 		expect(Math.round(startGutter.left)).toBe(Math.round(chevron.left));
 		// The icon of the type and the gap after it stand between the gutter and the text edge, the row reaching into them.
-		expect(Math.round(rowBox.left - startGutter.right)).toBe(12 + 6 - Math.round(reach));
+		expect(Math.round(rowBox.left - startGutter.right)).toBe(16 + 2 - Math.round(reach));
 		expect(Math.round(rowBox.right - cells.right)).toBe(Math.round(reach));
 		expect(row.querySelector(':scope > .row-gutter.is-end')).toBeNull();
 	});

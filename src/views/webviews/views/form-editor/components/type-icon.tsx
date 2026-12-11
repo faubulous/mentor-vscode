@@ -23,7 +23,7 @@ export interface TypeIconProps {
  * @param props The resource and the size of its icon.
  * @returns The icon.
  */
-export function TypeIcon({ cardHeader, iconSize = 12 }: TypeIconProps): React.JSX.Element {
+export function TypeIcon({ cardHeader, iconSize = 16 }: TypeIconProps): React.JSX.Element {
 	const label = _typeLabelOf(cardHeader);
 	const type = cardHeader.types?.[0]?.subject;
 
