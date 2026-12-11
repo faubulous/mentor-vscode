@@ -1,9 +1,8 @@
 import { ChangeEvent, FocusEvent, KeyboardEvent, useId, useRef, useState } from 'react';
 import { FormEditorCommand } from '../form-editor-command';
-import { FormEditorCommandShortcuts } from '../form-editor-shortcuts';
 import { useFormEditorCommand } from '../hooks/use-form-editor-command';
 import { AutoSizeTextarea } from './auto-size-textarea';
-import { useFormEditorContext } from '../state/form-editor-context';
+import { useFormEditorContext, useKeyLabels } from '../state/form-editor-context';
 import { useLiteralAnnotationPicker } from '../hooks/use-literal-annotation-picker';
 import { LiteralAnnotation } from '../state/literal-annotation';
 import { LiteralAnnotationData } from './datatype-labels';
@@ -135,6 +134,7 @@ export interface LiteralFieldProps {
  * @returns The field.
  */
 export function LiteralField(props: LiteralFieldProps): React.JSX.Element {
+	const keyLabels = useKeyLabels();
 	const { index, text, annotation, current, placeholder, problem, suggestion, numeric, languages, markdown = false, offersResource, onInput, onFinish, onLeave, onRemove, onAnnotationPick, onAcceptSuggestion } = props;
 	const { filterText } = useFormEditorContext();
 	const [focused, setFocused] = useState(false);
@@ -183,7 +183,7 @@ export function LiteralField(props: LiteralFieldProps): React.JSX.Element {
 			return true;
 		}
 
-		if (command !== 'insertPropertyBelow' || !(target === inputRef.current || markdownRef.current?.contains(target))) {
+		if (command !== 'insertBelow' || !(target === inputRef.current || markdownRef.current?.contains(target))) {
 			return false;
 		}
 
@@ -194,7 +194,7 @@ export function LiteralField(props: LiteralFieldProps): React.JSX.Element {
 
 	const annotationButton = suggested
 		? <LiteralAnnotationButton key={suggested.text} annotation={suggested} variant="is-suggestion" guarded onAct={onAcceptSuggestion} />
-		: shownAnnotation && <LiteralAnnotationButton key={shownAnnotation.text} annotation={shownAnnotation} problem={problem} shortcut={FormEditorCommandShortcuts.openAnnotationPicker.label} guarded={annotation === undefined} onAct={togglePicker} />;
+		: shownAnnotation && <LiteralAnnotationButton key={shownAnnotation.text} annotation={shownAnnotation} problem={problem} shortcut={keyLabels.of('openAnnotationPicker')} guarded={annotation === undefined} onAct={togglePicker} />;
 	const classes = ['literal-field', ...(focused ? ['is-focused'] : []), ...(problem ? ['is-problem'] : []), ...(numeric ? ['is-numeric'] : []), ...(markdown ? ['is-markdown'] : [])];
 	const label = `Value ${index + 1}`;
 
@@ -228,7 +228,7 @@ export function LiteralField(props: LiteralFieldProps): React.JSX.Element {
 			<span className="literal-field-box input-field">{textOfField}</span>
 			{problem && <span id={problemId} className="literal-field-problem">{problem}</span>}
 			{picker.open && <LiteralAnnotationPicker picker={picker} listId={listId} />}
-			<Menu control={menu.control} label={`Actions for ${label}`} groups={getContextMenuGroups(menu.target)} />
+			<Menu control={menu.control} label={`Actions for ${label}`} groups={getContextMenuGroups(menu.target, keyLabels)} />
 		</span>
 	);
 }

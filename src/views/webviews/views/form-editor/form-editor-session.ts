@@ -6,7 +6,7 @@ import { termToString } from 'rdf-string';
 import { RdfSyntax, RdfToken } from '@faubulous/mentor-rdf-parsers';
 import { OWL, RDF, RDFS, VocabularyRepository } from '@faubulous/mentor-rdf';
 import { ServiceToken } from '@src/services/tokens';
-import { ISettingsService } from '@src/services/core';
+import { IKeybindingService, ISettingsService } from '@src/services/core';
 import { setActiveLanguage } from '@src/commands/document/select-active-language';
 import { LanguageChoice } from './state/language-choice';
 import { IDocumentContextService } from '@src/services/document/document-context-service.interface';
@@ -31,7 +31,7 @@ import { ResourceViewBuilder } from '@src/services/resource/resource-view-builde
 import { ResourceCardService } from '@src/services/resource/resource-card-service';
 import { EditorSnapshotService } from '../../services/editing/editor-snapshot-service';
 import { PredicateRangeResolver } from '@src/services/vocabulary/predicate-range-resolver';
-import { FormEditorCommand } from './form-editor-command';
+import { FORM_EDITOR_COMMANDS, FormEditorCommand, FormEditorKeybindings, getFormEditorCommandId } from './form-editor-command';
 import { TermCatalogueService } from '@src/services/vocabulary/term-catalogue-service';
 import { EditOutcome, FormEditorEditHandler } from './form-editor-edit-handler';
 import { FormEditorHostMessage, FormEditorWebviewMessage } from './form-editor-messages';
@@ -235,6 +235,7 @@ export class FormEditorSession implements vscode.Disposable {
 
 		this._subscribeToTokenSource();
 		this._subscribeToSettings();
+		this._subscribeToKeybindings();
 
 		await this._contextService.activateContextForDocument(this._document);
 
@@ -509,6 +510,42 @@ export class FormEditorSession implements vscode.Disposable {
 	}
 
 	/**
+	 * Tell the webview the keys anew when the user changes their keybindings.
+	 */
+	private _subscribeToKeybindings(): void {
+		const keybindings = _resolveIfRegistered<IKeybindingService>(ServiceToken.KeybindingService);
+
+		if (keybindings) {
+			this._subscriptions.push(keybindings.onDidChange(() => void this._publishKeybindings()));
+		}
+	}
+
+	/**
+	 * Tell the webview the keys that run the commands of the form editor, which its menus and its
+	 * status line show.
+	 */
+	private async _publishKeybindings(): Promise<void> {
+		const service = _resolveIfRegistered<IKeybindingService>(ServiceToken.KeybindingService);
+
+		if (!service || !this._webviewReady) {
+			return;
+		}
+
+		const keys = await service.getKeybindings(FORM_EDITOR_COMMANDS.map(command => getFormEditorCommandId(command)));
+		const keybindings: FormEditorKeybindings = {};
+
+		for (const command of FORM_EDITOR_COMMANDS) {
+			const key = keys[getFormEditorCommandId(command)];
+
+			if (key !== undefined) {
+				keybindings[command] = key;
+			}
+		}
+
+		this._postMessage({ id: 'Keybindings', keybindings });
+	}
+
+	/**
 	 * Handle a message from the webview.
 	 * @param message The message.
 	 */
@@ -519,6 +556,7 @@ export class FormEditorSession implements vscode.Disposable {
 				this._webviewReady = true;
 				this._sentSnapshot = undefined;
 				this._publishSnapshot();
+				void this._publishKeybindings();
 				break;
 			case 'ResourceRequest':
 				if (message.source === 'store') {

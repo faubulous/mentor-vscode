@@ -4,6 +4,7 @@ import { DocumentPosition, NamespaceData, ResourceListItemData } from '../form-e
 import { ITermSearchService } from '../services/term-search-service.interface';
 import { IFormClipboardService } from '../services/form-clipboard-service.interface';
 import { IEditingController } from './editing-controller.interface';
+import { KeyLabels } from './key-labels';
 import { LanguageFilter } from './language-filter';
 import { NewResourcePosition } from './resource-draft';
 
@@ -45,6 +46,12 @@ export interface FormEditorContextValue {
 	 * language tags are shown in.
 	 */
 	languageTags: Record<string, string>;
+
+	/**
+	 * The labels of the keys of the commands of the form, as VS Code binds them; the default keys
+	 * where absent.
+	 */
+	keyLabels?: KeyLabels;
 
 	/**
 	 * Which literal values the rows show: those of the language the document is read in, or all of
@@ -166,4 +173,12 @@ export const FormEditorContext = createContext<FormEditorContextValue>(DEFAULT_V
  */
 export function useFormEditorContext(): FormEditorContextValue {
 	return useContext(FormEditorContext);
+}
+
+/**
+ * Access the labels of the keys of the commands of the form, as VS Code binds them.
+ * @returns The labels.
+ */
+export function useKeyLabels(): KeyLabels {
+	return useContext(FormEditorContext).keyLabels ?? KeyLabels.DEFAULT;
 }

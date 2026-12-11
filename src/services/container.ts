@@ -15,6 +15,7 @@ import { NotebookController } from './notebook/notebook-controller';
 import { DocumentTokenSource } from './document/document-token-source';
 import { DocumentDiagnosticsService } from './document/document-diagnostics-service';
 import { SettingsService } from './core/settings-service';
+import { KeybindingService } from './core/keybinding-service';
 import { CredentialStorageService } from './core/credential-storage-service';
 import { PrefixDownloaderService } from './document/prefix-downloader-service';
 import { PrefixLookupService } from './document/prefix-lookup-service';
@@ -60,6 +61,10 @@ export function configureServiceContainer(context: vscode.ExtensionContext): voi
 	// Register application services.
 	const settingsService = new SettingsService();
 	container.registerInstance(ServiceToken.SettingsService, settingsService);
+
+	const keybindingService = new KeybindingService(context);
+	context.subscriptions.push(keybindingService);
+	container.registerInstance(ServiceToken.KeybindingService, keybindingService);
 
 	const reasoner = new OwlReasoner(InferenceGraphUriGenerator);
 	const store = new Store(reasoner);

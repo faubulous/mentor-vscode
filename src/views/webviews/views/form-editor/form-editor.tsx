@@ -11,6 +11,7 @@ import { SearchToolbar } from './components/search-toolbar';
 import { DocumentHeader } from './components/document-header';
 import { FormErrorBoundary } from './components/form-error-boundary';
 import { ResourceTooltip } from './components/resource-tooltip';
+import { StatusLine } from './components/status-line';
 import { EmptyState, FilterBanner, LoadingState, ProblemState, ReadOnlyBanner } from './components/resource-list-states';
 import { DocumentPosition, DocumentProblem, DocumentSnapshot, NamespaceData, ResourceListItemData } from './form-editor-model';
 import { FormEditorMessages, FormEditorWebviewMessage } from './form-editor-messages';
@@ -31,6 +32,7 @@ import { TermSearchService } from './services/term-search-service';
 import { FormClipboardService } from './services/form-clipboard-service';
 import { EditingController } from './state/editing-controller';
 import { FormEditorContext, FormEditorContextValue } from './state/form-editor-context';
+import { KeyLabels } from './state/key-labels';
 import { PersistedViewState, ViewStateChanges } from './state/persisted-view-state';
 import { ResourceCardStates } from './state/resource-card-states';
 import { NewResourcePosition } from './state/resource-draft';
@@ -63,6 +65,7 @@ function FormEditor(): React.JSX.Element {
 	const [cardStates, setCardStates] = useState(() => ResourceCardStates.fromOpenCards(PersistedViewState.read(storedViewState).openCards));
 	const [filterText, setFilterText] = useState('');
 	const [typeFilter, setTypeFilter] = useState<TypeFilter>();
+	const [keyLabels, setKeyLabels] = useState(KeyLabels.DEFAULT);
 	const [findOpen, setFindOpen] = useState(false);
 	const [findFocusRequest, setFindFocusRequest] = useState(0);
 	const [matchIndex, setMatchIndex] = useState<number>();
@@ -126,6 +129,9 @@ function FormEditor(): React.JSX.Element {
 				break;
 			case 'RunCommand':
 				runFormEditorCommand(message.command);
+				break;
+			case 'Keybindings':
+				setKeyLabels(new KeyLabels(message.keybindings));
 				break;
 			default:
 				break;
@@ -329,8 +335,9 @@ function FormEditor(): React.JSX.Element {
 		onRevealOffset: handleRevealOffset,
 		onPasteResources: editable ? handlePasteResources : undefined,
 		revealedResource: revealed,
-		filterText
-	}), [snapshot, editable, controller, termSearch, clipboard, languageFilter, inferredHidden, oneLine, handleRevealResource, handleOpenExternal, handleGoToDefinition, handleRenameResource, handleRevealPosition, handleRevealOffset, handlePasteResources, handleRemoveResource, revealed, filterText]);
+		filterText,
+		keyLabels
+	}), [snapshot, keyLabels, editable, controller, termSearch, clipboard, languageFilter, inferredHidden, oneLine, handleRevealResource, handleOpenExternal, handleGoToDefinition, handleRenameResource, handleRevealPosition, handleRevealOffset, handlePasteResources, handleRemoveResource, revealed, filterText]);
 
 	if (!snapshot) {
 		return (
@@ -413,6 +420,7 @@ function FormEditor(): React.JSX.Element {
 							</div>
 						</FormErrorBoundary>
 					)}
+				{!blocking && <StatusLine />}
 				<ResourceTooltip storeDataService={storeDataService} />
 			</div>
 		</FormEditorContext.Provider>

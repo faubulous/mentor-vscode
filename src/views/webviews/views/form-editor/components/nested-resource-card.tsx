@@ -11,12 +11,14 @@ import { useResourceCardBody } from '../hooks/use-resource-card-body';
 import { IResourceDataService } from '../services/resource-data-service.interface';
 import { getContextMenuGroups } from '../state/context-menu-commands';
 import { ContextMenuActions, ContextMenuTarget } from '../state/context-menu-target';
+import { DragHandle } from '../state/drag-handle';
 import { NestedCardsCollapseContext, holdsNestedCard } from '../state/nested-cards-collapse-context';
 import { Menu } from './menu';
 import { NestedResourcePlaceholder } from './nested-resource-placeholder';
 import { StatementList } from './statement-list';
 import { CommentField } from './comment-field';
 import { getCommentTarget } from '../state/comment-editor';
+import { useKeyLabels } from '../state/form-editor-context';
 
 /**
  * The nesting depth beyond which blank nodes stop being rendered in place as cards, so that a
@@ -33,6 +35,12 @@ export interface NestedCardActions extends Pick<ContextMenuActions, 'revealInEdi
 	 * Open the comment above the node, empty where it has none, as Ctrl+/ in its header does.
 	 */
 	onComment?: () => void;
+
+	/**
+	 * Drag the node among the values of its row by the type label of its card, or by the line of its
+	 * type while the card is collapsed; absent where the node does not move so.
+	 */
+	drag?: DragHandle;
 }
 
 /**
@@ -76,6 +84,7 @@ export interface NestedResourceCardProps {
  * @returns The card, or nothing for a node that holds this card already.
  */
 export function NestedResourceCard({ nested, dataService, depth, visited, actions }: NestedResourceCardProps): React.JSX.Element | null {
+	const keyLabels = useKeyLabels();
 	const { cardBody, stale } = useResourceCardBody(dataService, nested.term);
 	const menu = useMenu();
 	const cardRef = useRef<HTMLDivElement>(null);
@@ -121,9 +130,9 @@ export function NestedResourceCard({ nested, dataService, depth, visited, action
 	return (
 		<div ref={cardRef} className="resource-card is-nested" data-resource-id={termToString(nested.term)} onContextMenu={menu.openOnContextMenu}>
 			<NestedCardsCollapseContext.Provider value={scope.value}>
-				<StatementList cardBody={cardBody} dataService={dataService} depth={depth} visited={[...visited, nested.term]} collapse={collapse} caption={_captionOf(cardBody.leadingComments, { nested, visited, version: dataService.version })} />
+				<StatementList cardBody={cardBody} dataService={dataService} depth={depth} visited={[...visited, nested.term]} collapse={collapse} caption={_captionOf(cardBody.leadingComments, { nested, visited, version: dataService.version })} headerDrag={actions?.drag} />
 			</NestedCardsCollapseContext.Provider>
-			<Menu control={menu} label="Actions for the node" groups={getContextMenuGroups(_menuTargetOf(cardBody, collapse, scope, actions))} />
+			<Menu control={menu} label="Actions for the node" groups={getContextMenuGroups(_menuTargetOf(cardBody, collapse, scope, actions), keyLabels)} />
 		</div>
 	);
 }
@@ -131,7 +140,7 @@ export function NestedResourceCard({ nested, dataService, depth, visited, action
 /**
  * The target of the menu of a nested card: Expand or Collapse, Expand All and Collapse All where it
  * is expanded and holds nested cards, and what its row does with the node. A nested card is moved
- * by its keys alone.
+ * by its keys and by dragging its type label, not from its menu.
  * @param cardBody The statements of the node.
  * @param collapse Whether the card is collapsed, and what toggles it.
  * @param scope What the nested cards inside it are asked.

@@ -50,6 +50,10 @@ export enum ServiceToken {
 	SparqlPrefixDefinitionService = "SparqlPrefixDefinitionService",
 	/** Dynamic settings that can be changed during runtime without persisting. */
 	SettingsService = "SettingsService",
+	/**
+	 * Service that reads the keys that run commands, as the user may have bound them anew.
+	 */
+	KeybindingService = "KeybindingService",
 	/** Registry for all webview controllers. */
 	WebviewControllerRegistry = "WebviewControllerRegistry",
 	/** Controller for the SPARQL results webview. */

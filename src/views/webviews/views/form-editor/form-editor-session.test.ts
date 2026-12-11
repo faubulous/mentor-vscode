@@ -245,6 +245,31 @@ describe('FormEditorSession', () => {
 		expect(postedOf(posted, 'DocumentSnapshot')[0].snapshot).toBe(postedOf(posted, 'DocumentSnapshot')[1].snapshot);
 	});
 
+	it('tells the webview the keys of its commands once it is ready, and again when the user binds them anew', async () => {
+		const changes = new vscode.EventEmitter<void>();
+		let removeKey = 'ctrl+shift+k';
+
+		container.registerInstance(ServiceToken.KeybindingService, {
+			onDidChange: changes.event,
+			getKeybindings: async (commandIds: readonly string[]) => ({
+				[commandIds[0]]: 'alt+n',
+				'mentor.command.formEditor.remove': removeKey
+			})
+		});
+
+		const { posted, receive } = await createSession('ex:A a ex:Class .\n');
+
+		await receive({ id: 'Ready' });
+
+		expect(postedOf(posted, 'Keybindings')[0].keybindings).toEqual({ insertBelow: 'alt+n', remove: 'ctrl+shift+k' });
+
+		removeKey = 'alt+delete';
+		changes.fire();
+		await settle();
+
+		expect(postedOf(posted, 'Keybindings')[1].keybindings.remove).toBe('alt+delete');
+	});
+
 	it('serves the properties of the requested resources and names the missing ones', async () => {
 		const { posted, receive } = await createSession('ex:A a ex:Class ; ex:p "x" .\n');
 

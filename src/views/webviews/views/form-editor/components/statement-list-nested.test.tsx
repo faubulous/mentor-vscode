@@ -105,7 +105,7 @@ async function pickRowItem(row: HTMLElement, item: string): Promise<void> {
  * the key of an insert.
  */
 async function addNestedProperty(): Promise<void> {
-	await runCommand('insertPropertyBelow', within(nestedCard()).getByLabelText('Add property'));
+	await runCommand('insertBelow', within(nestedCard()).getByLabelText('Add property'));
 }
 
 /**
@@ -353,10 +353,16 @@ describe('StatementList, with several blank nodes in a row', () => {
 		return within(document.querySelectorAll<HTMLElement>('.resource-card.is-nested')[index]).getByRole('group', { name: 'Type' });
 	}
 
-	it('gives each nested card a grip that moves it among the values of the row', () => {
+	it('moves each nested card among the values of the row by the line of its type, and by its type label once expanded, in place of a grip', async () => {
 		renderTwoNodes();
 
-		expect(screen.getAllByRole('button', { name: /^Move value / }).map(grip => grip.getAttribute('aria-label'))).toEqual(['Move value 1', 'Move value 2']);
+		expect([0, 1].map(index => headerOf(index).querySelector('.statement-cells')?.getAttribute('draggable'))).toEqual(['true', 'true']);
+		expect(screen.queryAllByRole('button', { name: /^Move value / })).toHaveLength(0);
+
+		await userEvent.click(within(headerOf(0)).getByRole('button', { name: 'Expand' }));
+
+		expect(headerOf(0).querySelector('.statement-cells')?.getAttribute('draggable')).toBeNull();
+		expect(headerOf(0).querySelector('.statement-predicate')?.getAttribute('draggable')).toBe('true');
 	});
 
 	it('moves a nested card down by its command in its header, as a move of its value in the document', async () => {

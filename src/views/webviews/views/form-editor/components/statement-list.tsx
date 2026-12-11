@@ -13,6 +13,7 @@ import { useDraftTypeRow } from '../hooks/use-draft-type-row';
 import { IResourceDataService } from '../services/resource-data-service.interface';
 import { useFormEditorContext } from '../state/form-editor-context';
 import { LeadingRow, StatementRowEntry } from '../state/statement-rows';
+import { DragHandle } from '../state/drag-handle';
 import { PropertyPosition } from '../state/property-position';
 import { getCommentTarget } from '../state/comment-editor';
 import { useResourceCardDraft } from '../state/resource-card-draft-context';
@@ -64,6 +65,12 @@ export interface StatementListProps {
 	 * card keeps; absent for a card of the list, which the list folds.
 	 */
 	collapse?: NestedCollapse;
+
+	/**
+	 * What drags the blank node of a nested card among the values of its row, by the header of the
+	 * card; absent where it does not move so.
+	 */
+	headerDrag?: DragHandle;
 }
 
 /**
@@ -94,7 +101,7 @@ const TYPE_ROW: LeadingRow = { predicates: [RDF.type], predicateText: 'a' };
  * @param props The resource and where the list stands.
  * @returns The rows.
  */
-export function StatementList({ cardBody, stale = false, dataService, depth, visited, caption, collapse }: StatementListProps): React.JSX.Element {
+export function StatementList({ cardBody, stale = false, dataService, depth, visited, caption, collapse, headerDrag }: StatementListProps): React.JSX.Element {
 	const { editing, readOnly, labelPredicates = [] } = useFormEditorContext();
 	const editable = !readOnly && editing !== undefined;
 	const nested = depth > 0;
@@ -119,7 +126,7 @@ export function StatementList({ cardBody, stale = false, dataService, depth, vis
 	const rows = entries.filter(entry => entry !== leadingEntry);
 	// A collapsed nested card names its properties as the document writes them.
 	const header: RowHeader = nested
-		? { kind: 'type', collapsed: collapsed.value, summary: _summaryOf(rows), caption, onToggle: collapsed.toggle }
+		? { kind: 'type', collapsed: collapsed.value, summary: _summaryOf(rows), caption, onToggle: collapsed.toggle, drag: headerDrag }
 		: { kind: 'types' };
 	// The label a card is titled by is shown in the size of a title; a nested card titles no row.
 	const titlePredicate = nested ? undefined : getLabelPredicateOf(cardBody.predicates, labelPredicates);
@@ -250,7 +257,7 @@ export function StatementList({ cardBody, stale = false, dataService, depth, vis
  */
 function _runListCommand(command: FormEditorCommand, target: Element, list: HTMLElement, append: (() => void) | undefined): boolean {
 	const fromEndComment = command === 'insertPropertyAfterField' && target.closest('.statement-end-comment')?.parentElement === list;
-	const fromAddRow = target === getAddPropertyFieldOf(list) && (command === 'insertPropertyBelow' || command === 'insertPropertyAbove' || command === 'insertPropertyAfterField');
+	const fromAddRow = target === getAddPropertyFieldOf(list) && (command === 'insertBelow' || command === 'insertAbove' || command === 'insertPropertyAfterField');
 
 	if (!fromEndComment && !fromAddRow) {
 		return false;

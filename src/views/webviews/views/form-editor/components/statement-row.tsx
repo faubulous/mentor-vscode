@@ -22,11 +22,12 @@ import { LanguageFilter } from '../state/language-filter';
 import { DefaultValueType, getDefaultAnnotation, getDefaultValueType, startsLiteral } from '../state/new-value-type';
 import { ValueInputTarget } from '../state/value-input-target';
 import { RowValue } from '../state/row-value';
-import { useFormEditorContext } from '../state/form-editor-context';
+import { useFormEditorContext, useKeyLabels } from '../state/form-editor-context';
 import { CommentDraft, CommentScope } from '../state/comment-scope';
 import { getCommentTarget } from '../state/comment-editor';
 import { StatementRowEditor } from '../state/statement-row-editor';
 import { StatementRowState } from '../state/statement-row-state';
+import { DragHandle } from '../state/drag-handle';
 import { getLiteralAnnotation, getPrefixedNameIn, PrefixedNameOf } from './datatype-labels';
 import { EditedRow } from './edited-row';
 import { RowActions } from './row-actions';
@@ -43,6 +44,7 @@ import { StatementRowContext } from './statement-row-context';
 import { StatementValueCell } from './statement-value-cell';
 import { LiteralAnnotationPickerSelection } from './literal-annotation-picker-items';
 import { getResourceTooltipAttributes } from './resource-tooltip';
+import { getStatusLineAttributes } from '../hooks/use-status-line-subject';
 import { getTermLabel } from '@src/services/resource/term-labels';
 import { TermValue } from './term-value';
 import { ResourceValue } from './resource-value';
@@ -87,6 +89,12 @@ interface NestedCardHeader {
 	 * Collapse or expand the card.
 	 */
 	onToggle: () => void;
+
+	/**
+	 * What drags the node among the values of its row: the type label of the card, or the line of
+	 * its type while the card is collapsed; absent where the node does not move so.
+	 */
+	drag?: DragHandle;
 }
 
 /**
@@ -217,6 +225,7 @@ interface ShownValue {
  * @returns The row.
  */
 export function StatementRow({ property, editor, inferredValues = [], services, autoFocus = false, commentRequest, onTypeComment, onInsert, onInsertCancelled, header, titled = false, reorder, ...context }: StatementRowProps): React.JSX.Element {
+	const keyLabels = useKeyLabels();
 	const state = useRowEditorState(editor);
 	const rowRef = useRef<HTMLDivElement>(null);
 	// Where the last press of the pointer in the row started, which tells a click on the row from the end of a selection dragged out of a field.
@@ -244,6 +253,7 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 	// A collapsed nested card shows its type without the label of its predicate, which would take
 	// room from the summary, and does not ask for a missing type.
 	const folded = header?.kind === 'type' && header.collapsed;
+	const headerDrag = header?.kind === 'type' ? header.drag : undefined;
 	const commentMoving = useValueCommentMoves(rowRef, {
 		subject: context.visited[context.visited.length - 1],
 		predicate: _predicateIriOf(predicateView),
@@ -398,16 +408,17 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 		>
 			{propertyComment && <CommentLine className="statement-property-comment">{propertyComment}</CommentLine>}
 			<span className="row-gutter is-start">
-				{menuTarget && <Menu control={menu} label={`Actions for ${label}`} groups={getContextMenuGroups(menuTarget)} />}
+				{menuTarget && <Menu control={menu} label={`Actions for ${label}`} groups={getContextMenuGroups(menuTarget, keyLabels)} />}
 				{header?.kind === 'type' && _chevron(header)}
 			</span>
 			<NestedCardsCollapseContext.Provider value={nestedScope.value}>
-			<div className="statement-cells">
-				{header && !folded && _headerPredicate()}
+			<div className={`statement-cells${folded && headerDrag ? ' is-draggable' : ''}`} {..._dragAttributesOf(folded ? headerDrag : undefined)}>
+				{header && !folded && _headerPredicate(headerDrag)}
 				{!header && (
 					<span
 						className={`statement-predicate${_isIriLabel(predicateView, label) ? ' is-iri' : ''}${predicateDrag.className}`}
 						{...getResourceTooltipAttributes(predicateView?.term)}
+						{...getStatusLineAttributes(predicateView?.term)}
 						draggable={predicateDrag.draggable}
 						onFocus={predicateDrag.onFocus}
 						onBlur={predicateDrag.onBlur}
@@ -504,10 +515,10 @@ function _runRowCommand(command: FormEditorCommand, target: Element, context: Ro
 	const { header, actions, editor, setDraftComment } = context;
 
 	switch (command) {
-		case 'insertPropertyAbove':
-		case 'insertPropertyBelow':
+		case 'insertAbove':
+		case 'insertBelow':
 		case 'insertPropertyAfterField':
-			actions.onInsert?.(command === 'insertPropertyAbove' && header === undefined ? 'above' : 'below');
+			actions.onInsert?.(command === 'insertAbove' && header === undefined ? 'above' : 'below');
 			return actions.onInsert !== undefined;
 		case 'insertCommentAbove': {
 			const draft = !header && editor && !editor.isNew ? _commentDraftAt(target) : undefined;
@@ -688,11 +699,24 @@ function _chevron(header: NestedCardHeader): React.JSX.Element {
 /**
  * The predicate of the row of the types a card leads with: "type", as the other rows name theirs.
  * It only reads, but takes the focus, as Ctrl+↑ and Ctrl+↓ in the column of the predicates stop at
- * it.
+ * it. In the header of a nested card that moves among the values of its row, the card is dragged
+ * by it.
+ * @param drag What drags the nested card, where it moves so.
  * @returns The predicate cell.
  */
-function _headerPredicate(): React.JSX.Element {
-	return <span className="statement-predicate" tabIndex={-1} {...getResourceTooltipAttributes(RdfDataFactory.namedNode(RDF.type))}>type</span>;
+function _headerPredicate(drag: DragHandle | undefined): React.JSX.Element {
+	const type = RdfDataFactory.namedNode(RDF.type);
+
+	return <span className={`statement-predicate${drag ? ' is-draggable' : ''}`} tabIndex={-1} {...getResourceTooltipAttributes(type)} {...getStatusLineAttributes(type)} {..._dragAttributesOf(drag)}>type</span>;
+}
+
+/**
+ * The attributes that make an element the handle a thing is dragged by.
+ * @param drag What drags the thing; none gives no attributes.
+ * @returns The attributes.
+ */
+function _dragAttributesOf(drag: DragHandle | undefined): Partial<DragHandle> & { draggable?: boolean } {
+	return drag ? { draggable: true, onDragStart: drag.onDragStart, onDragEnd: drag.onDragEnd } : {};
 }
 
 /**

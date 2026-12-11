@@ -72,6 +72,11 @@ const getNodeBaseConfig = (args) => {
     format: "cjs",
     external: ["vscode"],
     platform: 'node',
+    // The UMD build jsonc-parser names as its main file loads its parts by a require esbuild
+    // cannot follow, so the bundle would miss them; its ESM build bundles whole.
+    alias: {
+      'jsonc-parser': './node_modules/jsonc-parser/lib/esm/main.js'
+    },
     loader: {
       '.html': 'text',
       '.css': 'text',

@@ -5,6 +5,7 @@ import { useFormEditorCommand } from '../hooks/use-form-editor-command';
 import { useMenu } from '../hooks/use-menu';
 import { getContextMenuGroups } from '../state/context-menu-commands';
 import { Menu } from './menu';
+import { useKeyLabels } from '../state/form-editor-context';
 
 /**
  * Properties of the {@link AddPropertyRow} component.
@@ -39,6 +40,7 @@ export interface AddPropertyRowProps {
  * @returns The row.
  */
 export function AddPropertyRow({ onAddProperty, onTypeComment, actions }: AddPropertyRowProps): React.JSX.Element {
+	const keyLabels = useKeyLabels();
 	const rowRef = useRef<HTMLDivElement>(null);
 	const fieldRef = useRef<VscodeTextfield>(null);
 	const menu = useMenu({ textFieldsIn: '.add-property-row' });
@@ -77,7 +79,7 @@ export function AddPropertyRow({ onAddProperty, onTypeComment, actions }: AddPro
 	return (
 		<div ref={rowRef} className="add-property-row" onClick={handleClick} onContextMenu={menu.openOnContextMenu}>
 			<span className="row-gutter is-start">
-				<Menu control={menu} label="Actions for Add property" groups={getContextMenuGroups({ kind: 'addProperty', actions })} />
+				<Menu control={menu} label="Actions for Add property" groups={getContextMenuGroups({ kind: 'addProperty', actions }, keyLabels)} />
 			</span>
 			<div className="statement-cells">
 				<span className="statement-predicate">

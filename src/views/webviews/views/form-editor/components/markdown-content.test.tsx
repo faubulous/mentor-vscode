@@ -40,8 +40,8 @@ describe('MarkdownContent', () => {
 		expect(Array.from(element.querySelectorAll('ul > li > p')).map(item => item.textContent)).toEqual(['first', 'second']);
 	});
 
-	it('keeps the lines of a paragraph, and a lone * as text', () => {
-		expect(rendered('one\ntwo').querySelector('p')?.textContent).toBe('one\ntwo');
+	it('joins the lines of a paragraph, as the editor does, and keeps a lone * as text', () => {
+		expect(rendered('one\ntwo').querySelector('p')?.textContent).toBe('one two');
 		expect(rendered('2 * 3 and a*').textContent).toBe('2 * 3 and a*');
 	});
 

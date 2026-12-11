@@ -76,7 +76,7 @@ async function open(rendered: HTMLElement): Promise<HTMLTextAreaElement> {
 }
 
 describe('CommentField', () => {
-	it('writes a comment between the cards in place, a line per line of its text', async () => {
+	it('writes a comment between the cards in place, a line per line of its text, and shows the lines of a paragraph joined', async () => {
 		const { host, context } = editableContext();
 		const block = { kind: 'comment' as const, id: 'comment', lines: ['About the file'], anchor: { kind: 'resource' as const, subject: TEST_SUBJECT, run: 0 }, subject: TEST_SUBJECT };
 
@@ -89,7 +89,7 @@ describe('CommentField', () => {
 		await write(rendered, 'About the file\nand more');
 
 		expect(host.submitted.map(edit => edit.operations)).toEqual([[{ op: 'setComment', at: block.anchor, lines: ['About the file', 'and more'] }]]);
-		expect(screen.getByRole('group', { name: 'Comment' }).textContent).toBe('About the file\nand more');
+		expect(screen.getByRole('group', { name: 'Comment' }).textContent).toBe('About the file and more');
 	});
 
 	it('renders a comment from its Markdown, and opens its Markdown text for editing on Enter', async () => {

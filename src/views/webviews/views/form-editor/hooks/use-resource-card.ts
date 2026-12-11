@@ -286,8 +286,9 @@ function _runCardCommand(command: FormEditorCommand, context: CardCommandContext
 	const { menu, addProperty, removeResource, placeActions } = context;
 
 	switch (command) {
-		case 'insertPropertyAbove':
-		case 'insertPropertyBelow':
+		case 'insertAbove':
+		case 'insertBelow':
+			return _insertBeside(command === 'insertAbove' ? placeActions?.insertAbove : placeActions?.insertBelow, addProperty);
 		case 'insertPropertyAfterField':
 			addProperty?.();
 			return addProperty !== undefined;
@@ -309,6 +310,21 @@ function _runCardCommand(command: FormEditorCommand, context: CardCommandContext
 		default:
 			return false;
 	}
+}
+
+/**
+ * Insert beside a card, which opens the menu of the insertion point on that side of it; a card
+ * with no place among the blocks, such as the header of the document, adds a property instead.
+ * @param insert Opens the menu of the insertion point beside the card, where the card has a place.
+ * @param addProperty Adds a property to the card, where it takes one.
+ * @returns Whether the card acted.
+ */
+function _insertBeside(insert: (() => void) | undefined, addProperty: (() => void) | undefined): boolean {
+	const action = insert ?? addProperty;
+
+	action?.();
+
+	return action !== undefined;
 }
 
 /**

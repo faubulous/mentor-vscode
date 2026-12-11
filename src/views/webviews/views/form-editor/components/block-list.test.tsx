@@ -8,7 +8,7 @@ import { createEditingHostStub } from '@src/utilities/mocks/editing-host-fixture
 import { EditingController } from '../state/editing-controller';
 import { FormBlock } from '../state/form-block';
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
-import { chooseMenuItem, pressKeys, renderWebview, runCommand, typeInto } from '@src/utilities/mocks/webview-test-utils';
+import { chooseContextMenuItem, chooseMenuItem, pressKeys, renderWebview, runCommand, typeInto } from '@src/utilities/mocks/webview-test-utils';
 import { EXAMPLE_NAMESPACE, createLiteralView, createProperty, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { createResourceListItem } from '@src/utilities/mocks/resource-list-item-fixtures';
@@ -199,12 +199,12 @@ describe('BlockList', () => {
 		}
 
 		/**
-		 * Choose an item of the insert menu of an insertion point.
+		 * Choose an item of the insert menu of an insertion point, opened by a right-click on it.
 		 * @param place Where the point stands, as its name tells: `after comment` for the end.
 		 * @param item The name of the item.
 		 */
 		async function insertAt(place: string, item: string): Promise<void> {
-			await chooseMenuItem(screen.getByRole('button', { name: `Insert ${place}. Enter for the menu` }), item);
+			await chooseContextMenuItem(screen.getByRole('button', { name: `Insert ${place}. Enter for the menu` }), item);
 		}
 
 		it('adds a comment directly above a resource from the menu of its card', async () => {
@@ -304,10 +304,28 @@ describe('BlockList', () => {
 			expect(card.className).toBe('resource-card is-expanded');
 		});
 
-		it('opens the insert menu of an insertion point by Shift+F10 while it has the focus, and by a right-click on it', async () => {
+		it('opens the insert menu of the insertion point below a card by Insert Below in its title bar, and of the one above by Insert Above', async () => {
+			const { blocks } = await renderEditable();
+			const chevron = document.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(blocks[1].id)}"] .resource-card-chevron`)!;
+			const gapBefore = (index: number) => document.querySelector<HTMLElement>(`.form-block[data-index="${index}"] > .insertion-point`)!;
+
+			expect(await runCommand('insertBelow', chevron)).toBe(true);
+			expect(gapBefore(2).getAttribute('aria-expanded')).toBe('true');
+
+			await act(async () => fireEvent.keyDown(within(gapBefore(2)).getByRole('menu', { hidden: true }), { key: 'Escape' }));
+
+			expect(await runCommand('insertAbove', chevron)).toBe(true);
+			expect(gapBefore(1).getAttribute('aria-expanded')).toBe('true');
+		});
+
+		it('opens the insert menu of an insertion point by Shift+F10 while it has the focus, and by a right-click on it, but not by a click', async () => {
 			await renderEditable();
 
 			const gap = screen.getByRole('button', { name: 'Insert between Thing0 and Thing1. Enter for the menu' });
+
+			await act(async () => fireEvent.click(gap));
+
+			expect(gap.getAttribute('aria-expanded')).toBe('false');
 
 			act(() => gap.focus());
 

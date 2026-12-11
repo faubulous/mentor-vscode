@@ -1,4 +1,4 @@
-import { FormEditorCommandShortcuts } from '../form-editor-shortcuts';
+import { useKeyLabels } from '../state/form-editor-context';
 import { MenuControl } from '../hooks/use-menu';
 import { Menu } from './menu';
 import { MenuButton } from './menu-button';
@@ -51,7 +51,7 @@ export interface CommentMenuProps {
  * @returns The button and the menu.
  */
 export function CommentMenu({ actions, control }: CommentMenuProps): React.JSX.Element {
-	const shortcuts = FormEditorCommandShortcuts;
+	const keys = useKeyLabels();
 	const { onEdit, onMoveUp, onMoveDown, onRemove } = actions;
 
 	return (
@@ -63,10 +63,10 @@ export function CommentMenu({ actions, control }: CommentMenuProps): React.JSX.E
 				groups={[
 					[{ label: 'Edit comment', shortcut: 'Enter', disabled: !onEdit, onSelect: () => onEdit?.() }],
 					[
-						{ label: 'Move up', shortcut: shortcuts.moveUp.label, disabled: !onMoveUp, onSelect: () => onMoveUp?.() },
-						{ label: 'Move down', shortcut: shortcuts.moveDown.label, disabled: !onMoveDown, onSelect: () => onMoveDown?.() }
+						{ label: 'Move up', shortcut: keys.of('moveUp'), disabled: !onMoveUp, onSelect: () => onMoveUp?.() },
+						{ label: 'Move down', shortcut: keys.of('moveDown'), disabled: !onMoveDown, onSelect: () => onMoveDown?.() }
 					],
-					[{ label: 'Remove comment', shortcut: shortcuts.remove.label, onSelect: onRemove }]
+					[{ label: 'Remove comment', shortcut: keys.of('remove'), onSelect: onRemove }]
 				]}
 			/>
 		</span>

@@ -137,6 +137,7 @@
     "@milkdown/kit": "^7.24.0",
     "@tanstack/react-virtual": "^3.14.23",
     "asynciterator": "^3.10.0",
+    "jsonc-parser": "^3.3.1",
     "mdast-util-from-markdown": "^2.1.0",
     "minimatch": "^11.0.9",
     "rdf-data-factory": "^2.1.0",
@@ -237,13 +238,13 @@
         "when": "editorTextFocus && mentor.editor.cursorOnResource && mentor.editor.isMentorLanguage"
       },
       {
-        "command": "mentor.command.formEditor.insertPropertyBelow",
+        "command": "mentor.command.formEditor.insertBelow",
         "key": "ctrl+enter",
         "mac": "cmd+enter",
         "when": "mentor.formEditor.focused"
       },
       {
-        "command": "mentor.command.formEditor.insertPropertyAbove",
+        "command": "mentor.command.formEditor.insertAbove",
         "key": "ctrl+shift+enter",
         "mac": "cmd+shift+enter",
         "when": "mentor.formEditor.focused"
@@ -1200,13 +1201,13 @@
         "category": "Mentor"
       },
       {
-        "command": "mentor.command.formEditor.insertPropertyBelow",
-        "title": "Insert Property Below",
+        "command": "mentor.command.formEditor.insertBelow",
+        "title": "Insert Below",
         "category": "Mentor Form Editor"
       },
       {
-        "command": "mentor.command.formEditor.insertPropertyAbove",
-        "title": "Insert Property Above",
+        "command": "mentor.command.formEditor.insertAbove",
+        "title": "Insert Above",
         "category": "Mentor Form Editor"
       },
       {
@@ -1612,11 +1613,11 @@
           "when": "activeCustomEditorId == 'mentor.formEditor'"
         },
         {
-          "command": "mentor.command.formEditor.insertPropertyBelow",
+          "command": "mentor.command.formEditor.insertBelow",
           "when": "activeCustomEditorId == 'mentor.formEditor'"
         },
         {
-          "command": "mentor.command.formEditor.insertPropertyAbove",
+          "command": "mentor.command.formEditor.insertAbove",
           "when": "activeCustomEditorId == 'mentor.formEditor'"
         },
         {

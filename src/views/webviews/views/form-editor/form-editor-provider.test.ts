@@ -89,9 +89,9 @@ describe('FormEditorProvider', () => {
 
 		expect(setContext).toHaveBeenLastCalledWith('setContext', FORM_EDITOR_FOCUSED_CONTEXT, true);
 
-		registeredCommands.get(getFormEditorCommandId('insertPropertyBelow'))!();
+		registeredCommands.get(getFormEditorCommandId('insertBelow'))!();
 
-		expect(commandsOf(second)).toEqual([{ id: 'RunCommand', command: 'insertPropertyBelow' }]);
+		expect(commandsOf(second)).toEqual([{ id: 'RunCommand', command: 'insertBelow' }]);
 		expect(commandsOf(first)).toEqual([]);
 
 		(second.panel.webview as unknown as { __receive: (message: unknown) => void }).__receive({ id: 'FocusChanged', focused: false });

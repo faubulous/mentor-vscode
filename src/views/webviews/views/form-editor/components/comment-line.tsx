@@ -16,16 +16,14 @@ export interface CommentLineProps {
 }
 
 /**
- * A comment that stands on its own between cards, above a row or at the end of a card: a muted `#`
- * in the gutter where the grips of the rows stand, and the comment beside it, across the columns of
- * the rows.
+ * A comment that stands on its own above a row or at the end of a card: the comment at the text
+ * edge, across the columns of the rows, leaving the gutter before it free for the guide of the card.
  * @param props The comment.
  * @returns The line.
  */
 export function CommentLine({ className, children }: CommentLineProps): React.JSX.Element {
 	return (
 		<div className={`comment-line${className ? ` ${className}` : ''}`}>
-			<span className="comment-gutter" aria-hidden="true">#</span>
 			<div className="comment-line-body">{children}</div>
 		</div>
 	);

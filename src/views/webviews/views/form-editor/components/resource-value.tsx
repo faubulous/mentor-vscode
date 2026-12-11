@@ -3,6 +3,7 @@ import { getTermLabel } from '@src/services/resource/term-labels';
 import { DEFAULT_ICON } from '@src/utilities/subject-icon';
 import { TermData } from '../form-editor-model';
 import { getResourceTooltipAttributes } from './resource-tooltip';
+import { getStatusLineAttributes } from '../hooks/use-status-line-subject';
 import { ResourceIcon } from './resource-icon';
 
 /**
@@ -59,6 +60,7 @@ export function ResourceValue({ view, onNavigate, onKeyDown, valueRef }: Resourc
 			ref={valueRef}
 			className={`resource-value${view.inferred ? ' is-inferred' : ''}${view.iconName ? '' : ' is-new'}`}
 			{...getResourceTooltipAttributes(view.term)}
+			{...getStatusLineAttributes(view.term)}
 			role={onNavigate ? 'link' : undefined}
 			tabIndex={onKeyDown ? -1 : onNavigate ? 0 : undefined}
 			aria-label={onKeyDown ? label : undefined}
