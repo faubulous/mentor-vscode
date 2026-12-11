@@ -1,5 +1,6 @@
 import { FocusEvent, useState } from 'react';
 import { StatementValue } from '@src/services/editing/statement-value';
+import { getTermLabel } from '@src/services/resource/term-labels';
 import { TermData } from '../form-editor-model';
 import { ListItemValue, RowValue } from '../state/row-value';
 import { EditedRow } from './edited-row';
@@ -38,9 +39,10 @@ export interface ListValueFieldProps extends StatementRowContext {
  * resources of the workspace and takes a typed prefixed name or IRI. The box works as a text input
  * whose characters are the items, as {@link ResourceValues} tells: a new item goes in where the
  * caret stands, a selection of items is removed or moved at once, and a double click on a pill
- * edits the item in place, which leaving the box takes where its text names a resource and gives up
- * otherwise. A pill is dragged and a nested card removed by its menu as well. Every change writes
- * the list anew in its place at once, its written items kept as the document writes them.
+ * edits the item in place, its label in the input, which leaving the box takes where its text
+ * names another resource and gives up otherwise. A pill is dragged and a nested card removed by its
+ * menu as well. Every change writes the list anew in its place at once, its written items kept as
+ * the document writes them.
  * @param props The list and its row.
  * @returns The box.
  */
@@ -61,7 +63,16 @@ export function ListValueField({ value, view, index, edited, ...context }: ListV
 		setEditing(undefined);
 	};
 
+	// The label of an item edited in place, left as it is, keeps the item.
+	const unchanged = editing !== undefined && pendingText === getTermLabel(views[editing]);
+
 	const create = (at: number): void => {
+		if (unchanged) {
+			endEdit();
+
+			return;
+		}
+
 		const reading = pendingText.trim() === '' ? undefined : services.reader.readResourceText(pendingText);
 
 		if (reading?.term) {
@@ -79,16 +90,16 @@ export function ListValueField({ value, view, index, edited, ...context }: ListV
 
 		if (term.termType === 'NamedNode') {
 			setEditing(position);
-			setPendingText(services.reader.writeResource(term));
+			setPendingText(getTermLabel(views[position]));
 		}
 	};
 
 	// Leaving the box takes the text of an item edited in place where it names a resource, and keeps the item otherwise.
 	const leave = (event: FocusEvent<HTMLSpanElement>): void => {
 		if (editing !== undefined && !(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) {
-			const reading = services.reader.readResourceText(pendingText);
+			const reading = unchanged ? undefined : services.reader.readResourceText(pendingText);
 
-			if (reading.term) {
+			if (reading?.term) {
 				write(_withItemAt(kept, editing, { kind: 'term', term: reading.term }));
 			}
 

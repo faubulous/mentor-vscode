@@ -104,6 +104,11 @@ export class StatementRowEditor implements EditWriter {
 	private _pickedPredicate?: PickedPredicate;
 
 	/**
+	 * The text a value edited in place started with, its label, which taken as it is keeps the value.
+	 */
+	private _editedValueText?: string;
+
+	/**
 	 * The prefix each term picked from a picker is written with, where the document declares none
 	 * for its namespace yet, by the IRI of the term; the edit that first writes one declares it.
 	 */
@@ -268,13 +273,14 @@ export class StatementRowEditor implements EditWriter {
 	}
 
 	/**
-	 * Take a predicate picked from the options of the predicate field: the field shows its prefixed
-	 * name, or its IRI, and the predicate is taken as {@link commitPredicate} takes it. Where the
-	 * document declares no prefix for its namespace, the edit writing it declares the one proposed.
+	 * Take a predicate picked from the options of the predicate field: the field shows its label,
+	 * else its prefixed name or its IRI, and the predicate is taken as {@link commitPredicate} takes
+	 * it. Where the document declares no prefix for its namespace, the edit writing it declares the
+	 * one proposed.
 	 * @param option The option picked.
 	 */
 	pickPredicate(option: ResourceOptionData): void {
-		const text = option.prefixedName ?? `<${option.subject.value}>`;
+		const text = option.label || option.prefixedName || `<${option.subject.value}>`;
 
 		this._pickedPredicate = { text, iri: option.subject.value, label: option.label };
 		this._proposePrefixOf(option);
@@ -368,12 +374,13 @@ export class StatementRowEditor implements EditWriter {
 	}
 
 	/**
-	 * Edit a resource value in place: its text goes into the field of a new value, and taking the
-	 * text puts what it reads as in the place of the value.
+	 * Edit a resource value in place: its label goes into the field of a new value, and taking the
+	 * text puts what it reads as in the place of the value; the label taken as it is keeps the value.
 	 * @param index The index of the value.
-	 * @param text The text the value is written as.
+	 * @param text The label of the value.
 	 */
 	editValue(index: number, text: string): void {
+		this._editedValueText = text;
 		this._update(this._state.withPendingText(text, { kind: 'replace', index }));
 	}
 
@@ -746,11 +753,37 @@ export class StatementRowEditor implements EditWriter {
 	}
 
 	/**
-	 * Read the text typed for a new value as the resource it names.
+	 * Read the text typed for a new value as the resource it names: the label of a value edited in
+	 * place, left as it is, names the value.
 	 * @returns The IRI, or why the text names none; `undefined` when nothing was typed.
 	 */
 	private _readPending(): IriReading | undefined {
-		return this._state.pendingText.trim() === '' ? undefined : this._data.reader.readResourceText(this._state.pendingText);
+		const text = this._state.pendingText;
+		const kept = this._keptEditedValue(text);
+
+		if (kept) {
+			return { term: kept };
+		}
+
+		return text.trim() === '' ? undefined : this._data.reader.readResourceText(text);
+	}
+
+	/**
+	 * The value edited in place where the text of the field is still the label it started with.
+	 * @param text The text of the field.
+	 * @returns The value, or `undefined` where no value is edited in place or its text changed.
+	 */
+	private _keptEditedValue(text: string): NamedNode | undefined {
+		const target = this._state.pendingTarget;
+
+		if (target?.kind !== 'replace' || text !== this._editedValueText) {
+			return undefined;
+		}
+
+		const value = this._state.draft.values[target.index];
+		const term = value ? (value.kind === 'written' ? value.view.term : value.term) : undefined;
+
+		return term?.termType === 'NamedNode' ? term : undefined;
 	}
 
 	/**
@@ -799,12 +832,18 @@ export class StatementRowEditor implements EditWriter {
 	}
 
 	/**
-	 * Read the predicate the predicate field names: the one picked while the field shows the text
-	 * of the pick, which may use a prefix the document does not declare yet, else the typed text.
+	 * Read the predicate the predicate field names: the stored one while the field shows the label
+	 * it started with, the one picked while the field shows the text of the pick, which may use a
+	 * prefix the document does not declare yet, else the typed text.
 	 * @returns The reading.
 	 */
 	private _readPredicate(): IriReading {
 		const picked = this._pickedPredicate;
+		const stored = this._state.stored.predicate;
+
+		if (stored && this._state.predicateText === this._data.predicateText) {
+			return { term: RdfDataFactory.namedNode(stored) };
+		}
 
 		if (picked && picked.text === this._state.predicateText) {
 			return { term: RdfDataFactory.namedNode(picked.iri) };

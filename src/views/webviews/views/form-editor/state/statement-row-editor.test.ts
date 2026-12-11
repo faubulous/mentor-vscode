@@ -80,8 +80,9 @@ function dataOf(property: PredicateData | undefined, overrides: Partial<Statemen
  * Make an editor whose writes are recorded rather than sent.
  * @param property The property of the row, or `'new'` for a row a new statement is typed into.
  * @param owner What the rows of the card answer.
+ * @param data What the row is given besides its property.
  */
-function createEditor(property: PredicateData | 'new' = LABEL, owner: Partial<StatementRowOwner> = {}) {
+function createEditor(property: PredicateData | 'new' = LABEL, owner: Partial<StatementRowOwner> = {}, data: Partial<StatementRowData> = {}) {
 	const requested: EditWriter[] = [];
 	const editor = new StatementRowEditor(1, createEditingControllerStub(writer => requested.push(writer)), {
 		rowOf: () => undefined,
@@ -89,7 +90,7 @@ function createEditor(property: PredicateData | 'new' = LABEL, owner: Partial<St
 		merged: () => undefined,
 		abandoned: () => undefined,
 		...owner
-	}, dataOf(property === 'new' ? undefined : property));
+	}, dataOf(property === 'new' ? undefined : property, data));
 
 	return { editor, requested };
 }
@@ -263,12 +264,22 @@ describe('StatementRowEditor', () => {
 		expect(editor.claimedPredicate).toBe(RDFS.comment);
 	});
 
-	it('writes a picked predicate by its prefixed name and declares the prefix the document lacks with it, once', () => {
+	it('keeps the predicate where its field is left with the label it started with, which names no predicate', () => {
+		const { editor, requested } = createEditor(LABEL, {}, { predicateText: 'label' });
+
+		editor.commitPredicate();
+		editor.leave();
+
+		expect(editor.state.problem).toBeUndefined();
+		expect(requested).toEqual([]);
+	});
+
+	it('shows a picked predicate by its label, writes it and declares the prefix the document lacks with it, once', () => {
 		const { editor } = createEditor();
 
 		editor.pickPredicate(PREF_LABEL);
 
-		expect(editor.state.predicateText).toBe('skos:prefLabel');
+		expect(editor.state.predicateText).toBe('preferred label');
 		expect(editor.takeEdit()).toEqual([
 			{ op: 'declarePrefix', prefix: 'skos', namespace: SKOS },
 			{ op: 'setPredicate', subject: TEST_SUBJECT, predicate: RDFS.label, newPredicate: `${SKOS}prefLabel` }
@@ -470,6 +481,18 @@ describe('StatementRowEditor', () => {
 		editor.leave();
 
 		expect(valuesOf(editor)).toEqual([resource('X'), existing(130)]);
+	});
+
+	it('keeps a value edited in place whose label is taken as it is, though the label names no resource', () => {
+		const { editor, requested } = createEditor(SEE_ALSO);
+
+		editor.editValue(1, 'Second resource');
+		editor.commitPending();
+		editor.leave();
+
+		expect(editor.state.problem).toBeUndefined();
+		expect(editor.state.pendingTarget).toBeUndefined();
+		expect(requested).toEqual([]);
 	});
 
 	it('takes the text of a value edited in place where it goes when the row is left, and keeps it with its problem where it names nothing', () => {

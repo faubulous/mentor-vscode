@@ -409,7 +409,7 @@ describe('StatementList, edited in a browser', () => {
 		expect(Math.abs(input.getBoundingClientRect().top - agreement.top)).toBeLessThan(agreement.height);
 	});
 
-	it('edits a pill in place by a double click, Enter taking its text in its place and Escape keeping it', async () => {
+	it('edits a pill in place by a double click, starting from its label, Enter taking its text in its place and Escape keeping it', async () => {
 		const { host } = await renderList(withAnchors(createTestCardBody([createProperty('rdfs:seeAlso', [createIriView('ex:A', 'A'), createIriView('ex:B', 'B'), createIriView('ex:C', 'C')])])));
 		const row = rows()[0];
 		const input = within(row).getByLabelText('New value') as unknown as { value: string };
@@ -417,18 +417,60 @@ describe('StatementList, edited in a browser', () => {
 		await userEvent.dblClick(within(row).getByText('B'));
 
 		expect(pillsOf(row)).toEqual(['A', 'C']);
-		expect(input.value).toBe('ex:B');
+		expect(input.value).toBe('B');
 
 		await userEvent.keyboard('{Escape}');
 
 		expect(pillsOf(row)).toEqual(['A', 'B', 'C']);
 		expect(input.value).toBe('');
 
+		// The label taken as it is keeps the value.
+		await userEvent.dblClick(within(row).getByText('B'));
+		await userEvent.keyboard('{Enter}');
+
+		expect(pillsOf(row)).toEqual(['A', 'B', 'C']);
+		expect(host.submitted).toEqual([]);
+
 		await userEvent.dblClick(within(row).getByText('B'));
 		await userEvent.keyboard('{Control>}a{/Control}ex:D{Enter}');
 		await leaveList();
 
 		expect(host.submitted[0].operations).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.seeAlso, values: [{ kind: 'existing', anchor: 110 }, { kind: 'term', term: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}D`) }, { kind: 'existing', anchor: 130 }] }]);
+	});
+
+	it('marks the value the caret touches while the box has the focus: the one before the caret, or the first where the caret stands at the start', async () => {
+		await renderList(withAnchors(createTestCardBody([createProperty('rdfs:seeAlso', [createIriView('ex:A', 'A'), createIriView('ex:B', 'B'), createIriView('ex:C', 'C')])])));
+		const row = rows()[0];
+		const input = within(row).getByLabelText('New value') as unknown as HTMLElement;
+		const touched = (): string[] => Array.from(row.querySelectorAll('.is-at-caret')).map(element => element.textContent ?? '');
+
+		expect(touched()).toEqual([]);
+
+		await userEvent.click(input);
+		await userEvent.keyboard('{End}');
+
+		expect(touched()).toEqual(['C']);
+
+		await userEvent.keyboard('{ArrowLeft}');
+
+		expect(touched()).toEqual(['B']);
+
+		await userEvent.keyboard('{Home}');
+
+		expect(touched()).toEqual(['A']);
+
+		// Typed text and a selection take the mark away: Backspace then acts on them.
+		await userEvent.keyboard('x');
+
+		expect(touched()).toEqual([]);
+
+		await userEvent.keyboard('{Backspace}{Shift>}{ArrowRight}{/Shift}');
+
+		expect(touched()).toEqual([]);
+
+		await leaveList();
+
+		expect(touched()).toEqual([]);
 	});
 
 	it('selects every value by Ctrl+A and extends the selection by a click with Shift; typing keeps the values, the caret going after the selection', async () => {
@@ -1682,6 +1724,13 @@ describe('StatementList, edited in a browser', () => {
 
 		expect(card.classList.contains('is-selected')).toBe(true);
 		expect(input.matches(':focus-within')).toBe(true);
+		// The selected card lies on the fill of the selection, as selected pills do.
+		const editor = document.querySelector<HTMLElement>('.form-editor')!;
+
+		editor.style.setProperty('--vscode-editor-selectionBackground', 'rgb(38, 79, 120)');
+		editor.style.setProperty('--vscode-editor-background', 'rgb(31, 31, 31)');
+
+		expect(getComputedStyle(card).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
 		// The caret still shows, as in the editors of VS Code.
 		expect(getComputedStyle((input as unknown as { wrappedElement: HTMLInputElement }).wrappedElement).caretColor).not.toBe('rgba(0, 0, 0, 0)');
 
@@ -1689,6 +1738,7 @@ describe('StatementList, edited in a browser', () => {
 		await userEvent.click(within(card).getByDisplayValue('Leaf'));
 
 		expect(card.classList.contains('is-selected')).toBe(false);
+		expect(getComputedStyle(card).backgroundColor).toBe('rgba(0, 0, 0, 0)');
 		expect(box.classList.contains('is-input-before-block')).toBe(false);
 
 		// Ctrl+↑ from the end of the box, after the card, goes back into the card, to its Add property row.

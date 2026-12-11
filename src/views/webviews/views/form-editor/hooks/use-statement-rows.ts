@@ -1,5 +1,6 @@
 import { BlankNode, NamedNode } from '@rdfjs/types';
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
+import { getTermLabel } from '@src/services/resource/term-labels';
 import { PredicateData, ResourceCardBodyData } from '../form-editor-model';
 import { IEditingController } from '../state/editing-controller.interface';
 import { StatementRowEditor } from '../state/statement-row-editor';
@@ -104,13 +105,15 @@ export function useStatementRows({ cardBody, card, leadingRow, version, stale, e
 }
 
 /**
- * How the predicate of a property is written in its field: its prefixed name, else its IRI.
+ * The text the predicate field of a property starts with: the label the row shows for the
+ * predicate, so a readable label is never replaced by a prefixed name; left as it is, the text keeps
+ * the predicate.
  * @param property The property.
- * @param services Gives the predicate its prefixed name.
+ * @param services Gives the predicate its label.
  * @returns The text.
  */
 function _predicateText(property: PredicateData, services: StatementServices): string {
-	const term = property.predicate.term;
+	const view = services.resolver.viewOf(property.predicate.term);
 
-	return property.predicate.prefixedName ?? services.resolver.viewOf(term).prefixedName ?? (term.termType === 'NamedNode' ? `<${term.value}>` : '');
+	return getTermLabel(view.label ? view : property.predicate);
 }

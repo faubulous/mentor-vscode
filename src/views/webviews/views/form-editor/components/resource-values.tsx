@@ -383,6 +383,7 @@ export function ResourceValues(props: ResourceValuesProps): React.JSX.Element {
 	const dragHandlersOf = (position: number) => _dragHandlersOf({ ...actions, position, drag, setDrag, startDrag: () => { deferredCaret.current = undefined; } });
 
 	const ownLines = values.map((entry, position) => blocks[position] !== undefined || entry.comment !== undefined);
+	const touched = focused && current.isEmpty && pendingText === '' && editing === undefined ? _touchedBy(insertion, count) : undefined;
 
 	const place = _inputPlaceOf(insertion, count, ownLines, blocks);
 	// The type of the typed text, or the kind of the values, stands at the end of the text of the input, or at the end of the box where the input stands among the values and takes no more room than its text.
@@ -395,7 +396,7 @@ export function ResourceValues(props: ResourceValuesProps): React.JSX.Element {
 	} as CSSProperties;
 
 	return (
-		<span ref={boxRef} className={`resource-values${INPUT_PLACE_CLASSES[place]}`} style={style} data-caret={insertion} data-count={count} data-stop-gaps={_stopGapsOf(blocks, count).join(' ')} onMouseDown={handleMouseDown} onMouseUp={endPress} onDragEnd={focusFieldAfterPress} onFocus={trackFocus} onBlur={loseFocus} onCopy={handleClipboard} onCut={handleClipboard} onPaste={handleClipboard}>
+		<span ref={boxRef} className={`resource-values${INPUT_PLACE_CLASSES[place]}${editing !== undefined ? ' is-editing-value' : ''}`} style={style} data-caret={insertion} data-count={count} data-stop-gaps={_stopGapsOf(blocks, count).join(' ')} onMouseDown={handleMouseDown} onMouseUp={endPress} onDragEnd={focusFieldAfterPress} onFocus={trackFocus} onBlur={loseFocus} onCopy={handleClipboard} onCut={handleClipboard} onPaste={handleClipboard}>
 			{resources.map(({ view, index, comment }, position) => {
 				if (position === editing) {
 					return null;
@@ -416,7 +417,7 @@ export function ResourceValues(props: ResourceValuesProps): React.JSX.Element {
 				}
 
 				const pill = (
-					<span key={index} {...indexAttribute} className={[_dropClassOf(drag, position, editable), selected.trim(), ..._selectionBandClassesOf(current, position, ownLines), drag && position >= drag.start && position < drag.end ? 'is-dragged' : ''].filter(Boolean).join(' ') || undefined} style={comment ? undefined : order} ref={element => { items.current[position] = element; }} onDoubleClick={editOnDoubleClick(position)} {...dragHandlersOf(position)}>
+					<span key={index} {...indexAttribute} className={[_dropClassOf(drag, position, editable), selected.trim(), ..._selectionBandClassesOf(current, position, ownLines), drag && position >= drag.start && position < drag.end ? 'is-dragged' : '', position === touched ? 'is-at-caret' : ''].filter(Boolean).join(' ') || undefined} style={comment ? undefined : order} ref={element => { items.current[position] = element; }} onDoubleClick={editOnDoubleClick(position)} {...dragHandlersOf(position)}>
 						<ResourceValue view={view} />
 					</span>
 				);
@@ -426,7 +427,7 @@ export function ResourceValues(props: ResourceValuesProps): React.JSX.Element {
 			})}
 			{inferred.map((view, offset) => {
 				const position = editable + offset;
-				const classes = [current.includes(position) ? 'is-selected' : '', ..._selectionBandClassesOf(current, position, ownLines)].filter(Boolean);
+				const classes = [current.includes(position) ? 'is-selected' : '', ..._selectionBandClassesOf(current, position, ownLines), position === touched ? 'is-at-caret' : ''].filter(Boolean);
 
 				return (
 					<span key={`inferred-${view.term.value}`} className={classes.join(' ') || undefined} style={{ order: 2 * position }} data-inferred-index={offset} ref={element => { items.current[position] = element; }}>
@@ -757,6 +758,21 @@ function _followPointer(pressed: ValueInputSelection, gapAt: (x: number, y: numb
 
 	document.addEventListener('mousemove', move);
 	document.addEventListener('mouseup', end);
+}
+
+/**
+ * The value the caret of a box touches, which Backspace and the commands of a value act on: the
+ * value before the caret, or the first value where the caret stands at the start.
+ * @param caret The gap of the caret.
+ * @param count The number of values.
+ * @returns The place of the value, or `undefined` for a box without values.
+ */
+function _touchedBy(caret: number, count: number): number | undefined {
+	if (count === 0) {
+		return undefined;
+	}
+
+	return caret > 0 ? caret - 1 : 0;
 }
 
 /**
