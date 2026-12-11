@@ -121,7 +121,8 @@ function _focusOf(element: Element | null): StatusLineFocus | undefined {
 		return 'insertionPoint';
 	}
 
-	if (element.matches('.header-control')) {
+	// The controls the running head repeats take no Ctrl+↓, so only those of the header hint at it.
+	if (element.matches('.document-header .header-control')) {
 		return 'headerControl';
 	}
 

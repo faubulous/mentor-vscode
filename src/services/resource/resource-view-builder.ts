@@ -12,6 +12,7 @@ import {
 	NestedResourceData,
 	PredicateData,
 	ResourceCardBodyData,
+	ResourceCardSummaryData,
 	ResourceListItemData,
 	ResourcePillData,
 	TermData
@@ -19,6 +20,16 @@ import {
 import { AnnotationResolver } from './annotation-resolver';
 import { CollectionItem, ResourceIndex, ResourceIndexEntry, ResourceIndexOptions, getEntry, isCollectionChainPredicate, typeIrisOf } from './resource-index';
 import { getCommentRunLines, getCommentLines } from './comment-attribution';
+
+/**
+ * How many values of a statement the summary of a blank node names before it cuts them off.
+ */
+const MAX_SUMMARY_VALUES = 5;
+
+/**
+ * What the summary of a blank node shows for a value it does not name.
+ */
+const SUMMARY_ELLIPSIS = '…';
 
 /**
  * The display text of a term, with the language it was read in.
@@ -88,6 +99,7 @@ export class ResourceViewBuilder {
 			position: _positionOf(entry),
 			propertyCount: _countProperties(entry),
 			hasLabel: this._annotations.findLabel(entry) !== undefined,
+			summary: entry.term.termType === 'BlankNode' && !label.text ? this._summaryOf(entry) : undefined,
 			comments: entry.nested ? undefined : this._commentRunsOf(entry)
 		};
 	}
@@ -111,6 +123,55 @@ export class ResourceViewBuilder {
 			leadingComments: entry.nested ? getCommentLines(this._index.comments.resourceComments(entry.term)) : undefined,
 			endComments: getCommentLines(this._index.comments.endComments(entry.term))
 		};
+	}
+
+	/**
+	 * Name the statements of a blank node without a label, which name it in the title bar of its
+	 * card: each predicate once, in the order written, with the labels of its values.
+	 * @param entry The blank node.
+	 * @returns The statements.
+	 */
+	private _summaryOf(entry: ResourceIndexEntry): ResourceCardSummaryData[] {
+		const statements = new Map<string, ResourceCardSummaryData>();
+
+		for (const quad of entry.quads) {
+			const predicateIri = quad.predicate.value;
+
+			if (isCollectionChainPredicate(predicateIri)) {
+				continue;
+			}
+
+			let statement = statements.get(predicateIri);
+
+			if (!statement) {
+				statement = { predicate: this._resolveLabel(quad.predicate as NamedNode).text, values: [] };
+				statements.set(predicateIri, statement);
+			}
+
+			statement.values.push(...this._summaryValuesOf(quad.object as NamedNode | BlankNode | Literal));
+		}
+
+		return Array.from(statements.values(), statement => ({ ...statement, values: _limitSummaryValues(statement.values) }));
+	}
+
+	/**
+	 * Name a value in the summary of a blank node: a resource or a literal by its label, a
+	 * collection by its items, and a blank node by an ellipsis, as it has no name of its own.
+	 * @param term The value.
+	 * @returns The labels.
+	 */
+	private _summaryValuesOf(term: NamedNode | BlankNode | Literal): string[] {
+		if (term.termType !== 'BlankNode') {
+			return [this._resolveLabel(term).text];
+		}
+
+		const items = this._index.collections.get(termToString(term));
+
+		if (!items) {
+			return [SUMMARY_ELLIPSIS];
+		}
+
+		return items.map(item => item.term.termType === 'BlankNode' ? SUMMARY_ELLIPSIS : this._resolveLabel(item.term as NamedNode | Literal).text);
 	}
 
 	/**
@@ -465,6 +526,16 @@ function _primaryTypeIndex(typeIris: readonly string[]): number {
  */
 function _countProperties(entry: ResourceIndexEntry): number {
 	return new Set(entry.quads.map(quad => quad.predicate.value).filter(iri => !isCollectionChainPredicate(iri))).size;
+}
+
+/**
+ * Cut the values of a statement in the summary of a blank node to those a title bar has room for,
+ * an ellipsis standing in for the rest.
+ * @param values The labels of the values.
+ * @returns The labels named.
+ */
+function _limitSummaryValues(values: readonly string[]): string[] {
+	return values.length > MAX_SUMMARY_VALUES ? [...values.slice(0, MAX_SUMMARY_VALUES), SUMMARY_ELLIPSIS] : [...values];
 }
 
 /**

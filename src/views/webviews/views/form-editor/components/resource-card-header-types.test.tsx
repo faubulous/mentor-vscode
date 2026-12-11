@@ -76,9 +76,9 @@ describe('ResourceCard, its types', () => {
 		expect(within(types).getByText('Tree').closest('.resource-value')).not.toBeNull();
 		expect(rows).toEqual(['Type', 'ex:p', 'rdfs:label']);
 		expect(titleBar.querySelector('.resource-value')).toBeNull();
-		// The label the card is titled by is shown in the size of a title, the title bar showing none.
+		// The label the card is titled by is shown in the size of a title, and names the card in its sticky title bar.
 		expect(document.querySelector('.statement-line.is-card-label')?.getAttribute('aria-label')).toBe('rdfs:label');
-		expect(titleBar.querySelector('.resource-card-label')).toBeNull();
+		expect(titleBar.querySelector('.resource-card-label')?.textContent).toBe('Oak');
 	});
 
 	it('removes the type after the caret by Delete, as its pill has no remove button, and writes the types as the row is left', async () => {

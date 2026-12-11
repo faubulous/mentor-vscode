@@ -15,7 +15,7 @@ export type { PredicateRangeData } from '@src/services/vocabulary/predicate-rang
 
 // The data of the resource cards is shared with the tooltips of the definition tree and the
 // text editor; the form editor exchanges it as it is.
-export type { DocumentPosition, TermData, NestedResourceData, PredicateData, ResourcePillData, ResourceCardHeaderData, ResourceListItemData, ResourceCardBodyData, NamespaceData } from '@src/services/resource/resource-card-data';
+export type { DocumentPosition, TermData, NestedResourceData, PredicateData, ResourcePillData, ResourceCardHeaderData, ResourceCardSummaryData, ResourceListItemData, ResourceCardBodyData, NamespaceData } from '@src/services/resource/resource-card-data';
 
 /**
  * Where the statements of a resource are read from: the document, which they can be edited in, or
