@@ -174,6 +174,23 @@ export interface ResourcePillData {
 }
 
 /**
+ * A statement of a blank node, as the title bar of its card names the node by its statements where
+ * no label names it: the predicate and its values, by their labels.
+ */
+export interface ResourceCardSummaryData {
+	/**
+	 * The label of the predicate.
+	 */
+	predicate: string;
+
+	/**
+	 * The labels of the values, an item of a collection each, and an ellipsis for a blank node
+	 * written inside the node or for more values than are named.
+	 */
+	values: string[];
+}
+
+/**
  * The data a card shows above its statements: the title with the types, the description, the
  * usage count, the actions of the title bar and the IRI in the footer. The compact card of a
  * tooltip shows nothing else. The host sends it along with the statements of a resource the
@@ -207,6 +224,12 @@ export interface ResourceCardHeaderData extends ResourcePillData {
 	 * Human readable description, resolved from the configured description predicates.
 	 */
 	description?: string;
+
+	/**
+	 * The statements of a blank node without a label, in the order written, which name it in the
+	 * title bar of its card in place of a label.
+	 */
+	summary?: ResourceCardSummaryData[];
 
 	/**
 	 * How often other statements refer to the resource, across the indexed documents. IRIs only.

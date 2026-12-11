@@ -9,6 +9,8 @@ import { BlockList, RevealRequest } from './components/block-list';
 import { ContextBar } from './components/context-bar';
 import { SearchToolbar } from './components/search-toolbar';
 import { DocumentHeader } from './components/document-header';
+import { DocumentHeaderToolsProps } from './components/document-header-tools';
+import { DocumentTitleRow } from './components/document-title-row';
 import { FormErrorBoundary } from './components/form-error-boundary';
 import { ResourceTooltip } from './components/resource-tooltip';
 import { StatusLine } from './components/status-line';
@@ -22,6 +24,7 @@ import { useFocusedBlock } from './hooks/use-focused-block';
 import { useFocusReport } from './hooks/use-focus-report';
 import { runFormEditorCommand } from './hooks/use-form-editor-command';
 import { useFormBlocks } from './hooks/use-form-blocks';
+import { useKeyboardMode } from './hooks/use-keyboard-mode';
 import { useLanguagePicker } from './hooks/use-language-picker';
 import { useScrolledPast } from './hooks/use-scrolled-past';
 import { useUndoRouting } from './hooks/use-undo-routing';
@@ -39,8 +42,7 @@ import { useViewMemory } from './hooks/use-view-memory';
 import { DocumentSettings, enterDocumentSettings } from './components/document-settings';
 import { MetadataSection } from './components/metadata-section';
 import { NamespaceList } from './components/namespace-list';
-import { focusSelectedViewTab } from './components/document-header-focus';
-import { getViewTabId } from './components/view-tabs';
+import { focusFirstHeaderControl, focusSettingsButton } from './components/document-header-focus';
 import { PersistedViewState, ViewStateChanges } from './state/persisted-view-state';
 import { ResourceCardStates } from './state/resource-card-states';
 import { NewResourcePosition } from './state/resource-draft';
@@ -58,16 +60,12 @@ const NO_RESOURCES: readonly ResourceListItemData[] = [];
 const NO_NAMESPACES: readonly NamespaceData[] = [];
 
 /**
- * The identifier of the panel the tabs of the header show their view in.
- */
-const VIEW_PANEL_ID = 'form-editor-view';
-
-/**
  * The form based editor for RDF documents: the search toolbar, the header of the document with
- * the tools and the menu of the form and the tabs of its views, and the view the tabs show: the
- * document settings, its metadata and the namespaces it declares, or the content, the virtualized
- * list of its resources and comments with the overview ruler. The list of the content stays drawn
- * while the document settings are shown, so it is where it was when its tab is selected again.
+ * the controls and the menu of the form, and under it the content, the virtualized list of its
+ * resources and comments with the overview ruler, or the document settings, its metadata and the
+ * namespaces it declares, which the settings button of the header shows in place of the content.
+ * The list of the content stays drawn while the document settings are shown, so it is where it was
+ * when the settings close.
  * Where the document can be written, the statements of the cards are edited in place and handed to
  * the host as edits.
  */
@@ -87,7 +85,7 @@ function FormEditor(): React.JSX.Element {
 	const [matchIndex, setMatchIndex] = useState<number>();
 	const [revealRequest, setRevealRequest] = useState<RevealRequest>();
 	const [revealed, setRevealed] = useState<NamedNode | BlankNode>();
-	const [currentId, setCurrentId] = useState<string>();
+	const [rootElement, setRootElement] = useState<HTMLDivElement | null>(null);
 	const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null);
 	const [titleElement, setTitleElement] = useState<HTMLDivElement | null>(null);
 	const [rulerElement, setRulerElement] = useState<HTMLDivElement | null>(null);
@@ -112,6 +110,8 @@ function FormEditor(): React.JSX.Element {
 	const focusedBlockId = useFocusedBlock(scrollElement);
 	const busyIds = useBusyResources(controller);
 	const routeUndo = useUndoRouting(scrollElement);
+
+	useKeyboardMode(rootElement);
 
 	const onMessage = useCallback((message: FormEditorMessages) => {
 		// The answers to the requests of the pickers, fields and boxes are the services', whatever they are.
@@ -236,17 +236,31 @@ function FormEditor(): React.JSX.Element {
 		updateViewState({ view: changed === 'content' ? undefined : changed });
 	}, [updateViewState]);
 
-	const viewTabs = useViewMemory(view, handleViewChange, scrollElement);
+	const viewMemory = useViewMemory(view, handleViewChange, scrollElement);
 
-	selectViewRef.current = viewTabs.select;
+	selectViewRef.current = viewMemory.select;
 
-	// Ctrl+↓ from the tabs goes into the document settings at their list of sections, and into the
-	// content where it had the focus; else the list of the content takes it from the header.
-	const enterView = useCallback((): boolean => view === 'settings' ? enterDocumentSettings(scrollElement) : viewTabs.focusRemembered(), [view, scrollElement, viewTabs]);
+	const enterSettings = useCallback((): boolean => enterDocumentSettings(scrollElement), [scrollElement]);
 
-	// The commands that show a view put the focus into it, as Ctrl+↓ from its tab does.
+	const handleToggleSettings = useCallback(() => {
+		viewMemory.select(view === 'settings' ? 'content' : 'settings');
+	}, [view, viewMemory]);
+
+	// Escape in the document settings returns to the content, and the focus to the settings button.
+	const handleCloseSettings = useCallback(() => {
+		viewMemory.select('content');
+		focusSettingsButton(scrollElement);
+	}, [viewMemory, scrollElement]);
+
+	// The commands that show a view put the focus into it: into the document settings at their list
+	// of sections, and into the content where it had the focus, or else at its first card, as
+	// Ctrl+↓ from the header goes there.
 	useEffect(() => {
-		if (enterRequest > 0 && focusSelectedViewTab(scrollElement)) {
+		if (enterRequest === 0 || (view === 'settings' ? enterSettings() : viewMemory.focusRemembered())) {
+			return;
+		}
+
+		if (focusFirstHeaderControl(scrollElement)) {
 			runFormEditorCommand('focusNextRow');
 		}
 		// Only when a command asks for it.
@@ -254,6 +268,17 @@ function FormEditor(): React.JSX.Element {
 	}, [enterRequest]);
 
 	const section = viewState.section ?? 'metadata';
+
+	// Whether the metadata is asked to put the focus into the title, as a click on the title of the header asks.
+	const [titleFocusRequested, setTitleFocusRequested] = useState(false);
+
+	const handleEditTitle = useCallback(() => {
+		viewMemory.select('settings');
+		updateViewState({ section: undefined });
+		setTitleFocusRequested(true);
+	}, [viewMemory, updateViewState]);
+
+	const handleTitleFocused = useCallback(() => setTitleFocusRequested(false), []);
 
 	const handleSectionChange = useCallback((changed: DocumentSettingsSection) => {
 		updateViewState({ section: changed === 'metadata' ? undefined : changed });
@@ -357,6 +382,16 @@ function FormEditor(): React.JSX.Element {
 
 	const { languageFilter, pickerProps } = useLanguagePicker(snapshot, viewState, post);
 
+	// The controls of the form, which the title row of the header ends with and the running head repeats.
+	const headerTools: DocumentHeaderToolsProps = {
+		documentResource,
+		languages: pickerProps,
+		formMenuItems,
+		settingsOpen: view === 'settings',
+		onToggleSettings: handleToggleSettings,
+		density: { oneLine, onChange: handleOneLineChange }
+	};
+
 	// Nothing is edited in a document that cannot be written back.
 	const editable = snapshot !== undefined && snapshot.readOnly === undefined;
 
@@ -399,11 +434,10 @@ function FormEditor(): React.JSX.Element {
 	}
 
 	const blocking = snapshot.readOnly !== undefined && snapshot.resources.length === 0;
-	const current = currentId ? listed.find(resource => termToString(resource.subject) === currentId) : undefined;
 
 	return (
 		<FormEditorContext.Provider value={context}>
-			<div className={`form-editor${oneLine ? ' is-one-line' : ''}${view === 'content' ? '' : ' is-settings-view'}`} onKeyDown={handleKeyDown}>
+			<div ref={setRootElement} className={`form-editor${oneLine ? ' is-one-line' : ''}${view === 'content' ? '' : ' is-settings-view'}`} onKeyDown={handleKeyDown}>
 				{snapshot.readOnly && !blocking && <ReadOnlyBanner readOnly={snapshot.readOnly} onOpenTextEditor={handleOpenTextEditor} />}
 				{blocking && snapshot.readOnly
 					? <ProblemState readOnly={snapshot.readOnly} problems={snapshot.problems} onRevealProblem={handleRevealProblem} onOpenTextEditor={handleOpenTextEditor} />
@@ -426,28 +460,27 @@ function FormEditor(): React.JSX.Element {
 								)}
 								<div className="form-editor-ruler" ref={setRulerElement} />
 								<div className="form-editor-scroll" ref={setScrollElement} tabIndex={-1}>
-									<ContextBar
-										visible={titleScrolledPast}
-										title={documentResource?.label ?? snapshot.fileName}
-										iconName={documentResource?.iconName}
-										guideWord={view === 'content' ? current?.label : undefined}
-										position={current && view === 'content' ? listed.indexOf(current) + 1 : undefined}
-										count={listed.length}
-										filtering={filtering}
-										onActivate={() => scrollElement?.scrollTo({ top: 0, behavior: 'smooth' })}
-									/>
+									<ContextBar visible={titleScrolledPast}>
+										<DocumentTitleRow
+											fileName={snapshot.fileName}
+											dataService={documentDataService}
+											tools={headerTools}
+											compact
+											titleTooltip="Back to the top"
+											onTitleClick={() => scrollElement?.scrollTo({ top: 0, behavior: 'smooth' })}
+										/>
+									</ContextBar>
 									<div className="form-editor-content">
 										<DocumentHeader
 											fileName={snapshot.fileName}
 											documentResource={documentResource}
 											dataService={documentDataService}
-											languages={pickerProps}
-											formMenuItems={formMenuItems}
+											{...headerTools}
+											onEditTitle={handleEditTitle}
 											titleRef={setTitleElement}
-											tabs={{ view, onChange: viewTabs.select, onEnterView: enterView, panelId: VIEW_PANEL_ID }}
-											density={{ oneLine, onChange: handleOneLineChange }}
+											onEnterSettings={enterSettings}
 										/>
-										<div ref={viewTabs.panelRef} id={VIEW_PANEL_ID} className="form-editor-view" role="tabpanel" aria-labelledby={getViewTabId(view)}>
+										<div ref={viewMemory.panelRef} className="form-editor-view">
 											<div className={`form-editor-content-view${view === 'content' ? '' : ' is-hidden-view'}`}>
 												{filtering && editable && <FilterBanner filter={filterText || typeFilter?.label || ''} onClear={handleClearFilter} />}
 												{snapshot.resources.length === 0
@@ -464,7 +497,6 @@ function FormEditor(): React.JSX.Element {
 															revealRequest={revealRequest}
 															rulerElement={rulerElement}
 															filtering={filtering}
-															onCurrentChange={setCurrentId}
 														/>
 													)}
 											</div>
@@ -472,9 +504,10 @@ function FormEditor(): React.JSX.Element {
 												<DocumentSettings
 													section={section}
 													onSectionChange={handleSectionChange}
+													onClose={handleCloseSettings}
 													scrollElement={scrollElement}
 													sections={{
-														metadata: <MetadataSection fileName={snapshot.fileName} documentResource={documentResource} dataService={documentDataService} draft={headerDraft} />,
+														metadata: <MetadataSection fileName={snapshot.fileName} documentResource={documentResource} dataService={documentDataService} draft={headerDraft} focusTitle={titleFocusRequested} onTitleFocused={handleTitleFocused} />,
 														namespaces: <NamespaceList namespaces={snapshot.namespaces} editing={editable ? controller : undefined} version={snapshot.version} />
 													}}
 												/>

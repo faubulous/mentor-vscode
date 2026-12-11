@@ -3,11 +3,11 @@ import { FormEditorCommand } from '../form-editor-command';
 import { useFormEditorCommand } from '../hooks/use-form-editor-command';
 import { useViewMemory } from '../hooks/use-view-memory';
 import { DOCUMENT_SETTINGS_SECTIONS, DOCUMENT_SETTINGS_SECTION_LABELS, DocumentSettingsSection } from '../state/document-settings-section';
-import { focusSelectedViewTab } from './document-header-focus';
+import { focusFirstHeaderControl } from './document-header-focus';
 import { focusCardEdge } from './focus-stops';
 
 /**
- * The selected entry of the list of the sections.
+ * The selected tab of the sections.
  */
 const SELECTED_ENTRY_SELECTOR = '.settings-section-entry[aria-selected="true"]';
 
@@ -21,7 +21,7 @@ const NAMESPACE_ROW_SELECTOR = '.namespace-list .object-list-item';
  */
 export interface DocumentSettingsProps {
 	/**
-	 * The section shown, where the list of the sections is shown.
+	 * The section shown.
 	 */
 	section: DocumentSettingsSection;
 
@@ -30,6 +30,11 @@ export interface DocumentSettingsProps {
 	 * @param section The section.
 	 */
 	onSectionChange: (section: DocumentSettingsSection) => void;
+
+	/**
+	 * Returns to the content, as Escape does that no field of the settings takes.
+	 */
+	onClose: () => void;
 
 	/**
 	 * The scroll container of the form, which the sections share.
@@ -43,7 +48,7 @@ export interface DocumentSettingsProps {
 }
 
 /**
- * The identifier of the entry of a section in the list of the sections.
+ * The identifier of the tab of a section.
  * @param section The section.
  * @returns The identifier.
  */
@@ -61,19 +66,17 @@ function _sectionIdOf(section: DocumentSettingsSection): string {
 }
 
 /**
- * The view of the document settings tab, in two columns as the Settings editor of VS Code: the list
- * of the sections, Metadata and Namespaces, on the left, a line after it, and the selected section
- * under its heading on the right. Each section keeps its own scroll position and focus. Where the
- * view is narrow, the list and its line are not shown, and the sections follow one another, each
- * under its heading. The list is one Tab stop, its selected entry: ↑ and ↓ select the other section
- * at once, Home and End the first and the last; Ctrl+→ and Tab go into the section, Ctrl+↑ back to
- * the tabs. From a section, Ctrl+↑ at its first row goes back to the tabs, or to the section before
- * where the sections follow one another, Ctrl+↓ at its last row on to the section after, Ctrl+← in
- * the label column to the list, and Ctrl+Alt+↑ and Ctrl+Alt+↓ to the previous and the next section.
- * @param props The section shown and what each section shows.
+ * The view of the document settings, as the Settings editor of VS Code: a row of tabs for the
+ * sections, Metadata and Namespaces, on a line across the view, and the selected section under it.
+ * Each section keeps its own scroll position and focus. The tabs are one Tab stop, the selected
+ * tab: ← and → select the other section at once, Home and End the first and the last; Ctrl+↓ and
+ * Tab go into the section, Ctrl+↑ back to the controls of the header. From a section, Ctrl+↑ at its
+ * first row goes back to the tabs, and Ctrl+Alt+↑ and Ctrl+Alt+↓ go to the previous and the next
+ * section. Escape returns to the content, unless a field takes it, as to give up what it was typing.
+ * @param props The section shown, what each section shows and what closes the view.
  * @returns The view.
  */
-export function DocumentSettings({ section, onSectionChange, scrollElement, sections }: DocumentSettingsProps): React.JSX.Element {
+export function DocumentSettings({ section, onSectionChange, onClose, scrollElement, sections }: DocumentSettingsProps): React.JSX.Element {
 	const viewRef = useRef<HTMLDivElement>(null);
 	const listRef = useRef<HTMLDivElement>(null);
 	const memory = useViewMemory(section, onSectionChange, scrollElement);
@@ -87,7 +90,7 @@ export function DocumentSettings({ section, onSectionChange, scrollElement, sect
 	const enterSection = (target: DocumentSettingsSection): boolean => {
 		const element = viewRef.current?.querySelector<HTMLElement>(`#${_sectionIdOf(target)}`);
 
-		return (target === section && memory.focusRemembered()) || (element !== null && element !== undefined && focusSectionEdge(element, 1));
+		return (target === section && memory.focusRemembered()) || (element !== null && element !== undefined && _focusSectionEdge(element, 1));
 	};
 
 	const handleListKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
@@ -100,6 +103,13 @@ export function DocumentSettings({ section, onSectionChange, scrollElement, sect
 		}
 	};
 
+	const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+		if (event.key === 'Escape' && !event.defaultPrevented && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
+			event.preventDefault();
+			onClose();
+		}
+	};
+
 	useFormEditorCommand(viewRef, (command, target) => _runCommand(command, target, {
 		view: viewRef.current,
 		section,
@@ -108,8 +118,8 @@ export function DocumentSettings({ section, onSectionChange, scrollElement, sect
 	}));
 
 	return (
-		<div ref={viewRef} className="document-settings">
-			<div ref={listRef} className="settings-section-list" role="tablist" aria-orientation="vertical" aria-label="Sections" onKeyDown={handleListKeyDown}>
+		<div ref={viewRef} className="document-settings" onKeyDown={handleKeyDown}>
+			<div ref={listRef} className="settings-section-list" role="tablist" aria-orientation="horizontal" aria-label="Sections" onKeyDown={handleListKeyDown}>
 				{DOCUMENT_SETTINGS_SECTIONS.map(candidate => (
 					<button
 						key={candidate}
@@ -135,7 +145,6 @@ export function DocumentSettings({ section, onSectionChange, scrollElement, sect
 						role="tabpanel"
 						aria-labelledby={_entryIdOf(candidate)}
 					>
-						<h2 className="document-settings-heading">{DOCUMENT_SETTINGS_SECTION_LABELS[candidate]}</h2>
 						{sections[candidate]}
 					</section>
 				))}
@@ -145,23 +154,13 @@ export function DocumentSettings({ section, onSectionChange, scrollElement, sect
 }
 
 /**
- * Put the focus into the document settings, as Ctrl+↓ from the tabs goes into them: on the list of
- * the sections where it is shown, else on the first row of the first section.
+ * Put the focus into the document settings, as Ctrl+↓ from the header goes into them: on the
+ * selected tab.
  * @param panel The panel that shows the document settings.
  * @returns Whether the focus went there.
  */
 export function enterDocumentSettings(panel: Element | null): boolean {
-	const entry = panel?.querySelector<HTMLElement>(`.document-settings ${SELECTED_ENTRY_SELECTOR}`);
-
-	if (entry?.checkVisibility()) {
-		entry.focus();
-
-		return true;
-	}
-
-	const first = panel?.querySelector<HTMLElement>('.document-settings-section');
-
-	return first !== null && first !== undefined && focusSectionEdge(first, 1);
+	return _focusSelectedEntry(panel?.querySelector<HTMLElement>('.document-settings') ?? null);
 }
 
 /**
@@ -171,7 +170,7 @@ export function enterDocumentSettings(panel: Element | null): boolean {
  * @param step `1` for the first stop, `-1` for the last one.
  * @returns Whether a stop took the focus.
  */
-export function focusSectionEdge(section: Element, step: 1 | -1): boolean {
+function _focusSectionEdge(section: Element, step: 1 | -1): boolean {
 	const list = section.querySelector<HTMLElement>('.resource-card.is-metadata > .resource-card-body > .statement-list');
 
 	if (list) {
@@ -197,7 +196,7 @@ interface SettingsCommandContext {
 	view: HTMLElement | null;
 
 	/**
-	 * The section shown, where the list of the sections is shown.
+	 * The section shown.
 	 */
 	section: DocumentSettingsSection;
 
@@ -213,117 +212,76 @@ interface SettingsCommandContext {
 }
 
 /**
- * Act on a command no row, card or list of the sections took: at the list of the sections, or at
- * the edges of a section.
+ * Act on a command no row, card or tab took: at the tabs, or at the edges of a section.
  * @param command The command.
  * @param target The element with the focus.
  * @param context What the view acts with.
  * @returns Whether the view acted on the command.
  */
 function _runCommand(command: FormEditorCommand, target: Element, context: SettingsCommandContext): boolean {
-	const { view, section } = context;
-
 	if (target.closest('.settings-section-list')) {
 		return _runListCommand(command, context);
 	}
 
-	const element = target.closest<HTMLElement>('.document-settings-section');
-	const current = DOCUMENT_SETTINGS_SECTIONS.find(candidate => element?.id === _sectionIdOf(candidate));
-	const listShown = view?.querySelector('.settings-section-list')?.checkVisibility() === true;
-
-	if (!element || !current) {
+	if (!target.closest('.document-settings-section')) {
 		return false;
 	}
 
 	switch (command) {
 		case 'focusPreviousRow':
+			return _focusSelectedEntry(context.view);
 		case 'focusNextRow':
-			return _leaveSection(view, element, command === 'focusNextRow' ? 1 : -1, listShown);
-		case 'focusPreviousCell':
-			return listShown && _focusSelectedEntry(view);
+			// Past the last row of a section the focus stays.
+			return true;
 		case 'focusPreviousCard':
 		case 'focusNextCard':
-			return _goToSection(DOCUMENT_SETTINGS_SECTIONS.indexOf(listShown ? section : current) + (command === 'focusNextCard' ? 1 : -1), context, listShown);
+			return _goToSection(DOCUMENT_SETTINGS_SECTIONS.indexOf(context.section) + (command === 'focusNextCard' ? 1 : -1), context);
 		default:
 			return false;
 	}
 }
 
 /**
- * Act on a command run on the list of the sections: Ctrl+↑ goes back to the tabs, Ctrl+→ and
- * Ctrl+↓ into the section shown, Ctrl+Alt+↑ and Ctrl+Alt+↓ to the previous and the next section.
+ * Act on a command run on the tabs: Ctrl+↑ goes back to the controls of the header, Ctrl+↓ into the
+ * section shown, Ctrl+Alt+↑ and Ctrl+Alt+↓ to the previous and the next section.
  * @param command The command.
  * @param context What the view acts with.
- * @returns Whether the list acted on the command.
+ * @returns Whether the tabs acted on the command.
  */
 function _runListCommand(command: FormEditorCommand, context: SettingsCommandContext): boolean {
 	switch (command) {
 		case 'focusPreviousRow':
-			return focusSelectedViewTab(context.view?.closest('.form-editor-scroll'));
+			return focusFirstHeaderControl(context.view?.closest('.form-editor-scroll'));
 		case 'focusNextRow':
-		case 'focusNextCell':
 			return context.enterSection(context.section);
 		case 'focusPreviousCard':
 		case 'focusNextCard':
-			return _goToSection(DOCUMENT_SETTINGS_SECTIONS.indexOf(context.section) + (command === 'focusNextCard' ? 1 : -1), context, true);
+			return _goToSection(DOCUMENT_SETTINGS_SECTIONS.indexOf(context.section) + (command === 'focusNextCard' ? 1 : -1), context);
 		default:
 			return false;
 	}
 }
 
 /**
- * Move the focus past the first or the last row of a section: where the sections follow one
- * another, into the section before or after it; else, and before the first section, back to the
- * tabs. Past the last row of the last section the focus stays.
- * @param view The element of the view.
- * @param section The element of the section.
- * @param step `1` past its last row, `-1` past its first.
- * @param listShown Whether the list of the sections is shown, so only one section is.
- * @returns Whether the view took the command.
- */
-function _leaveSection(view: HTMLElement | null, section: HTMLElement, step: 1 | -1, listShown: boolean): boolean {
-	const sections = Array.from(view?.querySelectorAll<HTMLElement>('.document-settings-section') ?? []);
-	const next = listShown ? undefined : sections[sections.indexOf(section) + step];
-
-	if (next) {
-		return focusSectionEdge(next, step > 0 ? 1 : -1);
-	}
-
-	return step < 0 ? focusSelectedViewTab(view?.closest('.form-editor-scroll')) : true;
-}
-
-/**
- * Go to a section by its place: where the list is shown, select it and put the focus on its first
- * row; where the sections follow one another, put the focus on its first row.
+ * Go to a section by its place: select it and put the focus on its first row.
  * @param index The place of the section; one past either end goes nowhere.
  * @param context What the view acts with.
- * @param listShown Whether the list of the sections is shown.
  * @returns `true`: the view takes the command either way.
  */
-function _goToSection(index: number, context: SettingsCommandContext, listShown: boolean): boolean {
+function _goToSection(index: number, context: SettingsCommandContext): boolean {
 	const next = DOCUMENT_SETTINGS_SECTIONS[index];
 
-	if (!next) {
-		return true;
-	}
-
-	if (listShown) {
+	if (next) {
 		context.select(next);
 		// The section is drawn as the selected one before the focus goes into it.
 		requestAnimationFrame(() => context.enterSection(next));
-	} else {
-		const element = context.view?.querySelector<HTMLElement>(`#${_sectionIdOf(next)}`);
-
-		if (element) {
-			focusSectionEdge(element, 1);
-		}
 	}
 
 	return true;
 }
 
 /**
- * Put the focus on the selected entry of the list of the sections.
+ * Put the focus on the selected tab.
  * @param view The element of the view.
  * @returns Whether the entry took the focus.
  */
@@ -336,8 +294,8 @@ function _focusSelectedEntry(view: HTMLElement | null): boolean {
 }
 
 /**
- * The section a key on the list of the sections selects: the one before by ↑, the one after by ↓,
- * the first by Home and the last by End.
+ * The section a key on the tabs selects: the one before by ←, the one after by →, the first by
+ * Home and the last by End.
  * @param event The key event.
  * @param section The section selected.
  * @returns The section, or `undefined` for a key that selects none.
@@ -351,9 +309,9 @@ function _sectionForKey(event: KeyboardEvent, section: DocumentSettingsSection):
 	const last = DOCUMENT_SETTINGS_SECTIONS.length - 1;
 
 	switch (event.key) {
-		case 'ArrowUp':
+		case 'ArrowLeft':
 			return DOCUMENT_SETTINGS_SECTIONS[Math.max(0, index - 1)];
-		case 'ArrowDown':
+		case 'ArrowRight':
 			return DOCUMENT_SETTINGS_SECTIONS[Math.min(last, index + 1)];
 		case 'Home':
 			return DOCUMENT_SETTINGS_SECTIONS[0];

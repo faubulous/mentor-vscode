@@ -59,11 +59,11 @@ function typesRow(): HTMLElement {
 }
 
 describe('ResourceCard, its types', () => {
-	it('shows the types of a collapsed card as the tile in its title bar, and its label after it', () => {
+	it('shows the types of a collapsed card as the icon in its title bar, and its label after it', () => {
 		const { titleBar } = renderCard(OAK, false);
 
-		expect(within(titleBar).getByRole('img', { name: 'Tree' }).classList.contains('type-tile')).toBe(true);
-		expect(titleBar.querySelector('.type-tile + .resource-card-label')?.textContent).toBe('Oak');
+		expect(within(titleBar).getByRole('img', { name: 'Tree' }).classList.contains('type-icon')).toBe(true);
+		expect(titleBar.querySelector('.type-icon + .resource-card-label')?.textContent).toBe('Oak');
 	});
 
 	it('leads the rows of an expanded card with the row of its types, named type, then the others in document order, the title bar showing no types', () => {
@@ -76,9 +76,9 @@ describe('ResourceCard, its types', () => {
 		expect(within(types).getByText('Tree').closest('.resource-value')).not.toBeNull();
 		expect(rows).toEqual(['Type', 'ex:p', 'rdfs:label']);
 		expect(titleBar.querySelector('.resource-value')).toBeNull();
-		// The label the card is titled by is shown in the size of a title, the title bar showing none.
+		// The label the card is titled by is shown in the size of a title, and after the IRI in its title bar while it is stuck.
 		expect(document.querySelector('.statement-line.is-card-label')?.getAttribute('aria-label')).toBe('rdfs:label');
-		expect(titleBar.querySelector('.resource-card-label')).toBeNull();
+		expect(titleBar.querySelector('.resource-card-label')?.textContent).toBe('Oak');
 	});
 
 	it('removes the type after the caret by Delete, as its pill has no remove button, and writes the types as the row is left', async () => {

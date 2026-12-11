@@ -52,7 +52,7 @@ export function MenuButton({ control, label, className = 'icon-button', tabbable
 			onMouseDown={handleMouseDown}
 			onClick={control.toggleAtButton}
 		>
-			<vscode-icon name="kebab-vertical" size={14}></vscode-icon>
+			<vscode-icon name="kebab-vertical" size={16}></vscode-icon>
 		</button>
 	);
 }

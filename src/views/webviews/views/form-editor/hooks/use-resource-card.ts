@@ -24,11 +24,16 @@ const CHEVRON_SELECTOR = ':scope > .resource-card-title-bar .resource-card-chevr
 const LIST_SELECTOR = ':scope > .resource-card-body > .statement-list';
 
 /**
- * Where the focus goes once a card has collapsed or expanded: to its chevron, into its first row,
- * to the type of the card, or to its last field; all but the chevron wait for the statements of the
- * card.
+ * The row of a card that holds the label the card is titled by.
  */
-type CardFocusRequest = 'chevron' | 'body' | 'type' | 'end';
+const LABEL_ROW_SELECTOR = ':scope > .resource-card-body > .statement-list > .statement-line.is-card-label';
+
+/**
+ * Where the focus goes once a card has collapsed or expanded: to its chevron, into its first row,
+ * to the type of the card, to its last field, or into the value of the row it is titled by; all but
+ * the chevron wait for the statements of the card.
+ */
+type CardFocusRequest = 'chevron' | 'body' | 'type' | 'end' | 'label';
 
 /**
  * What a card of a resource is drawn with and acts by, however it is drawn: as a card of the list,
@@ -310,6 +315,10 @@ function _focusAfterToggle(card: HTMLElement, request: CardFocusRequest): boolea
 		return false;
 	}
 
+	if (request === 'label') {
+		return _focusLabel(card);
+	}
+
 	if (request === 'body') {
 		return focusCardStart(card);
 	}
@@ -330,7 +339,23 @@ function _requestOf(place: CardFocusPlace, expanded: boolean): CardFocusRequest 
 		return 'chevron';
 	}
 
+	if (place === 'label') {
+		return 'label';
+	}
+
 	return place === 'end' ? 'end' : 'body';
+}
+
+/**
+ * Put the focus into the value of the row an expanded card is titled by, else at its start, as the
+ * card has no label then, or none written as a field.
+ * @param card The element of the card.
+ * @returns Whether a field took the focus.
+ */
+function _focusLabel(card: HTMLElement): boolean {
+	const row = card.querySelector<HTMLElement>(LABEL_ROW_SELECTOR);
+
+	return (row !== null && focusCardEdge(row, 1, 'value')) || focusCardStart(card);
 }
 
 /**

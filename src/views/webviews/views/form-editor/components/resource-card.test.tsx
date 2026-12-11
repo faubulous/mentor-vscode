@@ -31,14 +31,14 @@ function renderCard(context: Partial<FormEditorContextValue> = {}, expanded = fa
 }
 
 describe('ResourceCard', () => {
-	it('is a collapsed card of a header with the tile of its types, the label after it and the usage count, the description under it as text, and no IRI', () => {
+	it('is a collapsed card of a header with the icon of its types, the label after it and the usage count, the description under it as text, and no IRI', () => {
 		const { container } = renderCard();
 		const titleBar = container.querySelector<HTMLElement>('.resource-card-title-bar')!;
 
 		expect(container.querySelector('.resource-card')?.firstElementChild).toBe(titleBar);
 		expect(container.querySelector('.resource-card-iri')).toBeNull();
-		expect(within(titleBar).getByRole('img', { name: 'Class' }).classList.contains('type-tile')).toBe(true);
-		expect(within(titleBar).getByText('Apple tree').closest('.resource-card-label')?.previousElementSibling?.classList.contains('type-tile')).toBe(true);
+		expect(within(titleBar).getByRole('img', { name: 'Class' }).classList.contains('type-icon')).toBe(true);
+		expect(within(titleBar).getByText('Apple tree').closest('.resource-card-label')?.previousElementSibling?.classList.contains('type-icon')).toBe(true);
 		expect(container.querySelector('.resource-card-heading')).toBeNull();
 		expect(within(titleBar).getByTitle('1 usage').classList.contains('card-usage')).toBe(true);
 		expect(within(titleBar).getByRole('button', { name: 'Expand' }).getAttribute('aria-expanded')).toBe('false');
@@ -72,11 +72,11 @@ describe('ResourceCard', () => {
 		expect(container.querySelector('.resource-card-definition')).toBeNull();
 	});
 
-	it('names every type of a collapsed card in its tile, and reveals it in the editor from the ⋯ menu', async () => {
+	it('names every type of a collapsed card in its icon, and reveals it in the editor from the ⋯ menu', async () => {
 		const onRevealInTextEditor = vi.fn();
 		const { container } = renderCard({ onRevealInTextEditor }, false, { ...TREE, types: createTypePills('Class', 'Named individual') });
 
-		expect(container.querySelector('.resource-card-title-bar .type-tile')?.getAttribute('aria-label')).toBe('Class, Named individual');
+		expect(container.querySelector('.resource-card-title-bar .type-icon')?.getAttribute('aria-label')).toBe('Class, Named individual');
 
 		await chooseMenuItem(container.querySelector<HTMLElement>('.resource-card-menu > .icon-button')!, 'Reveal in Editor');
 

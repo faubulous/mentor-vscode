@@ -265,6 +265,25 @@ describe('StatementList, with a blank node', () => {
 		expect(within(nestedCard()).queryByRole('group', { name: 'rdfs:label' })).toBeNull();
 	});
 
+	it('opens a collapsed nested card by a click anywhere on its line, and closes it by a click on its gutter, the focus on its chevron each time', async () => {
+		const typed: ResourceCardBodyData = withAnchors({ subject: NODE, predicates: [...NODE_CARD_BODY.predicates, createProperty('rdf:type', [createIriView('owl:Restriction', 'Restriction')])] });
+
+		await renderCard(typed, false);
+
+		expect(nestedCard().querySelector('.nested-card-gutter')).toBeNull();
+
+		await userEvent.click(within(nestedCard()).getByText('Restriction'));
+
+		expect(nestedCard().classList.contains('is-open')).toBe(true);
+		expect(document.activeElement).toBe(within(nestedCard()).getAllByRole('button', { name: 'Collapse' })[0]);
+
+		await userEvent.click(nestedCard().querySelector<HTMLElement>('.nested-card-gutter')!);
+
+		expect(nestedCard().classList.contains('is-open')).toBe(false);
+		expect(within(nestedCard()).queryByRole('group', { name: 'rdfs:label' })).toBeNull();
+		expect(document.activeElement).toBe(within(nestedCard()).getByRole('button', { name: 'Expand' }));
+	});
+
 	it('offers the input of the type of an untyped node at once, without a link or a hint, and writes the type typed into it', async () => {
 		const { host } = await renderCard();
 		const header = within(nestedCard()).getByRole('group', { name: 'Type' });

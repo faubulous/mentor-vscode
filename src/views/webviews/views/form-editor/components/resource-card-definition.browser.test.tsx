@@ -50,7 +50,7 @@ describe('ResourceCard, its description in a browser', () => {
 		expect(document.querySelector('.resource-card-title-bar')?.nextElementSibling).toBeNull();
 	});
 
-	it('shades the whole item under the pointer as one box, clear of the lines above and under it, and expands on a click on the description', async () => {
+	it('shades the whole box of a collapsed card under the pointer, its title bar included, and expands on a click on the description', async () => {
 		const onToggle = vi.fn();
 
 		renderCard('A tree bearing apples', onToggle);
@@ -60,10 +60,7 @@ describe('ResourceCard, its description in a browser', () => {
 
 		await userEvent.hover(definition);
 
-		const box = getComputedStyle(card, '::before');
-
-		expect(box.backgroundColor).toBe('rgb(42, 45, 46)');
-		expect([box.top, box.bottom, box.left, box.right]).toEqual(['3px', '3px', '0px', '0px']);
+		expect(getComputedStyle(card).backgroundImage).toContain('linear-gradient');
 		expect(getComputedStyle(card.querySelector('.resource-card-title-bar')!).backgroundColor).toBe('rgba(0, 0, 0, 0)');
 		expect(getComputedStyle(definition).cursor).toBe('pointer');
 

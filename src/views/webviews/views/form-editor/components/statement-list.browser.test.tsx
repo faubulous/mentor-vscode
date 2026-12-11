@@ -27,11 +27,12 @@ const SAMPLE = withAnchors(createSampleCardBody());
 const NO_BARS = { height: 'auto', overflow: 'visible', '--form-context-bar-height': '0px' } as React.CSSProperties;
 
 /**
- * The room before the chevron of a card, the chevron, as wide as the gutter of a row, and the gap after it.
+ * The room before the chevron of a card, the chevron, as wide as the gutter of a row, and the gap
+ * after it, which holds the icon of the type of the card and the space after the icon.
  */
-const CARD_ROOM = 12;
+const CARD_ROOM = 8;
 const GUTTER = 20;
-const GUTTER_GAP = 8;
+const GUTTER_GAP = 16 + 2;
 
 /**
  * Where the text of a card starts, from its left edge: past the room before the chevron, the
@@ -47,7 +48,7 @@ const ROW_REACH = 8;
 /**
  * The room after the rows of a card, before its edge.
  */
-const CARD_END_ROOM = 6;
+const CARD_END_ROOM = 8;
 
 /**
  * Where the cells of a row end, from the right edge of the card: before the reach of the row and
@@ -59,13 +60,13 @@ const CONTENT_END = CARD_END_ROOM + ROW_REACH;
  * Where the values of a row of a wide card start, from its left edge: past the predicate column
  * and the gap after it.
  */
-const VALUE_EDGE = CONTENT_EDGE + 150 + 12;
+const VALUE_EDGE = CONTENT_EDGE + 160 + 12;
 
 /**
- * Where the text of the IRI in the title bar of an expanded card starts: after the tile of its type,
- * which stands in a little from the content edge.
+ * Where the text of the IRI in the title bar of an expanded card starts: on the content edge, as
+ * the label of a collapsed card does, the icon of its type in the gap before it.
  */
-const IRI_EDGE = CONTENT_EDGE + 2 + 18 + 8;
+const IRI_EDGE = CONTENT_EDGE;
 
 /**
  * The height of a line of a text, which wraps single spaced in the line box of a row: the line
@@ -968,7 +969,7 @@ describe('StatementList, edited in a browser', () => {
 
 		await userEvent.hover(field);
 
-		expect(fill()).toBe(getComputedStyle(field).getPropertyValue('--form-hover').trim());
+		expect(fill()).toBe(getComputedStyle(field).getPropertyValue('--form-cell-hover').trim());
 		expect(getComputedStyle(field).outlineStyle).toBe('none');
 		expect(place()).toBe(atRest);
 
@@ -993,7 +994,7 @@ describe('StatementList, edited in a browser', () => {
 		expect(parseFloat(getComputedStyle(predicateInput).paddingRight)).toBeGreaterThan(0);
 	});
 
-	it('runs the line of a row under its cells from the reach before the text edge to the end of the row', async () => {
+	it('lays a row out from the reach before the text edge to the end of the row, with no line under it', async () => {
 		await renderList();
 
 		const card = document.querySelector<HTMLElement>('.resource-card')!;
@@ -1004,13 +1005,9 @@ describe('StatementList, edited in a browser', () => {
 		expect(Math.round(cells.left - left)).toBe(CONTENT_EDGE);
 		expect(Math.round(right - cells.right)).toBe(CONTENT_END);
 
-		// The line is drawn by the row, from its reach before the text edge to its end.
-		const line = getComputedStyle(rows()[0], '::after');
 		const row = rows()[0].getBoundingClientRect();
 
-		expect(line.borderBottomStyle).toBe('dotted');
-		expect(line.left).toBe('0px');
-		expect(line.right).toBe('0px');
+		expect(getComputedStyle(rows()[0], '::after').borderBottomStyle).not.toBe('dotted');
 		expect(Math.round(row.left - left)).toBe(CONTENT_EDGE - ROW_REACH);
 		expect(Math.round(right - row.right)).toBe(CARD_END_ROOM);
 		// The gutter stands under the chevron of the card, the cells reach the end of the row but for its reach.
@@ -1206,17 +1203,17 @@ describe('StatementList, edited in a browser', () => {
 
 		expect(within(box).queryByRole('button', { name: 'Choose type' })).toBeNull();
 		expect(box.querySelector('.statement-line.is-card-header > .statement-cells > .statement-predicate')).toBeNull();
-		// The chevron in the gutter of the nested card, the summary past it and the reach of its row.
-		expect(Math.round(box.querySelector('.nested-card-summary')!.getBoundingClientRect().left - box.getBoundingClientRect().left)).toBe(GUTTER + ROW_REACH);
+		// The chevron in the gutter of the nested card and the summary right past it, as the folded row reaches no further in.
+		expect(Math.round(box.querySelector('.nested-card-summary')!.getBoundingClientRect().left - box.getBoundingClientRect().left)).toBe(GUTTER);
 	});
 
 	it('gives every row of one line the height of the row token of a wide card, whether it holds a field or pills', async () => {
 		await renderList();
 
-		expect(rows().map(row => Math.round(row.getBoundingClientRect().height))).toEqual([29, 29]);
+		expect(rows().map(row => Math.round(row.getBoundingClientRect().height))).toEqual([26, 26]);
 	});
 
-	it('stacks the predicate of a row of a narrow card above its values, both at the content edge, the text of its IRI after the tile', async () => {
+	it('stacks the predicate of a row of a narrow card above its values, both at the content edge, the text of its IRI after the icon of its type', async () => {
 		await renderList(SAMPLE, [], RESOURCES, 500);
 
 		const card = document.querySelector<HTMLElement>('.resource-card')!;
@@ -1255,7 +1252,7 @@ describe('StatementList, edited in a browser', () => {
 		expect(leftOf(box) - leftOf(card) - card.clientLeft).toBe(width < 560 ? CONTENT_EDGE : VALUE_EDGE);
 	});
 
-	it('puts the text of the predicates of a wide card at the content edge, the text of its IRI after the tile, and every kind of value at the edge of the value column', async () => {
+	it('puts the text of the predicates of a wide card at the content edge, the text of its IRI after the icon of its type, and every kind of value at the edge of the value column', async () => {
 		await renderList();
 
 		// Measured from the inside of the border of the card.
@@ -1788,7 +1785,7 @@ describe('StatementList, edited in a browser', () => {
 		// The line of the text of the predicate field, which fills the row.
 		const centre = centreOf(row.querySelector('.statement-predicate vscode-textfield')!.shadowRoot!.querySelector('.root')!);
 
-		expect(Math.round(row.getBoundingClientRect().height)).toBe(29);
+		expect(Math.round(row.getBoundingClientRect().height)).toBe(26);
 
 		expect(Math.abs(centreOf(box.querySelector('.nested-card-chevron')!) - centre)).toBeLessThanOrEqual(1);
 	});
@@ -2482,10 +2479,10 @@ describe('StatementList, Ctrl+↑ and Ctrl+↓ through the fields in a browser',
 		expect(document.elementFromPoint(field.left + field.width / 2, field.bottom - 0.5)).toBe(cardField);
 	});
 
-	it('draws the line over an Add property row itself after a comment that ends the card', async () => {
+	it('draws no line over an Add property row after a comment that ends the card', async () => {
 		await renderList({ ...withAnchors(createTestCardBody([createProperty('rdfs:label', [createLiteralView('Tree')])])), endComments: ['the end'] });
 
-		expect(getComputedStyle(document.querySelector('.resource-card-body > .statement-list > .add-property-row')!, '::before').borderTopStyle).toBe('dotted');
+		expect(getComputedStyle(document.querySelector('.resource-card-body > .statement-list > .add-property-row')!, '::before').borderTopStyle).not.toBe('dotted');
 	});
 
 	it('stops at the predicate field of a row of nothing but inferred values, set in italics, which shows its caret and takes no typing', async () => {

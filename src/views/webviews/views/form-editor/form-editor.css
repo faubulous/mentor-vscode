@@ -11,31 +11,28 @@ body {
 }
 
 .form-editor {
-	/* The column of the content: its width at most, and the room it keeps from the edges of the view. */
-	--form-column: 1160px;
-	--form-inset: 28px;
-	--form-inset-end: 28px;
-	--form-pane-top: 0;
-	/* The edge all text shares in a card: after the room before the chevrons, the chevron and the gap after it. */
-	--form-text-edge: 40px;
 	/*
-	 * The tile of the type in the header, and the edge its title, its description, its tabs and the
-	 * namespaces start at, which the labels of the cards share; and the room the header and the
-	 * namespaces keep at their end, after the menu of the title row.
+	 * The column of the header and the content: its width at most, its room at each side included,
+	 * centred in the view; a narrower view it fills, keeping that room.
 	 */
-	--header-tile-size: 22px;
-	--header-tile-gap: 6px;
-	--header-text-edge: calc(var(--form-text-edge) + var(--header-tile-size) + var(--header-tile-gap));
-	--header-end-pad: 6px;
-	--header-pad: 28px;
-	/* The edge the tabs start at, the icon of the document settings before the text edge. */
-	--header-tabs-edge: calc(var(--header-text-edge) - 30px);
+	--form-column: 960px;
+	--form-inset: 32px;
+	--form-inset-end: 32px;
+	/*
+	 * The edge everything that is read in the cards starts at: their labels, definitions and rows,
+	 * after the column of the chevrons and the column of the type icons.
+	 */
+	--form-text-edge: 38px;
+	/* How far a card of the list reaches past the column on each side, which the header reaches too. */
+	--form-card-reach: 8px;
 	/* The height of the context bar, below which the title bars of the cards stay. */
 	--form-context-bar-height: 30px;
 	/* The inset of the text in a field, which plain text in its place takes too, so the two line up. */
 	--form-field-text-inset: 5px;
 	/* The tones of text: bright for titles, the labels of cards and the preferred label; normal for values and descriptions; muted for the labels of properties and metadata; the placeholder of an empty row. */
 	--form-bright: var(--vscode-foreground);
+	/* The white of the titles of the Settings editor of VS Code: the title of the document, the labels of the cards and the names of the sections. */
+	--form-white: var(--vscode-settings-headerForeground, var(--vscode-foreground));
 	--form-text: var(--vscode-foreground);
 	--form-muted: var(--vscode-descriptionForeground);
 	/* The definition after the label in the single-line view: a step from the text towards muted. */
@@ -47,13 +44,12 @@ body {
 	--form-resource-dim: color-mix(in srgb, var(--form-resource) 78%, var(--vscode-editor-background));
 	--form-focus: var(--vscode-focusBorder);
 	--form-accent: var(--form-focus);
-	/* The only fills at rest: the tile behind the icon of a type and the pill of the header, the resource blue faint. */
-	--form-tile: color-mix(in srgb, var(--form-resource) 16%, transparent);
-	/* The lines: a hairline between cards and under the toolbar, a rule one step stronger under the header, dotted lines between rows, the guide of an expanded card. */
+	/* The lines: a hairline where the view needs one, and a fainter one between the groups of a menu and the parts of a tooltip. */
 	--form-hairline: var(--vscode-panel-border, var(--vscode-widget-border, #2b2b2b));
-	--form-rule: color-mix(in srgb, var(--vscode-foreground) 20%, var(--form-hairline));
 	--form-row-border: color-mix(in srgb, var(--vscode-foreground) 10%, var(--form-hairline));
-	--form-guide: var(--vscode-tree-indentGuidesStroke, var(--form-row-border));
+	/* The rails of the open cards, and the rail of the innermost open card the pointer is in, as the indent guides of the trees of VS Code. */
+	--form-rail: var(--vscode-tree-inactiveIndentGuidesStroke, var(--form-row-border));
+	--form-rail-active: var(--vscode-tree-indentGuidesStroke, var(--form-muted));
 	/* The bar on the left of the row that holds the focus: grey, apart from the blue of the focus. */
 	--form-row-bar: color-mix(in srgb, var(--vscode-foreground) 55%, var(--vscode-editor-background));
 	/* Selected values on a fill dark enough that blue text stays readable on it. */
@@ -65,9 +61,14 @@ body {
 	--form-radius-field: 2px;
 	--form-radius-button: 5px;
 	--form-radius-widget: 5px;
-	/* A card has no surface of its own: it lies on the editor, which its sticky title bar takes to cover what scrolls under it. */
+	/* A card lies on the editor; a card of the list stands on a faint shade, a step from the editor towards the text, which its sticky title bar takes to cover what scrolls under it. */
 	--form-card-background: transparent;
+	--form-card-shade: color-mix(in srgb, var(--vscode-foreground) 3%, var(--vscode-editor-background));
 	--form-title-background: var(--vscode-editor-background);
+	/* The faint fill of the cell under the pointer in an open card. */
+	--form-cell-hover: color-mix(in srgb, var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.08)) 60%, transparent);
+	/* The tone of definitions and descriptions, softer than the text. */
+	--form-soft: color-mix(in srgb, var(--vscode-foreground) 90%, transparent);
 	/* The box a field draws on intent, where a field still draws one, as a picker does. */
 	--form-field-border: var(--vscode-input-border, var(--vscode-widget-border, #3a3d43));
 	--form-field-background: var(--vscode-input-background, #141517);
@@ -296,6 +297,8 @@ body {
 	 * whole height of the scroll area.
 	 */
 	scrollbar-color: auto;
+	/* The room of the scrollbar is kept while there is nothing to scroll, so the centred column does not move as it comes and goes. */
+	scrollbar-gutter: stable;
 }
 
 .form-editor-scroll::-webkit-scrollbar {
@@ -316,30 +319,21 @@ body {
 }
 
 /*
- * The content is one column, inset from the left edge of the editor and capped in width, while
- * the scroll area keeps the full width. The toolbar is part of it, and the context bar uses the
- * same column, so their edges align with the entries.
+ * The header and the content are one column, centred in the view and capped in width, its room at
+ * each side included, while the scroll area keeps the full width. The context bar uses the same
+ * column, so their edges align with the cards.
  */
 .form-editor-content,
 .form-editor-banner {
-	box-sizing: content-box;
+	box-sizing: border-box;
 	max-width: var(--form-column);
-	margin: 0;
+	margin: 0 auto;
 	padding-left: var(--form-inset);
 	padding-right: var(--form-inset-end);
 }
 
 .form-editor-content {
-	padding-bottom: var(--mentor-space-6);
-}
-
-/* A narrow pane, as a side panel or a split editor, pads its content less. */
-@container pane (max-width: 600px) {
-	.form-editor-scroll > * {
-		--form-inset: 12px;
-		--form-inset-end: 12px;
-		--form-pane-top: 12px;
-	}
+	padding-bottom: 28px;
 }
 
 /* The overview ruler lies under the scrollbar, at the right edge of the scroll area. */
@@ -381,7 +375,9 @@ body {
 	top: 0;
 	left: 0;
 	right: 0;
+	box-sizing: border-box;
 	height: var(--form-context-bar-height);
+	border-bottom: 1px solid var(--header-line);
 	background: var(--vscode-editor-background);
 	opacity: 0;
 	visibility: hidden;
@@ -394,107 +390,174 @@ body {
 	transition: opacity 120ms ease, visibility 0s;
 }
 
+/* The bar holds the title row of the header, compact, in the column of the content. */
 .context-bar-content {
-	box-sizing: content-box;
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 16px;
+	box-sizing: border-box;
 	max-width: var(--form-column);
 	height: 100%;
+	margin: 0 auto;
 	padding: 0 var(--form-inset-end) 0 var(--form-inset);
 }
 
-.context-bar-title {
-	display: inline-flex;
-	align-items: center;
-	gap: 8px;
-	min-width: 0;
-	padding: 0;
-	border: 0;
-	background: transparent;
-	color: var(--vscode-foreground);
-	font: inherit;
-	font-weight: 600;
-	white-space: nowrap;
-	cursor: pointer;
-}
-
-.context-bar-title > span {
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-
-.context-bar-position {
-	flex: none;
-	color: var(--vscode-descriptionForeground);
-	font-size: 12px;
-	white-space: nowrap;
-}
-
-.context-bar-guide {
-	color: var(--vscode-foreground);
+.context-bar-content > .document-header-title-row {
+	height: 100%;
 }
 
 /* ---------- Document header ---------- */
 
 /*
- * The header of the form is a summary of the document that never opens: its title row, with the
- * type on a tile, the title with the version, and the language and the ⋮ menu at the end; then the
- * description and the IRI; then the tabs, above the line that closes the header. The title, the
- * description, the IRI and the word of the Content tab start where the labels of the cards start:
- * the tile stands where the tiles of the cards stand, past the room their chevrons take. Its
- * colours are those of the Settings editor of VS Code: the title in the colour of its headings,
- * the description softer than the text, the version muted.
+ * The header of the form is a summary of the document in three lines that never opens: the title
+ * row, with the icon of the type, the title with the version, and the four controls at its end;
+ * then the description and the IRI on the text edge of the header; then the line that closes the
+ * header across the whole width of the view, drawn as a border, so it stays one pixel of the
+ * screen. Its colours are those of the Settings editor of VS Code: the title in the
+ * colour of its headings, the description softer than the text, the version muted. The running
+ * head repeats its controls, and draws them alike.
  */
-.document-header {
-	--header-white: var(--vscode-settings-headerForeground, var(--vscode-foreground));
-	--header-soft: color-mix(in srgb, var(--vscode-foreground) 90%, transparent);
+:is(.document-header, .context-bar) {
+	--header-white: var(--form-white);
+	--header-soft: var(--form-soft);
 	--header-line: var(--vscode-widget-border, var(--form-hairline));
-	--header-control-border: var(--vscode-input-border, var(--form-field-border));
 	--header-tab-fill: var(--vscode-list-inactiveSelectionBackground, var(--form-tint));
 	--header-tab-text: var(--vscode-list-activeSelectionForeground, var(--vscode-foreground));
 	--header-hover: var(--vscode-list-hoverBackground, var(--form-hover));
-	padding-top: var(--header-pad);
 }
 
-/* The title row scrolls with the page, as the context bar takes over its title once it is gone. */
+/*
+ * The header is wider than the cards: its text starts on the edge of the cards and its icon stands
+ * in the margin before them. Where the view is too narrow for that margin, the text starts on the
+ * text edge of the cards, the icon where their chevrons stand.
+ */
+.document-header {
+	--header-text-edge: calc(-1 * var(--form-card-reach));
+	position: relative;
+	padding: 20px 0;
+}
+
+/* The lines of the header start on its text edge, reaching past the column as the cards do. */
+.document-header > :is(.document-header-title-row:not(.is-compact), .document-header-description, .document-header-iri) {
+	margin-left: min(0px, var(--header-text-edge));
+	padding-left: max(0px, var(--header-text-edge));
+}
+
+@container pane (max-width: 983px) {
+	.document-header {
+		--header-text-edge: var(--form-text-edge);
+	}
+}
+
+/*
+ * While the document settings are shown the header is compact, as the metadata shows what else it
+ * tells: its title row alone, compact as the running head shows it.
+ */
+.document-header.is-compact {
+	padding: 0;
+}
+
+/*
+ * The compact title row, in the running head and in the compact header: in their height, the icon
+ * and the title smaller, the title on the text edge the labels of the cards and the sections of the
+ * settings line up with, its icon just before it.
+ */
+.document-header-title-row.is-compact {
+	height: var(--form-context-bar-height);
+	min-height: 0;
+	padding-left: var(--form-text-edge);
+}
+
+.document-header-title-row.is-compact > .type-icon {
+	width: 16px;
+	height: 16px;
+	margin-left: -24px;
+}
+
+.document-header-title-row.is-compact .document-header-title-field {
+	font-size: inherit;
+}
+
+/*
+ * The title row scrolls with the page, as the context bar takes over its title once it is gone. The
+ * title starts on the text edge of the header, the icon of the type a little before it; without a
+ * resource describing the document there is no icon, and the file name starts there alone.
+ */
 .document-header-title-row {
 	display: flex;
 	align-items: center;
-	gap: var(--header-tile-gap);
 	min-height: 30px;
-	padding: 0 var(--header-end-pad) 0 var(--form-text-edge);
+	margin-right: calc(-1 * var(--form-card-reach));
 }
 
-/* Without a resource describing the document there is no tile, and the file name starts on the text edge. */
-.document-header-title-row:not(:has(> .type-tile)) {
-	padding-left: var(--header-text-edge);
-}
-
-.document-header-title-row > .type-tile {
-	--type-tile-size: var(--header-tile-size);
+.document-header-title-row > .type-icon {
+	width: 28px;
+	height: 28px;
+	margin: 0 8px 0 -36px;
 	cursor: default;
 }
 
-/* The tools of the header: the language, then the ⋮ menu, clear of the title. */
+/*
+ * The controls at the end of the title row: the view dropdown, the language, the settings button
+ * and the ⋮ menu, the first three further apart than the last two, clear of the title.
+ */
 .document-header-tools {
 	display: inline-flex;
 	flex: none;
 	align-items: center;
-	gap: 10px;
+	gap: 16px;
 	margin-left: auto;
 	padding-left: 16px;
 }
 
-.document-header-tools [aria-haspopup="menu"][aria-expanded="true"] {
-	background: var(--form-tint);
-	box-shadow: inset 0 0 0 1px var(--form-focus);
+.document-header-tools > .resource-card-menu {
+	margin-left: -8px;
 }
 
-.document-header-tools .icon-button:focus-visible {
+.document-header-tools .icon-button[aria-expanded="true"] {
+	background: var(--header-hover);
+}
+
+.document-header-tools :is(.icon-button, .settings-button, .view-dropdown, .language-picker):focus-visible {
 	outline: 1px solid var(--form-focus);
 	outline-offset: -1px;
+}
+
+/* The view dropdown of the content keeps its place while the document settings hide it, so the other controls stay where they are. */
+.view-dropdown-slot,
+.view-dropdown-menu {
+	display: inline-flex;
+}
+
+.view-dropdown-slot.is-hidden {
+	visibility: hidden;
+}
+
+/* The view of the content as a quiet dropdown: its icon and name, then a small chevron, without a border. */
+.view-dropdown {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	height: 22px;
+	padding: 0 4px 0 6px;
+	border: 0;
+	border-radius: 4px;
+	background: none;
+	color: var(--form-muted);
+	font-family: inherit;
+	font-size: 13px;
+	cursor: pointer;
+}
+
+.view-dropdown > .view-icon {
+	margin-right: 1px;
+}
+
+.view-dropdown:hover,
+.view-dropdown[aria-expanded="true"] {
+	background: var(--header-hover);
+	color: var(--header-soft);
+}
+
+.view-dropdown vscode-icon {
+	color: inherit;
 }
 
 /* The language the form is read in: by its full name where the view is wide, by its tag where it is narrow. */
@@ -502,25 +565,19 @@ body {
 	display: inline-flex;
 	align-items: center;
 	gap: 5px;
-	height: 24px;
-	padding: 0 6px;
+	height: 22px;
+	padding: 0;
 	border: 0;
-	border-radius: var(--form-radius-button);
+	border-radius: 4px;
 	background: transparent;
 	color: var(--form-muted);
 	font-family: inherit;
-	font-size: 12px;
+	font-size: 13px;
 	cursor: pointer;
 }
 
 .language-picker:hover {
-	background: var(--form-tint);
-	color: var(--form-text);
-}
-
-.language-picker:focus-visible {
-	outline: 1px solid var(--form-focus);
-	outline-offset: -1px;
+	color: var(--header-soft);
 }
 
 .language-picker vscode-icon {
@@ -541,72 +598,39 @@ body {
 	}
 }
 
-/*
- * The switch between the single-line and the detailed view: two segments in a bordered control
- * where the view is wide, the active one filled; one button to the other view where it is narrow.
- */
-.density-switch {
+/* The button of the document settings: an icon that is filled while the settings are shown, as a pressed toggle. */
+.settings-button {
 	display: inline-flex;
 	align-items: center;
-}
-
-.density-switch-segments {
-	display: inline-flex;
-	align-items: center;
-	gap: 1px;
-	height: 24px;
-	box-sizing: border-box;
-	padding: 1px;
-	border: 1px solid var(--form-field-border);
-	border-radius: var(--form-radius-button);
-}
-
-.density-switch-segment {
-	display: inline-flex;
-	align-items: center;
-	height: 20px;
-	padding: 0 8px;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	padding: 0;
 	border: 0;
-	border-radius: 3px;
-	background: transparent;
-	color: var(--form-muted);
+	border-radius: 4px;
+	background: none;
+	color: var(--header-soft);
 	cursor: pointer;
 }
 
-.density-switch-segment:hover {
-	background: var(--form-tint);
+.settings-button:hover {
+	background: var(--header-hover);
 }
 
-.density-switch-segment[aria-pressed="true"] {
-	background: color-mix(in srgb, var(--vscode-foreground) 22%, transparent);
-	color: var(--form-bright);
+.settings-button[aria-pressed="true"] {
+	background: var(--header-tab-fill);
+	color: var(--header-tab-text);
 }
 
-.density-switch-segment:focus-visible {
-	outline: 1px solid var(--form-focus);
-	outline-offset: -1px;
-}
-
-.icon-button.density-switch-toggle {
-	display: none;
-	width: 24px;
-	height: 24px;
-}
-
-@container pane (max-width: 899px) {
-	.density-switch-segments {
-		display: none;
-	}
-
-	.icon-button.density-switch-toggle {
-		display: inline-flex;
-	}
+.settings-button vscode-icon {
+	color: inherit;
 }
 
 /*
- * The title of the document in the title row, after the tile, its version small and muted after it.
- * Where the row is too narrow the title is cut at its end; the version stays whole, and drops out
- * where the view is very narrow, as the metadata still shows it.
+ * The title of the document in the title row, after the icon, its version muted after it on the
+ * baseline of the title. Where the row is too narrow the title is cut at its end; the version stays
+ * whole, and drops out where the view is very narrow, as the metadata still shows it. A click on the
+ * title opens the metadata, where it is edited.
  */
 .document-header-title {
 	display: flex;
@@ -632,6 +656,21 @@ body {
 	color: var(--form-muted);
 }
 
+.document-header-title-button {
+	display: block;
+	max-width: 100%;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
 .document-header-version {
 	flex: none;
 	color: var(--form-muted);
@@ -648,9 +687,9 @@ body {
 /* The description as text under the title, cut after two lines with Show more under it. */
 .document-header-description {
 	max-width: 110ch;
-	margin-top: 4px;
+	margin-top: 8px;
 	line-height: 1.5;
-	padding: 0 12px 0 var(--header-text-edge);
+	padding-right: 12px;
 }
 
 .document-header-description-text {
@@ -677,130 +716,21 @@ body {
 	line-height: inherit;
 }
 
-/*
- * The IRI of the document under its description, in the blue of the links. Where it does not fit,
- * its start gives way and is cut with an ellipsis, and its end stays whole.
- */
+/* The IRI of the document under its description, as a link on one line, cut with an ellipsis at its end. */
 .document-header-iri {
-	display: flex;
-	margin: 4px 0 0;
-	padding: 0 12px 0 var(--header-text-edge);
+	margin-top: 2px;
+	margin-bottom: 0;
 	color: var(--form-resource);
-	font-size: 12px;
-	white-space: nowrap;
-}
-
-.document-header-iri-start {
-	flex: 0 1 auto;
-	min-width: 0;
+	font-size: 13px;
+	line-height: 22px;
 	overflow: hidden;
 	text-overflow: ellipsis;
-}
-
-.document-header-iri-end {
-	flex: none;
-}
-
-/*
- * The tabs that end the header, above the line that closes it across the whole width of the view,
- * drawn as a border, so it stays one pixel of the screen: the tab of the document settings an icon,
- * then Content, its word on the text edge; the selected tab a filled box, the others in the soft
- * tone of the text, as the User and Workspace tabs of the Settings editor. The density switch of
- * the content stands at the end of the row.
- */
-.view-tabs {
-	position: relative;
-	display: flex;
-	align-items: center;
-	margin-top: 10px;
-	padding: 0 var(--header-end-pad) 8px var(--header-tabs-edge);
-}
-
-.view-tabs::after {
-	content: '';
-	position: absolute;
-	left: -100vw;
-	right: -100vw;
-	bottom: 0;
-	border-top: 1px solid var(--header-line);
-	pointer-events: none;
-}
-
-.view-tab-list {
-	display: flex;
-	flex: none;
-	gap: 2px;
-}
-
-.view-tab {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	height: 22px;
-	padding: 0 6px;
-	border: 0;
-	border-radius: 4px;
-	background: none;
-	color: var(--header-soft);
-	font-family: inherit;
-	font-size: 13px;
-	font-weight: 600;
 	white-space: nowrap;
-	cursor: pointer;
 }
 
-.view-tab.is-icon {
-	width: 22px;
-	padding: 0;
-}
-
-.view-tab:hover {
-	background: var(--header-hover);
-}
-
-.view-tab[aria-selected="true"] {
-	background: var(--header-tab-fill);
-	color: var(--header-tab-text);
-}
-
-.view-tab:focus {
-	outline: none;
-}
-
-.view-tab:focus-visible {
-	outline: 1px solid var(--form-focus);
-	outline-offset: -1px;
-}
-
-/* The density switch at the end of the row, as high as the tabs. */
-.view-tabs-end {
-	display: inline-flex;
-	flex: none;
-	align-items: center;
-	margin-left: auto;
-}
-
-.view-tabs-end :is(.density-switch-segments, .icon-button.density-switch-toggle) {
-	height: 22px;
-}
-
-.view-tabs-end .density-switch-segments {
-	border-color: var(--header-control-border);
-	border-radius: 4px;
-}
-
-.view-tabs-end .density-switch-segment {
-	height: 18px;
-}
-
-.view-tabs-end .density-switch-segment[aria-pressed="true"] {
-	background: var(--header-tab-fill);
-	color: var(--header-tab-text);
-}
-
-/* The view the tabs show. */
+/* The view under the header: the content, or the document settings in its place. */
 .form-editor-view {
-	padding-top: 6px;
+	padding-top: 10px;
 }
 
 /*
@@ -824,68 +754,59 @@ body {
 .form-editor.is-settings-view .form-editor-content {
 	display: flex;
 	flex-direction: column;
-	min-height: calc(100% - var(--mentor-space-6));
+	min-height: 100%;
 }
 
 .form-editor.is-settings-view .form-editor-view {
 	display: flex;
 	flex: 1 1 auto;
 	flex-direction: column;
-	padding-top: 0;
 }
 
 /*
- * The document settings, in two columns as the Settings editor of VS Code: the list of the
- * sections, their names on the edge of the icon of the settings tab, a line after it, and the
- * selected section under its heading, its rows within its column. Where the view is narrow, the
- * list and its line give way, and the sections follow one another under their headings on the
- * text edge.
+ * The document settings, as the Settings editor of VS Code: a row of tabs on a line across the
+ * column, the word of the first tab on the text edge, the selected tab bright and underlined on the
+ * line, the others in a softer tone; under it the selected section, on the text edge.
  */
 .document-settings {
-	--settings-entry-inset: 8px;
-	/* The room before the icon in the settings tab, which is wider than its icon. */
-	--settings-icon-inset: 3px;
-	--settings-white: var(--vscode-settings-headerForeground, var(--vscode-foreground));
-	--settings-soft: color-mix(in srgb, var(--vscode-foreground) 90%, transparent);
+	--settings-white: var(--form-white);
+	--settings-soft: color-mix(in srgb, var(--vscode-foreground) 75%, transparent);
 	--settings-line: var(--vscode-widget-border, var(--form-hairline));
-	--settings-hover: var(--vscode-list-hoverBackground, var(--form-hover));
-	display: grid;
+	--settings-mark: var(--vscode-panelTitle-activeBorder, var(--vscode-focusBorder));
+	display: flex;
 	flex: 1 1 auto;
-	grid-template-columns: 167px minmax(0, 1fr);
-	column-gap: 28px;
-	margin-left: calc(var(--header-tabs-edge) + var(--settings-icon-inset) - var(--settings-entry-inset));
-	padding-right: 14px;
+	flex-direction: column;
+	margin-left: var(--form-text-edge);
 }
 
 .settings-section-list {
 	display: flex;
-	flex-direction: column;
-	padding-top: 8px;
-	border-right: 1px solid var(--settings-line);
+	gap: 20px;
+	margin-bottom: 14px;
+	border-bottom: 1px solid var(--settings-line);
 }
 
-/* An entry is a box with round corners, as the tabs, which ends short of the line after the list. */
+/* A tab is its word alone; its underline lies on the line under the tabs. */
 .settings-section-entry {
-	height: 22px;
-	margin-right: var(--settings-entry-inset);
-	padding: 0 var(--settings-entry-inset);
+	height: 28px;
+	margin-bottom: -1px;
+	padding: 0;
 	border: 0;
-	border-radius: 4px;
+	border-bottom: 1px solid transparent;
 	background: none;
 	color: var(--settings-soft);
 	font-family: inherit;
 	font-size: 13px;
-	text-align: left;
 	cursor: pointer;
 }
 
-.settings-section-entry:hover {
-	background: var(--settings-hover);
+.settings-section-entry:hover,
+.settings-section-entry[aria-selected="true"] {
+	color: var(--settings-white);
 }
 
 .settings-section-entry[aria-selected="true"] {
-	color: var(--settings-white);
-	font-weight: 600;
+	border-bottom-color: var(--settings-mark);
 }
 
 .settings-section-entry:focus {
@@ -894,24 +815,15 @@ body {
 
 .settings-section-entry:focus-visible {
 	outline: 1px solid var(--form-focus);
-	outline-offset: -1px;
+	outline-offset: 2px;
 }
 
 .document-settings-sections {
 	min-width: 0;
-	padding-top: 8px;
 }
 
 .document-settings-section:not(.is-selected) {
 	display: none;
-}
-
-.document-settings-heading {
-	margin: 0 0 6px;
-	color: var(--settings-white);
-	font-size: 16px;
-	font-weight: 600;
-	line-height: 22px;
 }
 
 .document-settings-empty {
@@ -919,47 +831,23 @@ body {
 	color: var(--form-muted);
 }
 
-@container pane (max-width: 639px) {
-	.document-settings {
-		display: block;
-		margin-left: var(--header-text-edge);
-	}
-
-	.settings-section-list {
-		display: none;
-	}
-
-	.document-settings-section:not(.is-selected) {
-		display: block;
-	}
-
-	.document-settings-section + .document-settings-section {
-		margin-top: 14px;
-	}
-}
-
 /*
- * The metadata of the document: the rows of an expanded card without its frame, its title bar, its
- * guide line or its chevron, starting with their lines and fills on the edge of the section, as the
- * table of the namespaces, a dotted line above each row, the first included.
+ * The metadata of the document: the rows of an expanded card without its box, its shade, its title
+ * bar, its rail or its chevron, their text on the edge of the section and the room their fills reach
+ * out by before it, on a predicate column a little narrower than that of the cards.
  */
 .resource-card.is-metadata {
 	--content-edge: var(--row-reach);
 	--card-pad-end: 0px;
+	--predicate-column: 150px;
+	margin: 0 0 0 calc(-1 * var(--row-reach));
+	padding: 0;
+	background: none;
 }
 
-/* The rule weighs more than that of the guide line of the cards, which it takes away. */
+/* The rule weighs more than that of the rail of the cards, which it takes away. */
 .document-settings .resource-card.is-metadata > .resource-card-body > .statement-list::before {
 	content: none;
-}
-
-.resource-card.is-metadata > .resource-card-body > .statement-list > :first-child::before {
-	content: '';
-	position: absolute;
-	z-index: -1;
-	inset: 0 0 auto;
-	border-top: 1px var(--row-line-style) var(--row-line-color);
-	pointer-events: none;
 }
 
 /* What starts the metadata of a document no resource describes: the placeholder of an Add property row, its text on the edge of the rows. */
@@ -1010,38 +898,39 @@ body {
 /* ---------- Resource cards ---------- */
 
 /*
- * A card has no box: it lies on the editor, a hairline under it setting it apart from the next.
- * It lays itself out by its own width in one of two densities: wide in the form editor, and the
- * tooltip density a host asks for with `data-density`. Its title bar starts with the chevron in
- * the gutter on the left, and all its text, the label, the definition and the rows, starts at the
- * text edge after it.
+ * A card of the list is one box on a faint shade, a little wider than the column on both sides,
+ * set apart from the next by a narrow gap rather than a line; an open card is one box together with
+ * its rows. It lays itself out by its own width in one of two densities: wide in the form editor,
+ * and the tooltip density a host asks for with `data-density`. Its title bar starts with the
+ * chevron, then the icon of its type, and all its text, the label, the definition and the rows,
+ * starts at the text edge after them.
  */
 .resource-card {
 	container: card / inline-size;
-	--card-radius: 0px;
-	/* The room before the chevron and after the menu of the title bar. */
-	--card-pad-x: 12px;
-	--card-pad-end: 6px;
+	--card-radius: 6px;
+	/* The room the box keeps before the chevron and after the menu of the title bar, by which it reaches past the column. */
+	--card-pad-x: var(--form-card-reach, 8px);
+	--card-pad-end: var(--form-card-reach, 8px);
 	--card-pad-y: 0px;
+	/* The title bar: the room above it and the height of its line. */
 	--head-h: 28px;
-	/* The chevron, and the gap after it to the text edge. */
+	/*
+	 * The column of the chevrons, and after it the column of the type icons, up to the text edge.
+	 * The icon is drawn at the size of the definition tree; its glyph leaves room inside its box,
+	 * so the gap after the box is small.
+	 */
 	--gutter: 20px;
-	--gutter-gap: 8px;
+	--type-icon-size: 16px;
+	--type-icon-gap: 2px;
+	--gutter-gap: calc(var(--type-icon-size) + var(--type-icon-gap));
 	/* The size of the icon of a grip, which the grip of a row a box starts with puts on the first line of the box. */
 	--grip-icon-size: 14px;
 	--content-edge: calc(var(--card-pad-x) + var(--gutter) + var(--gutter-gap));
-	/*
-	 * The tile of the type before the label, and the edge of the label after it. The tile stands in
-	 * a little from the text edge, so it is centred under the larger tile of the header and the label
-	 * starts where the title of the header does.
-	 */
-	--type-tile-size: 18px;
-	--type-tile-inset: 2px;
-	--type-tile-gap: 8px;
-	--label-edge: calc(var(--content-edge) + var(--type-tile-inset) + var(--type-tile-size) + var(--type-tile-gap));
+	/* The label and the definition start on the text edge, as the rows do. */
+	--label-edge: var(--content-edge);
 	/* The room a row reaches out before the text edge, where the fill of a row starts. */
 	--row-reach: 8px;
-	--predicate-column: 150px;
+	--predicate-column: 160px;
 	--col-gap: 12px;
 	/* The line box of a row: as high as a text field of VS Code, which a row holds without growing. */
 	--line-box: 26px;
@@ -1049,11 +938,11 @@ body {
 	--text-line: 1.5em;
 	--text-pad: calc((var(--line-box) - var(--text-line)) / 2);
 	/*
-	 * A row of one line, its line under it included, and the space above and under the line box that
-	 * makes it so tall. The space is a whole number of pixels, so the fields of a row sit on whole
-	 * pixels and their carets are drawn crisp.
+	 * A row of one line is its line box, which nothing is drawn between: the rows stand close
+	 * together. The space above and under the line box is a whole number of pixels, so the fields of
+	 * a row sit on whole pixels and their carets are drawn crisp.
 	 */
-	--row-min-h: 29px;
+	--row-min-h: calc(var(--line-box) + 1px);
 	--row-pad: calc((var(--row-min-h) - var(--line-box) - 1px) / 2);
 	--title-size: 13px;
 	--tag-size: 12px;
@@ -1077,7 +966,18 @@ body {
 }
 
 .form-block > .resource-card {
-	border-bottom: 1px solid var(--form-hairline);
+	--card-surface: var(--form-card-shade);
+	margin: 0 calc(-1 * var(--card-pad-x)) 6px;
+	border-radius: var(--card-radius);
+}
+
+/* A collapsed card is its title bar and its definition, with room under them; less in the single-line view, which shows no definition. */
+.form-block > .resource-card:not(.is-expanded) {
+	padding-bottom: 8px;
+}
+
+.form-block > .resource-card.is-one-line {
+	padding-bottom: 4px;
 }
 
 /* A card in its most compact density, as the tooltip of a resource shows it. */
@@ -1085,6 +985,7 @@ body {
 	--content-edge: 10px;
 	--col-gap: 8px;
 	--line-box: 18px;
+	--row-min-h: 29px;
 	--chip-h: 18px;
 	--chip-gap: 8px;
 	--title-size: 13px;
@@ -1097,12 +998,13 @@ body {
 
 /*
  * The blocks stand apart by the insertion points between them, which belong to the block after them
- * and take no height: a point is a strip on the line between two cards, invisible until the focus
- * is on it or its menu is open, which shows a blue line with a plus in the chevron gutter. The
- * pointer does not show it: a right-click on the strip opens its menu. A point that shows stands
- * over the title bar of the card after it, which would cover the lower half of its plus.
+ * and take no height: a point is a strip in the middle of the gap between two cards, invisible
+ * until the focus is on it or its menu is open, which shows a blue line as wide as the boxes of the
+ * cards. The pointer does not show it: a right-click on the strip opens its menu. A point that shows
+ * stands over the title bar of the card after it, which would cover the lower half of its line.
  */
 .insertion-point {
+	--insertion-middle: -3px;
 	position: relative;
 	z-index: 3;
 	height: 0;
@@ -1111,29 +1013,9 @@ body {
 .insertion-point::after {
 	content: '';
 	position: absolute;
-	inset: -8px 0 auto;
+	inset: calc(var(--insertion-middle) - 8px) -8px auto;
 	height: 16px;
 	background: linear-gradient(var(--insertion-color, transparent), var(--insertion-color, transparent)) no-repeat left center / 100% 2px;
-}
-
-.insertion-point::before {
-	content: '+';
-	position: absolute;
-	z-index: 1;
-	top: -8px;
-	left: 14px;
-	display: none;
-	align-items: center;
-	justify-content: center;
-	width: 16px;
-	height: 16px;
-	border-radius: 50%;
-	background: var(--insertion-color);
-	color: var(--vscode-editor-background);
-	font-size: 14px;
-	font-weight: 600;
-	line-height: 1;
-	pointer-events: none;
 }
 
 .insertion-point:focus,
@@ -1143,12 +1025,7 @@ body {
 	outline: none;
 }
 
-.insertion-point:focus::before,
-.insertion-point.is-open::before {
-	display: flex;
-}
-
-/* The insertion point a dragged card drops at shows its line in the accent, without its plus. */
+/* The insertion point a dragged card drops at shows its line in the accent. */
 .insertion-point.is-drop-target {
 	--insertion-color: var(--form-focus);
 }
@@ -1171,10 +1048,14 @@ body {
 }
 
 /*
- * The title bar stays in view under the context bar while the card scrolls: the chevron, the tile
- * of the type, the label, or the prefixed name of an expanded card, the usages and the menu.
+ * The title bar stays in view under the context bar while the card scrolls: the chevron, the icon
+ * of the type, the label, or the prefixed name of an expanded card and its label while it is stuck,
+ * the usages and the menu. It keeps a little room above its line, and under it in an open card,
+ * before the rows. It is a container of its scroll state, which tells its contents whether it is
+ * stuck to the top.
  */
 .resource-card-title-bar {
+	container-type: scroll-state;
 	position: sticky;
 	top: var(--form-context-bar-height);
 	z-index: 6;
@@ -1182,34 +1063,50 @@ body {
 	align-items: center;
 	min-height: var(--head-h);
 	box-sizing: border-box;
-	padding: 0 var(--card-pad-end) 0 var(--card-pad-x);
+	padding: 4px var(--card-pad-end) 0 var(--card-pad-x);
 	background: var(--form-title-background);
 	line-height: var(--line-box);
+}
+
+.resource-card.is-expanded > .resource-card-title-bar {
+	min-height: calc(var(--head-h) + 4px);
+	padding-bottom: 4px;
+}
+
+/* The title bar of a card of the list lies on its shade, a collapsed card's on the box it shades as one. */
+.form-block > .resource-card > .resource-card-title-bar {
+	border-radius: var(--card-radius);
+	background: var(--card-surface);
+}
+
+/*
+ * A collapsed card scrolls as one box: its title bar does not stay in view over its definition,
+ * which would show through the bar, as it lies on the box.
+ */
+.form-block > .resource-card:not(.is-expanded) > .resource-card-title-bar {
+	position: relative;
+	top: auto;
+	background: transparent;
 }
 
 .icon-button.resource-card-chevron {
 	width: var(--gutter);
 	height: var(--gutter);
-	margin-right: var(--gutter-gap);
+	border-radius: 4px;
 }
 
-/* The tile of the type, before the label: the icon of the kind on a faint fill of resource blue. */
-.type-tile {
+/* The icon of the type, before the label: the icon of the kind in the blue of the links, without a tile. */
+.type-icon {
 	flex: none;
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	box-sizing: border-box;
-	width: var(--type-tile-size);
-	height: var(--type-tile-size);
-	margin-left: var(--type-tile-inset, 0px);
-	margin-right: var(--type-tile-gap);
-	border-radius: 50%;
-	background: var(--form-tile);
+	width: var(--type-icon-size, 16px);
+	margin-right: var(--type-icon-gap, 2px);
 	color: var(--form-resource);
 }
 
-.type-tile .resource-icon {
+.type-icon .resource-icon {
 	color: inherit;
 }
 
@@ -1260,7 +1157,7 @@ body {
 	max-width: 100%;
 	min-width: 0;
 	color: var(--form-resource);
-	font-size: var(--tag-size);
+	font-size: var(--title-size);
 }
 
 .resource-card-iri::after {
@@ -1314,9 +1211,50 @@ body {
 	overflow: hidden;
 }
 
-/* The label of a collapsed card after the tile, cut where it runs out of room. */
+/* The label of a card after its icon, cut where it runs out of room. */
 .resource-card-title-bar > .resource-card-label {
 	flex: 0 1 auto;
+}
+
+/*
+ * The label of an open card follows its IRI only while the title bar is stuck to the top of the
+ * view, where the row of the label has scrolled away.
+ */
+.resource-card-title-bar > .resource-card-iri + .resource-card-label {
+	display: none;
+	margin-left: 8px;
+}
+
+@container scroll-state(stuck: top) {
+	.resource-card-title-bar > .resource-card-iri + .resource-card-label {
+		display: inline;
+	}
+}
+
+/*
+ * The statements naming a blank node without a label, in place of its label: muted, the predicates
+ * fainter than their values, cut where they run out of room.
+ */
+.resource-card-title-bar > .resource-card-summary {
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	color: var(--form-muted);
+	font-size: var(--title-size);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.resource-card-summary-statement + .resource-card-summary-statement {
+	margin-left: 12px;
+}
+
+.resource-card-summary-predicate {
+	color: color-mix(in srgb, var(--form-muted) 70%, transparent);
+}
+
+.resource-card-title-bar > .resource-card-summary + .resource-card-iri {
+	display: none;
 }
 
 /*
@@ -1487,30 +1425,42 @@ body {
 
 /*
  * A collapsed card is one item, its title line and its definition: a click anywhere on it toggles
- * it, and the pointer on it shades it as one box, clear of the lines above and under it. Its title
- * bar gives up its surface meanwhile, so the box shows under it. An expanded card is toggled by its
- * title bar only, which the pointer shades alone.
+ * it, and the pointer on it shades its whole box over the shade of the card. An open card is
+ * toggled by its title bar only, which the pointer shades alone; over its rows nothing of the card
+ * is shaded, only the cell under the pointer.
  */
 .resource-card > .resource-card-title-bar,
 .form-block > .resource-card:not(.is-expanded) {
 	cursor: pointer;
 }
 
-.form-block > .resource-card:not(.is-expanded):hover::before {
-	content: '';
-	position: absolute;
-	z-index: -1;
-	inset: 3px 0;
-	background: var(--form-hover);
-	pointer-events: none;
-}
-
-.form-block > .resource-card:not(.is-expanded):hover > .resource-card-title-bar {
-	background: transparent;
+.form-block > .resource-card:not(.is-expanded):hover {
+	background: linear-gradient(var(--form-hover), var(--form-hover)), var(--card-surface);
 }
 
 .resource-card.is-expanded > .resource-card-title-bar:hover {
 	background: linear-gradient(var(--form-hover), var(--form-hover)), var(--form-title-background);
+}
+
+.form-block > .resource-card.is-expanded > .resource-card-title-bar:hover {
+	background: linear-gradient(var(--form-hover), var(--form-hover)), var(--card-surface);
+}
+
+/*
+ * The ⋮ of a card shows only while the pointer is on the part of the card it shades, its whole box
+ * collapsed and its title bar open, or while that part has the focus of the keyboard, and while its
+ * menu is open. Its place stays kept, so the usage count does not move.
+ */
+.form-block > .resource-card > .resource-card-title-bar > .resource-card-tools {
+	visibility: hidden;
+}
+
+.form-block > .resource-card:not(.is-expanded):hover > .resource-card-title-bar > .resource-card-tools,
+.form-block > .resource-card.is-expanded > .resource-card-title-bar:hover > .resource-card-tools,
+.form-editor[data-keyboard] .form-block > .resource-card:not(.is-expanded):focus-within > .resource-card-title-bar > .resource-card-tools,
+.form-editor[data-keyboard] .form-block > .resource-card.is-expanded > .resource-card-title-bar:focus-within > .resource-card-tools,
+.form-block > .resource-card > .resource-card-title-bar > .resource-card-tools:has(.form-menu) {
+	visibility: visible;
 }
 
 /* The ⋮ button of a card and its menu, which opens under it at the right edge of the card. */
@@ -1532,14 +1482,13 @@ body {
 	display: inline-flex;
 	flex: none;
 	align-items: center;
-	margin-left: 6px;
+	margin-left: 8px;
 }
 
 .resource-card-label {
 	min-width: 0;
-	color: var(--form-bright);
+	color: var(--form-white);
 	font-size: var(--title-size);
-	font-weight: 500;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -1559,7 +1508,8 @@ body {
 
 /*
  * The rows of a card stack in its body, their text on the text edge, each reaching out before it a
- * little, where its fill starts. A guide line runs down under the chevron beside them.
+ * little, where its fill starts. A rail runs down under the chevron beside them, drawn stronger in
+ * the innermost open card the pointer is in, as the active indent guide of a tree of VS Code.
  */
 .statement-list {
 	position: relative;
@@ -1568,45 +1518,32 @@ body {
 	padding: 0 var(--card-pad-end) 8px calc(var(--content-edge) - var(--row-reach));
 }
 
-/* The guide lines are drawn as borders, so they stay one screen pixel wide at any zoom of the window. */
+/* The rails are drawn as borders, so they stay one screen pixel wide at any zoom of the window. */
 .resource-card:not(.is-nested) > .resource-card-body > .statement-list::before {
 	content: '';
 	position: absolute;
-	top: 3px;
-	bottom: 12px;
+	top: 2px;
+	bottom: 10px;
 	left: calc(var(--card-pad-x) + var(--gutter) / 2 - 1px);
-	border-left: 1px solid var(--form-guide);
+	border-left: 1px solid var(--form-rail);
 	pointer-events: none;
+}
+
+.form-block > .resource-card.is-expanded:hover:not(:has(.resource-card.is-nested.is-open:hover)) > .resource-card-body > .statement-list::before {
+	border-color: var(--form-rail-active);
 }
 
 /*
  * A row, and the Add property row that ends a card in the same layout: the cells of the predicate
- * and of the values on a predicate column of a fixed width, a dotted line under them.
+ * and of the values on a predicate column of a fixed width, nothing drawn between them.
  */
 .statement-line,
 .add-property-row {
-	/* Each row draws its line afresh, so the rows of a nested card do not take the line of the row around them. */
-	--row-line-style: dotted;
-	--row-line-color: var(--form-row-border);
 	position: relative;
 	isolation: isolate;
 	display: flex;
 	min-width: 0;
 	padding: 0 var(--row-reach);
-}
-
-/*
- * The line of a row runs under the whole row, its gutter too, from one side of the content of the
- * card to the other, so it stands as far from the border at both ends. It lies on the room the
- * cells keep under them, behind the content of the row.
- */
-.statement-line::after {
-	content: '';
-	position: absolute;
-	z-index: -1;
-	inset: auto 0 0;
-	border-bottom: 1px var(--row-line-style) var(--row-line-color);
-	pointer-events: none;
 }
 
 .row-gutter {
@@ -1626,11 +1563,15 @@ body {
 	right: 100%;
 }
 
+/* In a card of the list the icon of the type stands between the chevron and the text edge, so the gutter stands back past it. */
+.resource-card:not(.is-nested) > .resource-card-body > .statement-list > :is(.statement-line, .add-property-row) > .row-gutter.is-start {
+	right: calc(100% + var(--gutter-gap) - var(--row-reach));
+}
+
 /*
  * The cells of a row: the predicate in its column and the values after the gap, each a line box
  * high after the space above the row and with the same space under it, so labels, chips and text
- * share their first line. The cells keep the room of the line of the row under them, which the row
- * draws; the rule of the title bar spans the card.
+ * share their first line.
  */
 .statement-cells {
 	position: relative;
@@ -1641,7 +1582,6 @@ body {
 	align-items: start;
 	min-width: 0;
 	padding-top: var(--row-pad);
-	border-bottom: 1px solid transparent;
 }
 
 
@@ -1950,13 +1890,15 @@ body {
 }
 
 /*
- * A blank node of a value: a nested card without a box, as wide as the value column. A gutter on
- * its left holds its chevron, on the first line of its header, and the guide line under it while it
- * is expanded. Its rows are laid out as the rows of a card, on a narrower predicate column; its
- * header is the row of its types, which is all of it while it is collapsed.
+ * A blank node of a value: a nested card without a shade or a box, as wide as the value column. A
+ * gutter on its left holds its chevron, on the first line of its header, and the rail under it
+ * while it is open. Its rows are laid out as the rows of a card, on a narrower predicate column;
+ * its header is the row of its types, which is all of it while it is collapsed: one line, which the
+ * pointer shades and a click anywhere on opens.
  */
 .resource-card.is-nested {
 	container: box / inline-size;
+	--card-radius: 4px;
 	--card-pad-y: 0px;
 	--nested-gutter: 20px;
 	--predicate-column: 130px;
@@ -1969,18 +1911,73 @@ body {
 	background: transparent;
 }
 
+/*
+ * The shade of a collapsed nested card reaches a little before its chevron, so the chevron stands
+ * clear of its edge, into the room of the box of values before the card. The shade is drawn behind
+ * the card and takes no presses, so a click in that room still puts the caret there.
+ */
+.resource-card.is-nested:not(.is-open) {
+	isolation: isolate;
+	padding-right: 4px;
+	cursor: pointer;
+}
+
+.resource-card.is-nested:not(.is-open)::before {
+	content: '';
+	position: absolute;
+	z-index: -1;
+	inset: 0 0 0 -4px;
+	border-radius: var(--card-radius);
+	pointer-events: none;
+}
+
+.resource-card.is-nested:not(.is-open):hover::before {
+	background: var(--form-hover);
+}
+
+/* The line of a collapsed nested card starts right after its chevron, without the reach of a row before its text. */
+.resource-card.is-nested:not(.is-open) > .statement-list > .statement-line.is-card-header {
+	padding-left: 0;
+}
+
 .resource-card.is-nested > .statement-list {
 	padding: 0;
 }
 
-/* The guide line of an expanded nested card, under its chevron. */
-.resource-card.is-nested:has(> .statement-list:not(.is-collapsed))::before {
+/*
+ * The gutter of an open nested card, which closes it as its chevron does, its rail included, as an
+ * open nested card has no title bar to close it by. The chevron shows the hover of the gutter, and
+ * the rail runs down from under the chevron to the last row.
+ */
+.nested-card-gutter {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: 0;
+	width: var(--nested-gutter);
+	cursor: pointer;
+}
+
+.nested-card-gutter::before {
 	content: '';
 	position: absolute;
 	top: calc(var(--row-pad) + (var(--line-box) + 16px) / 2 + 3px);
 	bottom: 4px;
 	left: 7px;
-	border-left: 1px solid var(--form-guide);
+	border-left: 1px solid var(--form-rail);
+	pointer-events: none;
+}
+
+.resource-card.is-nested.is-open:hover:not(:has(.resource-card.is-nested.is-open:hover)) > .nested-card-gutter::before {
+	border-color: var(--form-rail-active);
+}
+
+.resource-card.is-nested.is-open:has(> .nested-card-gutter:hover) > .statement-list > .statement-line.is-card-header > .row-gutter > .nested-card-chevron {
+	background: var(--form-hover);
+}
+
+/* The gutters of the rows of an open nested card leave the presses on its gutter to it, but where they hold something. */
+.resource-card.is-nested .statement-line > .row-gutter.is-start:empty {
 	pointer-events: none;
 }
 
@@ -1989,15 +1986,7 @@ body {
 	margin-top: calc(-1 * var(--row-pad));
 }
 
-/* The header of a collapsed nested card is all of it: the row around it draws the line under it. */
-.resource-card.is-nested .statement-line.is-card-header.is-folded {
-	--row-line-color: transparent;
-}
-
-.resource-card.is-nested .statement-line.is-card-header.is-folded > .statement-cells {
-	border-bottom: 0;
-}
-
+/* The header of a collapsed nested card is all of it, one line high. */
 .resource-card.is-nested .statement-line.is-card-header.is-folded > .statement-cells > .statement-values {
 	padding-bottom: 0;
 }
@@ -2038,20 +2027,11 @@ body {
 }
 
 
-/* The header of a collapsed box is all there is of it: no line under it. */
-.statement-list > .statement-line.is-card-header:not(:has(~ .statement-line)) > .statement-cells {
-	border-bottom: 0;
-}
-
 /* The header of the box of a new blank node, laid out as the header of a box. */
 .nested-card-header {
 	position: relative;
 	display: flex;
-	gap: var(--gutter-gap);
-}
-
-.nested-card-header > .statement-cells {
-	border-bottom: 0;
+	gap: 8px;
 }
 
 /* The box of the type shares the header with the summary and the caption, which give way before the chip does, and its input stays on the line of the chip. */
@@ -2177,12 +2157,10 @@ body {
 	z-index: 2;
 }
 
-/* The definition of a collapsed card in the detailed view, as plain text under its label, on the text edge. */
-/* The definition under the title bar of a collapsed card starts where the label does, in the tone of a definition. */
+/* The definition of a collapsed card in the detailed view: plain text under its label, on the text edge, in the soft tone, with room left free at its end. */
 .resource-card-definition {
-	max-width: 110ch;
-	padding: 0 44px 8px var(--label-edge);
-	color: var(--form-body);
+	padding: 0 60px 0 var(--label-edge);
+	color: var(--form-soft);
 	line-height: 1.5;
 }
 
@@ -2285,7 +2263,7 @@ body {
 	--field-fill: initial;
 	box-sizing: border-box;
 	min-height: var(--line-box);
-	border-radius: var(--form-radius-field);
+	border-radius: 4px;
 	background: var(--field-fill, transparent);
 }
 
@@ -2297,9 +2275,12 @@ body {
 	box-sizing: content-box;
 }
 
-/* A box of values fills on hover only while the pointer is its own, not in a card nested in it. */
-.statement-cells :is(.input-field:not(.is-new), .resource-values):hover:not(:has(.resource-values-block:hover)) {
-	--field-fill: var(--form-hover);
+/*
+ * A cell fills on hover unless it has the focus, which fills it fully. A box of values fills only
+ * while the pointer is its own, not in a card nested in it.
+ */
+.statement-cells :is(.input-field:not(.is-new), .resource-values):hover:not(:focus-within, :has(.resource-values-block:hover)) {
+	--field-fill: var(--form-cell-hover);
 }
 
 /* A text field is one line box high, whatever its text makes of the box inside it, as the title does. */
@@ -2309,11 +2290,13 @@ body {
 
 /*
  * The cell with the focus. Each cell takes its frame afresh, so a box of values that holds a nested
- * card frames itself only while the focus is its own, not in that card.
+ * card frames itself only while the focus is its own, not in that card. The frame lies inside the
+ * cell, so the sticky title bar over the row above does not cover its top edge.
  */
 .statement-cells :is(.input-field:not(.is-new), .resource-values):focus-within {
 	--field-fill: var(--form-field-focus-background);
 	outline: 1px solid var(--form-focus);
+	outline-offset: -1px;
 }
 
 /* The input of the box of values is framed and filled by the box; the fields of a card nested in the box keep their own. */
@@ -2349,6 +2332,7 @@ body {
 .statement-cells .resource-values.is-editing-value > .combobox > .input-field:focus-within {
 	border-radius: var(--form-radius-field);
 	outline: 1px solid var(--form-focus);
+	outline-offset: -1px;
 	background: var(--form-field-background);
 }
 
@@ -3000,15 +2984,20 @@ body {
 /* ---------- Focus, row and menu states ---------- */
 
 /*
- * A chevron with the focus marks its card, however it took the focus: its own ring over a grey
- * fill, and an outline around the whole card, or just outside the block of a nested card, which
- * shows what the commands of the card act on. A card whose menu is open stays outlined, as the
- * focus is in the menu then.
+ * The focus outline is drawn only while the keyboard is in use: a press of the pointer turns it off,
+ * so a button the pointer pressed, or a chevron a click put the focus on, shows none.
+ */
+.form-editor:not([data-keyboard]) :is(button, [role="link"], [role="tab"]):focus {
+	outline: none;
+}
+
+/*
+ * A chevron with the focus of the keyboard marks what the commands of its card act on: the whole box
+ * of a collapsed card, the title bar of an open one, the line of a collapsed nested card and the
+ * chevron of an open one. A card whose menu is open stays outlined, as the focus is in the menu then.
  */
 :is(.resource-card-chevron, .nested-card-chevron):focus {
-	outline: 1px solid var(--form-focus);
-	outline-offset: -1px;
-	background: var(--form-tint);
+	outline: none;
 }
 
 /* The outline of a card is drawn over its sticky title bar, which would cover an outline of the card itself. */
@@ -3016,20 +3005,27 @@ body {
 	position: relative;
 }
 
-.resource-card:not(.is-nested):has(> .resource-card-title-bar > .resource-card-chevron:focus)::after,
+.form-editor[data-keyboard] .resource-card:not(.is-nested, .is-expanded):has(> .resource-card-title-bar > .resource-card-chevron:focus)::after,
 .resource-card:not(.is-nested):has(> .resource-card-title-bar > .resource-card-tools .form-menu)::after {
 	content: '';
 	position: absolute;
 	z-index: 7;
 	inset: 0;
 	border: 1px solid var(--form-focus);
+	border-radius: var(--card-radius);
 	pointer-events: none;
 }
 
-.resource-card.is-nested:has(> .statement-list > .statement-line.is-card-header > .row-gutter > .nested-card-chevron:focus),
+.form-editor[data-keyboard] .resource-card.is-expanded > .resource-card-title-bar:has(> .resource-card-chevron:focus),
+.form-editor[data-keyboard] .resource-card.is-nested.is-open > .statement-list > .statement-line.is-card-header > .row-gutter > .nested-card-chevron:focus,
 .resource-card.is-nested:has(> .form-menu) {
 	outline: 1px solid var(--form-focus);
-	outline-offset: 1px;
+	outline-offset: -1px;
+}
+
+/* The line of a collapsed nested card is outlined where its shade is drawn, before its chevron. */
+.form-editor[data-keyboard] .resource-card.is-nested:not(.is-open):has(> .statement-list > .statement-line.is-card-header > .row-gutter > .nested-card-chevron:focus)::before {
+	box-shadow: inset 0 0 0 1px var(--form-focus);
 }
 
 /*
@@ -3114,15 +3110,6 @@ body {
 	z-index: 7;
 }
 
-.add-property-row:not(.statement-line + .add-property-row)::before {
-	content: '';
-	position: absolute;
-	z-index: -1;
-	inset: 0 0 auto;
-	border-top: 1px var(--row-line-style) var(--row-line-color);
-	pointer-events: none;
-}
-
 .add-icon {
 	width: 14px;
 	height: 14px;
@@ -3149,7 +3136,7 @@ body {
  * where there is no room below; a right-click places it at the pointer. Its items name their keys on
  * the right; an item that cannot be chosen is dimmed.
  */
-:is(.resource-card-menu, .comment-menu, .language-picker-menu) {
+:is(.resource-card-menu, .comment-menu, .language-picker-menu, .view-dropdown-menu) {
 	anchor-name: --menu-button;
 	anchor-scope: --menu-button;
 }
@@ -3241,6 +3228,43 @@ body {
 /* The current choice of a choice, such as the language of the form, is drawn in the accent, unless the highlight of the focus is under it. */
 .form-menu-item.is-checked:not(:focus) > .form-menu-label {
 	color: var(--vscode-focusBorder);
+}
+
+/*
+ * A compact menu, such as the view dropdown, sits just under its button and is only as wide as its
+ * choices need. Its items are lower and closer to its left edge.
+ */
+.form-menu.is-compact {
+	min-width: 140px;
+	margin-top: 2px;
+}
+
+.form-menu.is-compact .form-menu-item {
+	min-height: 24px;
+	padding: 0 10px 0 6px;
+}
+
+.form-menu.is-compact .form-menu-label {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.form-menu.is-compact .form-menu-icon {
+	color: inherit;
+}
+
+/* A menu with ticks marks the current choice by a tick in a column before the icons, not by colour. */
+.form-menu-tick {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 12px;
+}
+
+.form-menu.has-ticks .form-menu-item.is-checked:not(:focus) > .form-menu-label {
+	color: inherit;
 }
 
 /*
@@ -3635,7 +3659,6 @@ body {
 .comment-block {
 	box-sizing: border-box;
 	padding: 8px 12px 8px var(--form-text-edge);
-	border-bottom: 1px solid var(--form-hairline);
 }
 
 /* The comment spans the width of the content, but for the room its ⋮ button takes at its end. */
