@@ -7,9 +7,11 @@ import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-dat
 import { createResourceListItem, createTypePills } from '@src/utilities/mocks/resource-list-item-fixtures';
 import { createIriView, createLiteralView, createProperty, TEST_SUBJECT, withAnchors } from '@src/utilities/mocks/statement-fixtures';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
+import { ContextBar } from '@src/views/webviews/views/form-editor/components/context-bar';
 import { DocumentHeader } from '@src/views/webviews/views/form-editor/components/document-header';
 import { focusSettingsButton } from '@src/views/webviews/views/form-editor/components/document-header-focus';
 import { DocumentSettings, enterDocumentSettings } from '@src/views/webviews/views/form-editor/components/document-settings';
+import { DocumentTitleRow } from '@src/views/webviews/views/form-editor/components/document-title-row';
 import { LanguagePickerProps } from '@src/views/webviews/views/form-editor/components/language-picker';
 import { MetadataSection } from '@src/views/webviews/views/form-editor/components/metadata-section';
 import { NamespaceList } from '@src/views/webviews/views/form-editor/components/namespace-list';
@@ -113,6 +115,11 @@ export interface DocumentViewOptions {
 	 * The view shown first.
 	 */
 	view?: FormEditorView;
+
+	/**
+	 * Whether the running head is shown above the header, as once the title has scrolled away.
+	 */
+	runningHead?: boolean;
 }
 
 /**
@@ -144,7 +151,8 @@ export interface DocumentViewFixture {
 /**
  * Render the header of the form above the view it shows, as the form does: the document settings,
  * with the metadata of the ontology and the namespaces, or the content, a card of another resource.
- * The settings button switches between them, and Escape in the settings returns to the content.
+ * The settings button switches between them, a click on the title opens the metadata with the focus
+ * in the title, and Escape in the settings returns to the content.
  * The views keep their scroll position and focus, the settings those of their sections, and Ctrl+↓
  * from the header goes into the settings.
  * @param options The document, its languages, whether it can be written, and the view.
@@ -171,6 +179,7 @@ export function renderDocumentView(options: DocumentViewOptions = {}): DocumentV
 		const [oneLine, setOneLine] = useState(false);
 		const [view, setView] = useState<FormEditorView>(options.view ?? 'content');
 		const [section, setSection] = useState<DocumentSettingsSection>('metadata');
+		const [titleFocusRequested, setTitleFocusRequested] = useState(false);
 		const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
 		const [described, setDescribed] = useState(documentResource);
 		const resources = described ? [{ ...described, propertyCount: 1 }, ACCOUNT] : [ACCOUNT];
@@ -183,12 +192,30 @@ export function renderDocumentView(options: DocumentViewOptions = {}): DocumentV
 			focusSettingsButton(scroller);
 		}, [memory, scroller]);
 
+		const editTitle = useCallback(() => {
+			memory.select('settings');
+			setSection('metadata');
+			setTitleFocusRequested(true);
+		}, [memory]);
+
 		describe = setDescribed;
 
 		return (
 			<div className="form-editor" style={{ width, height: 'auto', overflow: 'visible' }}>
 				<FormEditorContext.Provider value={{ readOnly, editing: readOnly ? undefined : editing, namespaces, languageTags: languages?.languageTags ?? {}, resources: [ACCOUNT], oneLine, onRenameResource: vi.fn(), onRevealInTextEditor, labelPredicates: [RdfDataFactory.namedNode('http://www.w3.org/2000/01/rdf-schema#label')], markdownPredicates: [RdfDataFactory.namedNode(`${DC_NAMESPACE}description`)] }}>
 					<div ref={setScroller} className="form-editor-scroll" style={{ overflow: 'visible' }}>
+						{options.runningHead && (
+							<ContextBar visible>
+								<DocumentTitleRow
+									fileName="gist.ttl"
+									dataService={dataService}
+									tools={{ documentResource: described, languages, formMenuItems: [], settingsOpen: view === 'settings', onToggleSettings: () => undefined, density: { oneLine, onChange: setOneLine } }}
+									compact
+									titleTooltip="Back to the top"
+									onTitleClick={() => undefined}
+								/>
+							</ContextBar>
+						)}
 						<div className="form-editor-content">
 							<DocumentHeader
 								fileName="gist.ttl"
@@ -198,6 +225,7 @@ export function renderDocumentView(options: DocumentViewOptions = {}): DocumentV
 								formMenuItems={[{ label: 'Hide Inferred Statements', onSelect: onHideInferred }]}
 								settingsOpen={view === 'settings'}
 								onToggleSettings={() => memory.select(view === 'settings' ? 'content' : 'settings')}
+								onEditTitle={editTitle}
 								onEnterSettings={enterSettings}
 								density={{ oneLine, onChange: setOneLine }}
 							/>
@@ -210,7 +238,7 @@ export function renderDocumentView(options: DocumentViewOptions = {}): DocumentV
 											onClose={closeSettings}
 											scrollElement={scroller}
 											sections={{
-												metadata: <MetadataSection fileName="gist.ttl" documentResource={described} dataService={dataService} draft={draft} />,
+												metadata: <MetadataSection fileName="gist.ttl" documentResource={described} dataService={dataService} draft={draft} focusTitle={titleFocusRequested} onTitleFocused={() => setTitleFocusRequested(false)} />,
 												namespaces: <NamespaceList namespaces={namespaces} editing={readOnly ? undefined : editing} version={1} />
 											}}
 										/>

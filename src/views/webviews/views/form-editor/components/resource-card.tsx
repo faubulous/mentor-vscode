@@ -74,10 +74,11 @@ export interface ResourceCardProps {
 /**
  * Where a card takes the focus it is asked to take: at its start, into its first value field, as
  * Ctrl+Alt+↑ and Ctrl+Alt+↓ go there; at its chevron, as Ctrl+↓ goes there from the card before; at
- * its end, its last field, as Ctrl+↑ goes there from the card after. A collapsed card takes it at
- * its chevron.
+ * its end, its last field, as Ctrl+↑ goes there from the card after; at its label, into the value
+ * of the row the card is titled by, as a click on the title of the header goes there in the
+ * metadata, else at its start. A collapsed card takes it at its chevron.
  */
-export type CardFocusPlace = 'start' | 'chevron' | 'end';
+export type CardFocusPlace = 'start' | 'chevron' | 'end' | 'label';
 
 /**
  * What a card does with its place among the blocks of the form: the commands of its menu that insert

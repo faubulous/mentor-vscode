@@ -9,7 +9,8 @@ import { BlockList, RevealRequest } from './components/block-list';
 import { ContextBar } from './components/context-bar';
 import { SearchToolbar } from './components/search-toolbar';
 import { DocumentHeader } from './components/document-header';
-import { DocumentHeaderTools, DocumentHeaderToolsProps } from './components/document-header-tools';
+import { DocumentHeaderToolsProps } from './components/document-header-tools';
+import { DocumentTitleRow } from './components/document-title-row';
 import { FormErrorBoundary } from './components/form-error-boundary';
 import { ResourceTooltip } from './components/resource-tooltip';
 import { StatusLine } from './components/status-line';
@@ -268,6 +269,17 @@ function FormEditor(): React.JSX.Element {
 
 	const section = viewState.section ?? 'metadata';
 
+	// Whether the metadata is asked to put the focus into the title, as a click on the title of the header asks.
+	const [titleFocusRequested, setTitleFocusRequested] = useState(false);
+
+	const handleEditTitle = useCallback(() => {
+		viewMemory.select('settings');
+		updateViewState({ section: undefined });
+		setTitleFocusRequested(true);
+	}, [viewMemory, updateViewState]);
+
+	const handleTitleFocused = useCallback(() => setTitleFocusRequested(false), []);
+
 	const handleSectionChange = useCallback((changed: DocumentSettingsSection) => {
 		updateViewState({ section: changed === 'metadata' ? undefined : changed });
 	}, [updateViewState]);
@@ -448,19 +460,23 @@ function FormEditor(): React.JSX.Element {
 								)}
 								<div className="form-editor-ruler" ref={setRulerElement} />
 								<div className="form-editor-scroll" ref={setScrollElement} tabIndex={-1}>
-									<ContextBar
-										visible={titleScrolledPast}
-										title={documentResource?.label ?? snapshot.fileName}
-										iconName={documentResource?.iconName}
-										tools={<DocumentHeaderTools {...headerTools} />}
-										onActivate={() => scrollElement?.scrollTo({ top: 0, behavior: 'smooth' })}
-									/>
+									<ContextBar visible={titleScrolledPast}>
+										<DocumentTitleRow
+											fileName={snapshot.fileName}
+											dataService={documentDataService}
+											tools={headerTools}
+											compact
+											titleTooltip="Back to the top"
+											onTitleClick={() => scrollElement?.scrollTo({ top: 0, behavior: 'smooth' })}
+										/>
+									</ContextBar>
 									<div className="form-editor-content">
 										<DocumentHeader
 											fileName={snapshot.fileName}
 											documentResource={documentResource}
 											dataService={documentDataService}
 											{...headerTools}
+											onEditTitle={handleEditTitle}
 											titleRef={setTitleElement}
 											onEnterSettings={enterSettings}
 										/>
@@ -491,7 +507,7 @@ function FormEditor(): React.JSX.Element {
 													onClose={handleCloseSettings}
 													scrollElement={scrollElement}
 													sections={{
-														metadata: <MetadataSection fileName={snapshot.fileName} documentResource={documentResource} dataService={documentDataService} draft={headerDraft} />,
+														metadata: <MetadataSection fileName={snapshot.fileName} documentResource={documentResource} dataService={documentDataService} draft={headerDraft} focusTitle={titleFocusRequested} onTitleFocused={handleTitleFocused} />,
 														namespaces: <NamespaceList namespaces={snapshot.namespaces} editing={editable ? controller : undefined} version={snapshot.version} />
 													}}
 												/>

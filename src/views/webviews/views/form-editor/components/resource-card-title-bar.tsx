@@ -74,10 +74,11 @@ export interface ResourceCardTitleBarProps {
  * icon stays where it is whether the card is collapsed or expanded. Collapsed, the card names the
  * resource after the icon by its label, in the single-line view of the form followed by
  * its description on the same line; the chevron of a collapsed card is a Tab stop. Expanded, the bar
- * keeps the label where the document gives one, so the sticky bar names the card it heads, followed
- * by the IRI of the resource, by its prefixed name where the document declares a prefix for its
- * namespace; the row of the types leads the statements of the card. A blank node without a label is
- * named by its statements, muted, in place of the label, collapsed and expanded. A
+ * shows the IRI of the resource, by its prefixed name where the document declares a prefix for its
+ * namespace, followed by the label the document gives it while the bar is stuck to the top of the
+ * view, so the bar names the card it heads once the row of the label has scrolled away; the row of
+ * the types leads the statements of the card. A blank node without a label is named by its
+ * statements, muted, in place of the label, collapsed and expanded. A
  * click on the bar, but on its other buttons, its fields and its menu, toggles the card and puts the
  * focus on the chevron, which marks the card. A card that can be moved is dragged by its bar.
  * @param props The resource, the state of the card and what its buttons do.
@@ -105,8 +106,8 @@ export function ResourceCardTitleBar({ cardHeader, expanded, onToggle, actions, 
 		}
 	};
 	const chevronLabel = expanded ? 'Collapse' : 'Expand';
-	// A card of the list is named by its label, in its sticky title bar too while it is open, where
-	// its IRI follows. A blank node without a label is named by its statements instead.
+	// A card of the list is named by its label; an open card by its IRI, which its label follows while
+	// the bar is stuck. A blank node without a label is named by its statements instead.
 	const summary = !cardHeader.label && cardHeader.summary?.length ? cardHeader.summary : undefined;
 	const named = labelled && summary === undefined;
 
@@ -135,9 +136,10 @@ export function ResourceCardTitleBar({ cardHeader, expanded, onToggle, actions, 
 			</button>
 			{/* A draft has no type yet, nor a kind to tell: its place stays free, so its text stands on the text edge. */}
 			{drafted ? <span className="type-icon" aria-hidden="true" /> : <TypeIcon cardHeader={cardHeader} />}
-			{named && (expanded ? cardHeader.hasLabel : true) && <ResourceCardTitle cardHeader={cardHeader} />}
+			{named && !expanded && <ResourceCardTitle cardHeader={cardHeader} />}
 			{labelled && summary && <ResourceCardSummary summary={summary} />}
 			{expanded && <ResourceIri cardHeader={cardHeader} />}
+			{named && expanded && cardHeader.hasLabel && <ResourceCardTitle cardHeader={cardHeader} />}
 			{labelled && !expanded && description && <span className="resource-card-description"><HighlightedText text={description} query={filterText} /></span>}
 			<span className="resource-card-title-end">
 				{cardHeader.usageCount !== undefined && <CardUsage count={cardHeader.usageCount} />}

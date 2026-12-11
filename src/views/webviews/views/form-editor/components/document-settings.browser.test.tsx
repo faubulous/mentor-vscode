@@ -60,7 +60,7 @@ afterEach(() => {
 });
 
 describe('DocumentSettings, in a real browser', () => {
-	it('lists the sections on the left, their names on the text edge of the title, a line after them, and shows the metadata under its heading on the right', async () => {
+	it('lists the sections on the left, their names on the text edge of the title, a line after them, and shows the metadata on the right, named by its entry alone', async () => {
 		await renderSettings();
 
 		const list = screen.getByRole('tablist', { name: 'Sections' });
@@ -78,7 +78,7 @@ describe('DocumentSettings, in a real browser', () => {
 		expect(entry('Metadata').getAttribute('aria-selected')).toBe('true');
 		expect(section('metadata').checkVisibility()).toBe(true);
 		expect(section('namespaces').checkVisibility()).toBe(false);
-		expect(within(section('metadata')).getByRole('heading', { name: 'Metadata' })).toBeTruthy();
+		expect(within(section('metadata')).queryByRole('heading', { name: 'Metadata' })).toBeNull();
 		expect(section('metadata').getBoundingClientRect().left - list.getBoundingClientRect().right).toBe(28);
 	});
 
@@ -93,19 +93,18 @@ describe('DocumentSettings, in a real browser', () => {
 		expect(selected.color).not.toBe(other.color);
 	});
 
-	it('shows the rows of the ontology as an expanded card without its title bar, chevron, rail or lines, its rows starting on the edge of the heading', async () => {
+	it('shows the rows of the ontology as an expanded card without its title bar, chevron, rail or lines, its rows starting on the edge of the section', async () => {
 		await renderSettings();
 
 		const card = section('metadata').querySelector<HTMLElement>('.resource-card.is-metadata')!;
 		const list = card.querySelector<HTMLElement>('.statement-list')!;
 		const firstRow = list.querySelector<HTMLElement>('.statement-line')!;
-		const heading = within(section('metadata')).getByRole('heading', { name: 'Metadata' }).getBoundingClientRect();
 
 		expect(card.querySelector('.resource-card-title-bar, .resource-card-chevron')).toBeNull();
 		expect(getComputedStyle(list, '::before').content).toBe('none');
 		expect(getComputedStyle(firstRow, '::before').borderTopStyle).not.toBe('dotted');
 		expect(getComputedStyle(firstRow, '::after').borderBottomStyle).not.toBe('solid');
-		expect(firstRow.querySelector('.statement-cells')!.getBoundingClientRect().left).toBe(heading.left);
+		expect(firstRow.querySelector('.statement-cells')!.getBoundingClientRect().left).toBe(section('metadata').getBoundingClientRect().left);
 		expect(focusedPredicate()).toBeUndefined();
 		expect(Array.from(list.querySelectorAll('.statement-line'), row => row.getAttribute('data-predicate'))[0]).toBe('http://www.w3.org/1999/02/22-rdf-syntax-ns#type');
 		expect(list.querySelector('.add-property-row')).not.toBeNull();
