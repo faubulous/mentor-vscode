@@ -1,4 +1,4 @@
-import { IToken, QuadContext, RdfSyntax, TurtleReader } from '@faubulous/mentor-rdf-parsers';
+import { BlankNodeIdGenerator, IToken, QuadContext, RdfSyntax, TurtleReader } from '@faubulous/mentor-rdf-parsers';
 import { ParserFactory } from '@src/languages/parser-factory';
 
 /**
@@ -10,15 +10,18 @@ export type DocumentReadResult =
 
 /**
  * Reads the tokens and quad contexts of a text in a syntax, the way the edit synthesis and the
- * verification look at a document: without the file-scoped blank node identifiers of an open
- * document, so that two reads of the same text name their blank nodes alike.
+ * verification look at a document. Two reads of the same text name their blank nodes alike; read
+ * with the blank node identifiers of an open document, the tokens and the quad contexts are those
+ * a parse of the document yields, so the document can take them over.
  */
 export class DocumentReader {
 	/**
 	 * Create a reader for a syntax.
 	 * @param _syntax The syntax of the texts to read.
+	 * @param _blankNodeIdGenerator Generates the blank node identifiers of the tokens; the default
+	 * identifiers of the lexer when absent.
 	 */
-	constructor(private readonly _syntax: RdfSyntax) { }
+	constructor(private readonly _syntax: RdfSyntax, private readonly _blankNodeIdGenerator?: BlankNodeIdGenerator) { }
 
 	/**
 	 * Read a text.
@@ -28,7 +31,8 @@ export class DocumentReader {
 	read(text: string): DocumentReadResult {
 		const lexer = ParserFactory.getLexer(this._syntax);
 
-		lexer.blankNodeIdGenerator = undefined;
+		// The lexer is shared, so the generator is set on every read.
+		lexer.blankNodeIdGenerator = this._blankNodeIdGenerator;
 
 		const lexed = lexer.tokenize(text);
 

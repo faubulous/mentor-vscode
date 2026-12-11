@@ -137,8 +137,24 @@ function registerLoadingServices() {
 	let finishLoad = (): void => undefined;
 	let load = Promise.resolve();
 
+	const startLoad = (): void => {
+		loading = true;
+		load = new Promise(resolve => finishLoad = () => {
+			loading = false;
+			resolve();
+		});
+	};
+
 	container.registerInstance(ServiceToken.VocabularyRepository, { store } as never);
-	container.registerInstance(ServiceToken.DocumentTokenSource, { onDidDeliverTokens: deliveries.event } as never);
+	container.registerInstance(ServiceToken.DocumentTokenSource, {
+		onDidDeliverTokens: deliveries.event,
+		// A delivered parse starts the load of the triples of the document, as Mentor reloads them.
+		deliverTokens: (uri: string) => {
+			startLoad();
+			deliveries.fire({ uri } as TokenDelivery);
+		},
+		refreshTokens: () => false
+	} as never);
 	container.registerInstance(ServiceToken.SettingsService, {
 		onDidChange: (_key: string, listener: () => void) => {
 			settingListeners.push(listener);
@@ -152,13 +168,7 @@ function registerLoadingServices() {
 		store,
 		services: { isLoading: () => loading, waitUntilLoaded: () => load },
 		deliver: () => deliveries.fire({ uri: URI } as TokenDelivery),
-		startLoad: () => {
-			loading = true;
-			load = new Promise(resolve => finishLoad = () => {
-				loading = false;
-				resolve();
-			});
-		},
+		startLoad,
 		finishLoad: () => finishLoad(),
 		changeLanguage: () => settingListeners.forEach(listener => listener())
 	};
@@ -511,6 +521,53 @@ describe('FormEditorSession', () => {
 		await settle();
 
 		expect(postedOf(posted, 'DocumentSnapshot')).toHaveLength(2);
+	});
+
+	it('publishes one snapshot of an edit once its triples are loaded and inferred, before the confirmation', async () => {
+		const loading = registerLoadingServices();
+		const { session, document, posted, receive } = await createSession('ex:s ex:p "old" .\n', undefined, loading.services);
+
+		vi.spyOn(vscode.workspace, 'applyEdit').mockImplementation(async edit => applyWorkspaceEditTo(edit, document));
+		await receive({ id: 'Ready' });
+
+		const applying = session.applyEdit('e1', 1, [{ op: 'setValues', subject: RdfDataFactory.namedNode(`${EX}s`), predicate: `${EX}p`, values: [{ kind: 'term', term: RdfDataFactory.literal('new') }] }]);
+
+		await settle();
+
+		expect(postedOf(posted, 'DocumentSnapshot')).toHaveLength(1);
+		expect(postedOf(posted, 'EditApplied')).toHaveLength(0);
+
+		loading.store.version = 2;
+		loading.finishLoad();
+		await applying;
+		await settle();
+
+		const snapshots = postedOf(posted, 'DocumentSnapshot');
+
+		expect(snapshots.map(message => message.snapshot.version)).toEqual([1, 2]);
+		expect(posted.indexOf(snapshots[1])).toBeLessThan(posted.indexOf(postedOf(posted, 'EditApplied')[0]));
+	});
+
+	it('parses a text that changed while the edit waited for the load, so the confirmation follows a snapshot of it', async () => {
+		const loading = registerLoadingServices();
+		const { session, document, posted, receive } = await createSession('ex:s ex:p "old" .\n', undefined, loading.services);
+
+		vi.spyOn(vscode.workspace, 'applyEdit').mockImplementation(async edit => applyWorkspaceEditTo(edit, document));
+		await receive({ id: 'Ready' });
+
+		const applying = session.applyEdit('e1', 1, [{ op: 'setValues', subject: RdfDataFactory.namedNode(`${EX}s`), predicate: `${EX}p`, values: [{ kind: 'term', term: RdfDataFactory.literal('new') }] }]);
+
+		await settle();
+		document.setText(`${PREAMBLE}ex:s ex:p "newer" .\n`);
+		loading.finishLoad();
+		await applying;
+
+		const snapshots = postedOf(posted, 'DocumentSnapshot');
+		const [applied] = postedOf(posted, 'EditApplied');
+
+		expect(applied.version).toBe(2);
+		expect(snapshots[snapshots.length - 1].snapshot.version).toBe(3);
+		expect(posted.indexOf(snapshots[snapshots.length - 1])).toBeLessThan(posted.indexOf(applied));
 	});
 
 	it('keeps the snapshot when neither the document nor the store changed', async () => {

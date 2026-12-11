@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { isTemplate } from 'triplate';
 import type { CstNode } from 'chevrotain';
 import { Quad, Quad_Graph, Quad_Subject, Quad_Object, Quad_Predicate } from '@rdfjs/types';
 import { LanguageTagUsageStats, Store, Uri, VocabularyRepository, _OWL, _RDF, _RDFS, _SH, _SKOS, _SKOS_XL, RDF } from '@faubulous/mentor-rdf';
@@ -107,14 +108,51 @@ export class TurtleDocument extends DocumentContext implements ITokenizedDocumen
 	parse(text: string): IToken[] {
 		const lexingResult = this._lex(text);
 
+		this._takeLexingResult(text, lexingResult);
+
+		return lexingResult.tokens;
+	}
+
+	/**
+	 * Takes the tokens of a text that was lexed elsewhere with the blank node
+	 * identifiers of {@link createBlankNodeIdGenerator}, as the verification of
+	 * an edit lexes the edited text, and derives from them what {@link parse}
+	 * derives, without lexing the text again. A template is lexed again, as
+	 * its tokens are not those of a plain lexer.
+	 * @param text The text the tokens were produced from.
+	 * @param tokens The tokens of the text, without lexing errors.
+	 */
+	adoptTokens(text: string, tokens: IToken[]): void {
+		if (isTemplate(text)) {
+			this.parse(text);
+
+			return;
+		}
+
+		this._takeLexingResult(text, { tokens, parseTokens: tokens, errors: [], template: false });
+	}
+
+	/**
+	 * Generates the file-scoped blank node identifiers of the document, which
+	 * stay the same across parses of the same text.
+	 * @returns The generator.
+	 */
+	createBlankNodeIdGenerator(): BlankNodeIdGenerator {
+		return createFileBlankNodeIdGenerator(this.uri.toString());
+	}
+
+	/**
+	 * Analyzes the tokens of a text and makes them the tokens of the document.
+	 * @param text The text the tokens were produced from.
+	 * @param lexingResult The tokens of the text.
+	 */
+	private _takeLexingResult(text: string, lexingResult: TriplateLexingResult): void {
 		// Analyze the tokens here, once, so that the diagnostics service and
 		// loadTriples can reuse the result instead of re-tokenizing and
 		// re-reading the same text.
 		this._lastParse = this._analyze(text, lexingResult);
 
 		this.setTokens(lexingResult.tokens);
-
-		return lexingResult.tokens;
 	}
 
 	/**
@@ -195,7 +233,7 @@ export class TurtleDocument extends DocumentContext implements ITokenizedDocumen
 	private _lex(text: string): TriplateLexingResult {
 		const lexer = ParserFactory.getLexer(this.syntax);
 
-		lexer.blankNodeIdGenerator = createFileBlankNodeIdGenerator(this.uri.toString());
+		lexer.blankNodeIdGenerator = this.createBlankNodeIdGenerator();
 
 		return tokenizeWithTriplate(lexer, text);
 	}
@@ -479,7 +517,7 @@ export class TurtleDocument extends DocumentContext implements ITokenizedDocumen
 	 * @param text The document text.
 	 */
 	getQuadContextsForText(text: string): QuadContext[] {
-		return this._readQuadContexts(this.tokenize(text, createFileBlankNodeIdGenerator(this.uri.toString())));
+		return this._readQuadContexts(this.tokenize(text, this.createBlankNodeIdGenerator()));
 	}
 
 	/**

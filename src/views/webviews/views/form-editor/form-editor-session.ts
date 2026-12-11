@@ -302,8 +302,8 @@ export class FormEditorSession implements vscode.Disposable {
 	}
 
 	/**
-	 * Apply the operations of one user action to the document. The document is re-parsed
-	 * synchronously afterwards and the new snapshot is published before the confirmation, so the
+	 * Apply the operations of one user action to the document. The document takes over the parse
+	 * of the edited text, and the new snapshot is published before the confirmation, so the
 	 * webview never renders a confirmed edit against stale data. A stale edit gets a fresh
 	 * snapshot along with the rejection, so the form catches up with the document.
 	 * @param editId The identifier of the edit, echoed in the answer.
@@ -330,7 +330,7 @@ export class FormEditorSession implements vscode.Disposable {
 			return this._rejectEdit(editId, outcome);
 		}
 
-		this._publishSnapshot();
+		await this._publishEditedSnapshot(context);
 
 		this._postMessage({ id: 'EditApplied', editId, version: outcome.version });
 
@@ -702,6 +702,25 @@ export class FormEditorSession implements vscode.Disposable {
 	}
 
 	/**
+	 * Publish the snapshot of the document an edit was applied to. The triples of the edited text
+	 * are loaded as its parse is delivered, and the snapshot waits for the inference over them, so
+	 * it is built once, with the labels and the types the edit brings. Where the document changed
+	 * again meanwhile, its text is parsed now, so that the webview has a snapshot of the version an
+	 * edit is confirmed for before the confirmation.
+	 * @param context The context of the document.
+	 */
+	private async _publishEditedSnapshot(context: TurtleDocument): Promise<void> {
+		await this._waitUntilLoaded();
+
+		if (this._disposed) {
+			return;
+		}
+
+		this._editHandler.ensureFreshTokens({ document: this._document, context, tokenSource: this._tokenSource }, this._document.getText());
+		this._publishSnapshot();
+	}
+
+	/**
 	 * Wait until the document is loaded, the parse delivered last included.
 	 */
 	private async _waitUntilLoaded(): Promise<void> {
@@ -950,7 +969,7 @@ export class FormEditorSession implements vscode.Disposable {
 			return false;
 		}
 
-		this._publishSnapshot();
+		await this._publishEditedSnapshot(context);
 
 		return true;
 	}
@@ -983,7 +1002,7 @@ export class FormEditorSession implements vscode.Disposable {
 			return;
 		}
 
-		this._publishSnapshot();
+		await this._publishEditedSnapshot(context);
 	}
 
 	/**

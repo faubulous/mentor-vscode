@@ -34,9 +34,11 @@ import { TokenDelivery } from '@src/services/document/document-token-source.inte
  * Creates a fake context whose `parse` produces the given tokens (mirrors
  * TurtleDocument for token-based contexts, or XmlDocument with `[]`).
  */
-function makeContext(tokens: IToken[] = [{ image: 'ex:' } as any]) {
+function makeContext(tokens: IToken[] = [{ image: 'ex:' } as any], parsedText?: string) {
     return {
         parse: vi.fn(() => tokens),
+        isTokenized: () => true,
+        getParseResult: (text: string) => text === parsedText ? { text, tokens } : undefined,
     } as any;
 }
 
@@ -167,6 +169,25 @@ describe('DocumentTokenSource', () => {
             vi.advanceTimersByTime(300);
 
             expect(deliveries).toHaveLength(1);
+        });
+
+        it('does not parse a text again whose parse the context holds, as that of an edit of the form editor', () => {
+            vi.useFakeTimers();
+
+            const uri = 'file:///test.ttl';
+            const document = makeDocument(uri);
+            const context = makeContext(undefined, document.getText());
+            const source = new DocumentTokenSource(() => context);
+            const deliveries: TokenDelivery[] = [];
+
+            workspaceMock.textDocuments.push(document);
+            source.onDidDeliverTokens(d => deliveries.push(d));
+
+            workspaceMock.fireChange({ document });
+            vi.advanceTimersByTime(300);
+
+            expect(deliveries).toHaveLength(0);
+            expect(context.parse).not.toHaveBeenCalled();
         });
 
         it('ignores edits of documents without a loaded context', () => {

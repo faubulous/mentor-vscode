@@ -35,4 +35,22 @@ describe('QuadContextCache', () => {
 		expect(cache.get(document)).not.toBe(first);
 		expect(context.getQuadContexts).toHaveBeenCalledTimes(2);
 	});
+
+	it('serves the quad contexts adopted for tokens once the document holds them, and reads them again for others', () => {
+		const { context, document } = createContext();
+		const cache = new QuadContextCache();
+		const tokens: IToken[] = [];
+		const adopted = [{} as QuadContext];
+
+		cache.adopt(tokens, adopted);
+		context.tokens = tokens;
+
+		expect(cache.get(document)).toBe(adopted);
+		expect(context.getQuadContexts).not.toHaveBeenCalled();
+
+		context.tokens = [];
+
+		expect(cache.get(document)).not.toBe(adopted);
+		expect(context.getQuadContexts).toHaveBeenCalledOnce();
+	});
 });
