@@ -1,0 +1,92 @@
+/*
+ * A list of items with several values each, its fields in the style of the fields of the form
+ * editor: a row of fields per item under the headings of the columns, a dotted line under each row.
+ * A field draws no box at rest; the field under the pointer shows a faint fill, the field with the
+ * focus is framed in the focus colour over that fill, and the row with the focus carries a grey bar
+ * on its left edge. Frame and fill take no room, so nothing moves in any state. A row starts with
+ * the handle it is dragged by; the button removing it sits at the end of its last field and shows
+ * while the row is under the pointer or holds the focus. The first column takes the width its class
+ * gives it, the others share the rest. Inside the form editor the colours are those of the form;
+ * elsewhere they are taken from the theme the same way.
+ */
+.object-list-editor {
+	--object-list-hover: var(--form-hover, var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.08)));
+	--object-list-focus: var(--form-focus, var(--vscode-focusBorder));
+	--object-list-row-line: var(--form-row-border, color-mix(in srgb, var(--vscode-foreground) 10%, var(--vscode-panel-border, var(--vscode-widget-border, #2b2b2b))));
+	--object-list-row-bar: var(--form-row-bar, color-mix(in srgb, var(--vscode-foreground) 55%, var(--vscode-editor-background)));
+	--object-list-text-inset: var(--form-field-text-inset, 5px);
+	--object-list-radius: var(--form-radius-field, 2px);
+	--object-list-line-box: 26px;
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+}
+
+.object-list-header {
+	display: flex;
+	gap: var(--mentor-space-3);
+	align-items: center;
+	padding-bottom: var(--mentor-space-2);
+	border-bottom: 1px dotted var(--object-list-row-line);
+}
+
+/* A heading starts where the text of the fields under it does. */
+.object-list-col-header {
+	box-sizing: border-box;
+	flex: 1;
+	padding-left: var(--object-list-text-inset);
+	font-size: 0.85em;
+	color: var(--vscode-descriptionForeground);
+	font-weight: 500;
+}
+
+.object-list-entry {
+	border-bottom: 1px dotted var(--object-list-row-line);
+}
+
+.object-list-entry:focus-within {
+	box-shadow: inset 2px 0 0 var(--object-list-row-bar);
+}
+
+.object-list-item {
+	display: flex;
+	align-items: center;
+	gap: var(--mentor-space-3);
+	padding-block: var(--mentor-space-1);
+}
+
+.object-list-editor .object-list-item vscode-textfield {
+	--vscode-settings-textInputBackground: transparent;
+	--vscode-settings-textInputBorder: transparent;
+	--vscode-focusBorder: transparent;
+	--vscode-settings-textInputForeground: var(--vscode-foreground);
+	flex: 1;
+	box-sizing: border-box;
+	min-width: 0;
+	height: var(--object-list-line-box);
+	min-height: 0;
+	border-radius: var(--object-list-radius);
+	background: transparent;
+}
+
+.object-list-editor:not(.is-read-only) .object-list-item vscode-textfield:hover {
+	background: var(--object-list-hover);
+}
+
+.object-list-editor .object-list-item vscode-textfield:focus-within {
+	background: var(--object-list-hover);
+	outline: 1px solid var(--object-list-focus);
+}
+
+.object-list-remove {
+	visibility: hidden;
+}
+
+.object-list-item:is(:hover, :focus-within) .object-list-remove {
+	visibility: visible;
+}
+
+/* The column of a prefix, as wide as an owner of the list asks for. */
+.object-list-editor :is(.object-list-col-header, .object-list-item vscode-textfield).col-prefix {
+	flex: 0 0 var(--object-list-prefix-width, 110px);
+}

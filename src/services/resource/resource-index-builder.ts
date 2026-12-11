@@ -146,13 +146,11 @@ export class ResourceIndexBuilder {
 
 
 	/**
-	 * Build the namespace list of the document, ordered by prefix.
+	 * Build the namespace list of the document, in the order the document declares the prefixes.
 	 * @returns The namespaces.
 	 */
 	private _buildNamespaces(): NamespaceData[] {
-		return Object.entries(this._context.namespaces)
-			.map(([prefix, iri]) => ({ prefix, iri }))
-			.sort((a, b) => a.prefix.localeCompare(b.prefix));
+		return Object.entries(this._context.namespaces).map(([prefix, iri]) => ({ prefix, iri }));
 	}
 
 

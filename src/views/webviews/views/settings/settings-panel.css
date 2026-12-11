@@ -275,8 +275,7 @@ vscode-textfield .root {
 /* Editor font for all code-like inputs */
 
 .settings-content vscode-textfield,
-.string-list-item vscode-textfield,
-.object-list-item vscode-textfield {
+.string-list-item vscode-textfield {
 	/* --vscode-font-family: var(--vscode-editor-font-family); */
 	min-height: 30px;
 }
@@ -625,10 +624,6 @@ vscode-textarea.monospace {
 	border-radius: var(--mentor-radius-md);
 }
 
-.string-list-item.dragging {
-	opacity: 0.35;
-}
-
 /* Live match count shown as after-content of a list entry: a single
    right-aligned line taking only the space it needs, sitting left of the
    remove icon. */
@@ -657,72 +652,12 @@ vscode-textarea.monospace {
 	cursor: help;
 }
 
-/* Drop indicators on items — shift items apart and show a prominent line */
-.string-list-item.drop-before {
-	margin-top: 20px;
-}
-
-.string-list-item.drop-after {
-	margin-bottom: 20px;
-}
-
-.string-list-item.drop-before::before,
-.string-list-item.drop-after::after {
-	content: '';
-	position: absolute;
-	left: 10px;
-	right: 0;
-	height: 3px;
-	background: var(--vscode-focusBorder);
-	border-radius: 1.5px;
-	pointer-events: none;
-}
-
-.string-list-item.drop-before::before {
-	top: -12px;
-}
-
-.string-list-item.drop-after::after {
-	bottom: -12px;
-}
-
-.string-list-item:not([draggable="true"]) {
-	padding-left: 2px;
-}
-
-.drag-handle {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	cursor: grab;
-	opacity: 0.3;
-	flex-shrink: 0;
-	font-size: 14px;
-	padding: 2px;
-	user-select: none;
-	-webkit-user-select: none;
-}
-
-.string-list-item:hover .drag-handle {
-	opacity: 0.65;
-}
-
 .string-list-item vscode-textfield {
 	flex: 1;
 }
 
 .string-list-add {
 	margin-top: var(--mentor-space-2);
-}
-
-.drag-handle-spacer {
-	flex-shrink: 0;
-	width: 18px;
-}
-
-.list-remove-spacer {
-	flex-shrink: 0;
-	width: 22px;
 }
 
 .list-remove-button {
@@ -746,54 +681,6 @@ vscode-textarea.monospace {
 
 .list-remove-button .codicon {
 	font-size: 14px;
-}
-
-/* Object list editor */
-
-.object-list-editor {
-	display: flex;
-	flex-direction: column;
-	gap: var(--mentor-space-2);
-	width: 100%;
-}
-
-.object-list-header {
-	display: flex;
-	gap: var(--mentor-space-3);
-	align-items: center;
-	padding-bottom: var(--mentor-space-2);
-	border-bottom: var(--mentor-border-panel);
-	margin-bottom: var(--mentor-space-1);
-}
-
-.object-list-col-header {
-	font-size: 0.85em;
-	color: var(--vscode-descriptionForeground);
-	font-weight: 500;
-	flex: 1;
-}
-
-.object-list-col-header.col-prefix {
-	flex: 0 0 110px;
-}
-
-.object-list-remove-spacer {
-	flex: 0 0 22px;
-}
-
-.object-list-item {
-	display: flex;
-	align-items: center;
-	gap: var(--mentor-space-3);
-}
-
-.object-list-item vscode-textfield {
-	flex: 1;
-	min-width: 0;
-}
-
-.object-list-item .col-prefix {
-	flex: 0 0 110px;
 }
 
 /* ── Settings list (stores / connections / validation profiles) ── */

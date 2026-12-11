@@ -114,6 +114,14 @@ export class EditSynthesizer {
 				return new BlockMoveOperations(context).moveResourceTo(operation);
 			case 'moveComment':
 				return new BlockMoveOperations(context).moveComment(operation);
+			case 'renamePrefix':
+				return new PrefixOperations(context).renamePrefix(operation);
+			case 'removePrefix':
+				return new PrefixOperations(context).removePrefix(operation);
+			case 'setNamespace':
+				return new PrefixOperations(context).setNamespace(operation);
+			case 'movePrefix':
+				return new PrefixOperations(context).movePrefix(operation);
 			default:
 				throw new EditRejectionError({ kind: 'unsupportedOperation', op: (operation as { op: string }).op });
 		}

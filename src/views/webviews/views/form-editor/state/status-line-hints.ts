@@ -46,10 +46,6 @@ const HINTS: Readonly<Record<StatusLineFocus, readonly HintSource[]>> = {
 		{ commands: ['openMenu'], text: 'Menu' },
 		{ commands: ['focusBeforeNestedCard', 'focusAfterNestedCard'], text: 'Leave nested card' }
 	],
-	headerChevron: [
-		{ commands: ['focusNextRow'], text: 'To the terms' },
-		{ commands: ['openMenu'], text: 'Menu' }
-	],
 	predicate: [
 		{ commands: ['focusNextCell'], text: 'Value' },
 		{ commands: ['openMenu'], text: 'Menu' },
@@ -83,6 +79,18 @@ const HINTS: Readonly<Record<StatusLineFocus, readonly HintSource[]>> = {
 	insertionPoint: [
 		{ keys: 'Enter', text: 'Insert…' },
 		{ commands: ['focusPreviousRow', 'focusNextRow'], text: 'Move on' }
+	],
+	viewTab: [
+		{ keys: '←→', text: 'Switch view' },
+		{ commands: ['focusNextRow'], text: 'Enter view' }
+	],
+	sectionList: [
+		{ keys: '↑↓', text: 'Switch section' },
+		{ commands: ['focusNextCell'], text: 'Enter section' }
+	],
+	namespace: [
+		{ commands: ['focusPreviousRow', 'focusNextRow'], text: 'Next row' },
+		{ commands: ['focusPreviousCell', 'focusNextCell'], text: 'Next cell' }
 	],
 	menu: [
 		{ keys: '↑↓', text: 'Select' },

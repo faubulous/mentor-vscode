@@ -30,7 +30,7 @@ export interface LanguagePickerProps {
 }
 
 /**
- * The language the form is read in, in the title bar of the header of the form: a globe and the
+ * The language the form is read in, in the title row of the header of the form: a globe and the
  * name of the language, where the view is wide, or its tag, where it is narrow; All languages, or
  * All, while the values of every language are shown. A click opens a menu
  * of every language and of each the document writes, by its name in its own language with its tag

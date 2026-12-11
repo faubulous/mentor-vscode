@@ -89,7 +89,7 @@ describe('The menus of a literal and of the Add property row, in a browser', () 
 		act(() => field.setSelectionRange(2, 2));
 		await runCommand('openMenu', field);
 
-		await expect.poll(menuItems).toEqual(['Reveal in Editor', 'Cut Ctrl+X', 'Copy Ctrl+C', 'Paste Ctrl+V', 'Remove']);
+		await expect.poll(menuItems).toEqual(['Cut Ctrl+X', 'Copy Ctrl+C', 'Paste Ctrl+V', 'Reveal in Editor', 'Remove']);
 
 		await choose('Paste');
 
@@ -119,7 +119,7 @@ describe('The menus of a literal and of the Add property row, in a browser', () 
 		const { host } = renderCard();
 
 		await userEvent.click(document.querySelector<HTMLElement>('.add-property-row')!, { button: 'right' });
-		await expect.poll(menuItems).toEqual(['Reveal in Editor', 'Paste']);
+		await expect.poll(menuItems).toEqual(['Paste', 'Reveal in Editor']);
 		await choose('Paste');
 
 		await expect.poll(() => host.submitted.length).toBe(1);

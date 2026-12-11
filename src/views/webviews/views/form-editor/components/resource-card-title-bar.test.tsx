@@ -194,13 +194,13 @@ describe('ResourceCardTitleBar', () => {
 		expect(onRevealInTextEditor).toHaveBeenCalledTimes(1);
 	});
 
-	it('offers revealing, collapsing, copying the IRI of the card and removing it, in groups, and leaves out what it cannot do', async () => {
+	it('offers collapsing, copying the IRI of the card, revealing and removing it, in groups, and leaves out what it cannot do', async () => {
 		const { container } = renderTitleBar();
 
 		expect(await itemsOf(container)).toEqual([
-			['Reveal in Editor'],
 			['Collapse Ctrl+Shift+['],
 			['Copy IRI'],
+			['Reveal in Editor'],
 			['Remove Ctrl+Shift+K']
 		]);
 	});

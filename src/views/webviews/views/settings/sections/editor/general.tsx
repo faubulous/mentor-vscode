@@ -5,7 +5,7 @@ import { SettingsSectionProps } from '../../settings-section-props';
 import { useSettingRowProps } from '../../hooks/use-setting-row-props';
 import { useBulkScopeMenuItems } from '../../hooks/use-bulk-scope-menu-items';
 import { useVscodeElementRef } from '@src/views/webviews/hooks';
-import { ObjectListEditor } from '../../components/object-list-editor';
+import { ObjectListEditor } from '@src/views/webviews/components/object-list-editor';
 import { MENTOR_SETTINGS_SOURCE } from '../../settings-types';
 import type { SettingsSectionDescriptor } from '../../settings-section-descriptor';
 

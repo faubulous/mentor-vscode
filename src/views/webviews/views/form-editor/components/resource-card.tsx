@@ -93,9 +93,10 @@ export interface ResourceCardPlaceActions extends Pick<ContextMenuActions, 'inse
 /**
  * One resource of the document as a card of the list, led by its header, which stays in view while
  * the card scrolls, and shows the IRI while the card is expanded. Collapsed, the header shows the
- * types of the resource as pills and its label after them, expands the card on a click, and the
- * description of the resource follows under it as text; in the one-line view of the form the card
- * is the one line of its header, the description muted after the label. Expanded, the card is its
+ * types of the resource as pills and its label after them, and the description of the resource
+ * follows under it as text; a click anywhere on the two expands the card, and the card is dragged
+ * by either. In the one-line view of the form the card is the one line of its header, the
+ * description muted after the label. Expanded, the card is its
  * statements: the row of its types first, then the others in the order the document writes them,
  * the label among them in the size of a title, ended by the property actions row. The header asks
  * the nested cards of the card to collapse or expand all at once. A right-click on the card
@@ -112,8 +113,19 @@ export function ResourceCard(props: ResourceCardProps): React.JSX.Element {
 	return (
 		<article ref={cardRef} aria-label={draft ? 'New resource' : undefined} onContextMenu={menu.openOnContextMenu} {...cardEvents} className={`resource-card${expanded ? ' is-expanded' : ''}${showsOneLine ? ' is-one-line' : ''}${revealed ? ' is-revealed' : ''}${draft ? ' is-draft' : ''}`} data-resource-id={termToString(cardHeader.subject)}>
 			<ResourceCardTitleBar cardHeader={cardHeader} expanded={expanded} onToggle={toggle} actions={draft ? {} : { ...placeActions, ...nestedActions }} menu={menu} drafted={draft !== undefined} labelled description={showsOneLine ? cardHeader.description : undefined} drag={draft ? undefined : titleBarDrag} />
-			{!expanded && !oneLine && cardHeader.description && <ResourceCardDefinition description={cardHeader.description} />}
+			{!expanded && !oneLine && cardHeader.description && <ResourceCardDefinition description={cardHeader.description} onToggle={() => _toggleFromItem(cardRef.current, toggle)} drag={draft ? undefined : titleBarDrag} />}
 			{showsStatements && <ResourceCardBody subject={cardHeader.subject} cardBody={cardBody} stale={stale} dataService={dataService} expanded={expanded} nestedCollapse={nestedCollapse} draft={draft} />}
 		</article>
 	);
+}
+
+/**
+ * Toggle a collapsed card from a part of its item other than its title bar, which puts the focus on
+ * the chevron, as a click on the title bar does.
+ * @param card The element of the card.
+ * @param toggle Toggles the card.
+ */
+function _toggleFromItem(card: HTMLElement | null, toggle: () => void): void {
+	card?.querySelector<HTMLElement>(':scope > .resource-card-title-bar .resource-card-chevron')?.focus();
+	toggle();
 }

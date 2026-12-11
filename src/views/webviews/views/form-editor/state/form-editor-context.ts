@@ -83,13 +83,6 @@ export interface FormEditorContextValue {
 	labelPredicates?: readonly NamedNode[];
 
 	/**
-	 * The description predicates Mentor is configured with, most preferred first: the description
-	 * of the collapsed header of the form opens the header at the row of the most preferred one the
-	 * resource has.
-	 */
-	descriptionPredicates?: readonly NamedNode[];
-
-	/**
 	 * The properties whose text values are Markdown, which the form renders formatted and edits as
 	 * formatted text.
 	 */

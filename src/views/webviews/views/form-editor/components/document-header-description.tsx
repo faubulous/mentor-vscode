@@ -1,7 +1,4 @@
-import { KeyboardEvent, MouseEvent, useRef, useState } from 'react';
-import { NamedNode } from '@rdfjs/types';
-import { getTermLabel } from '@src/services/resource/term-labels';
-import { PredicateData, ResourceCardBodyData } from '../form-editor-model';
+import { MouseEvent, useRef, useState } from 'react';
 import { useOverflowing } from '../hooks/use-overflowing';
 import { useFormEditorContext } from '../state/form-editor-context';
 import { HighlightedText } from './highlighted-text';
@@ -11,44 +8,23 @@ import { HighlightedText } from './highlighted-text';
  */
 export interface DocumentHeaderDescriptionProps {
 	/**
-	 * The description of the resource the header is the card of.
+	 * The description of the resource describing the document.
 	 */
 	description: string;
-
-	/**
-	 * The statements of the resource, once they are loaded, which tell the row of the description.
-	 */
-	cardBody?: ResourceCardBodyData;
-
-	/**
-	 * Expands the header and puts the focus on the row of a property.
-	 * @param predicate The predicate of the property.
-	 */
-	onOpen: (predicate: NamedNode) => void;
 }
 
 /**
- * The description of the collapsed header of the form as text on the page, cut after the lines the
- * header allows. While it is cut, or shown whole, Show more and Show less under it show it whole
- * and cut it again, without opening the header, which a click on the description, or Enter on it,
- * does at the row of the description, once the statements tell which row that is.
- * @param props The description, the statements and what opens the row of a property.
+ * The description of the document as text in the header, cut after the lines the header allows.
+ * While it is cut, or shown whole, Show more and Show less under it show it whole and cut it again.
+ * It is a summary: the description is edited in the metadata of the document settings.
+ * @param props The description.
  * @returns The description, with Show more under it while it is cut.
  */
-export function DocumentHeaderDescription({ description, cardBody, onOpen }: DocumentHeaderDescriptionProps): React.JSX.Element {
-	const { descriptionPredicates = [], filterText } = useFormEditorContext();
+export function DocumentHeaderDescription({ description }: DocumentHeaderDescriptionProps): React.JSX.Element {
+	const { filterText } = useFormEditorContext();
 	const textRef = useRef<HTMLDivElement>(null);
 	const [whole, setWhole] = useState(false);
 	const cut = useOverflowing(textRef, description);
-	const property = cardBody ? _descriptionPropertyOf(cardBody, descriptionPredicates) : undefined;
-	const predicate = property?.predicate.term as NamedNode | undefined;
-
-	const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
-		if (predicate && (event.key === 'Enter' || event.key === ' ')) {
-			event.preventDefault();
-			onOpen(predicate);
-		}
-	};
 
 	const toggleWhole = (event: MouseEvent<HTMLButtonElement>): void => {
 		event.stopPropagation();
@@ -57,15 +33,7 @@ export function DocumentHeaderDescription({ description, cardBody, onOpen }: Doc
 
 	return (
 		<div className="document-header-description">
-			<div
-				ref={textRef}
-				className={`document-header-description-text${whole ? ' is-whole' : ''}${predicate ? ' is-opener' : ''}`}
-				role={predicate ? 'button' : undefined}
-				tabIndex={predicate ? -1 : undefined}
-				aria-label={property ? `${getTermLabel(property.predicate)}: open the property` : undefined}
-				onClick={predicate ? () => onOpen(predicate) : undefined}
-				onKeyDown={predicate ? handleKeyDown : undefined}
-			>
+			<div ref={textRef} className={`document-header-description-text${whole ? ' is-whole' : ''}`}>
 				<HighlightedText text={description} query={filterText} />
 			</div>
 			{(cut || whole) && (
@@ -77,17 +45,4 @@ export function DocumentHeaderDescription({ description, cardBody, onOpen }: Doc
 			)}
 		</div>
 	);
-}
-
-/**
- * The property the description of a resource is read from: that of the most preferred description
- * predicate the resource has.
- * @param cardBody The statements of the resource.
- * @param descriptionPredicates The description predicates, most preferred first.
- * @returns The property, or `undefined` where the resource has none of them.
- */
-function _descriptionPropertyOf(cardBody: ResourceCardBodyData, descriptionPredicates: readonly NamedNode[]): PredicateData | undefined {
-	return descriptionPredicates
-		.map(candidate => cardBody.predicates.find(property => property.predicate.term.equals(candidate)))
-		.find(property => property !== undefined);
 }

@@ -1,8 +1,7 @@
 import { Dispatch, RefObject, SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { NamedNode } from '@rdfjs/types';
 import type { CardFocusPlace, ResourceCardPlaceActions, ResourceCardProps } from '../components/resource-card';
 import { focusCardEdge } from '../components/focus-stops';
-import { focusCardStart, focusRowField, getRowsOf } from '../components/row-focus';
+import { focusCardStart, getRowsOf } from '../components/row-focus';
 import { FormEditorCommand } from '../form-editor-command';
 import { ResourceCardBodyData } from '../form-editor-model';
 import { useFormEditorContext } from '../state/form-editor-context';
@@ -96,13 +95,6 @@ export interface ResourceCardControl {
 	 * Expands the card and puts the focus into its Add property row, where the card can be written.
 	 */
 	addProperty?: () => void;
-
-	/**
-	 * Expands the card and puts the focus on the row of a property, as the title of the header and
-	 * its description do.
-	 * @param predicate The predicate of the property.
-	 */
-	openAt: (predicate: NamedNode) => void;
 }
 
 /**
@@ -110,8 +102,8 @@ export interface ResourceCardControl {
  */
 export interface ResourceCardOptions {
 	/**
-	 * Whether the card holds its statements current however it is shown, as the header of the form
-	 * does for its title and its version; a card of the list loads them only while it shows them.
+	 * Whether the card holds its statements current however it is shown, as the metadata of the
+	 * document settings does; a card of the list loads them only while it shows them.
 	 */
 	keepsStatements?: boolean;
 }
@@ -119,8 +111,7 @@ export interface ResourceCardOptions {
 /**
  * The state and the behaviour of the card of a resource: its statements, loaded while they are
  * shown; its menu and the commands it takes where no row, nested card or comment takes them; the
- * focus it takes as it collapses or expands, or where it is asked to take it; and the opening of
- * the card at the row of a property.
+ * focus it takes as it collapses or expands, or where it is asked to take it.
  * @param props The resource and the state of its card.
  * @param options How the card loads its statements.
  * @returns What the card is drawn with.
@@ -135,7 +126,6 @@ export function useResourceCard(props: ResourceCardProps, { keepsStatements = fa
 	const showsStatements = expanded || writing;
 	const [nestedCollapse, setNestedCollapse] = useState<NestedCardsCollapse>({ collapsed: true, revision: 0 });
 	const nestedActions = useMemo(() => _nestedActionsOf(expanded ? cardBody : undefined, setNestedCollapse), [expanded, cardBody]);
-	const [openedPredicate, setOpenedPredicate] = useState<NamedNode>();
 	const cardRef = useRef<HTMLElement>(null);
 	const menu = useMenu();
 	const [addPending, setAddPending] = useState(false);
@@ -157,22 +147,6 @@ export function useResourceCard(props: ResourceCardProps, { keepsStatements = fa
 		// Only as the card appears or is expanded.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [expanded]);
-
-	// The title and the description of the header open the card at the row of their property once
-	// the rows are there, with the focus in the first value of the row, else on the row itself.
-	useEffect(() => {
-		const row = openedPredicate && expanded && cardBody ? cardRef.current?.querySelector<HTMLElement>(`.resource-card-body [data-predicate="${CSS.escape(openedPredicate.value)}"]`) : undefined;
-
-		if (row) {
-			setOpenedPredicate(undefined);
-
-			if (!focusRowField(row, 'value')) {
-				row.focus();
-			}
-
-			row.scrollIntoView({ block: 'nearest' });
-		}
-	}, [openedPredicate, expanded, cardBody]);
 
 	// Add property puts the focus into the Add property row, once it is there in a card that was collapsed.
 	useEffect(() => {
@@ -238,16 +212,7 @@ export function useResourceCard(props: ResourceCardProps, { keepsStatements = fa
 		return _runCardCommand(command, { menu, addProperty, removeResource, placeActions: draft ? undefined : placeActions });
 	});
 
-	// An expanded card only goes to the row.
-	const openAt = useCallback((predicate: NamedNode): void => {
-		setOpenedPredicate(predicate);
-
-		if (!expanded) {
-			onToggle(cardHeader.subject);
-		}
-	}, [onToggle, cardHeader.subject, expanded]);
-
-	return { cardRef, cardBody, stale, revealed, draft, cardEvents: { onBlur, onKeyDown }, toggle, showsStatements, nestedCollapse, nestedActions, menu, addProperty, openAt };
+	return { cardRef, cardBody, stale, revealed, draft, cardEvents: { onBlur, onKeyDown }, toggle, showsStatements, nestedCollapse, nestedActions, menu, addProperty };
 }
 
 /**

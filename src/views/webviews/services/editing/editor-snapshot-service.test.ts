@@ -43,10 +43,6 @@ describe('EditorSnapshotService', () => {
 		expect(snapshotOf('ex:A a owl:Class .').activeLanguage).toBeUndefined();
 	});
 
-	it('names the description predicates Mentor is configured with, most preferred first', () => {
-		expect(snapshotOf('ex:A a owl:Class .').descriptionPredicates.map(predicate => predicate.value)).toEqual([SKOS.definition, RDFS.comment]);
-	});
-
 	it('names the label predicates Mentor is configured with, most preferred first', () => {
 		expect(snapshotOf('ex:A a owl:Class .').labelPredicates.map(predicate => predicate.value)).toEqual([SKOS.prefLabel, RDFS.label]);
 	});
@@ -80,8 +76,9 @@ describe('EditorSnapshotService', () => {
 		expect(snapshot.documentResource?.value).toBe(`${EX}onto`);
 	});
 
-	it('lists the declared namespaces sorted by prefix', () => {
-		expect(snapshotOf('ex:A a owl:Class .').namespaces.map(namespace => namespace.prefix)).toEqual(['dct', 'ex', 'owl', 'rdfs', 'skos']);
+	it('lists the declared namespaces in the order the document declares them', () => {
+		// The prefixes are declared out of the order of the alphabet.
+		expect(snapshotOf('ex:A a owl:Class .').namespaces.map(namespace => namespace.prefix)).toEqual(['ex', 'owl', 'rdfs', 'skos', 'dct']);
 	});
 
 	it('describes a resource and counts its usages', () => {

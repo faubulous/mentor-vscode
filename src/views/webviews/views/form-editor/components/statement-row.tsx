@@ -213,9 +213,9 @@ interface ShownValue {
  * text, and one box of the resources as pills and the blank nodes as their nested cards, in the
  * order the document writes them, with the input of the next value after them. The row is dragged
  * among the rows of its card by its predicate label while the label is not being edited. A
- * right-click on the row and Shift+F10 in it open its context menu: Reveal in Editor, the folding
- * of its nested cards, Insert Above and Below, the moves, the clipboard, Copy IRI of its predicate
- * and Remove. A header row without
+ * right-click on the row and Shift+F10 in it open its context menu: the folding of its nested
+ * cards, Insert Above and Below, the moves, the clipboard, Copy IRI of its predicate, Reveal in
+ * Editor and Remove. A header row without
  * a value asks for it with a link that turns into the input in place. The row is written when the
  * focus leaves it or Enter is pressed in a literal; Escape gives up what was typed. Keys pressed in the
  * rows of a blank node shown in the row are theirs. While the form shows one language, the

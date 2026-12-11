@@ -1,8 +1,8 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { describe, expect, it } from 'vitest';
-import { FORM_EDITOR_COMMANDS, FORM_EDITOR_FOCUSED_CONTEXT, getFormEditorCommandId } from './form-editor-command';
-import { FormEditorCommandShortcuts } from './form-editor-shortcuts';
+import { FORM_EDITOR_COMMANDS, FORM_EDITOR_FOCUSED_CONTEXT, FORM_EDITOR_VIEW_COMMANDS, getFormEditorCommandId } from './form-editor-command';
+import { getDefaultShortcut } from './form-editor-shortcuts';
 
 /**
  * A keybinding the package manifest contributes.
@@ -41,12 +41,24 @@ describe('FormEditorCommandShortcuts', () => {
 		for (const command of FORM_EDITOR_COMMANDS) {
 			const id = getFormEditorCommandId(command);
 			const binding = MANIFEST.contributes.keybindings.find(candidate => candidate.command === id);
+			const shortcut = getDefaultShortcut(command);
 
 			expect(MANIFEST.contributes.commands.some(candidate => candidate.command === id), id).toBe(true);
-			expect(binding?.key, id).toBe(FormEditorCommandShortcuts[command].keybindingOn(false));
-			expect(binding?.mac ?? binding?.key, id).toBe(FormEditorCommandShortcuts[command].keybindingOn(true));
-			expect(binding?.when, id).toBe(FORM_EDITOR_FOCUSED_CONTEXT);
 			expect(MANIFEST.contributes.menus.commandPalette.find(candidate => candidate.command === id)?.when, id).toBe("activeCustomEditorId == 'mentor.formEditor'");
+
+			if (shortcut) {
+				expect(binding?.key, id).toBe(shortcut.keybindingOn(false));
+				expect(binding?.mac ?? binding?.key, id).toBe(shortcut.keybindingOn(true));
+				expect(binding?.when, id).toBe(FORM_EDITOR_FOCUSED_CONTEXT);
+			} else {
+				expect(binding, id).toBeUndefined();
+			}
+		}
+	});
+
+	it('binds no key to the commands that switch the view', () => {
+		for (const command of FORM_EDITOR_VIEW_COMMANDS) {
+			expect(getDefaultShortcut(command), command).toBeUndefined();
 		}
 	});
 });

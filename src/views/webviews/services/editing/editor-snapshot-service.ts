@@ -132,7 +132,6 @@ export class EditorSnapshotService {
 				readOnly: this._input.readOnly,
 				problems: this._input.problems ?? [],
 				labelPredicates: context.predicates.label.map(predicate => RdfDataFactory.namedNode(predicate)),
-				descriptionPredicates: context.predicates.description.map(predicate => RdfDataFactory.namedNode(predicate)),
 				markdownPredicates: (this._input.markdownPredicates ?? []).map(predicate => RdfDataFactory.namedNode(predicate))
 			}
 		};

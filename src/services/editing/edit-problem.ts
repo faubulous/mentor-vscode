@@ -78,6 +78,19 @@ export type EditProblem =
 	 */
 	| { kind: 'prefixTaken'; prefix: string }
 	/**
+	 * The document no longer declares a prefix the edit changes.
+	 */
+	| { kind: 'prefixGone'; prefix: string }
+	/**
+	 * Prefixed names are written with a prefix that is to be removed.
+	 */
+	| { kind: 'prefixInUse'; prefix: string }
+	/**
+	 * The document declares a prefix more than once, so it is not clear which declaration the edit
+	 * changes.
+	 */
+	| { kind: 'prefixDeclaredTwice'; prefix: string }
+	/**
 	 * A comment the edit refers to is no longer where the form showed it.
 	 */
 	| { kind: 'commentGone' }

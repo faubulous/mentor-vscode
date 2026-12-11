@@ -129,9 +129,9 @@ export interface ValueBoxMenu {
 
 /**
  * Keep the context menu of a value box, which a right-click and Shift+F10 open: on the value the
- * caret touches, or the one right-clicked, Reveal in Editor, Go to Definition, the two Insert
- * commands, the clipboard, Copy IRI and Remove; on a box with no value at the caret, Reveal in
- * Editor, the two Insert commands and Paste. The menu keeps what it acts on while it is open, as
+ * caret touches, or the one right-clicked, Go to Definition, the two Insert commands, the
+ * clipboard, Copy IRI, Reveal in Editor and Remove; on a box with no value at the caret, the two
+ * Insert commands, Paste and Reveal in Editor. The menu keeps what it acts on while it is open, as
  * the box loses its caret to the menu.
  * @param input The box.
  * @returns The menu.

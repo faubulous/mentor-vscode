@@ -24,13 +24,26 @@ export const FORM_EDITOR_COMMANDS = [
 	'remove',
 	'renameProperty',
 	'openMenu',
-	'openAnnotationPicker'
+	'openAnnotationPicker',
+	'showContent',
+	'showDocumentSettings'
 ] as const;
 
 /**
  * A command of the form editor.
  */
 export type FormEditorCommand = (typeof FORM_EDITOR_COMMANDS)[number];
+
+/**
+ * The commands that switch the view the tabs of the header show, which no key runs until the user
+ * binds one.
+ */
+export const FORM_EDITOR_VIEW_COMMANDS = ['showContent', 'showDocumentSettings'] as const satisfies readonly FormEditorCommand[];
+
+/**
+ * A command of the form editor that a key runs by default.
+ */
+export type FormEditorKeyedCommand = Exclude<FormEditorCommand, (typeof FORM_EDITOR_VIEW_COMMANDS)[number]>;
 
 /**
  * The keys of the commands of the form editor as VS Code binds them, which the host reads from the

@@ -1,4 +1,3 @@
-import { CSSProperties } from 'react';
 import { NamedNode } from '@rdfjs/types';
 import { ResourceCardHeaderData } from '../form-editor-model';
 import { useFormEditorContext } from '../state/form-editor-context';
@@ -31,11 +30,10 @@ export function ResourceIri({ cardHeader }: ResourceIriProps): React.JSX.Element
 	const abbreviation = named ? cardHeader.prefixedName : undefined;
 	const localPart = cardHeader.localPart;
 	const renamed = named && !readOnly && localPart !== undefined ? onRenameResource : undefined;
-	// The field is as wide as the text it shows, which the mono font measures in characters.
-	const style = { '--iri-length': (abbreviation ?? written).length } as CSSProperties;
 
+	// A hidden copy of the shown text makes the IRI as wide as its text, which a field cannot measure.
 	return (
-		<span className="resource-card-iri" title={named?.value} style={style}>
+		<span className="resource-card-iri" title={named?.value} data-text={abbreviation ?? written}>
 			{_identifierOf({ written, named, localPart, renamed, filterText, abbreviation })}
 		</span>
 	);

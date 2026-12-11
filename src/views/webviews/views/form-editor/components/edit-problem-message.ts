@@ -52,6 +52,12 @@ export function getEditProblemMessage(problem: EditProblem): string {
 			return `'${problem.prefix}' is not a valid prefix.`;
 		case 'prefixTaken':
 			return `The document already declares the prefix '${problem.prefix}' for another namespace.`;
+		case 'prefixGone':
+			return `The document no longer declares the prefix '${problem.prefix}:'.`;
+		case 'prefixInUse':
+			return `Names in the document are written with '${problem.prefix}:'. Write them otherwise before removing the prefix.`;
+		case 'prefixDeclaredTwice':
+			return `The document declares '${problem.prefix}:' more than once. Edit the declarations in the text editor.`;
 		case 'commentGone':
 			return 'The comment is no longer where it was shown.';
 		case 'commentsNotSupported':

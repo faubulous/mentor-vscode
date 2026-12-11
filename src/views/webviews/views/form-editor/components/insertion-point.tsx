@@ -37,8 +37,8 @@ export interface InsertionPointProps {
  * or a resource is inserted. It looks empty until its menu is open or it has the focus, which shows
  * a bar across the column in the accent. A right-click opens its menu at the pointer; Enter, Space
  * or Shift+F10 open it at the start of the column, as Insert Above… and Insert Below… of a card do:
- * Reveal in Editor, Insert Resource, which starts a card that asks for its type, Insert Comment,
- * opened for editing, and Paste. The gap takes no Tab stop; Ctrl+↑/↓ reach it. Where a dragged card
+ * Insert Resource, which starts a card that asks for its type, Insert Comment, opened for
+ * editing, Paste and Reveal in Editor. The gap takes no Tab stop; Ctrl+↑/↓ reach it. Where a dragged card
  * drops, it shows its line in the accent.
  * @param props The name of the gap, what its menu does and whether a dragged card drops there.
  * @returns The gap.

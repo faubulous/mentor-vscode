@@ -7,23 +7,23 @@ import { ResourceDraft } from '../state/resource-draft';
 
 /**
  * The draft of the resource describing a document that no resource describes yet, which the
- * chevron of the header of the form opens.
+ * Add property row of the metadata of the document settings opens.
  */
 export interface DocumentHeaderDraft {
 	/**
-	 * The resource of the draft, while the header shows a resource the document does not describe:
+	 * The resource of the draft, while the metadata shows a resource the document does not describe:
 	 * under an IRI named after the namespace of the document, described at its start once its type
 	 * is written. The IRI is kept while the draft is open, and follows the document while it is not.
 	 */
 	subject?: NamedNode;
 
 	/**
-	 * Whether the draft is open: the header is expanded into the type row of its resource.
+	 * Whether the draft is open: the metadata shows the type row of its resource.
 	 */
 	expanded: boolean;
 
 	/**
-	 * Whether the resource of the draft describes the document now, and its card, which the header
+	 * Whether the resource of the draft describes the document now, and its card, which the metadata
 	 * shows, is being opened.
 	 */
 	opening: boolean;
@@ -40,7 +40,7 @@ export interface DocumentHeaderDraft {
 }
 
 /**
- * What the draft of the header of the form starts from.
+ * What the draft of the resource describing the document starts from.
  */
 export interface DocumentHeaderDraftOptions {
 	/**
@@ -64,17 +64,18 @@ export interface DocumentHeaderDraftOptions {
 	editing?: IEditingController;
 
 	/**
-	 * Opens the card of the resource describing the document.
+	 * Opens the card of the resource describing the document, where it is shown as a card that
+	 * opens.
 	 * @param resource The resource.
 	 */
-	onOpen: (resource: NamedNode) => void;
+	onOpen?: (resource: NamedNode) => void;
 }
 
 /**
- * The state of the draft of the header of the form: open while no resource describes the document.
+ * The state of the draft of the resource describing the document: open while no resource describes it.
  * The editing controller describes the resource at the start of the document once its type is
  * written. As the document shows it, the draft ends: where the resource describes the document, its
- * card is opened, which the header already shows, so that it is described further where it was
+ * card is opened, which the metadata already shows, so that it is described further where it was
  * started.
  * @param options The document and what the draft writes with.
  * @returns The draft.
@@ -89,13 +90,13 @@ export function useDocumentHeaderDraft({ documentResource, resources, namespaces
 	// The editing controller describes the resource where it goes once its type row is written.
 	useEffect(() => draft && editing ? editing.addResourceDraft(draft) : undefined, [draft, editing]);
 
-	// The draft ends as the document shows its resource, before the header is drawn anew.
+	// The draft ends as the document shows its resource, before the metadata is drawn anew.
 	useLayoutEffect(() => {
 		if (described && subject) {
 			setDraft(undefined);
 
 			if (opening) {
-				onOpen(subject);
+				onOpen?.(subject);
 			}
 		}
 	}, [described, opening, subject, onOpen]);
