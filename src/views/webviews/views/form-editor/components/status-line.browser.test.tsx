@@ -148,8 +148,10 @@ describe('The status line, in a browser', () => {
 		const detailsWidth = line.querySelector('.status-line-details')!.getBoundingClientRect().width;
 		const hintWidths = Array.from(line.querySelectorAll<HTMLElement>('.status-line-hint')).map(hint => hint.getBoundingClientRect().width);
 
+		const padding = parseFloat(getComputedStyle(line).paddingLeft) + parseFloat(getComputedStyle(line).paddingRight);
+
 		// Room for the details and the first two hints, not the third.
-		view.style.width = `${detailsWidth + hintWidths[0] + hintWidths[1] + 100}px`;
+		view.style.width = `${detailsWidth + hintWidths[0] + hintWidths[1] + padding + 40}px`;
 
 		await expect.poll(shownHints).toEqual(['Value', 'Menu']);
 		expect(iri().scrollWidth).toBeLessThanOrEqual(iri().clientWidth);

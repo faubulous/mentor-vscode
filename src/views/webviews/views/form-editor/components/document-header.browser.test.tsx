@@ -37,21 +37,34 @@ afterEach(() => {
 });
 
 describe('DocumentHeader, in a real browser', () => {
-	it('starts its title, description, IRI and the word of the Content tab where the labels of the cards start, its tile centred over theirs', async () => {
+	it('starts its title, description and IRI where the labels of the cards start, its icon in the margin before them', async () => {
 		renderDocumentView();
 		await waitForVersion();
 
-		const card = document.querySelector<HTMLElement>('.form-block .resource-card')!;
 		const edge = textLeftOf('.form-block .resource-card-label');
-		const tile = header().querySelector('.type-tile')!.getBoundingClientRect();
-		const cardTile = card.querySelector('.type-tile')!.getBoundingClientRect();
+		const content = document.querySelector('.form-editor-content')!.getBoundingClientRect();
+		const icon = header().querySelector('.type-icon')!.getBoundingClientRect();
 
 		expect(Math.abs(textLeftOf('.document-header-title-field') - edge)).toBeLessThanOrEqual(2);
 		expect(Math.abs(textLeftOf('.document-header-description-text') - edge)).toBeLessThanOrEqual(1);
 		expect(Math.abs(textLeftOf('.document-header-iri') - edge)).toBeLessThanOrEqual(1);
-		expect(Math.abs(textLeftOf('.view-tab:not(.is-icon)') - edge)).toBeLessThanOrEqual(1);
-		expect([tile.width, tile.height]).toEqual([22, 22]);
-		expect(tile.left + tile.width / 2).toBe(cardTile.left + cardTile.width / 2);
+		expect([icon.width, icon.height]).toEqual([28, 28]);
+		expect(icon.left).toBe(content.left + 32 + 2);
+		expect(Math.round(edge - content.left)).toBe(32 + 38);
+	});
+
+	it('draws a line across the whole view under the IRI, and starts the content shortly after it', async () => {
+		renderDocumentView();
+		await waitForVersion();
+
+		const line = getComputedStyle(header(), '::after');
+		const iri = header().querySelector('.document-header-iri')!.getBoundingClientRect();
+		const card = document.querySelector('.form-block .resource-card')!.getBoundingClientRect();
+
+		expect(line.borderTopWidth).toBe('1px');
+		expect(parseFloat(line.width)).toBeGreaterThan(window.innerWidth);
+		expect(Math.round(header().getBoundingClientRect().bottom - iri.bottom)).toBe(20);
+		expect(Math.round(card.top - header().getBoundingClientRect().bottom)).toBe(10);
 	});
 
 	it('shows the title, the version, the description and the IRI, with no chevron and nothing that opens', async () => {
@@ -82,19 +95,17 @@ describe('DocumentHeader, in a real browser', () => {
 		expect(header().querySelector<HTMLElement>('.document-header-version')!.checkVisibility()).toBe(false);
 	});
 
-	it('cuts a long IRI in the middle where it does not fit, keeping its end', () => {
+	it('cuts a long IRI at its end where it does not fit, the whole IRI in its tooltip', () => {
 		const iri = 'https://w3id.org/semanticarts/ontology/gist/core/release/13.0.0/the-ontology';
 
 		renderDocumentView({ width: 380, documentResource: { ...ONTOLOGY, description: SHORT_DESCRIPTION, subject: RdfDataFactory.namedNode(iri) } });
 
-		const start = header().querySelector<HTMLElement>('.document-header-iri-start')!;
-		const end = header().querySelector<HTMLElement>('.document-header-iri-end')!;
+		const element = header().querySelector<HTMLElement>('.document-header-iri')!;
 
-		expect(header().querySelector<HTMLElement>('.document-header-iri')!.title).toBe(iri);
-		expect(iri.endsWith(end.textContent ?? '')).toBe(true);
-		expect(end.scrollWidth).toBeLessThanOrEqual(end.clientWidth);
-		expect(start.scrollWidth).toBeGreaterThan(start.clientWidth);
-		expect(getComputedStyle(start).textOverflow).toBe('ellipsis');
+		expect(element.title).toBe(iri);
+		expect(element.textContent).toBe(iri);
+		expect(element.scrollWidth).toBeGreaterThan(element.clientWidth);
+		expect(getComputedStyle(element).textOverflow).toBe('ellipsis');
 	});
 
 	it('does nothing on a click, and offers Copy IRI and Reveal in Editor on a right-click', async () => {
@@ -131,37 +142,93 @@ describe('DocumentHeader, in a real browser', () => {
 		expect(onHideInferred).toHaveBeenCalledOnce();
 	});
 
-	it('is walked by Tab from the language to the ⋮ menu and on to the tabs, and by Ctrl+↓ from its tools to the tabs', async () => {
+	it('sets its controls at the end of the title row: the view, the language, the settings button and the ⋮ menu, walked in that order by Tab', async () => {
 		renderDocumentView();
 
-		const language = within(header()).getByRole('button', { name: 'Language: English' });
-		const menu = within(header()).getByRole('button', { name: 'More actions' });
-		const content = within(header()).getByRole('tab', { name: 'Content' });
+		const controls = [
+			within(header()).getByRole('button', { name: 'View: Detailed' }),
+			within(header()).getByRole('button', { name: 'Language: English' }),
+			within(header()).getByRole('button', { name: 'Document settings' }),
+			within(header()).getByRole('button', { name: 'More actions' })
+		];
 
-		await act(async () => language.focus());
-		await userEvent.tab();
+		const gaps = controls.slice(1).map((control, index) => Math.round(control.getBoundingClientRect().left - controls[index].getBoundingClientRect().right));
 
-		expect(document.activeElement).toBe(menu);
+		expect(gaps).toEqual([16, 16, 8]);
 
-		await userEvent.tab();
+		await act(async () => controls[0].focus());
 
-		expect(document.activeElement).toBe(content);
+		for (const control of controls.slice(1)) {
+			await userEvent.tab();
 
-		await act(async () => menu.focus());
-
-		expect(await runCommand('focusNextRow')).toBe(true);
-		expect(document.activeElement).toBe(content);
+			expect(document.activeElement).toBe(control);
+		}
 	});
 
-	it('shows the density switch at the end of the tabs while the content is shown, and not on the document settings, where the header stays as it is', async () => {
+	it('shows the document settings from its settings button, which stays pressed, the view dropdown hidden in its place, and the content again from it or by Escape', async () => {
 		renderDocumentView();
 
-		expect(header().querySelector('.view-tabs-end .density-switch')).not.toBeNull();
+		const settings = within(header()).getByRole('button', { name: 'Document settings' });
+		const dropdown = within(header()).getByRole('button', { name: 'View: Detailed' });
+		const left = settings.getBoundingClientRect().left;
 
-		await userEvent.click(within(header()).getByRole('tab', { name: 'Document settings' }));
+		await userEvent.click(settings);
 
-		expect(header().querySelector('.density-switch')).toBeNull();
+		expect(settings.getAttribute('aria-pressed')).toBe('true');
+		expect(document.querySelector('.document-settings')).not.toBeNull();
+		expect(dropdown.checkVisibility({ visibilityProperty: true })).toBe(false);
+		expect(settings.getBoundingClientRect().left).toBe(left);
 		expect(within(header()).getByRole('heading', { name: 'gist' })).toBeTruthy();
+
+		await userEvent.click(settings);
+
+		expect(settings.getAttribute('aria-pressed')).toBe('false');
+		expect(document.querySelector('.document-settings')).toBeNull();
+
+		await userEvent.click(settings);
+		await act(async () => document.querySelector<HTMLElement>('.settings-section-entry[aria-selected="true"]')!.focus());
+		await userEvent.keyboard('{Escape}');
+
+		expect(document.querySelector('.document-settings')).toBeNull();
+		expect(document.activeElement).toBe(settings);
+	});
+
+	it('goes by Ctrl+↓ from a control of the header into the document settings, and by Ctrl+↑ from their list back to the first control shown', async () => {
+		renderDocumentView({ view: 'settings' });
+
+		const language = within(header()).getByRole('button', { name: 'Language: English' });
+
+		await act(async () => language.focus());
+
+		expect(await runCommand('focusNextRow')).toBe(true);
+		expect(document.activeElement?.classList.contains('settings-section-entry')).toBe(true);
+
+		expect(await runCommand('focusPreviousRow')).toBe(true);
+		expect(document.activeElement).toBe(language);
+	});
+
+	it('opens the menu of the view dropdown by ↓ under its right edge, the current view ticked and focused, and shows the view chosen in it', async () => {
+		renderDocumentView();
+
+		const dropdown = within(header()).getByRole('button', { name: 'View: Detailed' });
+
+		await act(async () => dropdown.focus());
+		await userEvent.keyboard('{ArrowDown}');
+
+		const menu = screen.getByRole('menu', { name: 'View' });
+		const detailed = within(menu).getByRole('menuitemradio', { name: 'Detailed' });
+		const bounds = menu.getBoundingClientRect();
+
+		expect(document.activeElement).toBe(detailed);
+		expect(detailed.querySelector('.form-menu-tick vscode-icon')).not.toBeNull();
+		expect(within(menu).getByRole('menuitemradio', { name: 'Single line' }).querySelector('.form-menu-tick vscode-icon')).toBeNull();
+		expect(Math.round(bounds.top - dropdown.getBoundingClientRect().bottom)).toBe(2);
+		expect(Math.round(bounds.right)).toBe(Math.round(dropdown.getBoundingClientRect().right));
+		expect(bounds.width).toBeGreaterThanOrEqual(140);
+
+		await userEvent.keyboard('{ArrowDown}{Enter}');
+
+		expect(within(header()).getByRole('button', { name: 'View: Single line' })).toBe(document.activeElement);
 	});
 
 	it('opens the language menu under its button, every language first, each language by its own name', async () => {
@@ -209,18 +276,20 @@ describe('DocumentHeader, in a real browser', () => {
 
 		expect(document.querySelector('.resource-card-description')).toBeNull();
 
-		await userEvent.click(within(header()).getByRole('button', { name: 'Single line' }));
+		await userEvent.click(within(header()).getByRole('button', { name: 'View: Detailed' }));
+		await userEvent.click(within(screen.getByRole('menu', { name: 'View' })).getByText('Single line'));
 
 		const titleBar = card().querySelector<HTMLElement>('.resource-card-title-bar')!;
 		const label = within(titleBar).getByText('Account');
 		const description = within(titleBar).getByText('A record of what is owed');
 
 		expect(card().classList.contains('is-one-line')).toBe(true);
-		expect(card().getBoundingClientRect().height).toBe(titleBar.getBoundingClientRect().height + 1);
+		expect(card().getBoundingClientRect().height).toBe(titleBar.getBoundingClientRect().height + 4);
 		expect(description.getBoundingClientRect().left).toBeGreaterThan(label.getBoundingClientRect().right);
 		expect(getComputedStyle(description).color).not.toBe(getComputedStyle(label).color);
 
-		await userEvent.click(within(header()).getByRole('button', { name: 'Detailed' }));
+		await userEvent.click(within(header()).getByRole('button', { name: 'View: Single line' }));
+		await userEvent.click(within(screen.getByRole('menu', { name: 'View' })).getByText('Detailed'));
 
 		expect(card().classList.contains('is-one-line')).toBe(false);
 	});
@@ -249,12 +318,12 @@ describe('DocumentHeader, in a real browser', () => {
 		expect(within(header()).queryByRole('button', { name: 'Show more' })).toBeNull();
 	});
 
-	it('titles a document no resource describes by its file name, with no tile, no IRI, and only the toggles of the form in its menu', async () => {
+	it('titles a document no resource describes by its file name, with no icon, no IRI, and only the toggles of the form in its menu', async () => {
 		const { onHideInferred } = renderDocumentView({ documentResource: null });
 
 		expect(within(header()).getByRole('heading', { name: 'gist.ttl' })).toBeTruthy();
-		expect(header().querySelector('.type-tile, .document-header-iri')).toBeNull();
-		expect(Math.abs(textLeftOf('.document-header-title-field') - textLeftOf('.view-tab:not(.is-icon)'))).toBeLessThanOrEqual(2);
+		expect(header().querySelector('.type-icon, .document-header-iri')).toBeNull();
+		expect(Math.abs(textLeftOf('.document-header-title-field') - textLeftOf('.form-block .resource-card-label'))).toBeLessThanOrEqual(2);
 
 		await userEvent.click(within(header()).getByRole('button', { name: 'More actions' }));
 

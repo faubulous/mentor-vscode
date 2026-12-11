@@ -8,6 +8,7 @@ import { createResourceListItem, createTypePills } from '@src/utilities/mocks/re
 import { createIriView, createLiteralView, createProperty, TEST_SUBJECT, withAnchors } from '@src/utilities/mocks/statement-fixtures';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { DocumentHeader } from '@src/views/webviews/views/form-editor/components/document-header';
+import { focusSettingsButton } from '@src/views/webviews/views/form-editor/components/document-header-focus';
 import { DocumentSettings, enterDocumentSettings } from '@src/views/webviews/views/form-editor/components/document-settings';
 import { LanguagePickerProps } from '@src/views/webviews/views/form-editor/components/language-picker';
 import { MetadataSection } from '@src/views/webviews/views/form-editor/components/metadata-section';
@@ -109,7 +110,7 @@ export interface DocumentViewOptions {
 	width?: number;
 
 	/**
-	 * The view the tabs show first.
+	 * The view shown first.
 	 */
 	view?: FormEditorView;
 }
@@ -141,10 +142,11 @@ export interface DocumentViewFixture {
 }
 
 /**
- * Render the header of the form above the view its tabs show, as the form does: the document
- * settings, with the metadata of the ontology and the namespaces, or the content, a card of another
- * resource. The tabs keep the scroll position and the focus of their views, the settings those of
- * their sections, and Ctrl+↓ from the tabs goes into the view.
+ * Render the header of the form above the view it shows, as the form does: the document settings,
+ * with the metadata of the ontology and the namespaces, or the content, a card of another resource.
+ * The settings button switches between them, and Escape in the settings returns to the content.
+ * The views keep their scroll position and focus, the settings those of their sections, and Ctrl+↓
+ * from the header goes into the settings.
  * @param options The document, its languages, whether it can be written, and the view.
  * @returns What the test acts and looks with.
  */
@@ -174,7 +176,12 @@ export function renderDocumentView(options: DocumentViewOptions = {}): DocumentV
 		const resources = described ? [{ ...described, propertyCount: 1 }, ACCOUNT] : [ACCOUNT];
 		const draft = useDocumentHeaderDraft({ documentResource: described?.subject as NamedNode | undefined, resources, namespaces, editing });
 		const memory = useViewMemory(view, setView, scroller);
-		const enterView = useCallback(() => view === 'settings' ? enterDocumentSettings(scroller) : memory.focusRemembered(), [view, scroller, memory]);
+		const enterSettings = useCallback(() => enterDocumentSettings(scroller), [scroller]);
+
+		const closeSettings = useCallback(() => {
+			memory.select('content');
+			focusSettingsButton(scroller);
+		}, [memory, scroller]);
 
 		describe = setDescribed;
 
@@ -189,15 +196,18 @@ export function renderDocumentView(options: DocumentViewOptions = {}): DocumentV
 								dataService={dataService}
 								languages={languages}
 								formMenuItems={[{ label: 'Hide Inferred Statements', onSelect: onHideInferred }]}
-								tabs={{ view, onChange: memory.select, onEnterView: enterView, panelId: 'view' }}
+								settingsOpen={view === 'settings'}
+								onToggleSettings={() => memory.select(view === 'settings' ? 'content' : 'settings')}
+								onEnterSettings={enterSettings}
 								density={{ oneLine, onChange: setOneLine }}
 							/>
-							<div ref={memory.panelRef} id="view" className="form-editor-view" role="tabpanel">
+							<div ref={memory.panelRef} className="form-editor-view">
 								{view === 'settings'
 									? (
 										<DocumentSettings
 											section={section}
 											onSectionChange={setSection}
+											onClose={closeSettings}
 											scrollElement={scroller}
 											sections={{
 												metadata: <MetadataSection fileName="gist.ttl" documentResource={described} dataService={dataService} draft={draft} />,

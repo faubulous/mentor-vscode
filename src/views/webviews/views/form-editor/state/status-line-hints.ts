@@ -80,8 +80,7 @@ const HINTS: Readonly<Record<StatusLineFocus, readonly HintSource[]>> = {
 		{ keys: 'Enter', text: 'Insert…' },
 		{ commands: ['focusPreviousRow', 'focusNextRow'], text: 'Move on' }
 	],
-	viewTab: [
-		{ keys: '←→', text: 'Switch view' },
+	headerControl: [
 		{ commands: ['focusNextRow'], text: 'Enter view' }
 	],
 	sectionList: [

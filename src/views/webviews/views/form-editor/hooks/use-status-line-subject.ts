@@ -121,8 +121,8 @@ function _focusOf(element: Element | null): StatusLineFocus | undefined {
 		return 'insertionPoint';
 	}
 
-	if (element.matches('.view-tab')) {
-		return 'viewTab';
+	if (element.matches('.header-control')) {
+		return 'headerControl';
 	}
 
 	if (element.matches('.settings-section-entry')) {

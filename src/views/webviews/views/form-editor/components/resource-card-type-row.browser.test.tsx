@@ -81,7 +81,7 @@ describe('ResourceCard, the row of its types in a browser', () => {
 
 		await userEvent.hover(box);
 
-		expect(fillOf(box)).toBe(getComputedStyle(box).getPropertyValue('--form-hover').trim());
+		expect(fillOf(box)).toBe(getComputedStyle(box).getPropertyValue('--form-cell-hover').trim());
 
 		await userEvent.click(box);
 

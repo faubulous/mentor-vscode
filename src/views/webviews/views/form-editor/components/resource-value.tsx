@@ -67,7 +67,7 @@ export function ResourceValue({ view, onNavigate, onKeyDown, valueRef }: Resourc
 			onClick={onNavigate ? handleClick : undefined}
 			onKeyDown={onKeyDown ?? (onNavigate ? handleKeyDown : undefined)}
 		>
-			<ResourceIcon iconName={view.iconName ?? DEFAULT_ICON} size={14} />
+			<ResourceIcon iconName={view.iconName ?? DEFAULT_ICON} size={10} />
 			<span className="resource-value-label">{label}</span>
 		</span>
 	);

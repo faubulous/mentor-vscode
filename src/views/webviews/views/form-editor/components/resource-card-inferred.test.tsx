@@ -162,7 +162,7 @@ describe('ResourceCard, with the statements the reasoner infers', () => {
 });
 
 describe('ResourceCardTitleBar, with the types the reasoner infers', () => {
-	it('names the asserted types in the tile of a collapsed card, whatever the view shows of what is inferred', () => {
+	it('names the asserted types in the icon of a collapsed card, whatever the view shows of what is inferred', () => {
 		for (const showInferred of [true, false]) {
 			const { container, unmount } = renderWebview(
 				<FormEditorContext.Provider value={{ readOnly: true, namespaces: [], languageTags: {}, showInferred }}>
@@ -170,7 +170,7 @@ describe('ResourceCardTitleBar, with the types the reasoner infers', () => {
 				</FormEditorContext.Provider>
 			);
 
-			expect(container.querySelector('.type-tile')?.getAttribute('aria-label')).toBe('Class');
+			expect(container.querySelector('.type-icon')?.getAttribute('aria-label')).toBe('Class');
 
 			unmount();
 		}

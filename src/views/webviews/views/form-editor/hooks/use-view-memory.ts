@@ -25,8 +25,8 @@ export interface ViewMemory<T extends string> {
 
 /**
  * Keep views shown one at a time apart: each keeps its own scroll position, restored when it is
- * shown again, and its own focus, which it can be entered at again. The tabs of the header keep
- * their views so, and the sections of the document settings keep theirs.
+ * shown again, and its own focus, which it can be entered at again. The content and the document
+ * settings are kept apart so, and the sections of the document settings too.
  * @param view The view shown.
  * @param onViewChange Shows another view.
  * @param scrollElement The scroll container the views share.
