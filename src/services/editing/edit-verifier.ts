@@ -1,4 +1,4 @@
-import { IToken, QuadContext } from '@faubulous/mentor-rdf-parsers';
+import { BlankNodeIdGenerator, IToken, QuadContext } from '@faubulous/mentor-rdf-parsers';
 import { applyTextEdits } from '@src/utilities/text-edits';
 import { DocumentReader } from './document-reader';
 import { EditPlan, ExpectedStatementChange } from './edit-plan';
@@ -6,10 +6,35 @@ import { SynthesisInput } from './synthesis-context';
 import { getMatchKey } from './term-match-key';
 
 /**
+ * A verified edit: the edited text and its parse.
+ */
+export interface VerifiedEdit {
+	/**
+	 * Whether the plan passed the verification.
+	 */
+	ok: true;
+
+	/**
+	 * The edited text.
+	 */
+	text: string;
+
+	/**
+	 * The tokens of the edited text.
+	 */
+	tokens: IToken[];
+
+	/**
+	 * The quad contexts of the edited text, read from its tokens.
+	 */
+	quadContexts: QuadContext[];
+}
+
+/**
  * The outcome of verifying a plan: the parsed result of the edited text, or why it is wrong.
  */
 export type VerificationResult =
-	| { ok: true; text: string; tokens: IToken[]; quadContexts: QuadContext[] }
+	| VerifiedEdit
 	| { ok: false; message: string };
 
 /**
@@ -24,8 +49,10 @@ export class EditVerifier {
 	/**
 	 * Create a verifier for a document.
 	 * @param _input The document the plans were synthesized against.
+	 * @param _blankNodeIdGenerator Generates the blank node identifiers of the edited text, those
+	 * of the document so that it can take over the tokens and the quad contexts of the result.
 	 */
-	constructor(private readonly _input: SynthesisInput) { }
+	constructor(private readonly _input: SynthesisInput, private readonly _blankNodeIdGenerator?: BlankNodeIdGenerator) { }
 
 	/**
 	 * Verify a plan.
@@ -35,7 +62,7 @@ export class EditVerifier {
 	verify(plan: EditPlan): VerificationResult {
 		const input = this._input;
 		const text = applyTextEdits(input.text, plan.edits);
-		const read = new DocumentReader(input.syntax).read(text);
+		const read = new DocumentReader(input.syntax, this._blankNodeIdGenerator).read(text);
 
 		if (!read.ok) {
 			return { ok: false, message: read.message.replace(/^The text/, 'The edited text') };

@@ -171,13 +171,30 @@ export class DocumentTokenSource implements IDocumentTokenSource {
 			return;
 		}
 
-		this._editDebouncer.schedule(uri, () => {
-			const tokens = this._parseLocally(uri);
+		this._editDebouncer.schedule(uri, () => this._parseChangedDocument(uri));
+	}
 
-			if (tokens) {
-				this.deliverTokens(uri, tokens);
-			}
-		});
+	/**
+	 * Parses the current text of a changed document and delivers its tokens,
+	 * unless the context holds the parse of exactly this text already: an edit
+	 * of the form editor is parsed and delivered as it is applied.
+	 * @param uri The document URI.
+	 */
+	private _parseChangedDocument(uri: string): void {
+		const document = vscode.workspace.textDocuments.find(d => d.uri.toString() === uri);
+		const context = this._getContext(uri);
+
+		if (!document || !context) {
+			return;
+		}
+
+		const text = document.getText();
+
+		if (context.isTokenized() && context.getParseResult(text)) {
+			return;
+		}
+
+		this.deliverTokens(uri, context.parse(text));
 	}
 
 	/**
