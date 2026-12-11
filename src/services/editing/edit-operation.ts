@@ -93,6 +93,13 @@ export type EditOperation =
 	 */
 	| { op: 'moveResource'; subject: NamedNode | BlankNode; direction: 'up' | 'down' }
 	/**
+	 * Move a resource described at the top level of the document, with the comments above it, to
+	 * another place among the resources: where `addResource` writes a new resource before the
+	 * resource given, or at the end of the document where none is given. It must be described in
+	 * one block, a blank line apart from what is around it afterwards.
+	 */
+	| { op: 'moveResourceTo'; subject: NamedNode | BlankNode; before?: NamedNode | BlankNode; run?: number }
+	/**
 	 * Move a run of the comments above a resource of its own, or of those closing the document, one
 	 * place up or down among the runs and the resources of the document: it changes places with the
 	 * run or the block of statements next to it.

@@ -160,7 +160,7 @@ describe('ResourceCard', () => {
 
 	it('opens its ⋯ menu on a right-click on the card, and leaves a right-click in a row to the menu of the row', async () => {
 		const { container } = renderCard({ readOnly: false, editing: new EditingController(createEditingHostStub()) }, true);
-		const row = Array.from(container.querySelectorAll<HTMLElement>('.statement-line')).find(line => line.querySelector('.row-handle'))!;
+		const row = Array.from(container.querySelectorAll<HTMLElement>('.statement-line')).find(line => line.querySelector('.statement-predicate.is-draggable'))!;
 
 		await act(async () => fireEvent.contextMenu(row));
 

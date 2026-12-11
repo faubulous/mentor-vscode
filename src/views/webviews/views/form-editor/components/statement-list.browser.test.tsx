@@ -221,15 +221,17 @@ async function sendMouse(type: 'mousePressed' | 'mouseMoved' | 'mouseReleased', 
 }
 
 /**
- * Open the menu of a row with a click on its handle, and close it with Escape, which gives the
- * handle the focus.
+ * Put the focus into the predicate field of a row by a click on its label.
  * @param row The row.
+ * @returns The predicate field.
  */
-async function openAndCloseMenu(row: HTMLElement): Promise<void> {
-	await userEvent.hover(row);
-	await userEvent.click(row.querySelector<HTMLElement>('.row-grip')!);
-	await expect.poll(() => document.querySelector('.form-menu')).not.toBeNull();
-	await userEvent.keyboard('{Escape}');
+async function focusPredicate(row: HTMLElement): Promise<HTMLElement> {
+	const field = within(row).getByLabelText('Predicate');
+
+	await userEvent.click(row.querySelector<HTMLElement>('.statement-predicate')!);
+	await expect.poll(() => field.matches(':focus-within') || field.contains(document.activeElement) || document.activeElement === field).toBe(true);
+
+	return field;
 }
 
 /**
@@ -373,7 +375,7 @@ describe('StatementList, edited in a browser', () => {
 
 		const predicateInput = (row: HTMLElement): HTMLInputElement => (row.querySelector('.statement-predicate vscode-textfield') as unknown as { wrappedElement: HTMLInputElement }).wrappedElement;
 
-		await userEvent.click(rows()[0].querySelector<HTMLElement>('.statement-predicate vscode-textfield')!);
+		await userEvent.click(rows()[0].querySelector<HTMLElement>('.statement-predicate')!);
 		await userEvent.keyboard('{Home}');
 		await runCommand('focusNextRow');
 
@@ -990,14 +992,13 @@ describe('StatementList, edited in a browser', () => {
 		expect(parseFloat(getComputedStyle(predicateInput).paddingRight)).toBeGreaterThan(0);
 	});
 
-	it('runs the line of a row under its cells from the reach before the text edge to the end of the row, the handle under the chevron', async () => {
+	it('runs the line of a row under its cells from the reach before the text edge to the end of the row', async () => {
 		await renderList();
 
 		const card = document.querySelector<HTMLElement>('.resource-card')!;
 		const left = card.getBoundingClientRect().left;
 		const right = card.getBoundingClientRect().right;
 		const cells = rows()[0].querySelector('.statement-cells')!.getBoundingClientRect();
-		const grip = rows()[0].querySelector('.row-grip')!.getBoundingClientRect();
 
 		expect(Math.round(cells.left - left)).toBe(CONTENT_EDGE);
 		expect(Math.round(right - cells.right)).toBe(CONTENT_END);
@@ -1011,9 +1012,11 @@ describe('StatementList, edited in a browser', () => {
 		expect(line.right).toBe('0px');
 		expect(Math.round(row.left - left)).toBe(CONTENT_EDGE - ROW_REACH);
 		expect(Math.round(right - row.right)).toBe(CARD_END_ROOM);
-		// The handle stands under the chevron of the card, the cells reach the end of the row but for its reach.
-		expect(Math.round(grip.left - left)).toBe(CARD_ROOM);
-		expect(Math.round(grip.width)).toBe(GUTTER);
+		// The gutter stands under the chevron of the card, the cells reach the end of the row but for its reach.
+		const gutter = rows()[0].querySelector(':scope > .row-gutter.is-start')!.getBoundingClientRect();
+
+		expect(Math.round(gutter.left - left)).toBe(CARD_ROOM);
+		expect(Math.round(gutter.width)).toBe(GUTTER);
 		expect(Math.round(row.right - cells.right)).toBe(ROW_REACH);
 	});
 
@@ -1352,30 +1355,19 @@ describe('StatementList, edited in a browser', () => {
 		expect(host.submitted[0].operations).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.subClassOf, values: [{ kind: 'existing', anchor: 120 }, { kind: 'existing', anchor: 130 }, { kind: 'existing', anchor: 110 }] }]);
 	});
 
-	it('moves a row dragged by its grip onto the lower half of another to after it, and shows the grip before the predicate field only with the pointer in the row or at the place of the grip', async () => {
+	it('moves a row dragged by its predicate label onto the lower half of another to after it', async () => {
 		const { host } = await renderList();
-		const grip = rows()[0].querySelector<HTMLElement>('.row-grip')!;
-		const area = grip.parentElement!.getBoundingClientRect();
-
-		expect(getComputedStyle(grip).visibility).toBe('hidden');
-
-		// Pointing at the place of the grip beside the row, under the grip, shows it after a dwell.
-		await userEvent.hover(rows()[0], { position: { x: area.left - rows()[0].getBoundingClientRect().left + area.width / 2, y: area.height - 2 } });
-
-		await expect.poll(() => getComputedStyle(grip).visibility).toBe('visible');
-		// The box of the predicate field reaches out by the inset of its text; its underline starts at the content edge.
-		expect(grip.getBoundingClientRect().right).toBeLessThanOrEqual(rows()[0].querySelector('.statement-cells')!.getBoundingClientRect().left);
-
+		const label = rows()[0].querySelector<HTMLElement>('.statement-predicate')!;
 		const target = rows()[1].getBoundingClientRect();
 
 		// Low in the lower half of the row.
-		await userEvent.dragAndDrop(grip, rows()[1], { targetPosition: { x: target.width / 2, y: target.height * 0.75 } });
+		await userEvent.dragAndDrop(label, rows()[1], { targetPosition: { x: target.width / 2, y: target.height * 0.75 } });
 		await expect.poll(() => host.submitted.length).toBe(1);
 
 		expect(host.submitted[0].operations).toEqual([{ op: 'moveProperty', subject: TEST_SUBJECT, predicate: RDFS.label, target: RDFS.subClassOf, placement: 'after' }]);
 	});
 
-	it('moves a row of a nested card, whose type is only inferred, dragged by its grip onto the lower half of another', async () => {
+	it('moves a row of a nested card, whose type is only inferred, dragged by its predicate label onto the lower half of another', async () => {
 		const node = RdfDataFactory.blankNode('shape');
 		const inferredType = { ...createIriView('owl:Class', 'Property Shape'), editable: false, inferred: true };
 		const nodeBody = withAnchors(createTestCardBody([
@@ -1395,57 +1387,47 @@ describe('StatementList, edited in a browser', () => {
 			await userEvent.click(expand);
 		}
 
-		const grip = rowOf('ex:maxCount').querySelector<HTMLElement>('.row-grip')!;
+		const label = rowOf('ex:maxCount').querySelector<HTMLElement>('.statement-predicate')!;
 		const target = rowOf('ex:minCount').getBoundingClientRect();
 
-		await userEvent.hover(rowOf('ex:maxCount'));
-
-		await userEvent.dragAndDrop(grip, rowOf('ex:minCount'), { targetPosition: { x: target.width / 2, y: target.height * 0.75 } });
+		await userEvent.dragAndDrop(label, rowOf('ex:minCount'), { targetPosition: { x: target.width / 2, y: target.height * 0.75 } });
 		await expect.poll(() => host.submitted.length).toBe(1);
 
 		// Into the gap after the row it is dropped on: before the row that follows that one.
 		expect(host.submitted[0].operations).toEqual([{ op: 'moveProperty', subject: node, predicate: `${EXAMPLE_NAMESPACE}maxCount`, target: `${EXAMPLE_NAMESPACE}class`, placement: 'before' }]);
 	});
 
-	it('opens the menu of a row under its handle with a click, and gives the focus back to the handle, with its ring, on Escape', async () => {
+	it('opens the menu of a row under its predicate field by its command, and gives the focus back to the field on Escape', async () => {
 		await renderList();
 
-		const grip = rows()[0].querySelector<HTMLElement>('.row-grip')!;
+		const field = await focusPredicate(rows()[0]);
 
-		await openAndCloseMenu(rows()[0]);
+		await runCommand('openMenu', field);
+		await expect.poll(() => document.querySelector<HTMLElement>('.form-menu')).not.toBeNull();
 
-		expect(document.activeElement).toBe(grip);
-		expect(getComputedStyle(grip).outlineStyle).toBe('solid');
-		expect(getComputedStyle(grip).visibility).toBe('visible');
+		const menu = document.querySelector<HTMLElement>('.form-menu')!.getBoundingClientRect();
+
+		expect(Math.abs(menu.left - field.getBoundingClientRect().left)).toBeLessThanOrEqual(1);
+		expect(Math.abs(menu.top - field.getBoundingClientRect().bottom)).toBeLessThanOrEqual(1);
+
+		await userEvent.keyboard('{Escape}');
+
+		await expect.poll(() => field.contains(document.activeElement) || document.activeElement === field).toBe(true);
 	});
 
-	it('keeps the focus on the grip of a row moved down by its arrows, which is put in its new place and loses the focus on the way', async () => {
+	it.each([
+		['down', 0, 'moveDown', 1],
+		['up', 1, 'moveUp', 0]
+	] as const)('keeps the focus in the predicate of a row moved %s by its command, once the row stands in its new place', async (_direction, from, command, to) => {
 		const { host, deliver } = await renderList();
 
-		await openAndCloseMenu(rows()[0]);
-		await userEvent.keyboard('{ArrowDown}');
-		await expect.poll(() => host.submitted.length).toBe(1);
-		await act(async () => host.settle({ ok: true, version: 2 }));
-		// The pointer leaves the row, whose grip is then hidden unless it holds the focus.
-		await userEvent.unhover(rows()[0]);
-		await deliver({ ...SAMPLE, predicates: [SAMPLE.predicates[0], SAMPLE.predicates[2], SAMPLE.predicates[1]] });
-
-		expect(rows().map(row => row.getAttribute('aria-label'))).toEqual(['rdfs:subClassOf', 'rdfs:label']);
-		await expect.poll(() => document.activeElement).toBe(rows()[1].querySelector('.row-grip'));
-	});
-
-	it('keeps the focus on the grip of a row moved by its arrows, once the row stands in its new place', async () => {
-		const { host, deliver } = await renderList();
-
-		await openAndCloseMenu(rows()[1]);
-		await userEvent.keyboard('{ArrowUp}');
+		await runCommand(command, await focusPredicate(rows()[from]));
 		await expect.poll(() => host.submitted.length).toBe(1);
 		await act(async () => host.settle({ ok: true, version: 2 }));
 		await deliver({ ...SAMPLE, predicates: [SAMPLE.predicates[0], SAMPLE.predicates[2], SAMPLE.predicates[1]] });
-		await new Promise(resolve => setTimeout(resolve, 50));
 
 		expect(rows().map(row => row.getAttribute('aria-label'))).toEqual(['rdfs:subClassOf', 'rdfs:label']);
-		expect(document.activeElement).toBe(rows()[0].querySelector('.row-grip'));
+		await expect.poll(() => within(rows()[to]).getByLabelText('Predicate').matches(':focus-within')).toBe(true);
 	});
 
 	it('puts a pill with a comment on a line of its own, under its comment, which grows with its lines', async () => {
@@ -1581,57 +1563,31 @@ describe('StatementList, edited in a browser', () => {
 		expect(stops[stops.length - 1].matches('.add-property-row .input-field')).toBe(true);
 	});
 
-	it('shows no focus ring on the grip of a row while the row is dragged', async () => {
+	it('dims a row while it is dragged by its predicate label', async () => {
 		await renderList();
 
-		const grip = rows()[1].querySelector<HTMLElement>('.row-grip')!;
-
-		// Focused while the focus is in its row, the grip shows its ring, as a click on it leaves its arrows working.
-		await userEvent.click(rows()[1].querySelector('.statement-predicate vscode-textfield')!);
-		await expect.poll(() => getComputedStyle(grip).visibility).toBe('visible');
-		await act(async () => grip.focus());
-
-		expect(document.activeElement).toBe(grip);
-		expect(getComputedStyle(grip).outlineStyle).toBe('solid');
+		const label = rows()[1].querySelector<HTMLElement>('.statement-predicate')!;
 
 		await act(async () => {
-			fireEvent.dragStart(grip, { dataTransfer: new DataTransfer() });
+			fireEvent.dragStart(label, { dataTransfer: new DataTransfer() });
 		});
 
-		expect(getComputedStyle(grip).outlineStyle).toBe('none');
-	});
+		expect(rows()[1].classList.contains('is-dragged')).toBe(true);
+		expect(parseFloat(getComputedStyle(rows()[1]).opacity)).toBeLessThan(1);
 
-	it('draws the icon of the grip of a row under the pointer in the colour of the text and the line of its row in the colour of the border of a field, without a tint', async () => {
-		await renderList();
+		await act(async () => {
+			fireEvent.dragEnd(label, { dataTransfer: new DataTransfer() });
+		});
 
-		const grip = rows()[0].querySelector<HTMLElement>('.row-grip')!;
-		const icon = grip.querySelector('vscode-icon')!;
-		const guide = 'rgb(112, 113, 114)';
-		const foreground = 'rgb(230, 231, 232)';
-		const editor = document.querySelector<HTMLElement>('.form-editor')!;
-
-		editor.style.setProperty('--vscode-input-border', guide);
-		editor.style.setProperty('--vscode-foreground', foreground);
-		await userEvent.hover(rows()[0]);
-
-		expect(getComputedStyle(icon).color).not.toBe(foreground);
-		expect(getComputedStyle(rows()[0], '::after').borderBottomColor).not.toBe(guide);
-
-		await userEvent.hover(grip);
-
-		expect(getComputedStyle(grip).backgroundColor).toBe('rgba(0, 0, 0, 0)');
-		expect(getComputedStyle(icon).color).toBe(foreground);
-		expect(getComputedStyle(rows()[0], '::after').borderBottomColor).toBe(guide);
-
+		expect(rows()[1].classList.contains('is-dragged')).toBe(false);
 	});
 
 	it('moves a row dropped over the first row of the card to the top, and one dropped under the last row to the bottom', async () => {
 		const { host, unmount } = await renderList();
-		const gripOf = (row: HTMLElement) => row.querySelector<HTMLElement>('.row-grip')!;
+		const labelOf = (row: HTMLElement) => row.querySelector<HTMLElement>('.statement-predicate')!;
 		const first = rows()[0];
 
-		await userEvent.hover(rows()[1]);
-		await userEvent.dragAndDrop(gripOf(rows()[1]), first, { targetPosition: { x: first.getBoundingClientRect().width / 2, y: 3 } });
+		await userEvent.dragAndDrop(labelOf(rows()[1]), first, { targetPosition: { x: first.getBoundingClientRect().width / 2, y: 3 } });
 		await expect.poll(() => host.submitted.length).toBe(1);
 
 		expect(host.submitted[0].operations).toEqual([{ op: 'moveProperty', subject: TEST_SUBJECT, predicate: RDFS.subClassOf, target: RDFS.label, placement: 'before' }]);
@@ -1640,10 +1596,9 @@ describe('StatementList, edited in a browser', () => {
 
 		const bottom = await renderList();
 
-		await userEvent.hover(rows()[0]);
 		const list = document.querySelector<HTMLElement>('.statement-list')!;
 
-		await userEvent.dragAndDrop(gripOf(rows()[0]), list, { targetPosition: { x: list.getBoundingClientRect().width / 2, y: list.getBoundingClientRect().height - 2 } });
+		await userEvent.dragAndDrop(labelOf(rows()[0]), list, { targetPosition: { x: list.getBoundingClientRect().width / 2, y: list.getBoundingClientRect().height - 2 } });
 		await expect.poll(() => bottom.host.submitted.length).toBe(1);
 
 		expect(bottom.host.submitted[0].operations).toEqual([{ op: 'moveProperty', subject: TEST_SUBJECT, predicate: RDFS.label, target: RDFS.subClassOf, placement: 'after' }]);
@@ -1806,7 +1761,7 @@ describe('StatementList, edited in a browser', () => {
 		expect(typeRoom).toBeLessThan(30);
 	});
 
-	it('keeps the handle and the predicate of a row that starts with a collapsed nested card on the line of the header of the card, the row as high as any', async () => {
+	it('keeps the predicate of a row that starts with a collapsed nested card on the line of the header of the card, the row as high as any', async () => {
 		const node = RdfDataFactory.blankNode('b1');
 		const cardBody = withAnchors(createTestCardBody([createProperty('rdfs:comment', [{ term: node, editable: true, nested: { term: node, propertyCount: 1 } }])]));
 		const nodeCardBody = withAnchors({ subject: node, predicates: [createProperty('rdfs:label', [createLiteralView('Leaf')])] });
@@ -1821,9 +1776,7 @@ describe('StatementList, edited in a browser', () => {
 
 		expect(Math.round(row.getBoundingClientRect().height)).toBe(29);
 
-		for (const element of [box.querySelector('.nested-card-chevron')!, row.querySelector('.row-grip > vscode-icon')!]) {
-			expect(Math.abs(centreOf(element) - centre)).toBeLessThanOrEqual(1);
-		}
+		expect(Math.abs(centreOf(box.querySelector('.nested-card-chevron')!) - centre)).toBeLessThanOrEqual(1);
 	});
 
 	it('starts the text of the input of a row of resources as far after the last pill as the pills stand apart', async () => {
@@ -2515,45 +2468,10 @@ describe('StatementList, Ctrl+↑ and Ctrl+↓ through the fields in a browser',
 		expect(document.elementFromPoint(field.left + field.width / 2, field.bottom - 0.5)).toBe(cardField);
 	});
 
-	it('highlights the line over an Add property row as the line of the row before it, while the grip of that row has the pointer', async () => {
-		await renderNestedCards();
-
-		const lastRow = document.querySelector<HTMLElement>('.resource-card-body > .statement-list > .add-property-row')!.previousElementSibling as HTMLElement;
-		const grip = lastRow.querySelector<HTMLElement>(':scope > .row-gutter > .row-grip')!;
-
-		expect(lastRow.getAttribute('aria-label')).toBe('ex:equivalentClass');
-
-		await userEvent.hover(lastRow.querySelector<HTMLElement>(':scope > .statement-cells > .statement-predicate')!);
-		await expect.poll(() => getComputedStyle(grip).visibility).toBe('visible');
-		await userEvent.hover(grip);
-
-		expect(getComputedStyle(lastRow, '::after').borderBottomStyle).toBe('solid');
-	});
-
 	it('draws the line over an Add property row itself after a comment that ends the card', async () => {
 		await renderList({ ...withAnchors(createTestCardBody([createProperty('rdfs:label', [createLiteralView('Tree')])])), endComments: ['the end'] });
 
 		expect(getComputedStyle(document.querySelector('.resource-card-body > .statement-list > .add-property-row')!, '::before').borderTopStyle).toBe('dotted');
-	});
-
-	it('shows the grips of the nested card with the focus only, not those of the rows and cards around it', async () => {
-		await renderNestedCards();
-		await userEvent.click(within(rows()[0]).getByLabelText('Value 1'));
-		await userEvent.unhover(document.body);
-		await walk('focusNextRow', 6);
-
-		const gripOf = (label: string): string => getComputedStyle(document.querySelector(`.statement-line[aria-label="${label}"] > .row-gutter > .row-grip`)!).visibility;
-
-		expect(focusedStop()).toBe('ex:someValuesFrom @1');
-		expect(gripOf('ex:someValuesFrom')).toBe('visible');
-		// The grips the focus passed fade out before they are hidden.
-		await expect.poll(() => gripOf('ex:intersectionOf')).toBe('hidden');
-		await expect.poll(() => gripOf('ex:equivalentClass')).toBe('hidden');
-
-		// Out of the card of the restriction, the card around it shows its grips again.
-		await walk('focusAfterNestedCard', 1);
-
-		expect(gripOf('ex:intersectionOf')).toBe('visible');
 	});
 
 	it('stops at the predicate field of a row of nothing but inferred values, set in italics, which shows its caret and takes no typing', async () => {

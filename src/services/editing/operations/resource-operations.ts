@@ -1,16 +1,14 @@
 import { BlankNode, NamedNode } from '@rdfjs/types';
 import { termToString } from 'rdf-string';
 import { RDF } from '@faubulous/mentor-rdf';
-import { TextEditSpec, getParagraphPrefixAtEnd, insertParagraphBefore } from '@src/utilities/text-edits';
-import { splitCommentRuns } from '@src/utilities/tokens';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
-import { CommentAttribution } from '@src/services/resource/comment-attribution';
 import { EditOperation } from '../edit-operation';
 import { EditPlan, createPlan } from '../edit-plan';
 import { EditRejectionError } from '../edit-rejection';
 import { PastedStatementReader } from '../pasted-statement-reader';
 import { StatementLocator } from '../statement-locator';
 import { SynthesisContext } from '../synthesis-context';
+import { BlockPlacement } from './block-placement';
 import { ValueOperations } from './value-operations';
 
 /**
@@ -97,7 +95,8 @@ export class ResourceOperations {
 		}
 
 		const write = (indent: string): string => this._writeBlock(operation, indent);
-		const edit = operation.before ? this._insertBefore(operation.before, operation.run, write) : this._insertAtEnd(write(''));
+		const placement = new BlockPlacement(this._context);
+		const edit = operation.before ? placement.insertBefore(operation.before, operation.run, write) : placement.insertAtEnd(write(''));
 		const expectedChanges = operation.types.map(type => ({
 			subject: operation.subject,
 			predicate: RDF.type,
@@ -127,47 +126,11 @@ export class ResourceOperations {
 
 		const text = operation.text.trim();
 		const write = (indent: string): string => text.split(/\r?\n/).map(line => `${indent}${line}`).join(this._context.style.eol);
-		const edit = operation.before ? this._insertBefore(operation.before, operation.run, write) : this._insertAtEnd(write(''));
+		const placement = new BlockPlacement(this._context);
+		const edit = operation.before ? placement.insertBefore(operation.before, operation.run, write) : placement.insertAtEnd(write(''));
 		const expectedChanges = quads.map(quad => ({ subject: quad.subject, predicate: quad.predicate.value, object: quad.object, graph: RdfDataFactory.defaultGraph(), delta: 1 }));
 
 		return createPlan({ edits: [edit], expectedChanges });
-	}
-
-	/**
-	 * The edit writing a new block above a resource: above the comments over it, or before the run
-	 * of them given, or below them where a run past the last is given.
-	 * @param before The resource the block goes before.
-	 * @param run The run of the comments over the resource the block goes before.
-	 * @param write Writes the block with an indentation on each line.
-	 * @returns The edit.
-	 * @throws {EditRejectionError} If the resource it goes before is not described at the top level.
-	 */
-	private _insertBefore(before: NamedNode | BlankNode, run: number | undefined, write: (indent: string) => string): TextEditSpec {
-		const { model, style } = this._context;
-		const attribution = new CommentAttribution(model.quadContexts, model.tokens);
-		const first = attribution.firstStatementOf(before);
-		const block = new StatementLocator(model).blocksOf(before).find(candidate => !candidate.nested);
-
-		if (!first || !block) {
-			throw new EditRejectionError({ kind: 'resourceGone' });
-		}
-
-		const runs = splitCommentRuns(attribution.resourceComments(before));
-		const offset = runs[run ?? 0]?.[0].startOffset ?? first.subjectToken.startOffset;
-
-		return insertParagraphBefore(model.text, offset, style.eol, write);
-	}
-
-	/**
-	 * The edit writing a new block at the end of the document, a blank line after what is there.
-	 * @param block The text of the block.
-	 * @returns The edit.
-	 */
-	private _insertAtEnd(block: string): TextEditSpec {
-		const { model, style } = this._context;
-		const end = model.text.length;
-
-		return { start: end, end, newText: getParagraphPrefixAtEnd(model.text, style.eol) + block + style.eol };
 	}
 
 	/**

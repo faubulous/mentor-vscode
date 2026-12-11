@@ -127,10 +127,10 @@ describe('ResourceCard, with the statements the reasoner infers', () => {
 		expect(within(types).getByText('Named individual')).toBeTruthy();
 		expect(rowOf('rdfs:seeAlso').classList.contains('is-editable')).toBe(true);
 		expect(within(rowOf('rdfs:seeAlso')).getByLabelText('New value')).toBeTruthy();
-		// Its predicate is a field that only reads, as it has no statement to rename; its handle opens
-		// its menu but does not move it, and it has no × to remove it.
+		// Its predicate is a field that only reads, as it has no statement to rename; it cannot be
+		// dragged, and it has no × to remove it.
 		expect(within(rowOf('rdfs:seeAlso')).getByLabelText('Predicate').getAttribute('aria-readonly')).toBe('true');
-		expect(rowOf('rdfs:seeAlso').querySelector('.row-handle')?.getAttribute('draggable')).toBe('false');
+		expect(rowOf('rdfs:seeAlso').querySelector('.statement-predicate')?.getAttribute('draggable')).not.toBe('true');
 		expect(rowOf('rdfs:seeAlso').querySelector('.row-remove')).toBeNull();
 	});
 

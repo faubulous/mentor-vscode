@@ -98,6 +98,14 @@ export interface BlockPlaces {
 	cardActionsOf: (index: number) => ResourceCardPlaceActions | undefined;
 
 	/**
+	 * Move the resource of a card to the gap before a block, or after the last one, with the
+	 * comments above it, as a drag of its title bar does.
+	 * @param index The index of the block of the card among the blocks shown.
+	 * @param gap The index of the block the gap stands before, or the number of blocks for the end.
+	 */
+	moveCardTo: (index: number, gap: number) => void;
+
+	/**
 	 * How a comment of its own moves.
 	 * @param index The index of the block of the comment.
 	 * @returns The moves; none where the form cannot move it.
@@ -201,6 +209,15 @@ export function useBlockPlaces(blocks: readonly FormBlock[], version: number, fi
 		},
 		pasteAt: shownIndex => onPasteResources?.(getInsertionGap(blocks, indexOf(shownIndex)).resource),
 		cardActionsOf,
+		moveCardTo: (shownIndex, gap) => {
+			const block = blocks[indexOf(shownIndex)];
+
+			if (writable && block?.kind === 'resource' && shown[shownIndex] === block) {
+				const subject = block.resource.subject;
+
+				move(subject, { op: 'moveResourceTo', subject, ...getInsertionGap(blocks, indexOf(gap)).resource });
+			}
+		},
 		commentMovesOf
 	};
 }

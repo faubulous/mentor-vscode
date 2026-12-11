@@ -110,6 +110,8 @@ export class EditSynthesizer {
 				return new CommentOperations(context).moveCommentTo(operation);
 			case 'moveResource':
 				return new BlockMoveOperations(context).moveResource(operation);
+			case 'moveResourceTo':
+				return new BlockMoveOperations(context).moveResourceTo(operation);
 			case 'moveComment':
 				return new BlockMoveOperations(context).moveComment(operation);
 			default:

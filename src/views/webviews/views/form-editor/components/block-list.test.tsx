@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, createEvent, fireEvent, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { BlankNode, NamedNode } from '@rdfjs/types';
 import { termToString } from 'rdf-string';
@@ -506,6 +506,94 @@ describe('BlockList', () => {
 				[{ op: 'moveResource', subject: RESOURCES[0].subject, direction: 'down' }],
 				[{ op: 'moveComment', at: { kind: 'document', run: 0 }, direction: 'up' }]
 			]);
+		});
+
+		describe('dragging a card by its title bar', () => {
+			/**
+			 * A data transfer as jsdom lacks one: it takes what a drag sets and ignores it.
+			 */
+			const dataTransfer = { effectAllowed: '', dropEffect: '', setData: () => undefined };
+
+			/**
+			 * The block element of a block, by its identifier.
+			 */
+			function blockOf(id: string): HTMLElement {
+				return document.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(id)}"]`)!;
+			}
+
+			/**
+			 * Lay the insertion points out one under the other, a hundred pixels apart, as jsdom lays
+			 * nothing out: the one before the block of an index at that index times a hundred, the one at
+			 * the end of the list after them.
+			 * @returns The list of the blocks.
+			 */
+			function layOutInsertionPoints(): HTMLElement {
+				const points = Array.from(document.querySelectorAll<HTMLElement>('.insertion-point'));
+
+				points.forEach((point, index) => {
+					point.getBoundingClientRect = () => ({ top: index * 100, height: 10 }) as DOMRect;
+				});
+
+				return document.querySelector<HTMLElement>('.form-block')!.parentElement!;
+			}
+
+			/**
+			 * Fire a drag event at a height, which jsdom does not take from the init of the event.
+			 * @param create Makes the event.
+			 * @param target The element the event is fired at.
+			 * @param clientY The height.
+			 */
+			async function fireAt(create: typeof createEvent.dragOver, target: HTMLElement, clientY: number): Promise<void> {
+				await act(async () => {
+					fireEvent(target, Object.defineProperty(create(target, { dataTransfer }), 'clientY', { value: clientY }));
+				});
+			}
+
+			it('dims the dragged card, marks the insertion point nearest the pointer, and moves the card there on the drop', async () => {
+				const { host, blocks } = await renderEditable();
+				const titleBar = blockOf(blocks[2].id).querySelector<HTMLElement>('.resource-card-title-bar')!;
+
+				expect(titleBar.getAttribute('draggable')).toBe('true');
+
+				const list = layOutInsertionPoints();
+
+				await act(async () => {
+					fireEvent.dragStart(titleBar, { dataTransfer });
+				});
+
+				expect(blockOf(blocks[2].id).classList.contains('is-dragged')).toBe(true);
+
+				await fireAt(createEvent.dragOver, list, 4);
+
+				expect(blockOf(blocks[0].id).querySelector(':scope > .insertion-point')!.classList.contains('is-drop-target')).toBe(true);
+
+				await fireAt(createEvent.drop, list, 1000);
+
+				// Above the comment of the first resource, which belongs to it.
+				expect(host.submitted.map(edit => edit.operations)).toEqual([[{ op: 'moveResourceTo', subject: RESOURCES[1].subject, before: RESOURCES[0].subject, run: 0 }]]);
+				expect(document.querySelector('.is-drop-target, .is-dragged')).toBeNull();
+			});
+
+			it('marks no insertion point and moves nothing where the card would stay in its place', async () => {
+				const { host, blocks } = await renderEditable();
+				const titleBar = blockOf(blocks[1].id).querySelector<HTMLElement>('.resource-card-title-bar')!;
+				const list = layOutInsertionPoints();
+
+				await act(async () => {
+					fireEvent.dragStart(titleBar, { dataTransfer });
+				});
+
+				// The insertion points above the comment of the card, between them, and after the card.
+				for (const clientY of [4, 104, 204]) {
+					await fireAt(createEvent.dragOver, list, clientY);
+
+					expect(document.querySelector('.is-drop-target')).toBeNull();
+				}
+
+				await fireAt(createEvent.drop, list, 204);
+
+				expect(host.submitted).toEqual([]);
+			});
 		});
 	});
 });

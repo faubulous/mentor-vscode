@@ -60,7 +60,6 @@ body {
 	--form-field-border: var(--vscode-input-border, var(--vscode-widget-border, #3a3d43));
 	--form-field-background: var(--vscode-input-background, #141517);
 	--form-field-focus-background: var(--form-hover);
-	--form-row-border-highlight: var(--form-field-border);
 	--form-mono: var(--vscode-editor-font-family, monospace);
 
 	display: flex;
@@ -745,6 +744,17 @@ body {
 .insertion-point:focus::before,
 .insertion-point.is-open::before {
 	display: flex;
+}
+
+/* The insertion point a dragged card drops at shows its line in the accent, without its plus. */
+.insertion-point.is-drop-target {
+	--insertion-color: var(--form-focus);
+}
+
+/* A card or a row being dragged is dimmed where it stands until it drops. */
+.form-block.is-dragged > .resource-card,
+.statement-line.is-dragged {
+	opacity: 0.45;
 }
 
 /* A comment being added stands where it will be written, above the block after it. */
@@ -1690,57 +1700,18 @@ body {
 }
 
 /*
- * The handle of a row fills the gutter on its left from the top of the row down to its line, its
- * icon on the first line of the values, or of the box a row starts with, as the predicate is. It
- * and the × at the end of the row fade in while the pointer or the focus is in the row, and the
- * handle while its menu is open. While the pointer is on the handle, its icon brightens to the colour
- * of the text and the line of its row is drawn solid in the highlight of the line, so it shows which
- * row it moves; the handle takes no tint of its own. A line along the top or the bottom of the cells of a row marks
- * where the dragged row drops, over the rows next to it, which would otherwise cover the half of it
- * that reaches into them.
+ * The predicate label of a row that can be moved is the handle it is dragged by while the label is
+ * not being edited: the pointer shows a grab cursor over it, and its field takes no presses, which
+ * would select its text. A line along the top or the bottom of the cells of a row marks where the
+ * dragged row drops, over the rows next to it, which would otherwise cover the half of it that
+ * reaches into them.
  */
-.row-gutter > .row-grip {
-	position: absolute;
-	top: 0;
-	bottom: 1px;
-	align-items: flex-start;
-	width: var(--gutter);
-	height: auto;
-	padding-top: calc(var(--grip-line-top, var(--row-pad)) + (var(--line-box) - var(--grip-icon-size)) / 2);
-	color: var(--form-muted);
+.statement-predicate.is-draggable {
 	cursor: grab;
 }
 
-.row-gutter > .row-grip:not([draggable="true"]) {
-	cursor: pointer;
-}
-
-.row-gutter > .row-grip {
-	opacity: 0;
-	visibility: hidden;
-	transition: opacity 120ms, visibility 0s 120ms;
-}
-
-.statement-list > .statement-line:has(> .row-gutter > .row-grip:hover) {
-	--row-line-style: solid;
-	--row-line-color: var(--form-row-border-highlight);
-}
-
-/*
- * The controls of a row show after the pointer dwells on the row a moment, and at once on focus;
- * a row whose nested card has the pointer or the focus leaves them to the rows of that card.
- */
-.statement-line:hover:not(:has(.resource-card.is-nested:hover)) > .row-gutter > .row-grip {
-	opacity: 1;
-	visibility: visible;
-	transition-delay: var(--control-dwell);
-}
-
-.statement-line:focus-within:not(:has(.resource-card.is-nested:focus-within)) > .row-gutter > .row-grip,
-.row-gutter > .row-grip[aria-expanded="true"] {
-	opacity: 1;
-	visibility: visible;
-	transition-delay: 0s;
+.statement-predicate.is-draggable .input-field {
+	pointer-events: none;
 }
 
 .icon-button.row-grip:hover {
@@ -1751,18 +1722,6 @@ body {
 /* The icon of a grip takes the colour of the grip, not the icon colour of the theme it sets itself. */
 .row-grip > vscode-icon {
 	color: inherit;
-}
-
-/* The grip shows its focus ring however it took the focus, as a click on it leaves its arrows working. */
-.row-gutter > .row-grip:focus {
-	outline: 1px solid var(--vscode-focusBorder);
-	outline-offset: -1px;
-}
-
-/* Pressing the grip focuses it, but the grip of the dragged row shows neither its focus ring nor its tint while it is dragged. */
-.statement-line.is-dragged > .row-gutter > .row-grip {
-	outline: none;
-	background: transparent;
 }
 
 .statement-line.is-drop-before > .statement-cells::before,
@@ -1784,25 +1743,6 @@ body {
 
 .statement-line.is-drop-after > .statement-cells::after {
 	bottom: -1px;
-}
-
-/*
- * The menu of a row opens under the icon of its handle, aligned with the start of the gutter, or
- * above it where there is no room below.
- */
-.statement-line > .row-gutter.is-start {
-	anchor-scope: --row-handle;
-}
-
-.row-handle > vscode-icon {
-	anchor-name: --row-handle;
-}
-
-.statement-line > .row-gutter.is-start > .form-menu {
-	position-anchor: --row-handle;
-	top: calc(anchor(bottom) + (var(--line-box) - var(--grip-icon-size)) / 2);
-	right: auto;
-	left: calc(anchor(left) - (var(--gutter) - var(--grip-icon-size)) / 2);
 }
 
 /*
@@ -2711,10 +2651,6 @@ body {
 		padding-bottom: calc(var(--row-pad) + 1px);
 	}
 
-	.resource-card:not(.is-nested) > .resource-card-body > .statement-list > .statement-line.is-nested-row > .row-gutter {
-		--grip-line-top: var(--row-pad);
-	}
-
 	.resource-card:not(.is-nested) > .resource-card-body > .statement-list > .statement-line > .statement-cells > .statement-values {
 		grid-column: 1;
 	}
@@ -2732,10 +2668,6 @@ body {
 		--predicate-field-reach: var(--form-field-text-inset);
 		padding-top: 0;
 		padding-bottom: calc(var(--row-pad) + 1px);
-	}
-
-	.resource-card.is-nested .statement-line.is-nested-row > .row-gutter {
-		--grip-line-top: var(--row-pad);
 	}
 
 	.resource-card.is-nested .statement-line:not(.is-card-header.is-folded) > .statement-cells > .statement-values {
