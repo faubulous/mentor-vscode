@@ -108,7 +108,7 @@ describe('RowMenu, in a browser', () => {
 		expect(Math.round(handleBox.bottom)).toBe(Math.round(rowBox.bottom - 1));
 	});
 
-	it('fills a row of several lines with its predicate field, which ends on the line of the row, and draws the line solid and brighter and the grip in the colour of the text while the pointer is on the grip', async () => {
+	it('keeps the predicate field of a row of several lines on the first line of the row, one line box high, and draws the line solid and brighter and the grip in the colour of the text while the pointer is on the grip', async () => {
 		const box = renderCard(true, 3);
 
 		box.style.setProperty('--form-row-border-highlight', 'rgb(1, 2, 3)');
@@ -120,7 +120,11 @@ describe('RowMenu, in a browser', () => {
 		const predicate = row.querySelector<HTMLElement>('.statement-predicate vscode-textfield')!;
 		const grip = row.querySelector<HTMLElement>('.row-gutter.is-start > .row-grip')!;
 
-		expect(Math.round(predicate.getBoundingClientRect().bottom)).toBe(Math.round(cells.getBoundingClientRect().bottom));
+		const firstField = row.querySelector<HTMLElement>('.literal-field-box')!.getBoundingClientRect();
+
+		expect(Math.round(predicate.getBoundingClientRect().top)).toBe(Math.round(firstField.top));
+		expect(predicate.getBoundingClientRect().height).toBeCloseTo(parseFloat(getComputedStyle(row).getPropertyValue('--line-box')), 0);
+		expect(predicate.getBoundingClientRect().bottom).toBeLessThan(cells.getBoundingClientRect().bottom);
 		expect(getComputedStyle(row, '::after').borderBottomColor).not.toBe('rgb(1, 2, 3)');
 
 		await userEvent.hover(row);

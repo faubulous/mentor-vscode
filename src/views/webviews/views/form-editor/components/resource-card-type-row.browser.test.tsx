@@ -46,12 +46,12 @@ async function renderCard(): Promise<{ row: HTMLElement; box: HTMLElement; other
 }
 
 /**
- * The colour of the underline the box of the types paints.
- * @param box The box.
- * @returns The colour.
+ * The fill a cell of values shows: under the pointer, or with the focus.
+ * @param box The box of values.
+ * @returns The fill, empty at rest.
  */
-function underlineOf(box: HTMLElement): string {
-	return getComputedStyle(box).getPropertyValue('--underline-color').trim();
+function fillOf(box: HTMLElement): string {
+	return getComputedStyle(box).getPropertyValue('--field-fill').trim();
 }
 
 describe('ResourceCard, the row of its types in a browser', () => {
@@ -71,21 +71,22 @@ describe('ResourceCard, the row of its types in a browser', () => {
 		expect(box.contains(document.activeElement)).toBe(true);
 	});
 
-	it('shows that the types can be edited by an underline while pointed at, in the accent with the focus, and no hint', async () => {
+	it('shows that the types can be edited by a fill while pointed at, framed in the focus colour with the focus, and no hint', async () => {
 		const { box } = await renderCard();
 		const field = box.querySelector<HTMLElement>('.combobox > .input-field')!;
 
-		expect(underlineOf(box)).toBe('transparent');
+		expect(fillOf(box)).toBe('');
+		expect(getComputedStyle(box).outlineStyle).toBe('none');
 		expect((field as unknown as { placeholder: string }).placeholder).toBe('');
 
 		await userEvent.hover(box);
 
-		expect(underlineOf(box)).not.toBe('transparent');
+		expect(fillOf(box)).toBe(getComputedStyle(box).getPropertyValue('--form-hover').trim());
 
 		await userEvent.click(box);
 
-		expect(getComputedStyle(box).getPropertyValue('--underline-accent').trim()).not.toBe('');
-		expect(getComputedStyle(box).getPropertyValue('--field-fill').trim()).toBe(getComputedStyle(box).getPropertyValue('--form-field-focus-background').trim());
+		expect(getComputedStyle(box).outlineStyle).toBe('solid');
+		expect(fillOf(box)).toBe(getComputedStyle(box).getPropertyValue('--form-field-focus-background').trim());
 	});
 });
 

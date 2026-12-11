@@ -2,7 +2,7 @@ import { Dispatch, RefObject, SetStateAction, useCallback, useEffect, useMemo, u
 import { NamedNode } from '@rdfjs/types';
 import type { CardFocusPlace, ResourceCardPlaceActions, ResourceCardProps } from '../components/resource-card';
 import { focusCardEdge } from '../components/focus-stops';
-import { focusCardStart, focusRowField } from '../components/row-focus';
+import { focusCardStart, focusRowField, getRowsOf } from '../components/row-focus';
 import { FormEditorCommand } from '../form-editor-command';
 import { ResourceCardBodyData, TermData } from '../form-editor-model';
 import { useFormEditorContext } from '../state/form-editor-context';
@@ -23,11 +23,6 @@ const CHEVRON_SELECTOR = ':scope > .resource-card-title-bar .resource-card-chevr
  * The list of the statements of a card of the list.
  */
 const LIST_SELECTOR = ':scope > .resource-card-body > .statement-list';
-
-/**
- * The type a card of the list starts with, the predicate of the row of its types.
- */
-const TYPE_SELECTOR = '.resource-card-body > .statement-list > .statement-line.is-types-row > .statement-cells > .statement-predicate';
 
 /**
  * Where the focus goes once a card has collapsed or expanded: to its chevron, into its first row,
@@ -386,7 +381,8 @@ interface CardEdgeContext {
  * Move the focus at the edges of a card, as the moves of the list of the card go on there: Ctrl+↑
  * from the first field to the chevron, Ctrl+↓ from the chevron of an expanded card into its first
  * field; Ctrl+→ on the chevron of a collapsed card expands it, and on that of an expanded card goes
- * on to its type; Ctrl+← on the type goes back to the chevron, and on the chevron of an expanded
+ * on to its type; Ctrl+← on the first predicate of the card, its type where it shows one, goes back
+ * to the chevron, and on the chevron of an expanded
  * card collapses it. What goes past a card
  * is left to the list of the cards.
  * @param command The command.
@@ -424,10 +420,23 @@ function _runEdgeCommand(command: FormEditorCommand, target: Element, context: C
 				setFocusRequest('chevron');
 			}
 
-			return onChevron || (!!list && target.matches(TYPE_SELECTOR) && list.contains(target) && _focus(chevron));
+			return onChevron || (!!list && _isFirstPredicateOf(list, target) && _focus(chevron));
 		default:
 			return false;
 	}
+}
+
+/**
+ * Indicate whether an element is the predicate of the first row of the list of a card, or a field
+ * in it.
+ * @param list The list of the card.
+ * @param target The element.
+ * @returns `true` for the first predicate of the card.
+ */
+function _isFirstPredicateOf(list: HTMLElement, target: Element): boolean {
+	const predicate = target.closest('.statement-predicate');
+
+	return predicate !== null && predicate.parentElement?.parentElement === getRowsOf(list)[0];
 }
 
 /**

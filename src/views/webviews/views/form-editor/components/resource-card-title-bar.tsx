@@ -105,12 +105,14 @@ export interface ResourceCardTitleBarProps {
  * resource as the icon of its kind on a tile, the usage count and the ⋮ menu of the card. The tile
  * stays where it is whether the card is collapsed or expanded. Collapsed, a card of the list names
  * the resource after the tile by its label, in the single-line view of the form followed by its
- * description on the same line, and a click on the bar expands the card, whose chevron is a Tab
- * stop then. Expanded, the bar shows the IRI of the resource in place of the label, by its prefixed
+ * description on the same line. A click on the bar of a card of the list expands or collapses the
+ * card, which the bar tells by a fill under the pointer; the chevron of a collapsed card is a Tab
+ * stop. Expanded, the bar shows the IRI of the resource in place of the label, by its prefixed
  * name where the document declares a prefix for its namespace, and the row of the types leads the
- * statements of the card. A click on the bar, but on its other buttons and its menu, puts the focus
- * on the chevron, which marks the card. The header of the form names its type on a pill and shows
- * its own tools before the menu, which offers nothing about a place in the list.
+ * statements of the card. A click on the bar, but on its other buttons, its fields and its menu,
+ * puts the focus on the chevron, which marks the card. The header of the form names its type on a
+ * pill, expands by a click on its bar only while it is collapsed, and shows its own tools before the
+ * menu, which offers nothing about a place in the list.
  * @param props The resource, the state of the card and what its buttons do.
  * @returns The title bar.
  */
@@ -123,7 +125,8 @@ export function ResourceCardTitleBar({ cardHeader, expanded, onToggle, actions, 
 
 	const chevronRef = useRef<HTMLButtonElement>(null);
 
-	// A click on the header puts the focus on the chevron, and on what is no button of a collapsed header expands the card.
+	// A click on the bar puts the focus on the chevron, and on what is no button or field of the bar
+	// toggles the card; the header of the form only expands so.
 	const handleClick = (event: MouseEvent<HTMLDivElement>): void => {
 		const control = event.target instanceof Element ? event.target.closest('button, .form-menu, .input-field') : null;
 
@@ -133,7 +136,7 @@ export function ResourceCardTitleBar({ cardHeader, expanded, onToggle, actions, 
 
 		chevronRef.current?.focus();
 
-		if (!expanded && !control && collapsible) {
+		if (!control && collapsible && (inBlockList || !expanded)) {
 			onToggle();
 		}
 	};

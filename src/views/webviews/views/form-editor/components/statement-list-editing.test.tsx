@@ -886,8 +886,8 @@ describe('StatementList, by its commands', () => {
 			'Insert property below Ctrl+Enter',
 			'Add comment above Ctrl+/',
 			'Rename property F2',
-			'Move up Alt+↑',
-			'Move down Alt+↓',
+			'Move up Shift+↑',
+			'Move down Shift+↓',
 			'Remove property Ctrl+Shift+K'
 		]);
 	});

@@ -24,16 +24,18 @@ const CHEVRON_SELECTOR = '.nested-card-chevron';
 const TYPE_SELECTOR = ':scope > .statement-cells > .statement-predicate';
 
 /**
- * Open and close a nested card by Ctrl+→ and Ctrl+← in its header, as the cells of a row are walked:
- * Ctrl+→ on the chevron of a collapsed card expands it, the chevron keeping the focus, and on that of
- * an expanded card goes on to its type; Ctrl+← on the type goes back to the chevron, and on the
- * chevron of an expanded card collapses it, the chevron keeping the focus.
- * The other keys of the header are left to the list of the card the focus moves in.
+ * Open and close a nested card by keys. Ctrl+→ and Ctrl+← in its header walk it as the cells of a
+ * row: Ctrl+→ on the chevron of a collapsed card expands it, the chevron keeping the focus, and on
+ * that of an expanded card goes on to its type; Ctrl+← on the type goes back to the chevron, and on
+ * the chevron of an expanded card collapses it, the chevron keeping the focus. Ctrl+Shift+[ and
+ * Ctrl+Shift+] from anywhere in the card fold the innermost card around the focus, and Ctrl+Shift+[
+ * on a card that is collapsed already is left to the card around it, which folds one level out.
+ * The other keys are left to the list of the card the focus moves in.
  * @param listRef Holds the list of the nested card.
  * @param collapse Whether the card is collapsed, and what toggles it.
- * @returns Acts on a command run in the header; `true` where it did.
+ * @returns Acts on a command run in the card; `true` where it did.
  */
-export function useNestedHeaderKeys(listRef: RefObject<HTMLElement | null>, collapse: NestedCollapse): (command: FormEditorCommand, target: Element) => boolean {
+export function useNestedCardKeys(listRef: RefObject<HTMLElement | null>, collapse: NestedCollapse): (command: FormEditorCommand, target: Element) => boolean {
 	const [request, setRequest] = useState<HeaderFocus>();
 
 	// The focus goes where it was asked once the card shows as asked.
@@ -49,6 +51,10 @@ export function useNestedHeaderKeys(listRef: RefObject<HTMLElement | null>, coll
 	}, [request, collapse.value, listRef]);
 
 	return (command: FormEditorCommand, target: Element): boolean => {
+		if (command === 'collapseCard' || command === 'expandCard') {
+			return _fold(command === 'collapseCard', collapse, setRequest);
+		}
+
 		const header = listRef.current?.querySelector(HEADER_SELECTOR);
 
 		if (!header || target.closest('.statement-line') !== header) {
@@ -82,4 +88,29 @@ export function useNestedHeaderKeys(listRef: RefObject<HTMLElement | null>, coll
 
 		return false;
 	};
+}
+
+/**
+ * Collapse or expand a nested card by Ctrl+Shift+[ or Ctrl+Shift+]: the focus goes to the chevron
+ * of a card that collapsed, and stays where it is in one that expanded or was expanded already.
+ * @param collapsing Whether the card is to collapse.
+ * @param collapse Whether the card is collapsed, and what toggles it.
+ * @param setRequest Asks for the focus once the card is drawn as asked.
+ * @returns `false` for a card asked to collapse that is collapsed already, which leaves the key to
+ * the card around it; `true` otherwise.
+ */
+function _fold(collapsing: boolean, collapse: NestedCollapse, setRequest: (request: HeaderFocus) => void): boolean {
+	if (collapsing && collapse.value) {
+		return false;
+	}
+
+	if (collapse.value !== collapsing) {
+		collapse.toggle();
+	}
+
+	if (collapsing) {
+		setRequest('chevron');
+	}
+
+	return true;
 }

@@ -117,6 +117,22 @@ describe('moveFocusInReadingOrder', () => {
 		expect(document.activeElement?.id).toBe('text');
 	});
 
+	it('leaves a line of values from a caret inside it, past the end of the line, going down, and goes to the stop before it going up', () => {
+		const list = render(row('a', '<textarea id="a-text" class="literal-field-input"></textarea>') + row('b', box('values', ['pill', 'pill'], '2', 0)) + row('c', '<textarea id="c-text" class="literal-field-input"></textarea>'));
+		const handed = trackBoxes();
+
+		document.getElementById('values-input')!.focus();
+		moveFocusInReadingOrder(list, document.activeElement!, 1);
+
+		expect(document.activeElement?.id).toBe('c-text');
+
+		document.getElementById('values-input')!.focus();
+		moveFocusInReadingOrder(list, document.activeElement!, -1);
+
+		expect(document.activeElement?.id).toBe('a-text');
+		expect(handed).toEqual([]);
+	});
+
 	it('keeps to the column it moves in, and goes on in it past a stop of both columns', () => {
 		const list = render(row('a', '<textarea id="a-text" class="literal-field-input"></textarea>') + '<div id="comment" class="comment-body" tabindex="0"></div>' + row('b', '<textarea id="b-text" class="literal-field-input"></textarea>'));
 
@@ -137,14 +153,15 @@ describe('moveFocusInReadingOrder', () => {
 		expect(moveFocusInReadingOrder(list, document.activeElement!, 1)).toBe(false);
 	});
 
-	it('goes on from the caret of a box, also from a gap that is no stop', () => {
+	it('goes on from the caret of a box at a gap that is no stop past the end of its line, into the nested card after it', () => {
 		const list = render(row('a', box('values', ['pill', 'pill', nestedCard('card')], '2 3', 0)));
 		const handed = trackBoxes();
 
 		document.getElementById('values-input')!.focus();
 		moveFocusInReadingOrder(list, document.activeElement!, 1);
 
-		expect(handed).toEqual(['values@2']);
+		expect(document.activeElement?.id).toBe('card-literal');
+		expect(handed).toEqual([]);
 	});
 });
 
@@ -163,7 +180,7 @@ describe('leaveNestedCard', () => {
 });
 
 describe('moveFocusAcrossRow', () => {
-	it('goes from the predicate to the first stop among the values of the row and back, and keeps the focus where it already is in that cell', () => {
+	it('goes from the predicate to the caret before the first value of the row and back, and keeps the focus where it already is in that cell', () => {
 		const list = render(row('a', box('values', ['pill', nestedCard('card')], '1 2')) + row('b', '<textarea id="b-text" class="literal-field-input"></textarea>'));
 		const handed = trackBoxes();
 
@@ -171,7 +188,7 @@ describe('moveFocusAcrossRow', () => {
 
 		expect(moveFocusAcrossRow(list, document.activeElement!, -1)).toBe(false);
 		expect(moveFocusAcrossRow(list, document.activeElement!, 1)).toBe(true);
-		expect(handed).toEqual(['values@1']);
+		expect(handed).toEqual(['values@0']);
 
 		document.getElementById('card-literal')!.focus();
 
@@ -184,6 +201,17 @@ describe('moveFocusAcrossRow', () => {
 
 		expect(document.activeElement?.id).toBe('b-predicate');
 		expect(list.getAttribute('data-focus-column')).toBe('predicate');
+	});
+
+	it('goes from the predicate into the nested card a box starts with, which leaves no gap before it', () => {
+		const list = render(row('a', box('values', [nestedCard('card'), 'pill'], '2')));
+		const handed = trackBoxes();
+
+		document.getElementById('a-predicate')!.focus();
+
+		expect(moveFocusAcrossRow(list, document.activeElement!, 1)).toBe(true);
+		expect(document.activeElement?.id).toBe('card-literal');
+		expect(handed).toEqual([]);
 	});
 
 	it('does nothing at a stop of both columns', () => {

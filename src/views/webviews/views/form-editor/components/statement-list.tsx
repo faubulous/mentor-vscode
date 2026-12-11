@@ -3,7 +3,7 @@ import { RDF } from '@faubulous/mentor-rdf/ontologies';
 import { ReactNode, useRef, useState } from 'react';
 import { ResourceCardBodyData } from '../form-editor-model';
 import { useNestedCollapse } from '../hooks/use-nested-collapse';
-import { useNestedHeaderKeys } from '../hooks/use-nested-header-keys';
+import { useNestedCardKeys } from '../hooks/use-nested-card-keys';
 import { useRowReorder } from '../hooks/use-row-reorder';
 import { useStatementRows } from '../hooks/use-statement-rows';
 import { useFormEditorCommand } from '../hooks/use-form-editor-command';
@@ -116,7 +116,7 @@ export function StatementList({ cardBody, stale = false, dataService, depth, vis
 	const [commentRequest, setCommentRequest] = useState<{ key: string; count: number }>();
 	const [endCommentAsked, setEndCommentAsked] = useState(false);
 	const insertOrigin = useRef<HTMLElement | null>(null);
-	const runHeaderCommand = useNestedHeaderKeys(listRef, collapsed);
+	const runNestedCardCommand = useNestedCardKeys(listRef, collapsed);
 
 	const insertProperty = (position: PropertyPosition | undefined, text = ''): void => {
 		const editor = addRow?.(position);
@@ -177,7 +177,7 @@ export function StatementList({ cardBody, stale = false, dataService, depth, vis
 			return false;
 		}
 
-		return (nested && runHeaderCommand(command, target)) || (depth === 0 && _runFocusCommand(command, target, list)) || _runListCommand(command, target, list, addRow ? () => insertProperty(undefined) : undefined);
+		return (nested && runNestedCardCommand(command, target)) || (depth === 0 && _runFocusCommand(command, target, list)) || _runListCommand(command, target, list, addRow ? () => insertProperty(undefined) : undefined);
 	});
 
 	const rowOf = (entry: StatementRowEntry | undefined, rowHeader?: RowHeader): React.JSX.Element => (

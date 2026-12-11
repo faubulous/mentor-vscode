@@ -1,4 +1,5 @@
 import { KeyboardEvent, MouseEvent, useRef } from 'react';
+import { useFormEditorCommand } from '../hooks/use-form-editor-command';
 import { useMenu } from '../hooks/use-menu';
 import { Menu, MenuItemData } from './menu';
 
@@ -49,7 +50,8 @@ const RESOURCE_KINDS: readonly { label: string; type: string; icon: string }[] =
  * The space between two blocks of the form, or before the first or after the last, where a comment
  * or a resource is inserted. It looks empty until the pointer or the focus is on it, which shows a
  * bar across the column, in the accent while it has the focus or its menu is open. A click opens
- * the insert menu at the pointer, Enter or Space at the start of the column: a comment, opened for
+ * the insert menu at the pointer, as a right-click does, Enter, Space or Shift+F10 at the start of
+ * the column: a comment, opened for
  * editing, or a class, a property or an individual, whose new card starts with its type. The gap
  * takes no Tab stop; Ctrl+↑/↓ reach it.
  * @param props The name of the gap and what it inserts.
@@ -81,6 +83,22 @@ export function InsertionPoint({ label, onInsertComment, onInsertResource, typeT
 		}
 	};
 
+	const handleContextMenu = (event: MouseEvent<HTMLDivElement>): void => {
+		event.preventDefault();
+		event.stopPropagation();
+		openAt(event.clientX - MENU_OFFSET);
+	};
+
+	useFormEditorCommand(gapRef, (command, target) => {
+		if (command !== 'openMenu' || target !== gapRef.current) {
+			return false;
+		}
+
+		openAt(-Infinity);
+
+		return true;
+	});
+
 	const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
 		if ((event.key === 'Enter' || event.key === ' ') && event.target === event.currentTarget) {
 			event.preventDefault();
@@ -99,6 +117,7 @@ export function InsertionPoint({ label, onInsertComment, onInsertResource, typeT
 			aria-haspopup="menu"
 			aria-expanded={open}
 			onClick={handleClick}
+			onContextMenu={handleContextMenu}
 			onKeyDown={handleKeyDown}
 		>
 			<Menu control={menu} label="Insert" groups={items} />

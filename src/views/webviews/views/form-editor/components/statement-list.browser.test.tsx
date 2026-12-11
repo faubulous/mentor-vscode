@@ -727,7 +727,7 @@ describe('StatementList, edited in a browser', () => {
 		expect(row.querySelector('.statement-predicate')?.contains(document.activeElement)).toBe(true);
 	});
 
-	it('shows why a number does not fit its datatype under the value, its annotation and underline in the colour of errors, and writes nothing', async () => {
+	it('shows why a number does not fit its datatype under the value, its annotation and frame in the colour of errors, and writes nothing', async () => {
 		const cardBody = withAnchors(createTestCardBody([createProperty('ex:count', [{ term: RdfDataFactory.literal('42', RdfDataFactory.namedNode(XSD.integer)), editable: true }])]));
 		const { host } = await renderList(cardBody);
 		const field = within(rows()[0]).getByLabelText('Value 1');
@@ -741,7 +741,8 @@ describe('StatementList, edited in a browser', () => {
 		const box = field.closest<HTMLElement>('.literal-field-box')!;
 
 		expect(getComputedStyle(annotation).color).toBe(getComputedStyle(problem).color);
-		expect(getComputedStyle(box).getPropertyValue('--underline-accent').trim()).toBe(getComputedStyle(box).getPropertyValue('--form-error').trim());
+		expect(getComputedStyle(box).outlineStyle).toBe('solid');
+		expect(getComputedStyle(box).outlineColor).toBe(getComputedStyle(problem).color);
 		expect(problem.getBoundingClientRect().top).toBeGreaterThanOrEqual(field.getBoundingClientRect().bottom - 1);
 		expect(host.submitted).toEqual([]);
 	});
@@ -900,30 +901,35 @@ describe('StatementList, edited in a browser', () => {
 		expect(document.activeElement).toBe(within(rows()[0]).getByLabelText('New value'));
 	});
 
-	it('draws no box around a field, but an underline on the line of its row on intent, quiet when pointed at and in the accent with the focus, shaded then, its text off its edges, ending with the line of its row, moving nothing', async () => {
+	it('draws no box around a field at rest, a fill when pointed at and a frame in the focus colour over the fill with the focus, the field one line box high on the first line of its row, its text off its edges, moving nothing', async () => {
 		await renderList();
 
 		const row = rows()[0];
 		const input = within(row).getByLabelText('Value 1');
 		const field = input.closest<HTMLElement>('.literal-field-box')!;
-		const underline = (): string => getComputedStyle(field).getPropertyValue('--underline-accent').trim() || getComputedStyle(field).getPropertyValue('--underline-color').trim();
+		const fill = (): string => getComputedStyle(field).getPropertyValue('--field-fill').trim();
 		const place = (): string => JSON.stringify(input.getBoundingClientRect());
 		const atRest = place();
+		const cells = row.querySelector('.statement-cells')!.getBoundingClientRect();
+		const rowPad = parseFloat(getComputedStyle(row.querySelector('.statement-cells')!).paddingTop);
 
 		expect(getComputedStyle(input).borderTopWidth).toBe('0px');
-		expect(underline()).toBe('transparent');
-		// The field reaches down to the line of its row, so its underline lies on it.
-		expect(Math.round(field.getBoundingClientRect().bottom)).toBe(Math.round(row.querySelector('.statement-cells')!.getBoundingClientRect().bottom));
+		expect(fill()).toBe('');
+		expect(getComputedStyle(field).outlineStyle).toBe('none');
+		// The field is the line box of the row, which the space of the row surrounds.
+		expect(field.getBoundingClientRect().top - cells.top).toBeCloseTo(rowPad, 0);
+		expect(field.getBoundingClientRect().height).toBeCloseTo(parseFloat(getComputedStyle(field).getPropertyValue('--line-box')), 0);
 
 		await userEvent.hover(field);
 
-		expect(underline()).not.toBe('transparent');
+		expect(fill()).toBe(getComputedStyle(field).getPropertyValue('--form-hover').trim());
+		expect(getComputedStyle(field).outlineStyle).toBe('none');
 		expect(place()).toBe(atRest);
 
 		await userEvent.click(field);
 
-		expect(underline()).toBe(getComputedStyle(field).getPropertyValue('--form-accent').trim());
-		expect(getComputedStyle(field).getPropertyValue('--field-fill').trim()).toBe(getComputedStyle(field).getPropertyValue('--form-field-focus-background').trim());
+		expect(getComputedStyle(field).outlineStyle).toBe('solid');
+		expect(fill()).toBe(getComputedStyle(field).getPropertyValue('--form-field-focus-background').trim());
 		expect(place()).toBe(atRest);
 
 		const inset = parseFloat(getComputedStyle(field).getPropertyValue('--form-field-text-inset'));
@@ -1576,7 +1582,7 @@ describe('StatementList, edited in a browser', () => {
 		expect(getComputedStyle(grip).outlineStyle).toBe('none');
 	});
 
-	it('draws the icon of the grip of a row under the pointer in the colour of the text and the line of its row in the underline of a field under the pointer, without a tint', async () => {
+	it('draws the icon of the grip of a row under the pointer in the colour of the text and the line of its row in the colour of the border of a field, without a tint', async () => {
 		await renderList();
 
 		const grip = rows()[0].querySelector<HTMLElement>('.row-grip')!;
@@ -1598,10 +1604,6 @@ describe('StatementList, edited in a browser', () => {
 		expect(getComputedStyle(icon).color).toBe(foreground);
 		expect(getComputedStyle(rows()[0], '::after').borderBottomColor).toBe(guide);
 
-		// The same colour as the underline of a field under the pointer.
-		await userEvent.hover(within(rows()[0]).getByLabelText('Value 1'));
-
-		expect(getComputedStyle(within(rows()[0]).getByLabelText('Value 1').closest('.input-field')!).getPropertyValue('--underline-color')).toBe(guide);
 	});
 
 	it('moves a row dropped over the first row of the card to the top, and one dropped under the last row to the bottom', async () => {
@@ -2167,7 +2169,7 @@ describe('StatementList, asking for a value in a browser', () => {
 });
 
 describe('StatementList, editing the items of a list in a browser', () => {
-	it('underlines in the accent only the field with the focus in the nested card of an item, not the other fields of the card nor the box of the list', async () => {
+	it('frames in the focus colour only the field with the focus in the nested card of an item, not the other fields of the card nor the box of the list', async () => {
 		const node = RdfDataFactory.blankNode('restriction');
 		const nodeCardBody = withAnchors({ subject: node, predicates: [createProperty('rdf:type', [createIriView('owl:Restriction', 'Restriction')]), createProperty('ex:note', [createLiteralView('n')]), createProperty('ex:onProperty', [createIriView('ex:p', 'p')])] });
 		const list = createListView(500, [createIriView('ex:Agreement', 'Agreement'), { term: node, editable: true, nested: { term: node, propertyCount: 3 } }]);
@@ -2181,17 +2183,17 @@ describe('StatementList, editing the items of a list in a browser', () => {
 			await userEvent.click(expand);
 		}
 
-		const accentOf = (element: Element): string => getComputedStyle(element).getPropertyValue('--underline-accent').trim();
+		const accentOf = (element: Element): string => getComputedStyle(element).outlineStyle;
 		const typeBox = card.querySelector<HTMLElement>('.statement-line.is-card-header .resource-values')!;
 
 		await userEvent.click(typeBox);
 
 		const others = Array.from(card.querySelectorAll(':is(.input-field:not(.is-new), .resource-values)')).filter(field => field !== typeBox && !typeBox.contains(field));
 
-		expect(accentOf(typeBox)).not.toBe('');
+		expect(accentOf(typeBox)).toBe('solid');
 		expect(others.length).toBeGreaterThan(0);
-		expect(others.map(accentOf)).toEqual(others.map(() => ''));
-		expect(accentOf(document.querySelector('.list-value-field > .resource-values')!)).toBe('');
+		expect(others.map(accentOf)).toEqual(others.map(() => 'none'));
+		expect(accentOf(document.querySelector('.list-value-field > .resource-values')!)).toBe('none');
 	});
 
 	it('puts the input of the list after an item a click lands after, where a typed item goes in and Backspace removes the item before it', async () => {
@@ -2460,7 +2462,7 @@ describe('StatementList, Ctrl+↑ and Ctrl+↓ through the fields in a browser',
 		expect(await walk('focusBeforeNestedCard', 1)).toEqual(['rdfs:label Tree']);
 	});
 
-	it('lays the field of each Add property row onto the line under it, which ends a nested card at once and a card after some room', async () => {
+	it('gives each Add property row a field of one line box, the row ending a nested card at once and a card after some room', async () => {
 		await renderNestedCards();
 
 		const restrictionCard = document.querySelector<HTMLElement>('.resource-card.is-nested[data-resource-id="_:restriction"]')!;
@@ -2468,7 +2470,7 @@ describe('StatementList, Ctrl+↑ and Ctrl+↓ through the fields in a browser',
 		const cardField = document.querySelector<HTMLElement>('.resource-card-body > .statement-list > .add-property-row vscode-textfield')!;
 		const card = cardField.closest<HTMLElement>('.resource-card-body')!.closest<HTMLElement>('.resource-card')!;
 
-		expect(Math.round(nestedField.getBoundingClientRect().bottom)).toBe(Math.round(restrictionCard.getBoundingClientRect().bottom));
+		expect(nestedField.getBoundingClientRect().height).toBeCloseTo(parseFloat(getComputedStyle(nestedField).getPropertyValue('--line-box')), 0);
 
 		// The rows are as high; the nested card ends with its row, a card keeps some room after it.
 		const nestedRow = nestedField.closest<HTMLElement>('.add-property-row')!.getBoundingClientRect();
@@ -2568,11 +2570,37 @@ describe('StatementList, Ctrl+↑ and Ctrl+↓ through the fields in a browser',
 		await runCommand('focusPreviousCell');
 
 		expect(await walk('focusNextRow', 1)).toEqual(['predicate ex:equivalentClass']);
-		expect(await walk('focusNextCell', 1)).toEqual(['Type @1']);
+		expect(await walk('focusNextCell', 1)).toEqual(['Type @0']);
 		expect(await walk('focusPreviousCell', 1)).toEqual(['predicate type']);
 		expect(await walk('focusNextRow', 1)).toEqual(['predicate rdfs:subClassOf']);
-		expect(await walk('focusNextCell', 1)).toEqual(['rdfs:subClassOf @1']);
+		expect(await walk('focusNextCell', 1)).toEqual(['rdfs:subClassOf @0']);
 		expect(await walk('focusNextRow', 1)).toEqual(['ex:intersectionOf @1']);
+	});
+
+	it('folds the innermost card around the focus by Ctrl+Shift+[, and from a card that is collapsed already the card around it, one level a press', async () => {
+		await renderNestedCards();
+		await userEvent.click(within(rows()[0]).getByLabelText('Value 1'));
+		await walk('focusNextRow', 6);
+
+		const cardOfFocus = (): string | undefined => document.activeElement?.closest<HTMLElement>('.resource-card.is-nested')?.dataset.resourceId;
+
+		expect(focusedStop()).toBe('ex:someValuesFrom @1');
+
+		await runCommand('collapseCard');
+		await expect.poll(focusedStop).toBe('chevron collapsed');
+
+		expect(cardOfFocus()).toBe('_:restriction');
+
+		await runCommand('collapseCard');
+		await expect.poll(cardOfFocus).toBe('_:class');
+
+		expect(focusedStop()).toBe('chevron collapsed');
+		expect(document.querySelectorAll('.resource-card.is-nested .add-property-row')).toHaveLength(0);
+
+		await runCommand('expandCard');
+
+		expect(focusedStop()).toBe('chevron expanded');
+		expect(cardOfFocus()).toBe('_:class');
 	});
 
 	it('keeps the focus in the Add property row on Ctrl+← and Ctrl+→', async () => {
@@ -2589,7 +2617,7 @@ describe('StatementList, Ctrl+↑ and Ctrl+↓ through the fields in a browser',
 		await userEvent.click(within(rows()[0]).getByLabelText('Value 1'));
 
 		expect(await walk('focusNextRow', 1)).toEqual(['chevron collapsed']);
-		expect(await walk('focusNextCell', 4)).toEqual(['chevron expanded', 'predicate type', 'Type @1', 'Type @1']);
+		expect(await walk('focusNextCell', 4)).toEqual(['chevron expanded', 'predicate type', 'Type @0', 'Type @0']);
 		expect(document.querySelectorAll('.resource-card.is-nested .add-property-row')).toHaveLength(1);
 		expect(await walk('focusPreviousCell', 2)).toEqual(['predicate type', 'chevron expanded']);
 		expect(document.querySelectorAll('.resource-card.is-nested .add-property-row')).toHaveLength(1);
