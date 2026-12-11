@@ -3,10 +3,12 @@ import { TermData } from '../form-editor-model';
 import { CommentScope } from '../state/comment-scope';
 import { RowValue } from '../state/row-value';
 import { ValueReorder } from '../hooks/use-value-reorder';
+import { useValueReadingCommands } from '../hooks/use-value-reading-commands';
+import { ContextMenuActions } from '../state/context-menu-target';
 import { DraftResourceCard } from './draft-resource-card';
 import { canEditListItems, ListValueField } from './list-value-field';
 import { LiteralValueField } from './literal-value-field';
-import { NestedCardActions } from './nested-card-menu';
+import { NestedCardActions } from './nested-resource-card';
 import { RowGrip } from './row-grip';
 import { EditedRow } from './edited-row';
 import { StatementRowContext } from './statement-row-context';
@@ -42,8 +44,8 @@ export interface StatementValueCellProps extends StatementRowContext {
 	comment?: ReactNode;
 
 	/**
-	 * Where the comments of the values of the row are written, which the ⋯ menu of a nested card
-	 * asks for.
+	 * Where the comments of the values of the row are written, which the keys of a nested card ask
+	 * for.
 	 */
 	scope: CommentScope;
 
@@ -61,9 +63,9 @@ export interface StatementValueCellProps extends StatementRowContext {
 /**
  * A literal, a blank node or a list of a statement on a line of its own, with the comment lines
  * written above it, which the nested card of a blank node shows in its header. Where its row is
- * edited, a literal is its field, a blank node has the ⋯ menu of its nested card, and a list has a
- * button that removes it; otherwise the value is shown as it is read. A value that moves among the
- * values of its row that stand whole has a grip before it, in the gap before the values, shown
+ * edited, a literal is its field, a blank node its nested card with the commands of its row, and a
+ * list the box of its items; otherwise the value is shown as it is read. A value that moves among
+ * the values of its row that stand whole has a grip before it, in the gap before the values, shown
  * while the pointer or the focus is on it, and a line marks where a dragged value drops.
  * @param props The value, its row and where the row stands.
  * @returns The value.
@@ -71,7 +73,8 @@ export interface StatementValueCellProps extends StatementRowContext {
 export function StatementValueCell({ value, view, index, edited, comment, scope, reorder, markdown = false, ...context }: StatementValueCellProps): React.JSX.Element {
 	const isNode = view.nested !== undefined || (value.kind === 'term' && value.node !== undefined);
 	const classes = ['statement-value', ...(isNode ? ['is-node'] : []), ...(view.inferred ? ['is-inferred'] : []), ...(reorder?.dragged ? ['is-dragged'] : []), ...(reorder?.dropPlacement ? [`is-drop-${reorder.dropPlacement}`] : [])];
-	const shown = edited ? _editedValue(value, view, index, edited, context, scope, reorder, markdown) : <TermValue view={view} markdown={markdown} {...context} />;
+	const reading = useValueReadingCommands(view, context.dataService.version);
+	const shown = edited ? _editedValue({ value, view, index, edited, context, scope, reorder, markdown, reading }) : <TermValue view={view} markdown={markdown} nestedActions={reading} {...context} />;
 
 	return (
 		<span className={classes.join(' ')} data-value-index={index} data-whole-index={reorder ? index : undefined}>
@@ -90,20 +93,15 @@ export function StatementValueCell({ value, view, index, edited, comment, scope,
 
 /**
  * A value of an edited row: a literal as its field, a new blank node as the card that asks for its
- * type, a copy or a pasted node on its way as the value it stands for, a blank node as its nested card with the ⋯ menu,
- * a list as the box of its items, which are edited in place, and anything else, a list holding
- * another list too, as it is read with a button that removes it.
- * @param value The value.
- * @param view The view of the value.
- * @param index The index of the value.
- * @param edited The row.
- * @param context Where the row stands.
- * @param scope Where the comments of the values of the row are written.
- * @param reorder How the value moves among the whole values of its row, where it does.
- * @param markdown Whether the property of the row takes Markdown.
+ * type, a copy or a pasted node on its way as the value it stands for, a blank node as its nested
+ * card with the commands of its row, a list as the box of its items, which are edited in place, and
+ * anything else, a list holding another list too, as it is read.
+ * @param shown The value and its row.
  * @returns The value.
  */
-function _editedValue(value: RowValue, view: TermData, index: number, edited: EditedRow, context: StatementRowContext, scope: CommentScope, reorder: ValueReorder | undefined, markdown: boolean): React.JSX.Element {
+function _editedValue(shown: EditedValue): React.JSX.Element {
+	const { value, view, index, edited, context, scope, reorder, markdown, reading } = shown;
+
 	if (value.kind === 'term' && (value.node?.copyOf || value.node?.pasted)) {
 		return <TermValue view={view} {...context} />;
 	}
@@ -117,7 +115,7 @@ function _editedValue(value: RowValue, view: TermData, index: number, edited: Ed
 	}
 
 	if (view.nested) {
-		return <TermValue view={view} {...context} nestedActions={_nestedActionsOf(index, edited, scope, reorder)} />;
+		return <TermValue view={view} {...context} nestedActions={_nestedActionsOf(index, edited, scope, reorder, reading)} />;
 	}
 
 	// A list whose items are edited is the box of its items, which has no button of its own.
@@ -132,32 +130,86 @@ function _editedValue(value: RowValue, view: TermData, index: number, edited: Ed
 	return (
 		<span className="statement-value-whole" data-value-index={index}>
 			<TermValue view={view} {...context} />
-			<button type="button" className="statement-value-remove" aria-label={`Remove value ${index + 1}`} title="Remove" onClick={() => edited.editor.removeValue(index)}>
-				<vscode-icon name="close" size={12}></vscode-icon>
-			</button>
 		</span>
 	);
 }
 
 /**
- * What the ⋯ menu of the nested card of a blank node does in its row.
+ * A value of an edited row, with what it needs to be shown.
+ */
+interface EditedValue {
+	/**
+	 * The value.
+	 */
+	value: RowValue;
+
+	/**
+	 * The view of the value.
+	 */
+	view: TermData;
+
+	/**
+	 * The index of the value.
+	 */
+	index: number;
+
+	/**
+	 * The row.
+	 */
+	edited: EditedRow;
+
+	/**
+	 * Where the row stands.
+	 */
+	context: StatementRowContext;
+
+	/**
+	 * Where the comments of the values of the row are written.
+	 */
+	scope: CommentScope;
+
+	/**
+	 * How the value moves among the whole values of its row, where it does.
+	 */
+	reorder: ValueReorder | undefined;
+
+	/**
+	 * Whether the property of the row takes Markdown.
+	 */
+	markdown: boolean;
+
+	/**
+	 * The commands of the menu of the value that read it.
+	 */
+	reading: Pick<ContextMenuActions, 'revealInEditor' | 'copy'>;
+}
+
+/**
+ * What the row does with the blank node of its nested card: reveal, copy, cut and remove it from
+ * its menu, and comment on it and move it by its keys.
  * @param index The index of the node among the values of the row.
  * @param edited The row.
  * @param scope Where the comments of the values of the row are written.
  * @param reorder How the node moves among the whole values of its row, where it does.
+ * @param reading The commands that read the node.
  * @returns The actions.
  */
-function _nestedActionsOf(index: number, edited: EditedRow, scope: CommentScope, reorder: ValueReorder | undefined): NestedCardActions {
+function _nestedActionsOf(index: number, edited: EditedRow, scope: CommentScope, reorder: ValueReorder | undefined, reading: Pick<ContextMenuActions, 'revealInEditor' | 'copy'>): NestedCardActions {
 	const onDraft = scope.onDraft;
+	const remove = (): void => {
+		edited.editor.removeValue(index);
+		edited.editor.confirm();
+	};
 
 	return {
+		...reading,
+		cut: reading.copy ? () => {
+			reading.copy?.();
+			remove();
+		} : undefined,
+		remove,
 		onComment: onDraft ? () => onDraft(index) : undefined,
-		onMoveUp: reorder?.grip.onMoveUp,
-		onMoveDown: reorder?.grip.onMoveDown,
-		onDuplicate: () => edited.editor.duplicateValue(index),
-		onRemove: () => {
-			edited.editor.removeValue(index);
-			edited.editor.confirm();
-		}
+		moveUp: reorder?.grip.onMoveUp,
+		moveDown: reorder?.grip.onMoveDown
 	};
 }

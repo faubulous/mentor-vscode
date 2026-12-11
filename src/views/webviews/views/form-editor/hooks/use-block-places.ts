@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { termToString } from 'rdf-string';
 import { getLocalPartAndQuery } from '@src/utilities/uri';
 import { EditOperation } from '@src/services/editing/edit-operation';
-import { CommentFormBlock, FormBlock, getNextResourceIndex } from '../state/form-block';
+import { FormBlock, getNextResourceIndex } from '../state/form-block';
 import { useFormEditorContext } from '../state/form-editor-context';
 import { NewCommentPosition } from '../state/comment-editor';
 import { END_OF_DOCUMENT, getInsertionGap } from '../state/insertion-gap';
@@ -85,6 +85,12 @@ export interface BlockPlaces {
 	insertResourceAt: (index: number, typeText?: string) => void;
 
 	/**
+	 * Write the Turtle on the clipboard into the document at a gap between the blocks shown.
+	 * @param index The index of the block the gap stands before; the number of blocks for the end.
+	 */
+	pasteAt: (index: number) => void;
+
+	/**
 	 * What the card of a resource does with its place.
 	 * @param index The index of the block of the card.
 	 * @returns The actions; none where the form cannot add or move there.
@@ -112,7 +118,7 @@ export interface BlockPlaces {
  * @returns What the blocks do with their places.
  */
 export function useBlockPlaces(blocks: readonly FormBlock[], version: number, filtering: boolean): BlockPlaces {
-	const { editing, readOnly, namespaces, resources } = useFormEditorContext();
+	const { editing, readOnly, namespaces, resources, onPasteResources } = useFormEditorContext();
 	const [insert, setInsert] = useState<BlockInsert>();
 	const focused = useRef<HTMLElement | null>(null);
 	const writable = editing !== undefined && !readOnly && !filtering;
@@ -160,12 +166,9 @@ export function useBlockPlaces(blocks: readonly FormBlock[], version: number, fi
 		const next = getNextResourceIndex(blocks, index, 1);
 
 		return {
-			onInsertResource: placement => placement === 'above'
-				? insertResource(blocks[_groupStart(blocks, index)].id, { before: subject })
-				: next === undefined ? insertResource(END_OF_DOCUMENT, {}) : insertResource(blocks[_groupStart(blocks, next)].id, { before: _subjectAt(blocks, next) }),
 			onComment: () => insertComment(shownIndex),
-			onMoveUp: getNextResourceIndex(blocks, index, -1) !== undefined ? () => move(subject, { op: 'moveResource', subject, direction: 'up' }) : undefined,
-			onMoveDown: next !== undefined ? () => move(subject, { op: 'moveResource', subject, direction: 'down' }) : undefined
+			moveUp: getNextResourceIndex(blocks, index, -1) !== undefined ? () => move(subject, { op: 'moveResource', subject, direction: 'up' }) : undefined,
+			moveDown: next !== undefined ? () => move(subject, { op: 'moveResource', subject, direction: 'down' }) : undefined
 		};
 	};
 
@@ -196,6 +199,7 @@ export function useBlockPlaces(blocks: readonly FormBlock[], version: number, fi
 
 			insertResource(gap.key, gap.resource, typeText);
 		},
+		pasteAt: shownIndex => onPasteResources?.(getInsertionGap(blocks, indexOf(shownIndex)).resource),
 		cardActionsOf,
 		commentMovesOf
 	};
@@ -281,43 +285,4 @@ function useResourceDraft(insert: BlockInsert | undefined, blocks: readonly Form
  */
 function _draftIndexOf(blocks: readonly FormBlock[], key: string): number {
 	return key === END_OF_DOCUMENT ? blocks.length : blocks.findIndex(block => block.id === key);
-}
-
-/**
- * The index of the first block of a resource with the comments above it: a resource added above it
- * goes above them, so they stay with it.
- * @param blocks The blocks.
- * @param index The index of the block of the resource.
- * @returns The index of its first comment, or of the resource itself.
- */
-function _groupStart(blocks: readonly FormBlock[], index: number): number {
-	let start = index;
-
-	while (start > 0 && _isRunAbove(blocks[start - 1], blocks[index])) {
-		start--;
-	}
-
-	return start;
-}
-
-/**
- * The resource of a block of a resource.
- * @param blocks The blocks.
- * @param index The index of the block.
- * @returns The resource.
- */
-function _subjectAt(blocks: readonly FormBlock[], index: number): NamedNode | BlankNode | undefined {
-	const block = blocks[index];
-
-	return block.kind === 'resource' ? block.resource.subject : undefined;
-}
-
-/**
- * Indicate whether a block is a run of the comments above the resource of another block.
- * @param block The block.
- * @param resource The block of the resource.
- * @returns `true` when it is.
- */
-function _isRunAbove(block: FormBlock, resource: FormBlock): block is CommentFormBlock {
-	return block.kind === 'comment' && block.anchor.kind === 'resource' && resource.kind === 'resource' && block.anchor.subject.equals(resource.resource.subject);
 }

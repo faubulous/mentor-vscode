@@ -1,11 +1,12 @@
 import { MouseEvent, ReactNode, Ref, useRef } from 'react';
 import { ResourceCardHeaderData } from '../form-editor-model';
 import { MenuControl } from '../hooks/use-menu';
+import { ContextMenuActions, ContextMenuTarget } from '../state/context-menu-target';
 import { useFormEditorContext } from '../state/form-editor-context';
 import { CardUsage } from './card-usage';
 import { HighlightedText } from './highlighted-text';
 import { MenuItemData } from './menu';
-import { ResourceCardMenu, ResourceCardMenuState } from './resource-card-menu';
+import { ResourceCardMenu } from './resource-card-menu';
 import { ResourceCardTitle } from './resource-card-title';
 import { ResourceIri } from './resource-iri';
 import { TypeTile } from './type-tile';
@@ -30,10 +31,10 @@ export interface ResourceCardTitleBarProps {
 	onToggle: () => void;
 
 	/**
-	 * What the ⋮ menu does with the place of the card and its properties, besides what the title bar
-	 * gives it.
+	 * What the ⋮ menu does with the place of the card and its nested cards, besides what the title
+	 * bar gives it.
 	 */
-	actions: Pick<ResourceCardMenuState, 'onAddProperty' | 'onInsertResource' | 'onComment' | 'onMoveUp' | 'onMoveDown' | 'onExpandNested' | 'onCollapseNested'>;
+	actions: Pick<ContextMenuActions, 'insertAbove' | 'insertBelow' | 'moveUp' | 'moveDown' | 'expandAll' | 'collapseAll'>;
 
 	/**
 	 * The ⋮ menu, which a right-click on the card opens as well.
@@ -117,10 +118,28 @@ export interface ResourceCardTitleBarProps {
  * @returns The title bar.
  */
 export function ResourceCardTitleBar({ cardHeader, expanded, onToggle, actions, menu, name, tools, barRef, labelled = false, description, inBlockList = true, trailingMenuGroups, collapsible = true, typeLabelled = false, drafted = false }: ResourceCardTitleBarProps): React.JSX.Element {
-	const { readOnly, onRevealInTextEditor, onRemoveResource, filterText } = useFormEditorContext();
+	const { readOnly, onRevealInTextEditor, onRemoveResource, filterText, clipboard } = useFormEditorContext();
 	const described = !drafted;
 	const position = cardHeader.position;
 	const term = cardHeader.subject;
+	const placed = inBlockList && described;
+	const writable = placed && !readOnly;
+	// The header of the form is neither inserted beside, moved nor removed.
+	const target: ContextMenuTarget = {
+		kind: inBlockList ? 'card' : 'header',
+		expanded,
+		actions: {
+			revealInEditor: described && position && onRevealInTextEditor ? () => onRevealInTextEditor(position) : undefined,
+			toggle: collapsible ? onToggle : undefined,
+			expandAll: actions.expandAll,
+			collapseAll: actions.collapseAll,
+			...(placed ? { insertAbove: actions.insertAbove, insertBelow: actions.insertBelow, moveUp: actions.moveUp, moveDown: actions.moveDown } : {}),
+			cut: writable && clipboard ? () => clipboard.copyResource(term, true) : undefined,
+			copy: described && clipboard ? () => clipboard.copyResource(term, false) : undefined,
+			copyIri: described && term.termType === 'NamedNode' ? () => void navigator.clipboard.writeText(term.value) : undefined,
+			remove: writable && onRemoveResource ? () => onRemoveResource(term) : undefined
+		}
+	};
 	const chevronLabel = `${expanded ? 'Collapse' : 'Expand'}${name ? ` ${name}` : ''}`;
 
 	const chevronRef = useRef<HTMLButtonElement>(null);
@@ -158,21 +177,7 @@ export function ResourceCardTitleBar({ cardHeader, expanded, onToggle, actions, 
 				{tools}
 			</span>
 			<span className="resource-card-tools">
-				<ResourceCardMenu
-					state={{
-						...actions,
-						expanded,
-						inBlockList,
-						trailingGroups: trailingMenuGroups,
-						prefixedName: cardHeader.prefixedName,
-						onToggle: collapsible ? onToggle : undefined,
-						// The header of the form is revealed from the action bar of the editor.
-						onReveal: described && inBlockList && position && onRevealInTextEditor ? () => onRevealInTextEditor(position) : undefined,
-						onCopyIri: described && term.termType === 'NamedNode' ? () => void navigator.clipboard.writeText(term.value) : undefined,
-						onRemove: described && !readOnly && onRemoveResource ? () => onRemoveResource(term) : undefined
-					}}
-					control={menu}
-				/>
+				<ResourceCardMenu target={target} trailingGroups={trailingMenuGroups} control={menu} />
 			</span>
 		</div>
 	);

@@ -2,9 +2,10 @@ import { createContext, useContext } from 'react';
 import { BlankNode, NamedNode } from '@rdfjs/types';
 import { DocumentPosition, NamespaceData, ResourceListItemData } from '../form-editor-model';
 import { ITermSearchService } from '../services/term-search-service.interface';
-import { IValueClipboardService } from '../services/value-clipboard-service.interface';
+import { IFormClipboardService } from '../services/form-clipboard-service.interface';
 import { IEditingController } from './editing-controller.interface';
 import { LanguageFilter } from './language-filter';
+import { NewResourcePosition } from './resource-draft';
 
 /**
  * Everything the resource components need that is not part of the data itself. Held in a context
@@ -32,7 +33,7 @@ export interface FormEditorContextValue {
 	 * Puts the values of the boxes on the clipboard and reads pasted text as values. Absent where
 	 * values are neither copied nor pasted as Turtle.
 	 */
-	clipboard?: IValueClipboardService;
+	clipboard?: IFormClipboardService;
 
 	/**
 	 * The namespace declarations of the document.
@@ -98,6 +99,12 @@ export interface FormEditorContextValue {
 	onOpenExternal?: (iri: string) => void;
 
 	/**
+	 * Go to the definition of a resource, as Go to Definition of the text editor does: its card where
+	 * the document describes it, else where the workspace or a vocabulary defines it.
+	 */
+	onGoToDefinition?: (iri: string) => void;
+
+	/**
 	 * Rename a resource as F2 does: give it another IRI in its namespace, wherever the workspace
 	 * writes it.
 	 * @param resource The resource.
@@ -111,10 +118,24 @@ export interface FormEditorContextValue {
 	onRevealInTextEditor?: (position: DocumentPosition) => void;
 
 	/**
+	 * Show an offset of the document in a text editor beside the form, as the anchor of a term
+	 * gives it, or the end of the document.
+	 * @param version The version of the document the offset is of.
+	 * @param offset The offset, or `undefined` for the end of the document.
+	 */
+	onRevealOffset?: (version: number, offset?: number) => void;
+
+	/**
 	 * Remove a resource with all its statements from the document, once the user confirms it.
 	 * @param resource The resource.
 	 */
 	onRemoveResource?: (resource: NamedNode | BlankNode) => void;
+
+	/**
+	 * Write the Turtle on the clipboard into the document as it is, where a new resource would go.
+	 * @param position Where the text goes among the resources.
+	 */
+	onPasteResources?: (position: NewResourcePosition) => void;
 
 	/**
 	 * The resource last revealed, as from the definition tree, whose entry is marked until the

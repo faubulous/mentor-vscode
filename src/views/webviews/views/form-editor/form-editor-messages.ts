@@ -7,6 +7,7 @@
 import type { EditOperation } from '@src/services/editing/edit-operation';
 import type { EditProblem } from '@src/services/editing/edit-problem';
 import type { StatementValue } from '@src/services/editing/statement-value';
+import type { PastedProperty } from '@src/services/editing/statement-text-serializer';
 import type { ExecuteCommandMessage } from '../../webview-messaging';
 import type { BlankNode, NamedNode } from '@rdfjs/types';
 import type { DocumentPosition, DocumentSnapshot, PredicateRangeData, ResourceCardBodyData, ResourceCardHeaderData, ResourceOptionData, ResourceSource, TermSearch } from './form-editor-model';
@@ -73,6 +74,15 @@ export type FormEditorHostMessage =
 	 */
 	| { id: 'PastedValues'; requestId: number; values?: StatementValue[] }
 	/**
+	 * The answer to a {@link FormEditorWebviewMessage} `ReadPastedProperties`: the properties the
+	 * text states of the first resource it describes, or none where it is no Turtle.
+	 */
+	| { id: 'PastedProperties'; requestId: number; properties?: PastedProperty[] }
+	/**
+	 * The answer to a {@link FormEditorWebviewMessage} `ReadClipboard`: the text on the clipboard.
+	 */
+	| { id: 'ClipboardText'; requestId: number; text: string }
+	/**
 	 * Run a command of the form editor on what has the focus in the form, as its key or the Command
 	 * Palette asked for it.
 	 */
@@ -99,6 +109,11 @@ export type FormEditorWebviewMessage =
 	 * Show a position of the document in a text editor beside the form.
 	 */
 	| { id: 'RevealInTextEditor'; position: DocumentPosition }
+	/**
+	 * Show an offset of the document of `version` in a text editor beside the form, as an anchor of
+	 * a term gives it, or the end of the document where no offset is given.
+	 */
+	| { id: 'RevealOffset'; version: number; offset?: number }
 	/**
 	 * Read the document in the language chosen in the language menu of the form, as Mentor's
 	 * language selection does, or show the values of every language.
@@ -140,6 +155,31 @@ export type FormEditorWebviewMessage =
 	 * `PastedValues` of the same `requestId`.
 	 */
 	| { id: 'ReadPastedValues'; requestId: number; text: string }
+	/**
+	 * Put a resource on the clipboard as Turtle, its blocks as the document writes them, as Copy
+	 * on a card does; Cut removes the resource from the document then, without asking.
+	 */
+	| { id: 'CopyResource'; resource: NamedNode | BlankNode; cut: boolean }
+	/**
+	 * Put the values of a property on the clipboard as one Turtle statement, as Copy on a row does:
+	 * the values by their anchors in `version`, as they are written.
+	 */
+	| { id: 'CopyStatement'; version: number; subject: NamedNode | BlankNode; predicate: string; values: StatementValue[] }
+	/**
+	 * Read pasted Turtle as the properties of the first resource it describes, with the prefixes the
+	 * document declares; the host answers with a `PastedProperties` of the same `requestId`.
+	 */
+	| { id: 'ReadPastedProperties'; requestId: number; text: string }
+	/**
+	 * Ask for the text on the clipboard, as Paste in a menu does; the host answers with a
+	 * `ClipboardText` of the same `requestId`.
+	 */
+	| { id: 'ReadClipboard'; requestId: number }
+	/**
+	 * Write the Turtle on the clipboard into the document as it is, between the resources where a
+	 * new resource would go, as Paste between the cards does.
+	 */
+	| { id: 'PasteResources'; position: Pick<Extract<EditOperation, { op: 'pasteResources' }>, 'before' | 'run'> }
 	/**
 	 * The form took the focus or lost it, which scopes the keys of the commands of the form editor.
 	 */

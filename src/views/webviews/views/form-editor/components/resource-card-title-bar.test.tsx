@@ -53,7 +53,7 @@ function TitleBar(props: Omit<ResourceCardTitleBarProps, 'menu' | 'actions'>): R
 function NestedTitleBar({ onExpandNested, onCollapseNested }: { onExpandNested: () => void; onCollapseNested: () => void }): React.JSX.Element {
 	const menu = useMenu();
 
-	return <ResourceCardTitleBar cardHeader={TREE} expanded onToggle={() => undefined} labelled actions={{ onExpandNested, onCollapseNested }} menu={menu} />;
+	return <ResourceCardTitleBar cardHeader={TREE} expanded onToggle={() => undefined} labelled actions={{ expandAll: onExpandNested, collapseAll: onCollapseNested }} menu={menu} />;
 }
 
 /**
@@ -148,7 +148,7 @@ describe('ResourceCardTitleBar', () => {
 		expect(screen.getByRole('button', { name: 'More actions' })).toBeTruthy();
 
 		await pick(container, 'Reveal in Editor');
-		await pick(container, 'Remove resource');
+		await pick(container, 'Remove');
 
 		expect(onRevealInTextEditor).toHaveBeenCalledWith({ line: 3, character: 0 });
 		expect(onRemoveResource).toHaveBeenCalledWith(TREE.subject);
@@ -174,7 +174,7 @@ describe('ResourceCardTitleBar', () => {
 
 		const container = document.body;
 
-		expect((await itemsOf(container))[1]).toEqual(['Collapse Ctrl+Shift+[', 'Expand All', 'Collapse All', 'Move up Shift+↑ (disabled)', 'Move down Shift+↓ (disabled)']);
+		expect((await itemsOf(container))[0]).toEqual(['Collapse Ctrl+Shift+[', 'Expand All', 'Collapse All']);
 
 		await pick(container, 'Expand All');
 		await pick(container, 'Collapse All');
@@ -186,7 +186,7 @@ describe('ResourceCardTitleBar', () => {
 	it('removes nothing from a document that cannot be written, and still reveals the resource', async () => {
 		const { container, onRevealInTextEditor, onRemoveResource } = renderTitleBar(TREE, { readOnly: true });
 
-		expect((await itemsOf(container)).flat()).toContain('Remove resource Ctrl+Shift+K (disabled)');
+		expect((await itemsOf(container)).flat().filter(item => item.startsWith('Remove'))).toEqual([]);
 
 		await pick(container, 'Reveal in Editor');
 
@@ -194,21 +194,21 @@ describe('ResourceCardTitleBar', () => {
 		expect(onRevealInTextEditor).toHaveBeenCalledTimes(1);
 	});
 
-	it('offers what the card does with its place, collapsing it, revealing it, copying its IRI by its prefixed name and removing it, in groups', async () => {
+	it('offers revealing, collapsing, copying the IRI of the card and removing it, in groups, and leaves out what it cannot do', async () => {
 		const { container } = renderTitleBar();
 
 		expect(await itemsOf(container)).toEqual([
-			['Add property Ctrl+Enter (disabled)', 'Insert resource above (disabled)', 'Insert resource below (disabled)', 'Add comment above Ctrl+/ (disabled)'],
-			['Collapse Ctrl+Shift+[', 'Move up Shift+↑ (disabled)', 'Move down Shift+↓ (disabled)'],
-			['Reveal in Editor', 'Copy IRI ex:Tree'],
-			['Remove resource Ctrl+Shift+K']
+			['Reveal in Editor'],
+			['Collapse Ctrl+Shift+['],
+			['Copy IRI'],
+			['Remove Ctrl+Shift+K']
 		]);
 	});
 
 	it('offers only to expand a collapsed blank node that is neither revealed nor written, and expands it from the menu', async () => {
 		const { container, onToggle } = renderTitleBar({ ...TREE, subject: RdfDataFactory.blankNode('b1'), position: undefined }, { readOnly: true }, false);
 
-		expect((await itemsOf(container)).flat().filter(item => !item.endsWith('(disabled)'))).toEqual(['Expand Ctrl+Shift+]']);
+		expect((await itemsOf(container)).flat()).toEqual(['Expand Ctrl+Shift+]']);
 
 		await pick(container, 'Expand');
 

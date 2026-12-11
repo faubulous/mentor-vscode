@@ -26,6 +26,8 @@ export function getEditProblemMessage(problem: EditProblem): string {
 			return 'The document describes a resource with this IRI already.';
 		case 'resourceWithoutTypes':
 			return 'A new resource needs a type.';
+		case 'unreadablePaste':
+			return 'The pasted text is no Turtle the document can read.';
 		case 'notMovable':
 			return 'This cannot move there: it is written in more than one place, or other text stands next to it.';
 		case 'lastStatements':

@@ -70,11 +70,25 @@ async function renderCard(nodeCardBody: ResourceCardBodyData = NODE_CARD_BODY, e
 }
 
 /**
- * Choose an item of the ⋮ menu of the nested card.
+ * The items of the context menu of the nested card, which a right-click on its header opens; the
+ * menu stays open.
+ * @returns The names of the items.
+ */
+async function openNestedMenu(): Promise<string[]> {
+	await act(async () => fireEvent.contextMenu(within(nestedCard()).getByRole('group', { name: 'Type' })));
+
+	return within(document.querySelector<HTMLElement>('.form-menu[aria-label="Actions for the node"]')!).getAllByRole('menuitem', { hidden: true }).map(item => item.querySelector('.form-menu-label')!.textContent!);
+}
+
+/**
+ * Choose an item of the context menu of the nested card.
  * @param item The name of the item.
  */
 async function pick(item: string): Promise<void> {
-	await chooseMenuItem(nestedCard().querySelector<HTMLElement>('.nested-card-menu > .nested-card-more')!, item);
+	await openNestedMenu();
+	await act(async () => {
+		fireEvent.click(within(document.querySelector<HTMLElement>('.form-menu[aria-label="Actions for the node"]')!).getByRole('menuitem', { name: item, hidden: true }));
+	});
 }
 
 /**
@@ -158,7 +172,7 @@ describe('StatementList, with a blank node', () => {
 
 		expect(within(nestedRowOf('rdfs:label')).getByRole('button', { name: /^rdfs:label: actions/ })).toBeTruthy();
 
-		await pickRowItem(nestedRowOf('rdfs:label'), 'Remove property');
+		await pickRowItem(nestedRowOf('rdfs:label'), 'Remove');
 
 		expect(host.submitted.map(record => record.operations)).toEqual([[{ op: 'setValues', subject: NODE, predicate: RDFS.label, values: [] }]]);
 	});
@@ -182,7 +196,7 @@ describe('StatementList, with a blank node', () => {
 	it('removes a row of the card itself with Remove of the menu of the row', async () => {
 		const { host } = await renderCard();
 
-		await pickRowItem(cardRowOf('rdfs:label'), 'Remove property');
+		await pickRowItem(cardRowOf('rdfs:label'), 'Remove');
 
 		expect(host.submitted.map(record => record.operations)).toEqual([[{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.label, values: [] }]]);
 	});
@@ -274,22 +288,14 @@ describe('StatementList, with a blank node', () => {
 		}]]);
 	});
 
-	it('duplicates the blank node from the ⋯ menu of its card, writing a copy after it at once', async () => {
-		const { host } = await renderCard();
+	it('offers to collapse and remove the blank node in the menu of its card, which has no button of its own', async () => {
+		await renderCard();
 
-		expect(within(nestedCard()).getByRole('button', { name: 'More actions' })).toBeTruthy();
-
-		await pick('Duplicate');
-
-		expect(host.submitted.map(record => record.operations)).toEqual([[{
-			op: 'setValues',
-			subject: TEST_SUBJECT,
-			predicate: RDFS.comment,
-			values: [{ kind: 'existing', anchor: 120 }, { kind: 'existing', anchor: 130 }, { kind: 'copy', anchor: 130 }]
-		}]]);
+		expect(within(nestedCard()).queryByRole('button', { name: 'More actions' })).toBeNull();
+		expect(await openNestedMenu()).toEqual(['Collapse', 'Remove']);
 	});
 
-	it('removes the blank node from the ⋯ menu of its card, writing the row at once', async () => {
+	it('removes the blank node from the menu of its card, writing the row at once', async () => {
 		const { host } = await renderCard();
 
 		await pick('Remove');
@@ -297,14 +303,14 @@ describe('StatementList, with a blank node', () => {
 		expect(host.submitted.map(record => record.operations)).toEqual([[{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.comment, values: [{ kind: 'existing', anchor: 120 }] }]]);
 	});
 
-	it('opens the ⋯ menu on a right-click on the header of the card, the menu of a row on a right-click on it, and leaves a right-click in a text field to the browser', async () => {
+	it('opens the menu of what is innermost under a right-click: a literal, its text included, a row or the header of the card', async () => {
 		await renderCard();
 
 		const openMenus = (): (string | null)[] => Array.from(document.querySelectorAll('.form-menu')).map(menu => menu.getAttribute('aria-label'));
 
 		await act(async () => fireEvent.contextMenu(within(nestedRowOf('rdfs:label')).getByLabelText('Value 1')));
 
-		expect(openMenus()).toEqual([]);
+		expect(openMenus()).toEqual(['Actions for Value 1']);
 
 		await act(async () => fireEvent.contextMenu(nestedRowOf('rdfs:label')));
 
@@ -363,10 +369,10 @@ describe('StatementList, with several blank nodes in a row', () => {
 		expect(host.submitted[0].operations).toEqual([{ op: 'moveValue', subject: TEST_SUBJECT, predicate: RDFS.seeAlso, anchor: anchors[0], target: anchors[1], placement: 'after' }]);
 	});
 
-	it('moves a nested card up from its menu', async () => {
+	it('moves a nested card up by its command in its header', async () => {
 		const { host, anchors } = renderTwoNodes();
 
-		await chooseMenuItem(document.querySelectorAll<HTMLElement>('.nested-card-menu > .nested-card-more')[1], 'Move up');
+		await runCommand('moveUp', headerOf(1));
 
 		expect(host.submitted[0].operations[0]).toEqual({ op: 'moveValue', subject: TEST_SUBJECT, predicate: RDFS.seeAlso, anchor: anchors[1], target: anchors[0], placement: 'before' });
 	});

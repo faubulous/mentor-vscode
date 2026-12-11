@@ -40,7 +40,7 @@ function renderCard(edited = false, valueCount = 1) {
 	return document.querySelector<HTMLElement>('.resource-card.is-nested')!;
 }
 
-describe('RowMenu, in a browser', () => {
+describe('The handle and the gutters of a row, in a browser', () => {
 	it('opens its menu under the handle on a right-click on a row, over the rows after it in a nested card', async () => {
 		const box = renderCard(true);
 
@@ -68,34 +68,30 @@ describe('RowMenu, in a browser', () => {
 		expect(menuBox.top - icon.bottom).toBeLessThanOrEqual(8);
 	});
 
-	it('fades in the handle and the × of a row while the pointer is in the row', async () => {
+	it('fades in the handle of a row while the pointer is in the row', async () => {
 		const box = renderCard(true);
 
 		await userEvent.click(within(box).getByRole('button', { name: 'Expand' }));
 
 		const row = within(box).getByRole('group', { name: 'ex:q' });
 		const handle = row.querySelector<HTMLElement>('.row-gutter.is-start > .row-handle')!;
-		const remove = row.querySelector<HTMLElement>('.row-gutter.is-end > .row-remove')!;
 
 		expect(getComputedStyle(handle).visibility).toBe('hidden');
-		expect(getComputedStyle(remove).visibility).toBe('hidden');
 
 		await userEvent.hover(row);
 
-		// Both show after the pointer dwells on the row a moment.
+		// The handle shows after the pointer dwells on the row a moment.
 		await expect.poll(() => getComputedStyle(handle).opacity).toBe('1');
-		await expect.poll(() => getComputedStyle(remove).opacity).toBe('1');
 		expect(handle.getAttribute('aria-label')).toBe('ex:q: actions. Drag or arrow up and down to move, Delete to remove');
 	});
 
-	it('puts the icons of the handle and the × of a row of several lines on its first line, the handle filling the gutter', async () => {
+	it('puts the icon of the handle of a row of several lines on its first line, the handle filling the gutter', async () => {
 		const box = renderCard(true, 3);
 
 		await userEvent.click(within(box).getByRole('button', { name: 'Expand' }));
 
 		const row = within(box).getByRole('group', { name: 'ex:q' });
 		const handle = row.querySelector<HTMLElement>('.row-gutter.is-start > .row-handle')!;
-		const remove = row.querySelector<HTMLElement>('.row-gutter.is-end > .row-remove')!;
 		const firstValue = row.querySelector<HTMLElement>('.literal-field')!.getBoundingClientRect();
 		const middleOf = (bounds: DOMRect): number => bounds.top + bounds.height / 2;
 		const rowBox = row.getBoundingClientRect();
@@ -103,7 +99,6 @@ describe('RowMenu, in a browser', () => {
 
 		expect(rowBox.height).toBeGreaterThan(firstValue.height * 2);
 		expect(Math.abs(middleOf(handle.querySelector('vscode-icon')!.getBoundingClientRect()) - middleOf(firstValue))).toBeLessThanOrEqual(1);
-		expect(Math.abs(middleOf(remove.getBoundingClientRect()) - middleOf(firstValue))).toBeLessThanOrEqual(1);
 		expect(Math.round(handleBox.top)).toBe(Math.round(rowBox.top));
 		expect(Math.round(handleBox.bottom)).toBe(Math.round(rowBox.bottom - 1));
 	});
@@ -146,7 +141,7 @@ describe('RowMenu, in a browser', () => {
 		expect(Math.round(firstRow.getBoundingClientRect().top)).toBe(Math.round(titleBar.getBoundingClientRect().bottom));
 	});
 
-	it('keeps the chevron and the ⋮ of the card in from its sides, the handle of a row under the chevron and its × right after its cells, in gutters as wide', async () => {
+	it('keeps the chevron and the ⋮ of the card in from its sides, the handle of a row under the chevron, and the cells of a row up to its reach before the end of the row', async () => {
 		renderCard(true);
 
 		const card = document.querySelector<HTMLElement>('.resource-card:not(.is-nested)')!;
@@ -156,16 +151,14 @@ describe('RowMenu, in a browser', () => {
 		const row = card.querySelector<HTMLElement>(':scope > .resource-card-body .statement-line:not(.is-types-row)')!;
 		const rowBox = row.getBoundingClientRect();
 		const startGutter = row.querySelector(':scope > .row-gutter.is-start')!.getBoundingClientRect();
-		const endGutter = row.querySelector(':scope > .row-gutter.is-end')!.getBoundingClientRect();
 		const cells = row.querySelector(':scope > .statement-cells')!.getBoundingClientRect();
+		const reach = parseFloat(getComputedStyle(row).getPropertyValue('--row-reach'));
 
 		expect(Math.round(chevron.left - bounds.left)).toBe(12);
 		expect(Math.round(bounds.right - cardMenu.right)).toBe(6);
 		expect(Math.round(startGutter.left)).toBe(Math.round(chevron.left));
-		expect(endGutter.width).toBe(startGutter.width);
 		expect(Math.round(startGutter.right)).toBe(Math.round(rowBox.left));
-		expect(Math.round(endGutter.left)).toBe(Math.round(cells.right));
-		expect(Math.round(rowBox.right - endGutter.right)).toBe(8);
-		expect(row.querySelector(':scope > .row-gutter.is-end > .row-remove')).not.toBeNull();
+		expect(Math.round(rowBox.right - cells.right)).toBe(Math.round(reach));
+		expect(row.querySelector(':scope > .row-gutter.is-end')).toBeNull();
 	});
 });

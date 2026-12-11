@@ -2,7 +2,6 @@ import { RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, us
 import { BlankNode, NamedNode } from '@rdfjs/types';
 import { createPortal } from 'react-dom';
 import { termToString } from 'rdf-string';
-import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { useBlockListVirtualizer } from '../hooks/use-block-list-virtualizer';
 import { useStickyHeight } from '../hooks/use-sticky-height';
 import { IResourceDataService } from '../services/resource-data-service.interface';
@@ -15,10 +14,10 @@ import { END_OF_DOCUMENT, getInsertionGap } from '../state/insertion-gap';
 import { DocumentSubject } from '../hooks/use-form-blocks';
 import { BlockPlaces, useBlockPlaces } from '../hooks/use-block-places';
 import { useFormEditorCommand } from '../hooks/use-form-editor-command';
+import { useInsertionPointActions } from '../hooks/use-insertion-point-actions';
 import { FormEditorCommand } from '../form-editor-command';
 import { CommentBlock } from './comment-block';
 import { CommentField } from './comment-field';
-import { getPrefixedNameIn } from './datatype-labels';
 import { focusCardEdge } from './focus-stops';
 import { InsertionPoint } from './insertion-point';
 import { OverviewRuler, RulerMark } from './overview-ruler';
@@ -201,10 +200,10 @@ export function BlockList({ blocks: formBlocks, dataService, scrollElement, card
 	useFormEditorCommand(endRef, handleCommand);
 	useFormEditorCommand(scrollRef, handleHeaderCommand);
 
-	const typeTextOf = useTypeText();
+	const { gapActionsOf, cardActionsOf } = useInsertionPointActions(places, dataService.version, listRef, endRef);
 
 	const renderGap = (index: number): React.JSX.Element => places.writable
-		? <InsertionPoint label={getInsertionGap(blocks, index).label} typeTextOf={typeTextOf} onInsertComment={() => places.insertCommentAt(index)} onInsertResource={typeText => places.insertResourceAt(index, typeText)} />
+		? <InsertionPoint label={getInsertionGap(blocks, index).label} actions={gapActionsOf(index)} />
 		: <div className="insertion-point is-inert" />;
 
 	return (
@@ -229,7 +228,7 @@ export function BlockList({ blocks: formBlocks, dataService, scrollElement, card
 							{renderGap(item.index)}
 							{_insertedAt(places, block.id, dataService.version)}
 							{block.kind === 'resource'
-								? <ResourceCard cardHeader={block.resource} dataService={dataService} expanded={isOpening(block.id) || cardStates.stateOf(block.id).open !== 'collapsed'} writing={busyIds?.has(block.id) === true} onToggle={onToggle} placeActions={places.cardActionsOf(item.index)} focusPlace={stopFocus.blockId === block.id ? stopFocus.place : undefined} onFocusTaken={stopFocus.onFocusTaken} draft={places.draftOf(block.id)} />
+								? <ResourceCard cardHeader={block.resource} dataService={dataService} expanded={isOpening(block.id) || cardStates.stateOf(block.id).open !== 'collapsed'} writing={busyIds?.has(block.id) === true} onToggle={onToggle} placeActions={cardActionsOf(item.index)} focusPlace={stopFocus.blockId === block.id ? stopFocus.place : undefined} onFocusTaken={stopFocus.onFocusTaken} draft={places.draftOf(block.id)} />
 								: <CommentBlock block={block} version={dataService.version} {...places.commentMovesOf(item.index)} onGoOn={() => focusCard(getNextResourceIndex(blocks, item.index, 1))} />}
 						</div>
 					);
@@ -290,21 +289,6 @@ function useDraftOpening(places: BlockPlaces, formBlocks: readonly FormBlock[], 
 	});
 
 	return blockId => blockId === draftId || blockId === opening.current;
-}
-
-/**
- * Name types in the type field of a new resource as the document does: by their prefixed name
- * where it declares their namespace, by their IRI in angle brackets where not.
- * @returns Gives the text naming a type by its IRI.
- */
-function useTypeText(): (iri: string) => string {
-	const { namespaces } = useFormEditorContext();
-
-	return useMemo(() => {
-		const prefixedNameOf = getPrefixedNameIn(namespaces);
-
-		return (iri: string) => prefixedNameOf(RdfDataFactory.namedNode(iri)) ?? `<${iri}>`;
-	}, [namespaces]);
 }
 
 /**

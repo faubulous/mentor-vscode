@@ -9,6 +9,9 @@ import { LiteralField } from './literal-field';
 import { LiteralAnnotationPickerSelection } from './literal-annotation-picker-items';
 import { useFormEditorContext } from '../state/form-editor-context';
 import { LanguageFilter } from '../state/language-filter';
+import { getValueMenuActions } from '../state/value-menu-actions';
+import { LiteralMenuActions } from '../hooks/use-literal-menu';
+import { IFormClipboardService } from '../services/form-clipboard-service.interface';
 
 /**
  * What an empty value shows where its datatype has no format: that it takes text.
@@ -50,7 +53,7 @@ export interface LiteralValueFieldProps {
  */
 export function LiteralValueField({ view, index, edited, markdown = false }: LiteralValueFieldProps): React.JSX.Element | null {
 	const { editor, services } = edited;
-	const { languageFilter = LanguageFilter.ALL } = useFormEditorContext();
+	const { languageFilter = LanguageFilter.ALL, clipboard, onRevealOffset } = useFormEditorContext();
 	const term = view.term;
 
 	if (term.termType !== 'Literal') {
@@ -86,6 +89,7 @@ export function LiteralValueField({ view, index, edited, markdown = false }: Lit
 			onRemove={() => _remove(edited, index)}
 			onAnnotationPick={selection => _pickAnnotation(edited, index, selection)}
 			onAcceptSuggestion={() => suggested && editor.pickLiteralAnnotation(index, { datatype: suggested })}
+			menuActions={index < editor.state.draft.values.length ? _menuActionsOf(edited, index, term, getValueMenuActions(view, { version: editor.version, onRevealOffset }).revealInEditor, clipboard) : undefined}
 		/>
 	);
 }
@@ -168,4 +172,34 @@ function _remove(edited: EditedRow, index: number): void {
 	if (index < edited.editor.state.draft.values.length) {
 		edited.editor.removeValue(index);
 	}
+}
+
+/**
+ * The commands of the menu of a literal value that its row takes: Reveal in Editor, Copy, which
+ * puts the literal on the clipboard as its field shows it, Cut and Remove, which writes the row.
+ * @param edited The row.
+ * @param index The index of the value.
+ * @param term The literal as its field shows it.
+ * @param revealInEditor Reveals the value in the text editor, where the document writes it.
+ * @param clipboard Puts values on the clipboard, where the form reaches it.
+ * @returns The commands.
+ */
+function _menuActionsOf(edited: EditedRow, index: number, term: Literal, revealInEditor: (() => void) | undefined, clipboard: IFormClipboardService | undefined): LiteralMenuActions {
+	const { editor } = edited;
+	const copy = clipboard ? (): void => clipboard.copy([{ kind: 'term', term }], editor.version) : undefined;
+	const remove = (): void => {
+		edited.focusNewValue();
+		editor.removeValue(index);
+		editor.confirm();
+	};
+
+	return {
+		revealInEditor,
+		cut: copy ? () => {
+			copy();
+			remove();
+		} : undefined,
+		copy,
+		remove
+	};
 }

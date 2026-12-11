@@ -17,6 +17,7 @@ import { handleArrowKey } from './arrow-key-navigation';
 import { ResourceCardTitleBar } from './resource-card-title-bar';
 import { StatementList } from './statement-list';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
+import { runFormEditorCommand } from '../hooks/use-form-editor-command';
 
 const NAMESPACES = Object.entries(TEST_NAMESPACES).map(([prefix, iri]) => ({ prefix, iri }));
 const SAMPLE = withAnchors(createSampleCardBody());
@@ -49,10 +50,10 @@ const ROW_REACH = 8;
 const CARD_END_ROOM = 6;
 
 /**
- * Where the cells of a row end, from the right edge of the card: before the gutter of the × of the
- * row, the reach of the row and the room after it.
+ * Where the cells of a row end, from the right edge of the card: before the reach of the row and
+ * the room after it.
  */
-const CONTENT_END = CARD_END_ROOM + ROW_REACH + GUTTER;
+const CONTENT_END = CARD_END_ROOM + ROW_REACH;
 
 /**
  * Where the values of a row of a wide card start, from its left edge: past the predicate column
@@ -989,7 +990,7 @@ describe('StatementList, edited in a browser', () => {
 		expect(parseFloat(getComputedStyle(predicateInput).paddingRight)).toBeGreaterThan(0);
 	});
 
-	it('runs the line of a row under its cells from the reach before the text edge to the end of the row, the handle under the chevron and the × after the cells', async () => {
+	it('runs the line of a row under its cells from the reach before the text edge to the end of the row, the handle under the chevron', async () => {
 		await renderList();
 
 		const card = document.querySelector<HTMLElement>('.resource-card')!;
@@ -997,7 +998,6 @@ describe('StatementList, edited in a browser', () => {
 		const right = card.getBoundingClientRect().right;
 		const cells = rows()[0].querySelector('.statement-cells')!.getBoundingClientRect();
 		const grip = rows()[0].querySelector('.row-grip')!.getBoundingClientRect();
-		const remove = rows()[0].querySelector('.row-remove')!.getBoundingClientRect();
 
 		expect(Math.round(cells.left - left)).toBe(CONTENT_EDGE);
 		expect(Math.round(right - cells.right)).toBe(CONTENT_END);
@@ -1011,11 +1011,10 @@ describe('StatementList, edited in a browser', () => {
 		expect(line.right).toBe('0px');
 		expect(Math.round(row.left - left)).toBe(CONTENT_EDGE - ROW_REACH);
 		expect(Math.round(right - row.right)).toBe(CARD_END_ROOM);
-		// The handle stands under the chevron of the card, the × right after the cells.
+		// The handle stands under the chevron of the card, the cells reach the end of the row but for its reach.
 		expect(Math.round(grip.left - left)).toBe(CARD_ROOM);
 		expect(Math.round(grip.width)).toBe(GUTTER);
-		expect(Math.round(remove.left - cells.right)).toBe(0);
-		expect(Math.round(row.right - remove.right)).toBe(ROW_REACH);
+		expect(Math.round(row.right - cells.right)).toBe(ROW_REACH);
 	});
 
 	it('leaves the focus where the user put it when the edit of the row left is applied', async () => {
@@ -1144,28 +1143,32 @@ describe('StatementList, edited in a browser', () => {
 		}]);
 	});
 
-	it('opens the ⋯ menu of a nested card on its button and on a right-click, and duplicates the node from it', async () => {
+	it('opens the menu of a nested card, which has no button, by its key and by a right-click on its header, and removes the node from it', async () => {
 		const node = RdfDataFactory.blankNode('b1');
 		const cardBody = withAnchors(createTestCardBody([createProperty('rdfs:comment', [{ term: node, editable: true, nested: { term: node, propertyCount: 1 } }])]));
 		const nodeCardBody = withAnchors({ subject: node, predicates: [createProperty('rdfs:label', [createLiteralView('Leaf')])] });
 		const { host } = await renderList(cardBody, [nodeCardBody]);
 		const card = document.querySelector<HTMLElement>('.resource-card.is-nested')!;
+		const header = card.querySelector<HTMLElement>('.statement-line.is-card-header')!;
 		const menu = () => document.querySelector<HTMLElement>('.form-menu');
 
-		await userEvent.click(within(card).getByRole('button', { name: 'More actions' }));
+		expect(within(card).queryByRole('button', { name: 'More actions' })).toBeNull();
 
-		expect(menu()).not.toBeNull();
-		expect(document.activeElement?.textContent).toMatch(/^Add comment above/);
+		await act(async () => within(header).getByRole('button', { name: 'Expand' }).focus());
+		await act(async () => {
+			runFormEditorCommand('openMenu', document.activeElement);
+		});
+		await expect.poll(() => document.activeElement?.textContent).toMatch(/^Expand/);
 
 		await userEvent.keyboard('{Escape}');
 
 		expect(menu()).toBeNull();
 
-		await userEvent.click(card.querySelector<HTMLElement>('.statement-line.is-card-header')!, { button: 'right' });
+		await userEvent.click(header, { button: 'right' });
 		await expect.poll(() => menu()).not.toBeNull();
-		await userEvent.click(within(menu()!).getByRole('menuitem', { name: 'Duplicate' }));
+		await userEvent.click(within(menu()!).getByRole('menuitem', { name: 'Remove' }));
 
-		expect(host.submitted.map(edit => edit.operations[0])).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.comment, values: [{ kind: 'existing', anchor: 110 }, { kind: 'copy', anchor: 110 }] }]);
+		expect(host.submitted.map(edit => edit.operations[0])).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.comment, values: [] }]);
 	});
 
 	it('shows a long text whole in an expanded card, at rest as with the focus, so no text is cut without a hint', async () => {
@@ -1188,7 +1191,7 @@ describe('StatementList, edited in a browser', () => {
 		expect(long.getBoundingClientRect().height).toBe(atRest);
 	});
 
-	it('puts the chevron and the ⋮ of a collapsed nested card on one axis, and shows neither the type nor a request for one where it has none, its summary in their place', async () => {
+	it('shows neither the type nor a request for one in a collapsed nested card where it has none, its summary in their place', async () => {
 		const node = RdfDataFactory.blankNode('b1');
 		const cardBody = withAnchors(createTestCardBody([createProperty('rdfs:comment', [{ term: node, editable: true, nested: { term: node, propertyCount: 1 } }])]));
 		const nodeCardBody = withAnchors({ subject: node, predicates: [createProperty('rdfs:label', [createLiteralView('Leaf')])] });
@@ -1196,9 +1199,7 @@ describe('StatementList, edited in a browser', () => {
 		await renderList(cardBody, [nodeCardBody]);
 
 		const box = document.querySelector<HTMLElement>('.resource-card.is-nested')!;
-		const centreOf = (element: Element): number => Math.round(element.getBoundingClientRect().top + element.getBoundingClientRect().height / 2);
 
-		expect(centreOf(within(box).getByRole('button', { name: 'Expand' }))).toBe(centreOf(within(box).getByRole('button', { name: 'More actions' })));
 		expect(within(box).queryByRole('button', { name: 'Choose type' })).toBeNull();
 		expect(box.querySelector('.statement-line.is-card-header > .statement-cells > .statement-predicate')).toBeNull();
 		// The chevron in the gutter of the nested card, the summary past it and the reach of its row.
@@ -1245,7 +1246,7 @@ describe('StatementList, edited in a browser', () => {
 
 		// The values of a row end at the end of the content, in the card and in the box, inside its border.
 		expect(rightOf(card) - card.clientLeft - rightOf(labelRow.querySelector('.statement-values')!)).toBe(CONTENT_END);
-		expect(rightOf(box) - rightOf(within(box).getByRole('group', { name: 'rdfs:label' }).querySelector('.statement-values')!)).toBe(ROW_REACH + GUTTER);
+		expect(rightOf(box) - rightOf(within(box).getByRole('group', { name: 'rdfs:label' }).querySelector('.statement-values')!)).toBe(ROW_REACH);
 		// A narrow card gives the box the whole row from the content edge, a wide one the value column.
 		expect(leftOf(box) - leftOf(card) - card.clientLeft).toBe(width < 560 ? CONTENT_EDGE : VALUE_EDGE);
 	});
@@ -1493,7 +1494,7 @@ describe('StatementList, edited in a browser', () => {
 		expect(getComputedStyle(comment).borderBottomStyle).toBe('none');
 	});
 
-	it('keeps the cells of a row with a comment above it where the cells of the other rows stand, however long its text, with its × at its end', async () => {
+	it('keeps the cells of a row with a comment above it where the cells of the other rows stand, however long its text', async () => {
 		const long = 'An agreement having a balance, as in a bank account, or credit card account, or Accounts Receivable account, and some more words to wrap it.';
 		const label = { ...createProperty('rdfs:label', [createLiteralView(long)]), comments: ['the name'] };
 
@@ -1502,34 +1503,10 @@ describe('StatementList, edited in a browser', () => {
 		const boxOf = (element: Element | null) => element!.getBoundingClientRect();
 		const [plain, commented] = ['rdfs:comment', 'rdfs:label'].map(name => document.querySelector(`.statement-line[aria-label="${name}"]`)!);
 		const cellsOf = (row: Element) => boxOf(row.querySelector(':scope > .statement-cells'));
-		const endGutterOf = (row: Element) => boxOf(row.querySelector(':scope > .row-gutter.is-end'));
 
 		expect(cellsOf(commented).left).toBe(cellsOf(plain).left);
 		expect(cellsOf(commented).right).toBe(cellsOf(plain).right);
-		expect(endGutterOf(commented).top).toBe(cellsOf(commented).top);
-		expect(endGutterOf(commented).left).toBe(endGutterOf(plain).left);
 		expect(boxOf(commented.querySelector('.statement-predicate')).left).toBe(boxOf(plain.querySelector('.statement-predicate')).left);
-	});
-
-	it('shows the × of a comment above a row at the end of its line, where the × of a row stands, which removes the comment', async () => {
-		const label = { ...createProperty('rdfs:label', [createLiteralView('Tree')]), comments: ['the name'] };
-		const { host } = await renderList(withAnchors(createTestCardBody([createProperty('rdfs:comment', [createLiteralView('x')]), label])));
-		const row = document.querySelector('.statement-line[aria-label="rdfs:label"]')!;
-		const remove = row.querySelector<HTMLElement>('.statement-property-comment .row-remove')!;
-		const rowRemove = row.querySelector<HTMLElement>(':scope > .row-gutter.is-end > .row-remove')!;
-		const body = row.querySelector<HTMLElement>('.statement-property-comment .comment-body')!;
-
-		expect(getComputedStyle(remove).visibility).toBe('hidden');
-		expect(Math.round(remove.getBoundingClientRect().left)).toBe(Math.round(rowRemove.getBoundingClientRect().left));
-		expect(remove.getBoundingClientRect().bottom).toBeLessThanOrEqual(row.querySelector(':scope > .statement-cells')!.getBoundingClientRect().top + 1);
-
-		body.focus();
-
-		expect(getComputedStyle(remove).visibility).toBe('visible');
-
-		await userEvent.click(remove);
-
-		expect(host.submitted[0].operations).toEqual([{ op: 'setComment', at: { kind: 'property', subject: TEST_SUBJECT, predicate: RDFS.label }, lines: [''] }]);
 	});
 
 	it('edits a comment in place, where Enter breaks its paragraph without writing the row, and Ctrl+Enter writes it', async () => {
@@ -1829,7 +1806,7 @@ describe('StatementList, edited in a browser', () => {
 		expect(typeRoom).toBeLessThan(30);
 	});
 
-	it('keeps the handle, the predicate and the × of a row that starts with a collapsed nested card on the line of the header of the card, the row as high as any', async () => {
+	it('keeps the handle and the predicate of a row that starts with a collapsed nested card on the line of the header of the card, the row as high as any', async () => {
 		const node = RdfDataFactory.blankNode('b1');
 		const cardBody = withAnchors(createTestCardBody([createProperty('rdfs:comment', [{ term: node, editable: true, nested: { term: node, propertyCount: 1 } }])]));
 		const nodeCardBody = withAnchors({ subject: node, predicates: [createProperty('rdfs:label', [createLiteralView('Leaf')])] });
@@ -1844,7 +1821,7 @@ describe('StatementList, edited in a browser', () => {
 
 		expect(Math.round(row.getBoundingClientRect().height)).toBe(29);
 
-		for (const element of [box.querySelector('.nested-card-chevron')!, row.querySelector('.row-grip > vscode-icon')!, row.querySelector(':scope > .row-gutter > .row-remove')!]) {
+		for (const element of [box.querySelector('.nested-card-chevron')!, row.querySelector('.row-grip > vscode-icon')!]) {
 			expect(Math.abs(centreOf(element) - centre)).toBeLessThanOrEqual(1);
 		}
 	});
@@ -2559,29 +2536,24 @@ describe('StatementList, Ctrl+↑ and Ctrl+↓ through the fields in a browser',
 		expect(getComputedStyle(document.querySelector('.resource-card-body > .statement-list > .add-property-row')!, '::before').borderTopStyle).toBe('dotted');
 	});
 
-	it('shows the grips and the ⋮ button of the nested card with the focus only, not those of the rows and cards around it', async () => {
+	it('shows the grips of the nested card with the focus only, not those of the rows and cards around it', async () => {
 		await renderNestedCards();
 		await userEvent.click(within(rows()[0]).getByLabelText('Value 1'));
 		await userEvent.unhover(document.body);
 		await walk('focusNextRow', 6);
 
 		const gripOf = (label: string): string => getComputedStyle(document.querySelector(`.statement-line[aria-label="${label}"] > .row-gutter > .row-grip`)!).visibility;
-		const menuOf = (id: string): string => getComputedStyle(document.querySelector(`.resource-card.is-nested[data-resource-id="${id}"] > .nested-card-menu > .nested-card-more`)!).opacity;
 
 		expect(focusedStop()).toBe('ex:someValuesFrom @1');
 		expect(gripOf('ex:someValuesFrom')).toBe('visible');
 		// The grips the focus passed fade out before they are hidden.
 		await expect.poll(() => gripOf('ex:intersectionOf')).toBe('hidden');
 		await expect.poll(() => gripOf('ex:equivalentClass')).toBe('hidden');
-		expect(menuOf('_:restriction')).toBe('1');
-		expect(menuOf('_:class')).toBe('0');
 
-		// Out of the card of the restriction, the card around it shows its controls again.
+		// Out of the card of the restriction, the card around it shows its grips again.
 		await walk('focusAfterNestedCard', 1);
 
 		expect(gripOf('ex:intersectionOf')).toBe('visible');
-		expect(menuOf('_:class')).toBe('1');
-		expect(menuOf('_:restriction')).toBe('0');
 	});
 
 	it('stops at the predicate field of a row of nothing but inferred values, set in italics, which shows its caret and takes no typing', async () => {

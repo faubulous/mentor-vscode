@@ -2,6 +2,10 @@ import { ClipboardEvent, CSSProperties, DragEvent, FocusEvent, KeyboardEvent, Mo
 import { VscodeTextfield } from '@vscode-elements/elements';
 import { ResourceOptionData, TermData, TermSearchStatement, TermSearchTargetType } from '../form-editor-model';
 import { ValueInputSelection } from '../state/value-input-selection';
+import { getContextMenuGroups } from '../state/context-menu-commands';
+import { ContextMenuActions } from '../state/context-menu-target';
+import { useValueBoxMenu } from '../hooks/use-value-box-menu';
+import { Menu } from './menu';
 import { VALUE_BOX_FOCUS_EVENT } from './focus-stops';
 import { NewValueTypeMarker } from './new-value-type-marker';
 import { LiteralAnnotationPickerSelection } from './literal-annotation-picker-items';
@@ -232,6 +236,19 @@ export interface ResourceValuesProps {
 	 * Called to give up the edit of a value in place, as Escape does, which keeps the value.
 	 */
 	onCancelEdit?: () => void;
+
+	/**
+	 * The commands of a value that reach beyond the box, as Reveal in Editor and Go to Definition,
+	 * which its context menu offers.
+	 * @param position The place of the value among the values of the box.
+	 */
+	valueActionsOf?: (position: number) => Pick<ContextMenuActions, 'revealInEditor' | 'goToDefinition' | 'copyIri'>;
+
+	/**
+	 * The commands of the box that reach beyond it, which its context menu offers where no value is
+	 * at the caret.
+	 */
+	boxActions?: Pick<ContextMenuActions, 'revealInEditor'>;
 }
 
 /**
@@ -384,6 +401,8 @@ export function ResourceValues(props: ResourceValuesProps): React.JSX.Element {
 
 	const ownLines = values.map((entry, position) => blocks[position] !== undefined || entry.comment !== undefined);
 	const touched = focused && current.isEmpty && pendingText === '' && editing === undefined ? _touchedBy(insertion, count) : undefined;
+	const menu = useValueBoxMenu({ boxRef, items, fieldRef, editable, count, caret: insertion, touched, readOnly: readOnly || editing !== undefined, setSelection, removeAt: position => props.onRemove([resources[position].index]), onCopy: props.onCopy, onPaste: props.onPaste, onStartNode: props.onStartNode, valueActionsOf: props.valueActionsOf, boxActions: props.boxActions });
+	const caretClassOf = (position: number): string => [position === touched ? 'is-at-caret' : '', position === menu.marked ? 'is-menu-target' : ''].filter(Boolean).join(' ');
 
 	const place = _inputPlaceOf(insertion, count, ownLines, blocks);
 	// The type of the typed text, or the kind of the values, stands at the end of the text of the input, or at the end of the box where the input stands among the values and takes no more room than its text.
@@ -396,7 +415,7 @@ export function ResourceValues(props: ResourceValuesProps): React.JSX.Element {
 	} as CSSProperties;
 
 	return (
-		<span ref={boxRef} className={`resource-values${INPUT_PLACE_CLASSES[place]}${editing !== undefined ? ' is-editing-value' : ''}`} style={style} data-caret={insertion} data-count={count} data-stop-gaps={_stopGapsOf(blocks, count).join(' ')} onMouseDown={handleMouseDown} onMouseUp={endPress} onDragEnd={focusFieldAfterPress} onFocus={trackFocus} onBlur={loseFocus} onCopy={handleClipboard} onCut={handleClipboard} onPaste={handleClipboard}>
+		<span ref={boxRef} className={`resource-values${INPUT_PLACE_CLASSES[place]}${editing !== undefined ? ' is-editing-value' : ''}`} style={style} data-caret={insertion} data-count={count} data-stop-gaps={_stopGapsOf(blocks, count).join(' ')} onMouseDown={handleMouseDown} onMouseUp={endPress} onDragEnd={focusFieldAfterPress} onFocus={trackFocus} onBlur={loseFocus} onCopy={handleClipboard} onCut={handleClipboard} onPaste={handleClipboard} onContextMenu={menu.onContextMenu}>
 			{resources.map(({ view, index, comment }, position) => {
 				if (position === editing) {
 					return null;
@@ -417,7 +436,7 @@ export function ResourceValues(props: ResourceValuesProps): React.JSX.Element {
 				}
 
 				const pill = (
-					<span key={index} {...indexAttribute} className={[_dropClassOf(drag, position, editable), selected.trim(), ..._selectionBandClassesOf(current, position, ownLines), drag && position >= drag.start && position < drag.end ? 'is-dragged' : '', position === touched ? 'is-at-caret' : ''].filter(Boolean).join(' ') || undefined} style={comment ? undefined : order} ref={element => { items.current[position] = element; }} onDoubleClick={editOnDoubleClick(position)} {...dragHandlersOf(position)}>
+					<span key={index} {...indexAttribute} className={[_dropClassOf(drag, position, editable), selected.trim(), ..._selectionBandClassesOf(current, position, ownLines), drag && position >= drag.start && position < drag.end ? 'is-dragged' : '', caretClassOf(position)].filter(Boolean).join(' ') || undefined} style={comment ? undefined : order} ref={element => { items.current[position] = element; }} onDoubleClick={editOnDoubleClick(position)} {...dragHandlersOf(position)}>
 						<ResourceValue view={view} />
 					</span>
 				);
@@ -427,7 +446,7 @@ export function ResourceValues(props: ResourceValuesProps): React.JSX.Element {
 			})}
 			{inferred.map((view, offset) => {
 				const position = editable + offset;
-				const classes = [current.includes(position) ? 'is-selected' : '', ..._selectionBandClassesOf(current, position, ownLines), position === touched ? 'is-at-caret' : ''].filter(Boolean);
+				const classes = [current.includes(position) ? 'is-selected' : '', ..._selectionBandClassesOf(current, position, ownLines), caretClassOf(position)].filter(Boolean);
 
 				return (
 					<span key={`inferred-${view.term.value}`} className={classes.join(' ') || undefined} style={{ order: 2 * position }} data-inferred-index={offset} ref={element => { items.current[position] = element; }}>
@@ -453,6 +472,7 @@ export function ResourceValues(props: ResourceValuesProps): React.JSX.Element {
 			/>
 			{kindAtEnd && kind && <span className="resource-values-end" style={{ order: 2 * count + 1 }}>{kind}</span>}
 			<span className="resource-values-status" role="status" aria-live="polite">{announcement}</span>
+			{menu.target && <Menu control={menu.control} label="Actions for the value" groups={getContextMenuGroups(menu.target)} />}
 		</span>
 	);
 }

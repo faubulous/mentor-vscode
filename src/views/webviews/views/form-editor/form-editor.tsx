@@ -28,11 +28,12 @@ import { handleArrowKey, handleMoveKey } from './components/arrow-key-navigation
 import { EditingHostService } from './services/editing-host-service';
 import { ResourceDataService } from './services/resource-data-service';
 import { TermSearchService } from './services/term-search-service';
-import { ValueClipboardService } from './services/value-clipboard-service';
+import { FormClipboardService } from './services/form-clipboard-service';
 import { EditingController } from './state/editing-controller';
 import { FormEditorContext, FormEditorContextValue } from './state/form-editor-context';
 import { PersistedViewState, ViewStateChanges } from './state/persisted-view-state';
 import { ResourceCardStates } from './state/resource-card-states';
+import { NewResourcePosition } from './state/resource-draft';
 import { ResourceListFilter, TypeFilter } from './state/resource-list-filter';
 import stylesheet from './form-editor.css';
 
@@ -86,7 +87,7 @@ function FormEditor(): React.JSX.Element {
 	const hostService = useMemo(() => new EditingHostService(message => messagingRef.current?.postMessage(message)), []);
 	const controller = useMemo(() => new EditingController(hostService), [hostService]);
 	const termSearch = useMemo(() => new TermSearchService(message => messagingRef.current?.postMessage(message)), []);
-	const clipboard = useMemo(() => new ValueClipboardService(message => messagingRef.current?.postMessage(message)), []);
+	const clipboard = useMemo(() => new FormClipboardService(message => messagingRef.current?.postMessage(message)), []);
 	const focusedBlockId = useFocusedBlock(scrollElement);
 	const busyIds = useBusyResources(controller);
 	const routeUndo = useUndoRouting(scrollElement);
@@ -238,10 +239,13 @@ function FormEditor(): React.JSX.Element {
 	const handleRevealInTextEditor = useCallback((line: number, character: number) => post({ id: 'RevealInTextEditor', position: { line, character } }), [post]);
 	const handleOpenTextEditor = useCallback(() => post({ id: 'ExecuteCommand', command: 'mentor.command.openTextEditor' }), [post]);
 	const handleOpenExternal = useCallback((iri: string) => post({ id: 'ExecuteCommand', command: 'vscode.open', args: [iri] }), [post]);
+	const handleGoToDefinition = useCallback((iri: string) => post({ id: 'ExecuteCommand', command: 'mentor.command.revealDefinition', args: [iri, { scope: 'workspace' }] }), [post]);
 	const handleRenameResource = useCallback((resource: NamedNode, iri: string) => post({ id: 'RenameResource', resource, iri }), [post]);
 	const handleRemoveResource = useCallback((resource: NamedNode | BlankNode) => post({ id: 'RemoveResource', resource }), [post]);
 	const handleRevealProblem = useCallback((problem: DocumentProblem) => handleRevealInTextEditor(problem.line, problem.character), [handleRevealInTextEditor]);
 	const handleRevealPosition = useCallback((position: DocumentPosition) => handleRevealInTextEditor(position.line, position.character), [handleRevealInTextEditor]);
+	const handleRevealOffset = useCallback((version: number, offset?: number) => post({ id: 'RevealOffset', version, offset }), [post]);
+	const handlePasteResources = useCallback((position: NewResourcePosition) => post({ id: 'PasteResources', position }), [post]);
 
 	// A new text or token narrows the list anew, and the steps start over.
 	useEffect(() => setMatchIndex(undefined), [filterText, typeFilter]);
@@ -319,11 +323,14 @@ function FormEditor(): React.JSX.Element {
 		onRemoveResource: handleRemoveResource,
 		onRevealResource: handleRevealResource,
 		onOpenExternal: handleOpenExternal,
+		onGoToDefinition: handleGoToDefinition,
 		onRenameResource: handleRenameResource,
 		onRevealInTextEditor: handleRevealPosition,
+		onRevealOffset: handleRevealOffset,
+		onPasteResources: editable ? handlePasteResources : undefined,
 		revealedResource: revealed,
 		filterText
-	}), [snapshot, editable, controller, termSearch, clipboard, languageFilter, inferredHidden, oneLine, handleRevealResource, handleOpenExternal, handleRenameResource, handleRevealPosition, handleRemoveResource, revealed, filterText]);
+	}), [snapshot, editable, controller, termSearch, clipboard, languageFilter, inferredHidden, oneLine, handleRevealResource, handleOpenExternal, handleGoToDefinition, handleRenameResource, handleRevealPosition, handleRevealOffset, handlePasteResources, handleRemoveResource, revealed, filterText]);
 
 	if (!snapshot) {
 		return (

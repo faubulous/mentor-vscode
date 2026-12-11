@@ -77,7 +77,7 @@ export interface DocumentHeaderCardProps {
  */
 export function DocumentHeaderCard(props: DocumentHeaderCardProps): React.JSX.Element {
 	const { cardHeader, dataService, expanded, collapsible = true, tools, formMenuItems, titleRef } = props;
-	const { cardRef, cardBody, stale, revealed, draft, cardEvents, toggle, showsStatements, nestedCollapse, nestedActions, menu, addProperty, openAt } = useResourceCard(props, { keepsStatements: true });
+	const { cardRef, cardBody, stale, revealed, draft, cardEvents, toggle, showsStatements, nestedCollapse, nestedActions, menu, openAt } = useResourceCard(props, { keepsStatements: true });
 
 	return (
 		<article ref={cardRef} aria-label={draft ? 'New resource' : undefined} onContextMenu={menu.openOnContextMenu} {...cardEvents} className={`resource-card is-document-header${expanded ? ' is-expanded' : ''}${revealed ? ' is-revealed' : ''}${draft ? ' is-draft' : ''}`} data-resource-id={termToString(cardHeader.subject)}>
@@ -85,7 +85,7 @@ export function DocumentHeaderCard(props: DocumentHeaderCardProps): React.JSX.El
 				cardHeader={cardHeader}
 				expanded={expanded}
 				onToggle={toggle}
-				actions={{ onAddProperty: addProperty, ...nestedActions }}
+				actions={nestedActions}
 				menu={menu}
 				name={cardHeader.label}
 				tools={<DocumentHeaderTools {...tools} />}

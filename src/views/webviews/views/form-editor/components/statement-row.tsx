@@ -3,7 +3,12 @@ import { RDF } from '@faubulous/mentor-rdf/ontologies';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { StatementValue } from '@src/services/editing/statement-value';
 import { NamespaceData, PredicateData, TermData, TermSearchTargetType } from '../form-editor-model';
-import { MenuControl, useMenu } from '../hooks/use-menu';
+import { MenuControl } from '../hooks/use-menu';
+import { useRowMenu } from '../hooks/use-row-menu';
+import { getContextMenuGroups } from '../state/context-menu-commands';
+import { ContextMenuActions } from '../state/context-menu-target';
+import { getValueMenuActions, ValueMenuTools } from '../state/value-menu-actions';
+import { NestedCardsCollapseContext, holdsNestedCard } from '../state/nested-cards-collapse-context';
 import { runFormEditorCommand, useFormEditorCommand } from '../hooks/use-form-editor-command';
 import { useValueReorder } from '../hooks/use-value-reorder';
 import { useValueCommentMoves } from '../hooks/use-value-comment-moves';
@@ -24,12 +29,12 @@ import { StatementRowState } from '../state/statement-row-state';
 import { getLiteralAnnotation, getPrefixedNameIn, PrefixedNameOf } from './datatype-labels';
 import { EditedRow } from './edited-row';
 import { RowHandle } from './row-handle';
-import { RowMenu, RowMenuActions, RowMenuProps } from './row-menu';
+import { RowActions } from './row-actions';
+import { Menu } from './menu';
 import { focusRowField, focusRowNeighbour } from './row-focus';
 import { PredicateField } from './predicate-field';
 import { PredicateAnnotations } from './predicate-annotations';
 import { CommentField } from './comment-field';
-import { RowRemoveButton } from './row-remove-button';
 import { CommentLine } from './comment-line';
 import { ResourceValues } from './resource-values';
 import { getRowErrorMessage } from './row-error-message';
@@ -199,10 +204,11 @@ interface ShownValue {
  * predicate field, a field per literal with the label of its language tag or datatype after the
  * text, and one box of the resources as pills and the blank nodes as their nested cards, in the
  * order the document writes them, with the input of the next value after them. The handle
- * before it moves it among the rows of its card and opens its menu, which inserts, moves and
- * removes it; the × at its end removes it with all its values, as its shortcut does in the row. A
- * header row without a value asks for it with a link that turns into the input in place. The row is written when the focus
- * leaves it or Enter is pressed in a literal; Escape gives up what was typed. Keys pressed in the
+ * before it moves it among the rows of its card and opens its context menu, as a right-click on
+ * the row and Shift+F10 in it do: Reveal in Editor, the folding of its nested cards, Insert Above
+ * and Below, the moves, the clipboard, Copy IRI of its predicate and Remove. A header row without
+ * a value asks for it with a link that turns into the input in place. The row is written when the
+ * focus leaves it or Enter is pressed in a literal; Escape gives up what was typed. Keys pressed in the
  * rows of a blank node shown in the row are theirs. While the form shows one language, the
  * literals of the others are left out, and an edited row whose literals lack the language has an
  * empty field for it.
@@ -222,7 +228,6 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 		? { editor, state, services, defaultType, focusNewValue: () => _focusNewValueField(rowRef.current), focusValue: (index, caret) => setValueFocus({ index, caret }) }
 		: undefined;
 	const { languageFilter = LanguageFilter.ALL, namespaces, markdownPredicates = [] } = useFormEditorContext();
-	const menu = useMenu({ contextMenuAtButton: true });
 	const values = _shownValues(state?.draft.values ?? property?.values.map(view => ({ kind: 'written' as const, view })) ?? [], services, languageFilter);
 	const literals = [...values.filter(entry => _kindOf(entry.view) === 'literal'), ..._missingLanguageField(edited, languageFilter)];
 	const resources = values.filter(entry => _kindOf(entry.view) === 'resource');
@@ -321,7 +326,7 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 
 	const renameProperty = edited && !header && (written || edited.editor.isNew) ? (): void => void (rowRef.current && focusRowField(rowRef.current, 'predicate')) : undefined;
 	const askComment = editor && !editor.isNew && !header ? (): void => setDraftComment('property') : undefined;
-	const menuActions: RowMenuActions = {
+	const rowActions: RowActions = {
 		onInsert,
 		onComment: askComment,
 		onRename: renameProperty,
@@ -330,16 +335,32 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 		onRemove: removeProperty
 	};
 
-	useFormEditorCommand(rowRef, edited ? (command: FormEditorCommand, target: Element): boolean => {
+	const { control: menu, nestedScope, target: menuTarget, valueTools } = useRowMenu({
+		rowRef,
+		predicate: predicateView?.term,
+		// A header leaves its menu to its card, and a row for a new statement has none yet.
+		offered: header === undefined && editor?.isNew !== true,
+		atHandle: editor !== undefined && !editor.isNew,
+		property,
+		inferred: inferredValues,
+		subject: context.visited[context.visited.length - 1],
+		version: context.dataService.version,
+		actions: edited ? rowActions : {},
+		holdsNestedCards: wholes.some(entry => holdsNestedCard(entry.view))
+	});
+	const handle = edited !== undefined && menuTarget !== undefined;
+
+	useFormEditorCommand(rowRef, edited || menuTarget ? (command: FormEditorCommand, target: Element): boolean => {
 		if (target.closest('.statement-line') !== rowRef.current) {
 			return false;
 		}
 
-		return _runRowCommand(command, target, { header, editor, menu, actions: menuActions, setDraftComment });
-	} : undefined);
+		if (command === 'openMenu') {
+			return _openRowMenu(menu, menuTarget !== undefined, handle, target) || header === undefined;
+		}
 
-	const rowMenu = header ? undefined : _rowMenuOf(predicateView, label, edited, menu, menuActions);
-	const removeRow = removeProperty ?? (editor?.isNew && !header ? (): void => _revert(editor, onInsertCancelled) : undefined);
+		return edited !== undefined && _runRowCommand(command, target, { header, editor, actions: rowActions, setDraftComment });
+	} : undefined);
 
 	// A click on what is no field of the row puts the focus into its values.
 	const handleClick = (event: MouseEvent<HTMLElement>): void => {
@@ -372,15 +393,16 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 			onBlur={edited ? handleBlur : undefined}
 			onMouseDownCapture={event => { pressRef.current = event.target as Element; }}
 			onClick={handleClick}
-			onContextMenu={rowMenu ? menu.openOnContextMenu : undefined}
+			onContextMenu={menuTarget ? menu.openOnContextMenu : undefined}
 			{...(valueDrop.onDragOver ? valueDrop : commentMoving.rowDrop)}
 		>
 			{propertyComment && <CommentLine className="statement-property-comment">{propertyComment}</CommentLine>}
 			<span className="row-gutter is-start">
-				{rowMenu && _rowHandleOf(rowMenu, reorder)}
-				{rowMenu && <RowMenu {...rowMenu} />}
+				{handle && _rowHandleOf(label, menu, rowActions, reorder)}
+				{menuTarget && <Menu control={menu} label={`Actions for ${label}`} groups={getContextMenuGroups(menuTarget)} />}
 				{header?.kind === 'type' && _chevron(header)}
 			</span>
+			<NestedCardsCollapseContext.Provider value={nestedScope.value}>
 			<div className="statement-cells">
 				{header && !folded && _headerPredicate()}
 				{!header && (
@@ -395,7 +417,7 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 				)}
 				<span className="statement-values">
 					{literals.map(entry => <StatementValueCell key={entry.index} {...entry} edited={edited} comment={_commentOf(entry.value, entry.view, entry.index, scope)} scope={scope} markdown={markdown} {...context} />)}
-					{boxed && edited ? _resourceBox(edited, resources, { header: header?.kind, inferred: inferredResources.map(entry => entry.view), scope, wholes: boxedWholes, renderWhole }) : !edited || folded ? _resourcePills(resources, context, scope) : undefined}
+					{boxed && edited ? _resourceBox(edited, resources, { header: header?.kind, inferred: inferredResources.map(entry => entry.view), scope, wholes: boxedWholes, renderWhole, menuTools: valueTools, boxActions: { revealInEditor: menuTarget?.actions.revealInEditor } }) : !edited || folded ? _resourcePills(resources, context, scope) : undefined}
 					{ownWholes.map(renderWhole)}
 					{inferred.length > 0 && _inferredValuesOf(boxed ? inferred.filter(entry => _kindOf(entry.view) !== 'resource') : inferred, context, scope, markdown)}
 					{header?.kind === 'type' && header.collapsed && resources.length === 0 && inferredResources.length === 0 && _collapsedSummaryOf(header)}
@@ -403,9 +425,7 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 				</span>
 				{error && <RowError message={error} onDismiss={state?.rejection ? () => editor?.dismissRejection() : undefined} />}
 			</div>
-			<span className="row-gutter is-end">
-				{removeRow && <RowRemoveButton label={editor?.isNew ? 'Remove new statement' : `Remove ${label}`} title={editor?.isNew ? 'Remove' : 'Remove property'} onRemove={removeRow} />}
-			</span>
+			</NestedCardsCollapseContext.Provider>
 		</div>
 	);
 }
@@ -421,40 +441,45 @@ function _collapsedSummaryOf(header: NestedCardHeader): React.JSX.Element | null
 }
 
 /**
- * The menu of a row: what the row does with its property, where it is edited. A row for a new
- * statement has none, and neither has a row that only reads.
- * @param predicateView The predicate of the row, once it names one.
- * @param label The label of the predicate.
- * @param edited The row, where it is edited.
- * @param menu The menu, which the handle of the row opens.
- * @param actions What the menu does with the row.
- * @returns The properties of the menu, or `undefined` where the row has none.
- */
-function _rowMenuOf(predicateView: TermData | undefined, label: string, edited: EditedRow | undefined, menu: MenuControl, actions: RowMenuActions): RowMenuProps | undefined {
-	if (predicateView?.term.termType !== 'NamedNode' || !edited || edited.editor.isNew) {
-		return undefined;
-	}
-
-	return { label, actions, control: menu };
-}
-
-/**
- * The handle of a row with a menu, which moves the row where it can be moved.
- * @param rowMenu The menu of the row.
+ * The handle of an edited row, which opens its menu and moves the row where it can be moved.
+ * @param label The label of the predicate of the row.
+ * @param menu The menu of the row.
+ * @param actions What the row does with its property.
  * @param reorder How the row moves, where it takes part.
  * @returns The handle.
  */
-function _rowHandleOf(rowMenu: RowMenuProps, reorder: RowReorder | undefined): React.JSX.Element {
-	const { label, actions, control } = rowMenu;
-
+function _rowHandleOf(label: string, menu: MenuControl, actions: RowActions, reorder: RowReorder | undefined): React.JSX.Element {
 	return (
 		<RowHandle
 			label={label}
-			control={control}
+			control={menu}
 			onRemove={actions.onRemove}
 			{...reorder?.grip}
 		/>
 	);
+}
+
+/**
+ * Open the menu of a row, as Shift+F10 does: under the handle of an edited row, else under the
+ * element with the focus.
+ * @param menu The menu.
+ * @param hasMenu Whether the row has a menu.
+ * @param hasHandle Whether the row has a handle.
+ * @param target The element with the focus.
+ * @returns Whether the menu opened.
+ */
+function _openRowMenu(menu: MenuControl, hasMenu: boolean, hasHandle: boolean, target: Element): boolean {
+	if (!hasMenu) {
+		return false;
+	}
+
+	if (hasHandle) {
+		menu.openAtButton();
+	} else {
+		menu.openBelow(target);
+	}
+
+	return true;
 }
 
 /**
@@ -472,14 +497,9 @@ interface RowCommandContext {
 	editor: StatementRowEditor | undefined;
 
 	/**
-	 * The ⋮ menu of the row.
-	 */
-	menu: MenuControl;
-
-	/**
 	 * What the row does with its property.
 	 */
-	actions: RowMenuActions;
+	actions: RowActions;
 
 	/**
 	 * Opens a comment of the row.
@@ -498,7 +518,7 @@ interface RowCommandContext {
  * @returns Whether the row acted on the command.
  */
 function _runRowCommand(command: FormEditorCommand, target: Element, context: RowCommandContext): boolean {
-	const { header, editor, menu, actions, setDraftComment } = context;
+	const { header, actions, editor, setDraftComment } = context;
 
 	switch (command) {
 		case 'insertPropertyAbove':
@@ -531,12 +551,6 @@ function _runRowCommand(command: FormEditorCommand, target: Element, context: Ro
 
 			(command === 'moveUp' ? actions.onMoveUp : actions.onMoveDown)?.();
 			return true;
-		case 'openMenu':
-			if (header === undefined && !editor?.isNew) {
-				menu.openAtButton();
-			}
-
-			return header === undefined;
 		default:
 			return false;
 	}
@@ -713,6 +727,46 @@ function _predicateText(label: string, inferred: boolean): React.JSX.Element {
 }
 
 /**
+ * What the box of the resources of an edited row shows besides them, and what its menu reaches with.
+ */
+interface ResourceBoxOptions {
+	/**
+	 * The kind of header the row is, where it is one.
+	 */
+	header?: RowHeader['kind'];
+
+	/**
+	 * The resources the reasoner infers, which stand after the others.
+	 */
+	inferred: readonly TermData[];
+
+	/**
+	 * Where the comments of the values are written.
+	 */
+	scope: CommentScope;
+
+	/**
+	 * The blank nodes the box holds as their nested cards.
+	 */
+	wholes: readonly ShownValue[];
+
+	/**
+	 * Renders the nested card of a blank node.
+	 */
+	renderWhole: (entry: ShownValue) => ReactNode;
+
+	/**
+	 * What the menu of a value reaches beyond the box with.
+	 */
+	menuTools: ValueMenuTools;
+
+	/**
+	 * The commands of the menu of the box where no value is at the caret.
+	 */
+	boxActions: Pick<ContextMenuActions, 'revealInEditor'>;
+}
+
+/**
  * The box of the resources of an edited row, with the input of the next value after the pills, and
  * the blank nodes of the row among them as their nested cards, each on a line of its own, which
  * the arrows select as they do a pill. After a nested card the input shows only while it has the
@@ -723,13 +777,11 @@ function _predicateText(label: string, inferred: boolean): React.JSX.Element {
  * asks for that.
  * @param edited The row.
  * @param resources The resources of the row.
- * @param options The kind of header the row is, the resources the reasoner infers, which stand
- * after the others, where the comments of the values are written, and the blank nodes the box
- * holds with how each is rendered.
+ * @param options What the box shows besides the resources, and what its menu reaches with.
  * @returns The box.
  */
-function _resourceBox(edited: EditedRow, resources: readonly ShownValue[], options: { header?: RowHeader['kind']; inferred: readonly TermData[]; scope: CommentScope; wholes: readonly ShownValue[]; renderWhole: (entry: ShownValue) => ReactNode }): React.JSX.Element {
-	const { header, inferred, scope, wholes, renderWhole } = options;
+function _resourceBox(edited: EditedRow, resources: readonly ShownValue[], options: ResourceBoxOptions): React.JSX.Element {
+	const { header, inferred, scope, wholes, renderWhole, menuTools, boxActions } = options;
 	const entries = [...resources, ...wholes].sort((first, second) => first.index - second.index);
 	const blocks = new Map(wholes.map(entry => [entry.index, entry]));
 	const isType = header !== undefined;
@@ -769,6 +821,8 @@ function _resourceBox(edited: EditedRow, resources: readonly ShownValue[], optio
 				onCancelEdit={() => editor.cancelPending()}
 				onStartText={isType ? undefined : () => edited.focusValue(editor.startLiteral(''))}
 				newValueType={isType ? undefined : { languages: edited.services.languages, onPick: selection => _pickNewValueType(edited, selection) }}
+				valueActionsOf={position => getValueMenuActions(entries[position]?.view ?? inferred[position - entries.length], menuTools)}
+				boxActions={boxActions}
 			/>
 		</span>
 	);
@@ -988,7 +1042,6 @@ function _propertyCommentOf(property: PredicateData, scope: CommentScope): React
 			className="statement-comment"
 			label="Comment on the property"
 			lines={property.comments ?? []}
-			removable
 			target={anchor ? getCommentTarget(anchor) : undefined}
 			subject={subject}
 			card={card}

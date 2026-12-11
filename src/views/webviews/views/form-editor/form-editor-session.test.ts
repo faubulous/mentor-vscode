@@ -676,6 +676,58 @@ describe('FormEditorSession', () => {
 		expect(document.getText()).toBe(text);
 	});
 
+	it('copies a resource as the Turtle its block is written in, and cuts it without asking', async () => {
+		const { document, receive } = await createSession('ex:A a ex:C ;\n\tex:p "x" .\n\nex:B a ex:C .\n');
+		const writeText = vi.spyOn(vscode.env.clipboard, 'writeText');
+		const showWarningMessage = vi.spyOn(vscode.window, 'showWarningMessage');
+
+		vi.spyOn(vscode.workspace, 'applyEdit').mockImplementation(async edit => applyWorkspaceEditTo(edit, document));
+		await receive({ id: 'Ready' });
+		await receive({ id: 'CopyResource', resource: RdfDataFactory.namedNode(`${EX}A`), cut: false });
+
+		expect(writeText).toHaveBeenLastCalledWith('ex:A a ex:C ;\n\tex:p "x" .');
+		expect(document.getText()).toContain('ex:A a ex:C');
+
+		await receive({ id: 'CopyResource', resource: RdfDataFactory.namedNode(`${EX}B`), cut: true });
+
+		expect(writeText).toHaveBeenLastCalledWith('ex:B a ex:C .');
+		expect(showWarningMessage).not.toHaveBeenCalled();
+		expect(document.getText()).not.toContain('ex:B');
+	});
+
+	it('pastes the Turtle on the clipboard as resources before a resource, and tells when the clipboard holds none', async () => {
+		const { document, receive } = await createSession('ex:A a ex:C .\n\nex:B a ex:C .\n');
+		const readText = vi.spyOn(vscode.env.clipboard, 'readText').mockResolvedValueOnce('ex:N a ex:C .');
+		const showErrorMessage = vi.spyOn(vscode.window, 'showErrorMessage');
+
+		vi.spyOn(vscode.workspace, 'applyEdit').mockImplementation(async edit => applyWorkspaceEditTo(edit, document));
+		await receive({ id: 'Ready' });
+		await receive({ id: 'PasteResources', position: { before: RdfDataFactory.namedNode(`${EX}B`) } });
+		await settle();
+
+		expect(document.getText().indexOf('ex:N a ex:C')).toBeGreaterThan(document.getText().indexOf('ex:A a ex:C'));
+		expect(document.getText().indexOf('ex:N a ex:C')).toBeLessThan(document.getText().indexOf('ex:B a ex:C'));
+
+		readText.mockResolvedValueOnce('this is no Turtle');
+		await receive({ id: 'PasteResources', position: {} });
+		await settle();
+
+		expect(showErrorMessage).toHaveBeenCalledWith('The clipboard holds no Turtle the document can read.');
+	});
+
+	it('answers a request for the properties of pasted Turtle with those of its first resource, under the id of the request', async () => {
+		const { posted, receive } = await createSession('ex:A a ex:C .\n');
+
+		await receive({ id: 'Ready' });
+		await receive({ id: 'ReadPastedProperties', requestId: 7, text: '[] ex:p "x", ex:A .' });
+
+		expect(postedOf(posted, 'PastedProperties')).toEqual([{
+			id: 'PastedProperties',
+			requestId: 7,
+			properties: [{ predicate: `${EX}p`, values: [{ kind: 'term', term: RdfDataFactory.literal('x') }, { kind: 'term', term: RdfDataFactory.namedNode(`${EX}A`) }] }]
+		}]);
+	});
+
 	it('posts nothing once disposed', async () => {
 		const { session, posted } = await createSession('ex:A a ex:Class .\n');
 

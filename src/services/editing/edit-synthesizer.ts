@@ -100,6 +100,8 @@ export class EditSynthesizer {
 				return new ResourceOperations(context).removeResource(operation);
 			case 'addResource':
 				return new ResourceOperations(context).addResource(operation);
+			case 'pasteResources':
+				return new ResourceOperations(context).pasteResources(operation);
 			case 'setComment':
 				return new CommentOperations(context).setComment(operation);
 			case 'addComment':

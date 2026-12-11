@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import { TermData } from '../form-editor-model';
 
 /**
  * What the title bar of a card last asked of the nested cards in it: to collapse or to expand,
@@ -28,4 +29,14 @@ export const NestedCardsCollapseContext = createContext<NestedCardsCollapse>({ c
  */
 export function useNestedCardsCollapse(): NestedCardsCollapse {
 	return useContext(NestedCardsCollapseContext);
+}
+
+/**
+ * Whether a value is the nested card of a blank node, or a list holding one, which Expand All and
+ * Collapse All act on.
+ * @param value The value.
+ * @returns Whether it holds a nested card.
+ */
+export function holdsNestedCard(value: TermData): boolean {
+	return value.nested !== undefined || value.collection?.items.some(holdsNestedCard) === true;
 }

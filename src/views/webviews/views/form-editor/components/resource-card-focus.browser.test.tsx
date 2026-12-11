@@ -84,11 +84,12 @@ describe('ResourceCard, its focus in a browser', () => {
 		expect(getComputedStyle(typesRow).boxShadow).toBe('none');
 		expect(getComputedStyle(row).backgroundColor).toBe('rgba(0, 0, 0, 0)');
 
+		// The key on the row opens its menu; in the field it would open the menu of the value.
 		act(() => {
-			runFormEditorCommand('openMenu', field);
+			runFormEditorCommand('openMenu', row);
 		});
 
-		await expect.poll(() => row.querySelector('.form-menu')).not.toBeNull();
+		await expect.poll(() => row.querySelector(':scope > .row-gutter > .form-menu')).not.toBeNull();
 
 		expect(getComputedStyle(row).boxShadow).toContain('inset');
 		expect(getComputedStyle(row).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');

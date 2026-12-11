@@ -15,6 +15,8 @@ import { TurtleDocument } from '@src/languages/turtle/turtle-document';
 import { EditOperation } from '@src/services/editing/edit-operation';
 import { StatementValue } from '@src/services/editing/statement-value';
 import { StatementValueSerializer } from '@src/services/editing/statement-value-serializer';
+import { StatementTextSerializer } from '@src/services/editing/statement-text-serializer';
+import { SynthesisInput } from '@src/services/editing/synthesis-context';
 import { LocalPartCase, getLocalPartFromLabel } from '@src/utilities/uri';
 import { getLog } from '@src/utilities/vscode/log';
 import { getConfig } from '@src/utilities/vscode/config';
@@ -555,6 +557,24 @@ export class FormEditorSession implements vscode.Disposable {
 			case 'ReadPastedValues':
 				this._answerPastedValues(message.requestId, message.text);
 				break;
+			case 'RevealOffset':
+				await this._revealOffset(message.version, message.offset);
+				break;
+			case 'CopyResource':
+				await this._copyResource(message.resource, message.cut);
+				break;
+			case 'CopyStatement':
+				await this._copyStatement(message);
+				break;
+			case 'ReadPastedProperties':
+				this._answerPastedProperties(message.requestId, message.text);
+				break;
+			case 'ReadClipboard':
+				await this._answerClipboardText(message.requestId);
+				break;
+			case 'PasteResources':
+				await this._pasteResources(message.position);
+				break;
 			case 'FocusChanged':
 				this._setFocused(message.focused);
 				break;
@@ -847,18 +867,33 @@ export class FormEditorSession implements vscode.Disposable {
 	 */
 	async removeResource(resource: NamedNode | BlankNode): Promise<boolean> {
 		const entry = this._index ? getEntry(this._index, resource) : undefined;
-		const context = this._getTokenizedContext();
 
-		if (!entry || !context || this._snapshot?.readOnly !== undefined) {
+		if (!entry || this._snapshot?.readOnly !== undefined) {
 			return false;
 		}
 
-		const listItem = this._snapshot?.resources.find(candidate => candidate.subject.equals(resource));
-		const name = listItem?.hasLabel ? listItem.label : listItem?.prefixedName ?? (resource.termType === 'NamedNode' ? resource.value : `_:${resource.value}`);
+		const name = this._nameOf(resource);
 		const count = entry.quads.length;
 		const answer = await vscode.window.showWarningMessage(`Remove ${name}?`, { modal: true, detail: `Its ${count} ${count === 1 ? 'statement is' : 'statements are'} removed from the document. Statements of other resources that refer to it stay.` }, 'Remove');
 
 		if (answer !== 'Remove') {
+			return false;
+		}
+
+		return this._applyRemoval(resource);
+	}
+
+	/**
+	 * Remove a resource with all its statements from the document, as one edit that one undo takes
+	 * back, telling the user where it could not be removed.
+	 * @param resource The resource.
+	 * @returns Whether the resource was removed.
+	 */
+	private async _applyRemoval(resource: NamedNode | BlankNode): Promise<boolean> {
+		const context = this._getTokenizedContext();
+		const name = this._nameOf(resource);
+
+		if (!context || this._snapshot?.readOnly !== undefined) {
 			return false;
 		}
 
@@ -880,6 +915,106 @@ export class FormEditorSession implements vscode.Disposable {
 		this._publishSnapshot();
 
 		return true;
+	}
+
+	/**
+	 * Write the Turtle on the clipboard into the document as it is, where a new resource would go,
+	 * as one edit that one undo takes back, telling the user where it could not be written.
+	 * @param position Where the text goes among the resources.
+	 */
+	private async _pasteResources(position: Extract<FormEditorWebviewMessage, { id: 'PasteResources' }>['position']): Promise<void> {
+		const context = this._getTokenizedContext();
+		const text = await vscode.env.clipboard.readText();
+
+		if (!context || this._snapshot?.readOnly !== undefined || text.trim() === '') {
+			return;
+		}
+
+		const operations: EditOperation[] = [{ op: 'pasteResources', text, ...position }];
+		const outcome = await this._editHandler.handle({ editId: `paste-${Date.now()}`, baseVersion: this._document.version, operations }, {
+			document: this._document,
+			context,
+			tokenSource: this._tokenSource,
+			quadContexts: this._quadContexts
+		});
+
+		if (!outcome.ok) {
+			getLog().info(`Form editor could not paste into ${this._documentUri} (${outcome.problem.kind})${outcome.detail ? `: ${outcome.detail}` : ''}`);
+			void vscode.window.showErrorMessage(outcome.problem.kind === 'unreadablePaste' ? 'The clipboard holds no Turtle the document can read.' : 'The clipboard could not be pasted here.');
+
+			return;
+		}
+
+		this._publishSnapshot();
+	}
+
+	/**
+	 * The name the user knows a resource by: its label, else its prefixed name or its IRI.
+	 * @param resource The resource.
+	 * @returns The name.
+	 */
+	private _nameOf(resource: NamedNode | BlankNode): string {
+		const listItem = this._snapshot?.resources.find(candidate => candidate.subject.equals(resource));
+
+		return listItem?.hasLabel ? listItem.label ?? '' : listItem?.prefixedName ?? (resource.termType === 'NamedNode' ? resource.value : `_:${resource.value}`);
+	}
+
+	/**
+	 * Put a resource on the clipboard as Turtle, its blocks as the document writes them, and remove
+	 * it from the document where it is cut.
+	 * @param resource The resource.
+	 * @param cut Whether the resource is removed after it is copied.
+	 */
+	private async _copyResource(resource: NamedNode | BlankNode, cut: boolean): Promise<void> {
+		const serializer = this._statementTextSerializer();
+		const text = serializer?.serializeResource(resource);
+
+		if (text === undefined) {
+			return;
+		}
+
+		await vscode.env.clipboard.writeText(text);
+
+		if (cut) {
+			await this._applyRemoval(resource);
+		}
+	}
+
+	/**
+	 * Put the values of a property on the clipboard as one Turtle statement.
+	 * @param message The subject, the predicate and the values, by their anchors in a version.
+	 */
+	private async _copyStatement(message: Extract<FormEditorWebviewMessage, { id: 'CopyStatement' }>): Promise<void> {
+		const serializer = message.version === this._document.version ? this._statementTextSerializer() : undefined;
+
+		try {
+			if (serializer) {
+				await vscode.env.clipboard.writeText(serializer.serializeStatement(message.subject, message.predicate, message.values));
+			}
+		} catch (error) {
+			getLog().info(`Form editor could not copy a statement in ${this._documentUri}: ${String(error)}`);
+		}
+	}
+
+	/**
+	 * Answer a request to read pasted Turtle as the properties of the first resource it describes.
+	 * @param requestId The request.
+	 * @param text The text.
+	 */
+	private _answerPastedProperties(requestId: number, text: string): void {
+		const properties = this._statementTextSerializer()?.deserializeProperties(text);
+
+		this._postMessage({ id: 'PastedProperties', requestId, properties });
+	}
+
+	/**
+	 * Answer a request for the text on the clipboard.
+	 * @param requestId The request.
+	 */
+	private async _answerClipboardText(requestId: number): Promise<void> {
+		const text = await vscode.env.clipboard.readText();
+
+		this._postMessage({ id: 'ClipboardText', requestId, text });
 	}
 
 	/**
@@ -932,10 +1067,31 @@ export class FormEditorSession implements vscode.Disposable {
 	 * @returns The serializer, or `undefined` where the document cannot be edited.
 	 */
 	private _valueSerializer(): StatementValueSerializer | undefined {
+		const input = this._synthesisInput();
+
+		return input ? new StatementValueSerializer(input) : undefined;
+	}
+
+	/**
+	 * The serializer of the resources and statements of the document, over the document as an edit
+	 * reads it.
+	 * @returns The serializer, or `undefined` where the document cannot be edited.
+	 */
+	private _statementTextSerializer(): StatementTextSerializer | undefined {
+		const input = this._synthesisInput();
+
+		return input ? new StatementTextSerializer(input) : undefined;
+	}
+
+	/**
+	 * The document as an edit reads it.
+	 * @returns The input of an edit, or `undefined` where the document cannot be edited.
+	 */
+	private _synthesisInput(): SynthesisInput | undefined {
 		const context = this._getTokenizedContext();
 		const input = context ? this._editHandler.readInput({ document: this._document, context, tokenSource: this._tokenSource, quadContexts: this._quadContexts }) : undefined;
 
-		return input && typeof input !== 'string' ? new StatementValueSerializer(input) : undefined;
+		return input && typeof input !== 'string' ? input : undefined;
 	}
 
 	/**
@@ -992,8 +1148,28 @@ export class FormEditorSession implements vscode.Disposable {
 	 * @param character The character within the line, zero based.
 	 */
 	private async _revealInTextEditor(line: number, character: number): Promise<void> {
-		const position = new vscode.Position(Math.max(0, line), Math.max(0, character));
+		await this._revealPosition(new vscode.Position(Math.max(0, line), Math.max(0, character)));
+	}
 
+	/**
+	 * Show an offset of the document in a text editor beside the form, or its end. An offset of an
+	 * earlier version of the document is not shown, as it may point elsewhere now.
+	 * @param version The version of the document the offset is of.
+	 * @param offset The offset, or `undefined` for the end of the document.
+	 */
+	private async _revealOffset(version: number, offset: number | undefined): Promise<void> {
+		if (version !== this._document.version) {
+			return;
+		}
+
+		await this._revealPosition(this._document.positionAt(offset ?? this._document.getText().length));
+	}
+
+	/**
+	 * Show a position of the document in a text editor beside the form, the caret there.
+	 * @param position The position.
+	 */
+	private async _revealPosition(position: vscode.Position): Promise<void> {
 		await vscode.window.showTextDocument(this._document, {
 			viewColumn: vscode.ViewColumn.Beside,
 			selection: new vscode.Range(position, position)

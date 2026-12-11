@@ -531,7 +531,7 @@ describe('DocumentHeader, in a real browser', () => {
 		await userEvent.click(within(header()).getByRole('button', { name: 'More actions' }));
 
 		expect(screen.queryByText('Copy IRI')).toBeNull();
-		expect(screen.getByText('Remove resource').closest('button')?.disabled).toBe(true);
+		expect(screen.queryByText('Remove')).toBeNull();
 		expect(screen.getByText('Expand').closest('button')?.disabled).toBe(false);
 	});
 
