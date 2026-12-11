@@ -8,16 +8,14 @@ import { IResourceDataService } from '../services/resource-data-service.interfac
 import { getContextMenuGroups } from '../state/context-menu-commands';
 import { ContextMenuTarget } from '../state/context-menu-target';
 import { useFormEditorContext, useKeyLabels } from '../state/form-editor-context';
-import { DensitySwitch, DensitySwitchProps } from './density-switch';
-import { focusSelectedViewTab } from './document-header-focus';
 import { DocumentHeaderDescription } from './document-header-description';
 import { DocumentHeaderIri } from './document-header-iri';
 import { DocumentHeaderTitle } from './document-header-title';
 import { LanguagePicker, LanguagePickerProps } from './language-picker';
 import { Menu, MenuItemData } from './menu';
 import { MenuButton } from './menu-button';
-import { TypeTile } from './type-tile';
-import { ViewTabs, ViewTabsProps } from './view-tabs';
+import { TypeIcon } from './type-icon';
+import { ViewDropdown, ViewDropdownProps } from './view-dropdown';
 
 /**
  * Properties of the {@link DocumentHeader} component.
@@ -54,31 +52,45 @@ export interface DocumentHeaderProps {
 	titleRef?: Ref<HTMLDivElement>;
 
 	/**
-	 * The tabs that end the header: the view they show, what selects a view and what puts the focus
-	 * into it.
+	 * Whether the document settings are shown in place of the content.
 	 */
-	tabs: Omit<ViewTabsProps, 'end'>;
+	settingsOpen: boolean;
 
 	/**
-	 * The switch of the density of the content, which the tabs show at their end while the content
-	 * is shown.
+	 * Shows the document settings in place of the content, or the content again.
 	 */
-	density: DensitySwitchProps;
+	onToggleSettings: () => void;
+
+	/**
+	 * Puts the focus into the document settings, as Ctrl+↓ does from a control of the header while
+	 * they are shown.
+	 * @returns Whether the focus went there.
+	 */
+	onEnterSettings: () => boolean;
+
+	/**
+	 * The view of the content, which the view dropdown shows and changes.
+	 */
+	density: ViewDropdownProps;
 }
 
 /**
- * The head of the form, on the page above the view its tabs show: a summary of the document that
- * never opens or closes. Its title row holds the type of the resource describing the document on a
- * tile, the title, the label of the resource or else the file name, and its version, with the
- * language the form is read in and the ⋮ menu of the form at its end; the description, the IRI of
- * the resource and the tabs follow, all starting at the text edge the labels of the cards share.
- * What it shows is edited in the metadata of the document settings, and follows at once. A
- * right-click on it offers to reveal the resource in the text editor and to copy its IRI; the ⋮
- * menu offers the same, and the items of the form after them. Ctrl+↓ goes on to the tabs.
- * @param props The document, the resource describing it, the tools of the form and its tabs.
+ * The head of the form, on the page above the content or the document settings: a summary of the
+ * document in three lines that never opens or closes. Its title row holds the icon of the type of
+ * the resource describing the document, the title, the label of the resource or else the file
+ * name, and its version, with four controls at its end: the view dropdown of the content, the
+ * language the form is read in, the button that shows the document settings in place of the
+ * content and the ⋮ menu of the form. The description and the IRI of the resource follow, starting
+ * at the text edge the labels of the cards share. What it shows is edited in the metadata of the
+ * document settings, and follows at once. While the settings are shown the view dropdown is hidden,
+ * keeping its place, so the other controls do not move. A right-click on the header offers to
+ * reveal the resource in the text editor and to copy its IRI; the ⋮ menu offers the same, and the
+ * items of the form after them. Ctrl+↓ from a control goes on to the first stop below: the list of
+ * the sections of the settings, or the first card.
+ * @param props The document, the resource describing it, the tools of the form and the view shown.
  * @returns The header.
  */
-export function DocumentHeader({ fileName, documentResource, dataService, languages, formMenuItems, titleRef, tabs, density }: DocumentHeaderProps): React.JSX.Element {
+export function DocumentHeader({ fileName, documentResource, dataService, languages, formMenuItems, titleRef, settingsOpen, onToggleSettings, onEnterSettings, density }: DocumentHeaderProps): React.JSX.Element {
 	const headerRef = useRef<HTMLElement>(null);
 	const keyLabels = useKeyLabels();
 	const { onRevealInTextEditor } = useFormEditorContext();
@@ -100,27 +112,26 @@ export function DocumentHeader({ fileName, documentResource, dataService, langua
 		return getContextMenuGroups(target, keyLabels);
 	}, [position, subject, onRevealInTextEditor, keyLabels]);
 
-	useFormEditorCommand(headerRef, (command, target) => {
-		if (command !== 'focusNextRow' || target.closest('.view-tabs')) {
-			return false;
-		}
-
-		focusSelectedViewTab(headerRef.current);
-
-		return true;
-	});
+	// The list of the content takes Ctrl+↓ from the header to its first card itself.
+	useFormEditorCommand(headerRef, command => command === 'focusNextRow' && settingsOpen && onEnterSettings());
 
 	const offersResource = resourceGroups.some(group => group.length > 0);
 
 	return (
 		<header ref={headerRef} className="document-header" onContextMenu={offersResource ? contextMenu.openOnContextMenu : undefined}>
 			<div ref={titleRef} className="document-header-title-row" {...getStatusLineAttributes(subject)}>
-				{documentResource && <TypeTile cardHeader={documentResource} iconSize={14} />}
+				{documentResource && <TypeIcon cardHeader={documentResource} iconSize={28} />}
 				<DocumentHeaderTitle title={documentResource?.label ?? fileName} unnamed={documentResource !== undefined && !documentResource.hasLabel} version={version} />
 				<span className="document-header-tools">
+					<span className={`view-dropdown-slot${settingsOpen ? ' is-hidden' : ''}`}>
+						<ViewDropdown {...density} />
+					</span>
 					{languages && <LanguagePicker {...languages} />}
+					<button type="button" className="settings-button header-control" aria-label="Document settings" title="Document settings" aria-pressed={settingsOpen} onClick={onToggleSettings}>
+						<vscode-icon name="settings" size={16}></vscode-icon>
+					</button>
 					<span className="resource-card-menu">
-						<MenuButton control={formMenu} label="More actions" tabbable />
+						<MenuButton control={formMenu} label="More actions" className="icon-button header-control" tabbable />
 						<Menu control={formMenu} label="Actions for the document" groups={[...resourceGroups, formMenuItems]} />
 					</span>
 				</span>
@@ -128,7 +139,6 @@ export function DocumentHeader({ fileName, documentResource, dataService, langua
 			</div>
 			{documentResource?.description && <DocumentHeaderDescription description={documentResource.description} />}
 			{subject?.termType === 'NamedNode' && <DocumentHeaderIri iri={subject.value} />}
-			<ViewTabs {...tabs} end={tabs.view === 'content' ? <DensitySwitch {...density} /> : undefined} />
 		</header>
 	);
 }

@@ -3,7 +3,7 @@ import { FormEditorCommand } from '../form-editor-command';
 import { useFormEditorCommand } from '../hooks/use-form-editor-command';
 import { useViewMemory } from '../hooks/use-view-memory';
 import { DOCUMENT_SETTINGS_SECTIONS, DOCUMENT_SETTINGS_SECTION_LABELS, DocumentSettingsSection } from '../state/document-settings-section';
-import { focusSelectedViewTab } from './document-header-focus';
+import { focusFirstHeaderControl } from './document-header-focus';
 import { focusCardEdge } from './focus-stops';
 
 /**
@@ -30,6 +30,11 @@ export interface DocumentSettingsProps {
 	 * @param section The section.
 	 */
 	onSectionChange: (section: DocumentSettingsSection) => void;
+
+	/**
+	 * Returns to the content, as Escape does that no field of the settings takes.
+	 */
+	onClose: () => void;
 
 	/**
 	 * The scroll container of the form, which the sections share.
@@ -61,19 +66,21 @@ function _sectionIdOf(section: DocumentSettingsSection): string {
 }
 
 /**
- * The view of the document settings tab, in two columns as the Settings editor of VS Code: the list
- * of the sections, Metadata and Namespaces, on the left, a line after it, and the selected section
+ * The view of the document settings, in two columns as the Settings editor of VS Code: the list of
+ * the sections, Metadata and Namespaces, on the left, a line after it, and the selected section
  * under its heading on the right. Each section keeps its own scroll position and focus. Where the
  * view is narrow, the list and its line are not shown, and the sections follow one another, each
  * under its heading. The list is one Tab stop, its selected entry: ↑ and ↓ select the other section
  * at once, Home and End the first and the last; Ctrl+→ and Tab go into the section, Ctrl+↑ back to
- * the tabs. From a section, Ctrl+↑ at its first row goes back to the tabs, or to the section before
- * where the sections follow one another, Ctrl+↓ at its last row on to the section after, Ctrl+← in
- * the label column to the list, and Ctrl+Alt+↑ and Ctrl+Alt+↓ to the previous and the next section.
- * @param props The section shown and what each section shows.
+ * the controls of the header. From a section, Ctrl+↑ at its first row goes back to the controls of
+ * the header, or to the section before where the sections follow one another, Ctrl+↓ at its last
+ * row on to the section after, Ctrl+← in the label column to the list, and Ctrl+Alt+↑ and
+ * Ctrl+Alt+↓ to the previous and the next section. Escape returns to the content, unless a field
+ * takes it, as to give up what it was typing.
+ * @param props The section shown, what each section shows and what closes the view.
  * @returns The view.
  */
-export function DocumentSettings({ section, onSectionChange, scrollElement, sections }: DocumentSettingsProps): React.JSX.Element {
+export function DocumentSettings({ section, onSectionChange, onClose, scrollElement, sections }: DocumentSettingsProps): React.JSX.Element {
 	const viewRef = useRef<HTMLDivElement>(null);
 	const listRef = useRef<HTMLDivElement>(null);
 	const memory = useViewMemory(section, onSectionChange, scrollElement);
@@ -100,6 +107,13 @@ export function DocumentSettings({ section, onSectionChange, scrollElement, sect
 		}
 	};
 
+	const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+		if (event.key === 'Escape' && !event.defaultPrevented && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
+			event.preventDefault();
+			onClose();
+		}
+	};
+
 	useFormEditorCommand(viewRef, (command, target) => _runCommand(command, target, {
 		view: viewRef.current,
 		section,
@@ -108,7 +122,7 @@ export function DocumentSettings({ section, onSectionChange, scrollElement, sect
 	}));
 
 	return (
-		<div ref={viewRef} className="document-settings">
+		<div ref={viewRef} className="document-settings" onKeyDown={handleKeyDown}>
 			<div ref={listRef} className="settings-section-list" role="tablist" aria-orientation="vertical" aria-label="Sections" onKeyDown={handleListKeyDown}>
 				{DOCUMENT_SETTINGS_SECTIONS.map(candidate => (
 					<button
@@ -145,7 +159,7 @@ export function DocumentSettings({ section, onSectionChange, scrollElement, sect
 }
 
 /**
- * Put the focus into the document settings, as Ctrl+↓ from the tabs goes into them: on the list of
+ * Put the focus into the document settings, as Ctrl+↓ from the header goes into them: on the list of
  * the sections where it is shown, else on the first row of the first section.
  * @param panel The panel that shows the document settings.
  * @returns Whether the focus went there.
@@ -250,8 +264,8 @@ function _runCommand(command: FormEditorCommand, target: Element, context: Setti
 }
 
 /**
- * Act on a command run on the list of the sections: Ctrl+↑ goes back to the tabs, Ctrl+→ and
- * Ctrl+↓ into the section shown, Ctrl+Alt+↑ and Ctrl+Alt+↓ to the previous and the next section.
+ * Act on a command run on the list of the sections: Ctrl+↑ goes back to the controls of the header,
+ * Ctrl+→ and Ctrl+↓ into the section shown, Ctrl+Alt+↑ and Ctrl+Alt+↓ to the previous and the next section.
  * @param command The command.
  * @param context What the view acts with.
  * @returns Whether the list acted on the command.
@@ -259,7 +273,7 @@ function _runCommand(command: FormEditorCommand, target: Element, context: Setti
 function _runListCommand(command: FormEditorCommand, context: SettingsCommandContext): boolean {
 	switch (command) {
 		case 'focusPreviousRow':
-			return focusSelectedViewTab(context.view?.closest('.form-editor-scroll'));
+			return focusFirstHeaderControl(context.view?.closest('.form-editor-scroll'));
 		case 'focusNextRow':
 		case 'focusNextCell':
 			return context.enterSection(context.section);
@@ -274,7 +288,7 @@ function _runListCommand(command: FormEditorCommand, context: SettingsCommandCon
 /**
  * Move the focus past the first or the last row of a section: where the sections follow one
  * another, into the section before or after it; else, and before the first section, back to the
- * tabs. Past the last row of the last section the focus stays.
+ * controls of the header. Past the last row of the last section the focus stays.
  * @param view The element of the view.
  * @param section The element of the section.
  * @param step `1` past its last row, `-1` past its first.
@@ -289,7 +303,7 @@ function _leaveSection(view: HTMLElement | null, section: HTMLElement, step: 1 |
 		return focusSectionEdge(next, step > 0 ? 1 : -1);
 	}
 
-	return step < 0 ? focusSelectedViewTab(view?.closest('.form-editor-scroll')) : true;
+	return step < 0 ? focusFirstHeaderControl(view?.closest('.form-editor-scroll')) : true;
 }
 
 /**

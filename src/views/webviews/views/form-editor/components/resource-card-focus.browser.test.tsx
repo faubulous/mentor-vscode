@@ -45,7 +45,7 @@ describe('ResourceCard, its focus in a browser', () => {
 
 		const card = document.querySelector<HTMLElement>('.resource-card')!;
 
-		await userEvent.click(card.querySelector<HTMLElement>('.resource-card-title-bar .type-tile')!);
+		await userEvent.click(card.querySelector<HTMLElement>('.resource-card-title-bar .type-icon')!);
 
 		const guide = getComputedStyle(card.querySelector('.resource-card-body > .statement-list')!, '::before');
 
@@ -58,7 +58,7 @@ describe('ResourceCard, its focus in a browser', () => {
 
 		const card = document.querySelector<HTMLElement>('.resource-card')!;
 
-		await userEvent.click(card.querySelector<HTMLElement>('.resource-card-title-bar .type-tile')!);
+		await userEvent.click(card.querySelector<HTMLElement>('.resource-card-title-bar .type-icon')!);
 
 		const iri = card.querySelector<HTMLElement>('.resource-card-iri')!;
 		const field = card.querySelector('.resource-card-iri-field') as HTMLElement & { updateComplete: Promise<boolean>, wrappedElement: HTMLInputElement };
@@ -79,25 +79,34 @@ describe('ResourceCard, its focus in a browser', () => {
 		expect(iri.getBoundingClientRect().width).toBeLessThan(textWidth + 24);
 	});
 
-	it('toggles the card by a click on its title bar, which gives the chevron the focus and outlines the whole card', async () => {
+	it('toggles the card by a click on its title bar, which gives the chevron the focus, outlined only while the keyboard is in use', async () => {
 		render(<div className="form-editor"><Card /></div>);
 
+		const form = document.querySelector<HTMLElement>('.form-editor')!;
 		const card = document.querySelector<HTMLElement>('.resource-card')!;
 		const chevron = card.querySelector<HTMLElement>('.resource-card-chevron')!;
+		const titleBar = card.querySelector<HTMLElement>('.resource-card-title-bar')!;
 
 		// A click on the title bar of the collapsed card expands it, and gives the chevron the focus.
-		await userEvent.click(card.querySelector<HTMLElement>('.resource-card-title-bar .type-tile')!);
+		await userEvent.click(card.querySelector<HTMLElement>('.resource-card-title-bar .type-icon')!);
 
 		expect(card.classList.contains('is-expanded')).toBe(true);
 		expect(document.activeElement).toBe(chevron);
-		expect(getComputedStyle(card, '::after').borderTopStyle).toBe('solid');
-		expect(getComputedStyle(chevron).outlineStyle).toBe('solid');
+		expect(getComputedStyle(titleBar).outlineStyle).toBe('none');
+		expect(getComputedStyle(chevron).outlineStyle).toBe('none');
+
+		// The keyboard mode outlines the title bar of the open card, not its chevron.
+		form.setAttribute('data-keyboard', '');
+
+		expect(getComputedStyle(titleBar).outlineStyle).toBe('solid');
+		expect(getComputedStyle(chevron).outlineStyle).toBe('none');
 
 		await expect.poll(() => within(card).queryByLabelText('Value 1')).not.toBeNull();
 		await userEvent.click(within(card).getByLabelText('Value 1'));
 
 		// The outline goes with the focus.
-		expect(getComputedStyle(card, '::after').content).toBe('none');
+		expect(getComputedStyle(titleBar).outlineStyle).toBe('none');
+		form.removeAttribute('data-keyboard');
 
 		// A click on the title bar of the expanded card collapses it, and gives the chevron the focus again.
 		await userEvent.click(card.querySelector<HTMLElement>('.resource-card-title-bar')!, { position: { x: 200, y: 10 } });
@@ -111,7 +120,7 @@ describe('ResourceCard, its focus in a browser', () => {
 
 		const card = document.querySelector<HTMLElement>('.resource-card')!;
 
-		await userEvent.click(card.querySelector<HTMLElement>('.resource-card-title-bar .type-tile')!);
+		await userEvent.click(card.querySelector<HTMLElement>('.resource-card-title-bar .type-icon')!);
 		await expect.poll(() => within(card).queryByLabelText('Value 1')).not.toBeNull();
 
 		const field = within(card).getByLabelText('Value 1');

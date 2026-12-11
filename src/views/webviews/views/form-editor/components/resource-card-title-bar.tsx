@@ -9,7 +9,7 @@ import { HighlightedText } from './highlighted-text';
 import { ResourceCardMenu } from './resource-card-menu';
 import { ResourceCardTitle } from './resource-card-title';
 import { ResourceIri } from './resource-iri';
-import { TypeTile } from './type-tile';
+import { TypeIcon } from './type-icon';
 import { DragHandle } from '../state/drag-handle';
 
 /**
@@ -69,9 +69,9 @@ export interface ResourceCardTitleBarProps {
 
 /**
  * The title bar of a card of the list, which stays in view while the card scrolls: the chevron, the
- * type of the resource as the icon of its kind on a tile, the usage count and the ⋮ menu of the
- * card. The tile stays where it is whether the card is collapsed or expanded. Collapsed, the card
- * names the resource after the tile by its label, in the single-line view of the form followed by
+ * type of the resource as the icon of its kind, the usage count and the ⋮ menu of the card. The
+ * icon stays where it is whether the card is collapsed or expanded. Collapsed, the card names the
+ * resource after the icon by its label, in the single-line view of the form followed by
  * its description on the same line; the chevron of a collapsed card is a Tab stop. Expanded, the bar
  * shows the IRI of the resource in place of the label, by its prefixed name where the document
  * declares a prefix for its namespace, and the row of the types leads the statements of the card. A
@@ -126,8 +126,8 @@ export function ResourceCardTitleBar({ cardHeader, expanded, onToggle, actions, 
 			<button ref={chevronRef} type="button" className="icon-button resource-card-chevron" tabIndex={expanded ? -1 : 0} aria-expanded={expanded} aria-label={chevronLabel} title={chevronLabel} onClick={onToggle}>
 				<vscode-icon name={expanded ? 'chevron-down' : 'chevron-right'} size={16}></vscode-icon>
 			</button>
-			{/* A draft has no type yet, nor a kind to tell. */}
-			{!drafted && <TypeTile cardHeader={cardHeader} />}
+			{/* A draft has no type yet, nor a kind to tell: its place stays free, so its text stands on the text edge. */}
+			{drafted ? <span className="type-icon" aria-hidden="true" /> : <TypeIcon cardHeader={cardHeader} />}
 			{expanded && <ResourceIri cardHeader={cardHeader} />}
 			{labelled && !expanded && <ResourceCardTitle cardHeader={cardHeader} />}
 			{labelled && !expanded && description && <span className="resource-card-description"><HighlightedText text={description} query={filterText} /></span>}

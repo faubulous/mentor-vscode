@@ -59,11 +59,11 @@ function typesRow(): HTMLElement {
 }
 
 describe('ResourceCard, its types', () => {
-	it('shows the types of a collapsed card as the tile in its title bar, and its label after it', () => {
+	it('shows the types of a collapsed card as the icon in its title bar, and its label after it', () => {
 		const { titleBar } = renderCard(OAK, false);
 
-		expect(within(titleBar).getByRole('img', { name: 'Tree' }).classList.contains('type-tile')).toBe(true);
-		expect(titleBar.querySelector('.type-tile + .resource-card-label')?.textContent).toBe('Oak');
+		expect(within(titleBar).getByRole('img', { name: 'Tree' }).classList.contains('type-icon')).toBe(true);
+		expect(titleBar.querySelector('.type-icon + .resource-card-label')?.textContent).toBe('Oak');
 	});
 
 	it('leads the rows of an expanded card with the row of its types, named type, then the others in document order, the title bar showing no types', () => {

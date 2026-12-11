@@ -239,12 +239,12 @@ describe('CommentField, edited as formatted text', () => {
 
 		renderComment(['the text']);
 
-		expect(textEdge()).toBe(40);
+		expect(textEdge()).toBe(38);
 
 		cleanup();
 		renderComment(['the text'], 500);
 
-		expect(textEdge()).toBe(40);
+		expect(textEdge()).toBe(38);
 	});
 });
 

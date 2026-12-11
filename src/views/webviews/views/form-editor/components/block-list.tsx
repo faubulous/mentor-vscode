@@ -19,7 +19,7 @@ import { useCardDrag } from '../hooks/use-card-drag';
 import { FormEditorCommand } from '../form-editor-command';
 import { CommentBlock } from './comment-block';
 import { CommentField } from './comment-field';
-import { focusSelectedViewTab } from './document-header-focus';
+import { focusFirstHeaderControl } from './document-header-focus';
 import { InsertionPoint } from './insertion-point';
 import { OverviewRuler, RulerMark } from './overview-ruler';
 import { CardFocusPlace, ResourceCard } from './resource-card';
@@ -182,13 +182,13 @@ export function BlockList({ blocks: formBlocks, dataService, scrollElement, card
 		if (stop) {
 			stopFocus.focusStop(stop, stopStep);
 		} else if (stopStep < 0) {
-			focusSelectedViewTab(scrollElement);
+			focusFirstHeaderControl(scrollElement);
 		}
 
 		return true;
 	};
 
-	// Ctrl+↓ from the tabs of the header goes on to the first stop of the list.
+	// Ctrl+↓ from the controls of the header goes on to the first stop of the list.
 	const handleHeaderCommand = (command: FormEditorCommand, target: Element): boolean => {
 		const step = STOP_MOVES[command];
 

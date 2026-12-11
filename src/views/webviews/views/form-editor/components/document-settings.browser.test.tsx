@@ -37,10 +37,11 @@ const entry = (name: 'Metadata' | 'Namespaces'): HTMLElement => within(screen.ge
 const section = (id: 'metadata' | 'namespaces'): HTMLElement => document.querySelector<HTMLElement>(`#document-settings-${id}`)!;
 
 /**
- * The tab of the document settings.
- * @returns The tab.
+ * The first control of the header shown while the document settings are, the language picker, as
+ * they hide the view dropdown before it.
+ * @returns The control.
  */
-const settingsTab = (): HTMLElement => screen.getByRole('tab', { name: 'Document settings' });
+const firstHeaderControl = (): HTMLElement => screen.getByRole('button', { name: 'Language: English' });
 
 /**
  * The fields of the namespaces, by row.
@@ -59,20 +60,21 @@ afterEach(() => {
 });
 
 describe('DocumentSettings, in a real browser', () => {
-	it('lists the sections on the left, their names on the edge of the icon of the settings tab, a line after them, and shows the metadata under its heading on the right', async () => {
+	it('lists the sections on the left, their names on the text edge of the title, a line after them, and shows the metadata under its heading on the right', async () => {
 		await renderSettings();
 
 		const list = screen.getByRole('tablist', { name: 'Sections' });
-		const icon = settingsTab().querySelector('vscode-icon')!.getBoundingClientRect();
 		const box = entry('Metadata').getBoundingClientRect();
 		const range = document.createRange();
+		const title = document.createRange();
 
 		range.selectNodeContents(entry('Metadata'));
+		title.selectNodeContents(document.querySelector('.document-header-title-field')!);
 
-		expect(Math.abs(range.getBoundingClientRect().left - icon.left)).toBeLessThanOrEqual(1);
+		expect(Math.abs(range.getBoundingClientRect().left - title.getBoundingClientRect().left)).toBeLessThanOrEqual(2);
 		expect(list.getBoundingClientRect().right - 1 - box.right).toBe(8);
 		expect(getComputedStyle(entry('Metadata')).borderTopRightRadius).toBe('4px');
-		expect([list.getBoundingClientRect().width, getComputedStyle(list).borderRightWidth]).toEqual([167, '1px']);
+		expect([list.getBoundingClientRect().width, getComputedStyle(list).borderRightWidth]).toEqual([140, '1px']);
 		expect(entry('Metadata').getAttribute('aria-selected')).toBe('true');
 		expect(section('metadata').checkVisibility()).toBe(true);
 		expect(section('namespaces').checkVisibility()).toBe(false);
@@ -91,7 +93,7 @@ describe('DocumentSettings, in a real browser', () => {
 		expect(selected.color).not.toBe(other.color);
 	});
 
-	it('shows the rows of the ontology as an expanded card without its title bar, chevron or guide line, its rows starting on the edge of the heading, a dotted line above its first row', async () => {
+	it('shows the rows of the ontology as an expanded card without its title bar, chevron, rail or lines, its rows starting on the edge of the heading', async () => {
 		await renderSettings();
 
 		const card = section('metadata').querySelector<HTMLElement>('.resource-card.is-metadata')!;
@@ -101,8 +103,9 @@ describe('DocumentSettings, in a real browser', () => {
 
 		expect(card.querySelector('.resource-card-title-bar, .resource-card-chevron')).toBeNull();
 		expect(getComputedStyle(list, '::before').content).toBe('none');
-		expect(getComputedStyle(firstRow, '::before').borderTopStyle).toBe('dotted');
-		expect(firstRow.getBoundingClientRect().left).toBe(heading.left);
+		expect(getComputedStyle(firstRow, '::before').borderTopStyle).not.toBe('dotted');
+		expect(getComputedStyle(firstRow, '::after').borderBottomStyle).not.toBe('solid');
+		expect(firstRow.querySelector('.statement-cells')!.getBoundingClientRect().left).toBe(heading.left);
 		expect(focusedPredicate()).toBeUndefined();
 		expect(Array.from(list.querySelectorAll('.statement-line'), row => row.getAttribute('data-predicate'))[0]).toBe('http://www.w3.org/1999/02/22-rdf-syntax-ns#type');
 		expect(list.querySelector('.add-property-row')).not.toBeNull();
@@ -139,9 +142,9 @@ describe('DocumentSettings, in a real browser', () => {
 		expect(rows.map(row => row.getBoundingClientRect().left - left)).toEqual(rows.map(() => 0));
 	});
 
-	it('goes from the tab to the list by Ctrl+↓, into the section by Ctrl+→, back to the list by Ctrl+← from the label column, and to the tab by Ctrl+↑', async () => {
+	it('goes from the header to the list by Ctrl+↓, into the section by Ctrl+→, back to the list by Ctrl+← from the label column, and to the first control of the header by Ctrl+↑', async () => {
 		await renderSettings();
-		await act(async () => settingsTab().focus());
+		await act(async () => screen.getByRole('button', { name: 'Document settings' }).focus());
 
 		await runCommand('focusNextRow');
 
@@ -158,17 +161,17 @@ describe('DocumentSettings, in a real browser', () => {
 
 		await runCommand('focusPreviousRow');
 
-		expect(document.activeElement).toBe(settingsTab());
+		expect(document.activeElement).toBe(firstHeaderControl());
 	});
 
-	it('goes back to the tab by Ctrl+↑ from the first row of a section', async () => {
+	it('goes back to the first control of the header by Ctrl+↑ from the first row of a section', async () => {
 		await renderSettings();
 		await act(async () => entry('Metadata').focus());
 		await runCommand('focusNextCell');
 
 		await runCommand('focusPreviousRow');
 
-		expect(document.activeElement).toBe(settingsTab());
+		expect(document.activeElement).toBe(firstHeaderControl());
 	});
 
 	it('goes to the next section by Ctrl+Alt+↓, selecting it and putting the focus on its first row, and back by Ctrl+Alt+↑', async () => {
@@ -213,7 +216,7 @@ describe('DocumentSettings, in a real browser', () => {
 		expect(Math.abs(within(section('metadata')).getByRole('heading', { name: 'Metadata' }).getBoundingClientRect().left - title.left)).toBeLessThanOrEqual(2);
 		expect(section('namespaces').getBoundingClientRect().top - section('metadata').getBoundingClientRect().bottom).toBe(14);
 
-		await act(async () => settingsTab().focus());
+		await act(async () => firstHeaderControl().focus());
 		await runCommand('focusNextRow');
 
 		expect(section('metadata').contains(document.activeElement)).toBe(true);
