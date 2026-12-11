@@ -60,11 +60,10 @@ afterEach(() => {
 });
 
 describe('DocumentSettings, in a real browser', () => {
-	it('lists the sections on the left, their names on the text edge of the title, a line after them, and shows the metadata on the right, named by its entry alone', async () => {
+	it('shows the sections as tabs in a row on a line, the word of the first on the text edge of the title, and the metadata under them, named by its tab alone', async () => {
 		await renderSettings();
 
 		const list = screen.getByRole('tablist', { name: 'Sections' });
-		const box = entry('Metadata').getBoundingClientRect();
 		const range = document.createRange();
 		const title = document.createRange();
 
@@ -72,23 +71,27 @@ describe('DocumentSettings, in a real browser', () => {
 		title.selectNodeContents(document.querySelector('.document-header-title-field')!);
 
 		expect(Math.abs(range.getBoundingClientRect().left - title.getBoundingClientRect().left)).toBeLessThanOrEqual(2);
-		expect(list.getBoundingClientRect().right - 1 - box.right).toBe(8);
-		expect(getComputedStyle(entry('Metadata')).borderTopRightRadius).toBe('4px');
-		expect([list.getBoundingClientRect().width, getComputedStyle(list).borderRightWidth]).toEqual([140, '1px']);
+		expect(entry('Namespaces').getBoundingClientRect().top).toBe(entry('Metadata').getBoundingClientRect().top);
+		expect(entry('Namespaces').getBoundingClientRect().left).toBeGreaterThan(entry('Metadata').getBoundingClientRect().right);
+		expect([list.getAttribute('aria-orientation'), getComputedStyle(list).borderBottomWidth]).toEqual(['horizontal', '1px']);
 		expect(entry('Metadata').getAttribute('aria-selected')).toBe('true');
 		expect(section('metadata').checkVisibility()).toBe(true);
 		expect(section('namespaces').checkVisibility()).toBe(false);
 		expect(within(section('metadata')).queryByRole('heading', { name: 'Metadata' })).toBeNull();
-		expect(section('metadata').getBoundingClientRect().left - list.getBoundingClientRect().right).toBe(28);
+		expect(section('metadata').getBoundingClientRect().left).toBe(list.getBoundingClientRect().left);
+		expect(section('metadata').getBoundingClientRect().top).toBeGreaterThan(list.getBoundingClientRect().bottom);
 	});
 
-	it('marks the selected section by its weight, not by a fill, and the others in a softer tone', async () => {
+	it('marks the selected tab by its underline on the line, not by a fill, and the others in a softer tone', async () => {
 		await renderSettings();
 
+		const list = screen.getByRole('tablist', { name: 'Sections' });
 		const selected = getComputedStyle(entry('Metadata'));
 		const other = getComputedStyle(entry('Namespaces'));
 
-		expect([selected.fontWeight, other.fontWeight]).toEqual(['600', '400']);
+		expect(entry('Metadata').getBoundingClientRect().bottom).toBe(list.getBoundingClientRect().bottom);
+		expect(selected.borderBottomColor).not.toBe('rgba(0, 0, 0, 0)');
+		expect(other.borderBottomColor).toBe('rgba(0, 0, 0, 0)');
 		expect(selected.backgroundColor).toBe('rgba(0, 0, 0, 0)');
 		expect(selected.color).not.toBe(other.color);
 	});
@@ -110,7 +113,7 @@ describe('DocumentSettings, in a real browser', () => {
 		expect(list.querySelector('.add-property-row')).not.toBeNull();
 	});
 
-	it('selects a section by a click on its entry, and by ↑ and ↓ on the list, the focus staying on the list', async () => {
+	it('selects a section by a click on its tab, and by ← and → on the tabs, the focus staying on the tabs', async () => {
 		await renderSettings();
 
 		await userEvent.click(entry('Namespaces'));
@@ -119,7 +122,7 @@ describe('DocumentSettings, in a real browser', () => {
 		expect(section('metadata').checkVisibility()).toBe(false);
 		expect(document.activeElement).toBe(entry('Namespaces'));
 
-		await userEvent.keyboard('{ArrowUp}');
+		await userEvent.keyboard('{ArrowLeft}');
 
 		expect(entry('Metadata').getAttribute('aria-selected')).toBe('true');
 		expect(document.activeElement).toBe(entry('Metadata'));
@@ -130,7 +133,7 @@ describe('DocumentSettings, in a real browser', () => {
 		expect(section('namespaces').checkVisibility()).toBe(true);
 	});
 
-	it('keeps the rows of the namespaces, their handles included, within the column of the section, the line after the list clear of them', async () => {
+	it('keeps the rows of the namespaces, their handles included, within the column of the section', async () => {
 		await renderSettings();
 		await userEvent.click(entry('Namespaces'));
 
@@ -141,7 +144,7 @@ describe('DocumentSettings, in a real browser', () => {
 		expect(rows.map(row => row.getBoundingClientRect().left - left)).toEqual(rows.map(() => 0));
 	});
 
-	it('goes from the header to the list by Ctrl+↓, into the section by Ctrl+→, back to the list by Ctrl+← from the label column, and to the first control of the header by Ctrl+↑', async () => {
+	it('goes from the header to the tabs by Ctrl+↓, into the section by Ctrl+↓, back to the tabs by Ctrl+↑ from its first row, and to the first control of the header by Ctrl+↑', async () => {
 		await renderSettings();
 		await act(async () => screen.getByRole('button', { name: 'Document settings' }).focus());
 
@@ -149,24 +152,13 @@ describe('DocumentSettings, in a real browser', () => {
 
 		expect(document.activeElement).toBe(entry('Metadata'));
 
-		await runCommand('focusNextCell');
+		await runCommand('focusNextRow');
 
 		expect(section('metadata').contains(document.activeElement)).toBe(true);
 
-		await runCommand('focusPreviousCell');
-		await runCommand('focusPreviousCell');
-
-		expect(document.activeElement).toBe(entry('Metadata'));
-
 		await runCommand('focusPreviousRow');
 
-		expect(document.activeElement).toBe(firstHeaderControl());
-	});
-
-	it('goes back to the first control of the header by Ctrl+↑ from the first row of a section', async () => {
-		await renderSettings();
-		await act(async () => entry('Metadata').focus());
-		await runCommand('focusNextCell');
+		expect(document.activeElement).toBe(entry('Metadata'));
 
 		await runCommand('focusPreviousRow');
 
@@ -176,7 +168,7 @@ describe('DocumentSettings, in a real browser', () => {
 	it('goes to the next section by Ctrl+Alt+↓, selecting it and putting the focus on its first row, and back by Ctrl+Alt+↑', async () => {
 		await renderSettings();
 		await act(async () => entry('Metadata').focus());
-		await runCommand('focusNextCell');
+		await runCommand('focusNextRow');
 
 		await runCommand('focusNextCard');
 		await waitForFields();
@@ -198,38 +190,24 @@ describe('DocumentSettings, in a real browser', () => {
 		await act(async () => creator.focus());
 		await userEvent.click(entry('Namespaces'));
 		await userEvent.click(entry('Metadata'));
-		await runCommand('focusNextCell');
+		await runCommand('focusNextRow');
 
 		expect(document.activeElement).toBe(creator);
 	});
 
-	it('shows the sections one after another, without the list, where the view is narrow, and walks on from the last row of the metadata to the first prefix', async () => {
+	it('keeps the tabs where the view is narrow, the word of the first on the text edge of the title, and shows only the selected section', async () => {
 		await renderSettings({ width: 600 });
 
-		const list = document.querySelector<HTMLElement>('.settings-section-list')!;
-		const title = document.querySelector('.document-header-title-field')!.getBoundingClientRect();
+		const range = document.createRange();
+		const title = document.createRange();
 
-		expect(list.checkVisibility()).toBe(false);
+		range.selectNodeContents(entry('Metadata'));
+		title.selectNodeContents(document.querySelector('.document-header-title-field')!);
+
+		expect(screen.getByRole('tablist', { name: 'Sections' }).checkVisibility()).toBe(true);
+		expect(Math.abs(range.getBoundingClientRect().left - title.getBoundingClientRect().left)).toBeLessThanOrEqual(2);
 		expect(section('metadata').checkVisibility()).toBe(true);
-		expect(section('namespaces').checkVisibility()).toBe(true);
-		expect(Math.abs(within(section('metadata')).getByRole('heading', { name: 'Metadata' }).getBoundingClientRect().left - title.left)).toBeLessThanOrEqual(2);
-		expect(section('namespaces').getBoundingClientRect().top - section('metadata').getBoundingClientRect().bottom).toBe(14);
-
-		await act(async () => firstHeaderControl().focus());
-		await runCommand('focusNextRow');
-
-		expect(section('metadata').contains(document.activeElement)).toBe(true);
-
-		const addProperty = section('metadata').querySelector<HTMLElement>('.add-property-row .input-field')!;
-
-		await act(async () => addProperty.focus());
-		await runCommand('focusNextRow');
-
-		expect(document.activeElement).toBe(namespaceFields()[0][0]);
-
-		await runCommand('focusPreviousRow');
-
-		expect(document.activeElement).toBe(addProperty);
+		expect(section('namespaces').checkVisibility()).toBe(false);
 	});
 
 	it('starts the resource describing a document that has none from Add property, with the focus in its type row, written at its start once its type is chosen, the rows staying where they are', async () => {

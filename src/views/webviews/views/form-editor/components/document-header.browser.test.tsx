@@ -37,20 +37,34 @@ afterEach(() => {
 });
 
 describe('DocumentHeader, in a real browser', () => {
-	it('starts its title, description and IRI where the labels of the cards start, its icon in the margin before them', async () => {
-		renderDocumentView();
+	it('starts its title, description and IRI on the edge of the cards, its icon in the margin before them, and ends its controls with the cards', async () => {
+		renderDocumentView({ width: 1100 });
 		await waitForVersion();
 
+		const card = document.querySelector('.form-block > .resource-card')!.getBoundingClientRect();
+		const icon = header().querySelector('.type-icon')!.getBoundingClientRect();
+		const more = within(header()).getByRole('button', { name: 'More actions' }).getBoundingClientRect();
+
+		expect(Math.abs(textLeftOf('.document-header-title-field') - card.left)).toBeLessThanOrEqual(2);
+		expect(Math.abs(textLeftOf('.document-header-description-text') - card.left)).toBeLessThanOrEqual(1);
+		expect(Math.abs(textLeftOf('.document-header-iri') - card.left)).toBeLessThanOrEqual(1);
+		expect([icon.width, icon.height]).toEqual([28, 28]);
+		expect(Math.round(card.left - icon.right)).toBe(8);
+		expect(Math.round(more.right)).toBe(Math.round(card.right));
+	});
+
+	it('starts its text on the text edge of the cards, its icon where their chevrons stand, where the view is too narrow for the margin', async () => {
+		renderDocumentView({ width: 700 });
+		await waitForVersion();
+
+		const card = document.querySelector('.form-block > .resource-card')!.getBoundingClientRect();
 		const edge = textLeftOf('.form-block .resource-card-label');
-		const content = document.querySelector('.form-editor-content')!.getBoundingClientRect();
 		const icon = header().querySelector('.type-icon')!.getBoundingClientRect();
 
 		expect(Math.abs(textLeftOf('.document-header-title-field') - edge)).toBeLessThanOrEqual(2);
 		expect(Math.abs(textLeftOf('.document-header-description-text') - edge)).toBeLessThanOrEqual(1);
-		expect(Math.abs(textLeftOf('.document-header-iri') - edge)).toBeLessThanOrEqual(1);
-		expect([icon.width, icon.height]).toEqual([28, 28]);
-		expect(icon.left).toBe(content.left + 32 + 2);
-		expect(Math.round(edge - content.left)).toBe(32 + 38);
+		// The chevrons stand in the room the card keeps before them; the icon where the old header put it.
+		expect(icon.left).toBe(card.left + 8 + 2);
 	});
 
 	it('draws a line across the whole view under the IRI, and starts the content shortly after it', async () => {
@@ -238,7 +252,7 @@ describe('DocumentHeader, in a real browser', () => {
 		expect(document.activeElement).toBe(settings);
 	});
 
-	it('goes by Ctrl+↓ from a control of the header into the document settings, and by Ctrl+↑ from their list back to the first control shown', async () => {
+	it('goes by Ctrl+↓ from a control of the header into the document settings, and by Ctrl+↑ from their tabs back to the first control shown', async () => {
 		renderDocumentView({ view: 'settings' });
 
 		const language = within(header()).getByRole('button', { name: 'Language: English' });
@@ -363,12 +377,12 @@ describe('DocumentHeader, in a real browser', () => {
 		expect(within(header()).queryByRole('button', { name: 'Show more' })).toBeNull();
 	});
 
-	it('titles a document no resource describes by its file name, with no icon, no IRI, and only the toggles of the form in its menu', async () => {
+	it('titles a document no resource describes by its file name on the edge of the cards, with no icon, no IRI, and only the toggles of the form in its menu', async () => {
 		const { onHideInferred } = renderDocumentView({ documentResource: null });
 
 		expect(within(header()).getByRole('heading', { name: 'gist.ttl' })).toBeTruthy();
 		expect(header().querySelector('.type-icon, .document-header-iri')).toBeNull();
-		expect(Math.abs(textLeftOf('.document-header-title-field') - textLeftOf('.form-block .resource-card-label'))).toBeLessThanOrEqual(2);
+		expect(Math.abs(textLeftOf('.document-header-title-field') - document.querySelector('.form-block > .resource-card')!.getBoundingClientRect().left)).toBeLessThanOrEqual(2);
 
 		await userEvent.click(within(header()).getByRole('button', { name: 'More actions' }));
 

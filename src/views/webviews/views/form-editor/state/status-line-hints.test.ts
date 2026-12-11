@@ -20,7 +20,7 @@ describe('getStatusLineHints', () => {
 
 	it('tells how to go into the view from a control of the header, the section on the list of the sections, and how to walk the namespaces', () => {
 		expect(getStatusLineHints('headerControl', KeyLabels.DEFAULT)).toEqual([{ keys: 'Ctrl+↓', text: 'Enter view' }]);
-		expect(getStatusLineHints('sectionList', KeyLabels.DEFAULT)).toEqual([{ keys: '↑↓', text: 'Switch section' }, { keys: 'Ctrl+→', text: 'Enter section' }]);
+		expect(getStatusLineHints('sectionList', KeyLabels.DEFAULT)).toEqual([{ keys: '←→', text: 'Switch section' }, { keys: 'Ctrl+↓', text: 'Enter section' }]);
 		expect(getStatusLineHints('namespace', KeyLabels.DEFAULT).map(hint => hint.text)).toEqual(['Next row', 'Next cell']);
 	});
 

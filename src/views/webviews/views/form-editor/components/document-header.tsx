@@ -80,12 +80,13 @@ export interface DocumentHeaderProps {
  * too, holds the icon of the type of the resource describing the document, the title, the label of
  * the resource or else the file name, and its version, with four controls at its end: the view
  * dropdown of the content, the language the form is read in, the button that shows the document
- * settings in place of the content and the ⋮ menu of the form. The description and the IRI of the resource follow, starting
- * at the text edge the labels of the cards share. What it shows is edited in the metadata of the
- * document settings, and follows at once; a click on the title opens the metadata with the
- * focus in the title. While the settings are shown the header is compact, its title row alone in
- * the size of the running head, as the metadata shows the rest; the view dropdown is hidden then,
- * keeping its place, so the other controls do not move. A right-click on the header offers to
+ * settings in place of the content and the ⋮ menu of the form. The description and the IRI of the
+ * resource follow. The header is wider than the cards: its text starts on their edge, its icon in
+ * the margin before them. What it shows is edited in the metadata of the document settings, and
+ * follows at once; a click on the title opens the metadata with the focus in the title. While the
+ * settings are shown the header is compact, its title row alone in the size of the running head,
+ * as the metadata shows the rest; the view dropdown is hidden then, keeping its place, so the other
+ * controls do not move. A right-click on the header offers to
  * reveal the resource in the text editor and to copy its IRI; the ⋮ menu offers the same, and the
  * items of the form after them. Ctrl+↓ from a control goes on to the first stop below: the list of
  * the sections of the settings, or the first card.

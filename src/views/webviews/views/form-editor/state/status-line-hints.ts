@@ -84,8 +84,8 @@ const HINTS: Readonly<Record<StatusLineFocus, readonly HintSource[]>> = {
 		{ commands: ['focusNextRow'], text: 'Enter view' }
 	],
 	sectionList: [
-		{ keys: '↑↓', text: 'Switch section' },
-		{ commands: ['focusNextCell'], text: 'Enter section' }
+		{ keys: '←→', text: 'Switch section' },
+		{ commands: ['focusNextRow'], text: 'Enter section' }
 	],
 	namespace: [
 		{ commands: ['focusPreviousRow', 'focusNextRow'], text: 'Next row' },
