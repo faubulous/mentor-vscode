@@ -9,6 +9,7 @@ import { BlockList, RevealRequest } from './components/block-list';
 import { ContextBar } from './components/context-bar';
 import { SearchToolbar } from './components/search-toolbar';
 import { DocumentHeader } from './components/document-header';
+import { DocumentHeaderTools, DocumentHeaderToolsProps } from './components/document-header-tools';
 import { FormErrorBoundary } from './components/form-error-boundary';
 import { ResourceTooltip } from './components/resource-tooltip';
 import { StatusLine } from './components/status-line';
@@ -83,7 +84,6 @@ function FormEditor(): React.JSX.Element {
 	const [matchIndex, setMatchIndex] = useState<number>();
 	const [revealRequest, setRevealRequest] = useState<RevealRequest>();
 	const [revealed, setRevealed] = useState<NamedNode | BlankNode>();
-	const [currentId, setCurrentId] = useState<string>();
 	const [rootElement, setRootElement] = useState<HTMLDivElement | null>(null);
 	const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null);
 	const [titleElement, setTitleElement] = useState<HTMLDivElement | null>(null);
@@ -370,6 +370,16 @@ function FormEditor(): React.JSX.Element {
 
 	const { languageFilter, pickerProps } = useLanguagePicker(snapshot, viewState, post);
 
+	// The controls of the form, which the title row of the header ends with and the running head repeats.
+	const headerTools: DocumentHeaderToolsProps = {
+		documentResource,
+		languages: pickerProps,
+		formMenuItems,
+		settingsOpen: view === 'settings',
+		onToggleSettings: handleToggleSettings,
+		density: { oneLine, onChange: handleOneLineChange }
+	};
+
 	// Nothing is edited in a document that cannot be written back.
 	const editable = snapshot !== undefined && snapshot.readOnly === undefined;
 
@@ -412,7 +422,6 @@ function FormEditor(): React.JSX.Element {
 	}
 
 	const blocking = snapshot.readOnly !== undefined && snapshot.resources.length === 0;
-	const current = currentId ? listed.find(resource => termToString(resource.subject) === currentId) : undefined;
 
 	return (
 		<FormEditorContext.Provider value={context}>
@@ -443,10 +452,7 @@ function FormEditor(): React.JSX.Element {
 										visible={titleScrolledPast}
 										title={documentResource?.label ?? snapshot.fileName}
 										iconName={documentResource?.iconName}
-										guideWord={view === 'content' ? current?.label : undefined}
-										position={current && view === 'content' ? listed.indexOf(current) + 1 : undefined}
-										count={listed.length}
-										filtering={filtering}
+										tools={<DocumentHeaderTools {...headerTools} />}
 										onActivate={() => scrollElement?.scrollTo({ top: 0, behavior: 'smooth' })}
 									/>
 									<div className="form-editor-content">
@@ -454,13 +460,9 @@ function FormEditor(): React.JSX.Element {
 											fileName={snapshot.fileName}
 											documentResource={documentResource}
 											dataService={documentDataService}
-											languages={pickerProps}
-											formMenuItems={formMenuItems}
+											{...headerTools}
 											titleRef={setTitleElement}
-											settingsOpen={view === 'settings'}
-											onToggleSettings={handleToggleSettings}
 											onEnterSettings={enterSettings}
-											density={{ oneLine, onChange: handleOneLineChange }}
 										/>
 										<div ref={viewMemory.panelRef} className="form-editor-view">
 											<div className={`form-editor-content-view${view === 'content' ? '' : ' is-hidden-view'}`}>
@@ -479,7 +481,6 @@ function FormEditor(): React.JSX.Element {
 															revealRequest={revealRequest}
 															rulerElement={rulerElement}
 															filtering={filtering}
-															onCurrentChange={setCurrentId}
 														/>
 													)}
 											</div>

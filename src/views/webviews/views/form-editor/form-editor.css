@@ -374,7 +374,9 @@ body {
 	top: 0;
 	left: 0;
 	right: 0;
+	box-sizing: border-box;
 	height: var(--form-context-bar-height);
+	border-bottom: 1px solid var(--header-line);
 	background: var(--vscode-editor-background);
 	opacity: 0;
 	visibility: hidden;
@@ -419,15 +421,9 @@ body {
 	text-overflow: ellipsis;
 }
 
-.context-bar-position {
-	flex: none;
-	color: var(--vscode-descriptionForeground);
-	font-size: 12px;
-	white-space: nowrap;
-}
-
-.context-bar-guide {
-	color: var(--vscode-foreground);
+/* The icon of the document is drawn in the colour of the links, as in the title row of the header. */
+.context-bar-title .resource-icon {
+	color: var(--form-resource);
 }
 
 /* ---------- Document header ---------- */
@@ -438,15 +434,19 @@ body {
  * then the description and the IRI on the text edge the labels of the cards share; then the line
  * that closes the header across the whole width of the view, drawn as a border, so it stays one
  * pixel of the screen. Its colours are those of the Settings editor of VS Code: the title in the
- * colour of its headings, the description softer than the text, the version muted.
+ * colour of its headings, the description softer than the text, the version muted. The running
+ * head repeats its controls, and draws them alike.
  */
-.document-header {
+:is(.document-header, .context-bar) {
 	--header-white: var(--form-white);
 	--header-soft: var(--form-soft);
 	--header-line: var(--vscode-widget-border, var(--form-hairline));
 	--header-tab-fill: var(--vscode-list-inactiveSelectionBackground, var(--form-tint));
 	--header-tab-text: var(--vscode-list-activeSelectionForeground, var(--vscode-foreground));
 	--header-hover: var(--vscode-list-hoverBackground, var(--form-hover));
+}
+
+.document-header {
 	position: relative;
 	padding: 20px 0;
 }
@@ -662,7 +662,7 @@ body {
 /* The description as text under the title, cut after two lines with Show more under it. */
 .document-header-description {
 	max-width: 110ch;
-	margin-top: 4px;
+	margin-top: 8px;
 	line-height: 1.5;
 	padding: 0 12px 0 var(--form-text-edge);
 }
@@ -1005,9 +1005,8 @@ body {
  * The blocks stand apart by the insertion points between them, which belong to the block after them
  * and take no height: a point is a strip in the middle of the gap between two cards, invisible
  * until the focus is on it or its menu is open, which shows a blue line as wide as the boxes of the
- * cards, with a plus on the column of the chevrons. The pointer does not show it: a right-click on
- * the strip opens its menu. A point that shows stands over the title bar of the card after it,
- * which would cover the lower half of its plus.
+ * cards. The pointer does not show it: a right-click on the strip opens its menu. A point that shows
+ * stands over the title bar of the card after it, which would cover the lower half of its line.
  */
 .insertion-point {
 	--insertion-middle: -3px;
@@ -1024,26 +1023,6 @@ body {
 	background: linear-gradient(var(--insertion-color, transparent), var(--insertion-color, transparent)) no-repeat left center / 100% 2px;
 }
 
-.insertion-point::before {
-	content: '+';
-	position: absolute;
-	z-index: 1;
-	top: calc(var(--insertion-middle) - 8px);
-	left: 2px;
-	display: none;
-	align-items: center;
-	justify-content: center;
-	width: 16px;
-	height: 16px;
-	border-radius: 50%;
-	background: var(--insertion-color);
-	color: var(--vscode-editor-background);
-	font-size: 14px;
-	font-weight: 600;
-	line-height: 1;
-	pointer-events: none;
-}
-
 .insertion-point:focus,
 .insertion-point.is-open {
 	z-index: 7;
@@ -1051,12 +1030,7 @@ body {
 	outline: none;
 }
 
-.insertion-point:focus::before,
-.insertion-point.is-open::before {
-	display: flex;
-}
-
-/* The insertion point a dragged card drops at shows its line in the accent, without its plus. */
+/* The insertion point a dragged card drops at shows its line in the accent. */
 .insertion-point.is-drop-target {
 	--insertion-color: var(--form-focus);
 }
@@ -1233,9 +1207,39 @@ body {
 	overflow: hidden;
 }
 
-/* The label of a collapsed card after the tile, cut where it runs out of room. */
+/* The label of a card after its icon, cut where it runs out of room; the IRI of an open card follows it. */
 .resource-card-title-bar > .resource-card-label {
 	flex: 0 1 auto;
+}
+
+.resource-card-title-bar > .resource-card-label + .resource-card-iri {
+	margin-left: 8px;
+}
+
+/*
+ * The statements naming a blank node without a label, in place of its label: muted, the predicates
+ * fainter than their values, cut where they run out of room.
+ */
+.resource-card-title-bar > .resource-card-summary {
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	color: var(--form-muted);
+	font-size: var(--title-size);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.resource-card-summary-statement + .resource-card-summary-statement {
+	margin-left: 12px;
+}
+
+.resource-card-summary-predicate {
+	color: color-mix(in srgb, var(--form-muted) 70%, transparent);
+}
+
+.resource-card-title-bar > .resource-card-summary + .resource-card-iri {
+	display: none;
 }
 
 /*
@@ -1892,15 +1896,33 @@ body {
 	background: transparent;
 }
 
-/* The shade of a collapsed nested card stays within its box of values, clear of the room before it, where a click puts the caret. */
+/*
+ * The shade of a collapsed nested card reaches a little before its chevron, so the chevron stands
+ * clear of its edge, into the room of the box of values before the card. The shade is drawn behind
+ * the card and takes no presses, so a click in that room still puts the caret there.
+ */
 .resource-card.is-nested:not(.is-open) {
+	isolation: isolate;
 	padding-right: 4px;
-	border-radius: var(--card-radius);
 	cursor: pointer;
 }
 
-.resource-card.is-nested:not(.is-open):hover {
+.resource-card.is-nested:not(.is-open)::before {
+	content: '';
+	position: absolute;
+	z-index: -1;
+	inset: 0 0 0 -4px;
+	border-radius: var(--card-radius);
+	pointer-events: none;
+}
+
+.resource-card.is-nested:not(.is-open):hover::before {
 	background: var(--form-hover);
+}
+
+/* The line of a collapsed nested card starts right after its chevron, without the reach of a row before its text. */
+.resource-card.is-nested:not(.is-open) > .statement-list > .statement-line.is-card-header {
+	padding-left: 0;
 }
 
 .resource-card.is-nested > .statement-list {
@@ -2980,11 +3002,15 @@ body {
 }
 
 .form-editor[data-keyboard] .resource-card.is-expanded > .resource-card-title-bar:has(> .resource-card-chevron:focus),
-.form-editor[data-keyboard] .resource-card.is-nested:not(.is-open):has(> .statement-list > .statement-line.is-card-header > .row-gutter > .nested-card-chevron:focus),
 .form-editor[data-keyboard] .resource-card.is-nested.is-open > .statement-list > .statement-line.is-card-header > .row-gutter > .nested-card-chevron:focus,
 .resource-card.is-nested:has(> .form-menu) {
 	outline: 1px solid var(--form-focus);
 	outline-offset: -1px;
+}
+
+/* The line of a collapsed nested card is outlined where its shade is drawn, before its chevron. */
+.form-editor[data-keyboard] .resource-card.is-nested:not(.is-open):has(> .statement-list > .statement-line.is-card-header > .row-gutter > .nested-card-chevron:focus)::before {
+	box-shadow: inset 0 0 0 1px var(--form-focus);
 }
 
 /*

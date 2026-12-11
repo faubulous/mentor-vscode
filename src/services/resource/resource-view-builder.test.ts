@@ -138,6 +138,38 @@ describe('ResourceViewBuilder.buildStatements', () => {
 	});
 });
 
+describe('ResourceViewBuilder.buildListItem', () => {
+	/**
+	 * Build the list item of the first resource of a Turtle body written after the prefix declarations.
+	 */
+	function listItemOf(body: string) {
+		const documentContext = createResolvingDocumentContext({ namespaces: NAMESPACES });
+		const index = new ResourceIndexBuilder(readTurtleQuadContexts(PREAMBLE + body), documentContext).build();
+
+		return index.listItems[0];
+	}
+
+	it('names a blank node without a label by its statements, a collection by its items and a nested node by an ellipsis', () => {
+		const listItem = listItemOf('[] a owl:Class ;\n    owl:unionOf ( ex:A ex:B [ ex:p 1 ] ) ;\n    ex:q [ ex:p 2 ] .\n');
+
+		expect(listItem.summary).toEqual([
+			{ predicate: 'type', values: ['owl:Class'] },
+			{ predicate: 'owl:unionOf', values: ['ex:A', 'ex:B', '…'] },
+			{ predicate: 'ex:q', values: ['…'] }
+		]);
+	});
+
+	it('cuts the values of a statement short after the first few', () => {
+		const listItem = listItemOf('[] ex:p 1, 2, 3, 4, 5, 6, 7 .\n');
+
+		expect(listItem.summary).toEqual([{ predicate: 'ex:p', values: ['1', '2', '3', '4', '5', '…'] }]);
+	});
+
+	it('gives a named resource no summary', () => {
+		expect(listItemOf('ex:Thing ex:p 1 .\n').summary).toBeUndefined();
+	});
+});
+
 describe('ResourceViewBuilder predicate ranges', () => {
 	it('gives each property the range the options tell for its predicate and resource, and none where they tell none', () => {
 		const asked: string[] = [];

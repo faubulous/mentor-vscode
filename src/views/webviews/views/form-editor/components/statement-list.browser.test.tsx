@@ -1203,8 +1203,8 @@ describe('StatementList, edited in a browser', () => {
 
 		expect(within(box).queryByRole('button', { name: 'Choose type' })).toBeNull();
 		expect(box.querySelector('.statement-line.is-card-header > .statement-cells > .statement-predicate')).toBeNull();
-		// The chevron in the gutter of the nested card, the summary past it and the reach of its row.
-		expect(Math.round(box.querySelector('.nested-card-summary')!.getBoundingClientRect().left - box.getBoundingClientRect().left)).toBe(GUTTER + ROW_REACH);
+		// The chevron in the gutter of the nested card and the summary right past it, as the folded row reaches no further in.
+		expect(Math.round(box.querySelector('.nested-card-summary')!.getBoundingClientRect().left - box.getBoundingClientRect().left)).toBe(GUTTER);
 	});
 
 	it('gives every row of one line the height of the row token of a wide card, whether it holds a field or pills', async () => {

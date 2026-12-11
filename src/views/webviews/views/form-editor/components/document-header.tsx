@@ -1,21 +1,19 @@
-import { Ref, useMemo, useRef } from 'react';
+import { Ref, useRef } from 'react';
 import { ResourceCardHeaderData } from '../form-editor-model';
+import { useDocumentMenuGroups } from '../hooks/use-document-menu-groups';
 import { useDocumentVersion } from '../hooks/use-document-version';
 import { useFormEditorCommand } from '../hooks/use-form-editor-command';
 import { useMenu } from '../hooks/use-menu';
 import { getStatusLineAttributes } from '../hooks/use-status-line-subject';
 import { IResourceDataService } from '../services/resource-data-service.interface';
-import { getContextMenuGroups } from '../state/context-menu-commands';
-import { ContextMenuTarget } from '../state/context-menu-target';
-import { useFormEditorContext, useKeyLabels } from '../state/form-editor-context';
 import { DocumentHeaderDescription } from './document-header-description';
 import { DocumentHeaderIri } from './document-header-iri';
 import { DocumentHeaderTitle } from './document-header-title';
-import { LanguagePicker, LanguagePickerProps } from './language-picker';
+import { DocumentHeaderTools } from './document-header-tools';
+import { LanguagePickerProps } from './language-picker';
 import { Menu, MenuItemData } from './menu';
-import { MenuButton } from './menu-button';
 import { TypeIcon } from './type-icon';
-import { ViewDropdown, ViewDropdownProps } from './view-dropdown';
+import { ViewDropdownProps } from './view-dropdown';
 
 /**
  * Properties of the {@link DocumentHeader} component.
@@ -92,25 +90,10 @@ export interface DocumentHeaderProps {
  */
 export function DocumentHeader({ fileName, documentResource, dataService, languages, formMenuItems, titleRef, settingsOpen, onToggleSettings, onEnterSettings, density }: DocumentHeaderProps): React.JSX.Element {
 	const headerRef = useRef<HTMLElement>(null);
-	const keyLabels = useKeyLabels();
-	const { onRevealInTextEditor } = useFormEditorContext();
-	const formMenu = useMenu();
 	const contextMenu = useMenu();
 	const subject = documentResource?.subject;
 	const version = useDocumentVersion(dataService, subject);
-	const position = documentResource?.position;
-
-	const resourceGroups = useMemo(() => {
-		const target: ContextMenuTarget = {
-			kind: 'header',
-			actions: {
-				revealInEditor: position && onRevealInTextEditor ? () => onRevealInTextEditor(position) : undefined,
-				copyIri: subject?.termType === 'NamedNode' ? () => void navigator.clipboard.writeText(subject.value) : undefined
-			}
-		};
-
-		return getContextMenuGroups(target, keyLabels);
-	}, [position, subject, onRevealInTextEditor, keyLabels]);
+	const resourceGroups = useDocumentMenuGroups(documentResource);
 
 	// The list of the content takes Ctrl+↓ from the header to its first card itself.
 	useFormEditorCommand(headerRef, command => command === 'focusNextRow' && settingsOpen && onEnterSettings());
@@ -122,19 +105,7 @@ export function DocumentHeader({ fileName, documentResource, dataService, langua
 			<div ref={titleRef} className="document-header-title-row" {...getStatusLineAttributes(subject)}>
 				{documentResource && <TypeIcon cardHeader={documentResource} iconSize={28} />}
 				<DocumentHeaderTitle title={documentResource?.label ?? fileName} unnamed={documentResource !== undefined && !documentResource.hasLabel} version={version} />
-				<span className="document-header-tools">
-					<span className={`view-dropdown-slot${settingsOpen ? ' is-hidden' : ''}`}>
-						<ViewDropdown {...density} />
-					</span>
-					{languages && <LanguagePicker {...languages} />}
-					<button type="button" className="settings-button header-control" aria-label="Document settings" title="Document settings" aria-pressed={settingsOpen} onClick={onToggleSettings}>
-						<vscode-icon name="settings" size={16}></vscode-icon>
-					</button>
-					<span className="resource-card-menu">
-						<MenuButton control={formMenu} label="More actions" className="icon-button header-control" tabbable />
-						<Menu control={formMenu} label="Actions for the document" groups={[...resourceGroups, formMenuItems]} />
-					</span>
-				</span>
+				<DocumentHeaderTools documentResource={documentResource} languages={languages} formMenuItems={formMenuItems} settingsOpen={settingsOpen} onToggleSettings={onToggleSettings} density={density} />
 				<Menu control={contextMenu} label="Actions for the document" groups={resourceGroups} />
 			</div>
 			{documentResource?.description && <DocumentHeaderDescription description={documentResource.description} />}

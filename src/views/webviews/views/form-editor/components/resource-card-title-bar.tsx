@@ -7,6 +7,7 @@ import { useFormEditorContext } from '../state/form-editor-context';
 import { CardUsage } from './card-usage';
 import { HighlightedText } from './highlighted-text';
 import { ResourceCardMenu } from './resource-card-menu';
+import { ResourceCardSummary } from './resource-card-summary';
 import { ResourceCardTitle } from './resource-card-title';
 import { ResourceIri } from './resource-iri';
 import { TypeIcon } from './type-icon';
@@ -43,8 +44,8 @@ export interface ResourceCardTitleBarProps {
 	menu: MenuControl;
 
 	/**
-	 * Whether the title bar of the collapsed card names the resource after its types, as the cards
-	 * of the list do.
+	 * Whether the title bar names the resource after its type icon by its label, or a blank node by
+	 * its statements, as the cards of the list do.
 	 */
 	labelled?: boolean;
 
@@ -73,8 +74,10 @@ export interface ResourceCardTitleBarProps {
  * icon stays where it is whether the card is collapsed or expanded. Collapsed, the card names the
  * resource after the icon by its label, in the single-line view of the form followed by
  * its description on the same line; the chevron of a collapsed card is a Tab stop. Expanded, the bar
- * shows the IRI of the resource in place of the label, by its prefixed name where the document
- * declares a prefix for its namespace, and the row of the types leads the statements of the card. A
+ * keeps the label where the document gives one, so the sticky bar names the card it heads, followed
+ * by the IRI of the resource, by its prefixed name where the document declares a prefix for its
+ * namespace; the row of the types leads the statements of the card. A blank node without a label is
+ * named by its statements, muted, in place of the label, collapsed and expanded. A
  * click on the bar, but on its other buttons, its fields and its menu, toggles the card and puts the
  * focus on the chevron, which marks the card. A card that can be moved is dragged by its bar.
  * @param props The resource, the state of the card and what its buttons do.
@@ -102,6 +105,10 @@ export function ResourceCardTitleBar({ cardHeader, expanded, onToggle, actions, 
 		}
 	};
 	const chevronLabel = expanded ? 'Collapse' : 'Expand';
+	// A card of the list is named by its label, in its sticky title bar too while it is open, where
+	// its IRI follows. A blank node without a label is named by its statements instead.
+	const summary = !cardHeader.label && cardHeader.summary?.length ? cardHeader.summary : undefined;
+	const named = labelled && summary === undefined;
 
 	const chevronRef = useRef<HTMLButtonElement>(null);
 
@@ -128,8 +135,9 @@ export function ResourceCardTitleBar({ cardHeader, expanded, onToggle, actions, 
 			</button>
 			{/* A draft has no type yet, nor a kind to tell: its place stays free, so its text stands on the text edge. */}
 			{drafted ? <span className="type-icon" aria-hidden="true" /> : <TypeIcon cardHeader={cardHeader} />}
+			{named && (expanded ? cardHeader.hasLabel : true) && <ResourceCardTitle cardHeader={cardHeader} />}
+			{labelled && summary && <ResourceCardSummary summary={summary} />}
 			{expanded && <ResourceIri cardHeader={cardHeader} />}
-			{labelled && !expanded && <ResourceCardTitle cardHeader={cardHeader} />}
 			{labelled && !expanded && description && <span className="resource-card-description"><HighlightedText text={description} query={filterText} /></span>}
 			<span className="resource-card-title-end">
 				{cardHeader.usageCount !== undefined && <CardUsage count={cardHeader.usageCount} />}
