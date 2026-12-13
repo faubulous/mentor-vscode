@@ -1,9 +1,11 @@
 import { IToken, QuadContext } from '@faubulous/mentor-rdf-parsers';
 import { RDF } from '@faubulous/mentor-rdf';
-import { BlankNode, NamedNode, Quad, Term } from '@rdfjs/types';
+import { BlankNode, NamedNode, Quad, Quad_Object, Term } from '@rdfjs/types';
+import type { StatementLookup } from '@faubulous/mentor-rdf-serializers';
 import { termToString } from 'rdf-string';
-import { NamespaceData, ResourceListItemData } from '@src/services/resource/resource-card-data';
-import { PredicateRangeData } from '@src/services/vocabulary/predicate-range';
+import { ManchesterExpressionData, NamespaceData, ResourceListItemData } from '@src/services/resource/resource-card-data';
+import { ClassExpressionKind, PredicateRangeData } from '@src/services/vocabulary/predicate-range';
+import type { IDocumentContext } from '@src/services/document/document-context.interface';
 import type { CommentAttribution } from './comment-attribution';
 
 /**
@@ -110,6 +112,12 @@ export interface ResourceIndexOptions {
 	 * holds.
 	 */
 	resolvePredicateRange?: (predicate: string, entry: ResourceIndexEntry) => PredicateRangeData | undefined;
+
+	/**
+	 * Write a class expression or data range as the Manchester syntax, for the values of a predicate
+	 * that takes them.
+	 */
+	writeClassExpression?: (term: Quad_Object, statementsOf: StatementLookup, kind: ClassExpressionKind, context: IDocumentContext) => ManchesterExpressionData | undefined;
 
 	/**
 	 * Read the statements the reasoner infers about a resource and the statements read for it do

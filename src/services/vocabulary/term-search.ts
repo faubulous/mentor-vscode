@@ -78,6 +78,12 @@ export interface ResourceOptionData {
 	fit?: TermFit;
 
 	/**
+	 * The name of the term in the Manchester syntax, such as its label in quotes, where the search
+	 * asked for it.
+	 */
+	manchesterName?: string;
+
+	/**
 	 * The prefix the document would declare for the namespace of the term to write it by its
 	 * prefixed name, where the document declares none for it.
 	 */
@@ -118,4 +124,10 @@ export interface TermSearch {
 	 * The statement the terms are picked for, whose fitting terms come first.
 	 */
 	statement?: TermSearchStatement;
+
+	/**
+	 * Whether the terms are named in the Manchester syntax as well, as the text of a class
+	 * expression inserts them.
+	 */
+	manchester?: boolean;
 }

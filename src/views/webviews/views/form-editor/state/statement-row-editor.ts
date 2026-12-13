@@ -1,7 +1,7 @@
 import { EditOperation } from '@src/services/editing/edit-operation';
 import { StatementValue } from '@src/services/editing/statement-value';
 import { BlankNode, NamedNode } from '@rdfjs/types';
-import { PredicateData, ResourceOptionData, TermData } from '../form-editor-model';
+import { ManchesterExpressionData, PredicateData, ResourceOptionData, TermData } from '../form-editor-model';
 import { EditOutcome } from '../services/editing-host-service.interface';
 import { LiteralDatatypes } from '@src/utilities/literal-datatypes';
 import { IriReading } from '../services/statement/typed-term-reader';
@@ -549,6 +549,22 @@ export class StatementRowEditor implements EditWriter {
 	 */
 	pasteValues(values: readonly StatementValue[], at: number = this._state.draft.values.length): void {
 		this._update(this._state.withDraft(this._state.draft.withValuesPasted(values, at)));
+		this._requestValues();
+	}
+
+	/**
+	 * Replace a value with those the text of its class expression reads as, and write them: the
+	 * expression the value already is is referred to by its anchor and stays as it is written, the
+	 * others are written anew. Text that reads as no value removes the value.
+	 * @param target The value.
+	 * @param at The index of the value, where it is no longer among the values.
+	 * @param values The values read, in order.
+	 * @param expressions The text of each value read, in the order of the values.
+	 */
+	replaceExpression(target: RowValue, at: number, values: readonly StatementValue[], expressions: readonly ManchesterExpressionData[]): void {
+		const written = [...this._state.draft.values, ...this._state.stored.values];
+
+		this._update(this._state.withDraft(this._state.draft.withExpressionReplaced(target, at, values, expressions, written)));
 		this._requestValues();
 	}
 

@@ -205,6 +205,18 @@ async function pressFreshAnnotation(annotation: HTMLElement): Promise<void> {
 }
 
 /**
+ * Where the text of the input of the next value of a row starts, after the border and padding of its field.
+ * @param row The row.
+ * @returns The horizontal position in the page.
+ */
+function newValueTextStart(row: HTMLElement): number {
+	const inner = (within(row).getByLabelText('New value') as unknown as { wrappedElement: HTMLInputElement }).wrappedElement;
+	const style = getComputedStyle(inner);
+
+	return inner.getBoundingClientRect().left + parseFloat(style.paddingLeft) + parseFloat(style.borderLeftWidth);
+}
+
+/**
  * The rows of the list, in order.
  */
 function rows(): HTMLElement[] {
@@ -1790,7 +1802,7 @@ describe('StatementList, edited in a browser', () => {
 		expect(Math.abs(centreOf(box.querySelector('.nested-card-chevron')!) - centre)).toBeLessThanOrEqual(1);
 	});
 
-	it('starts the text of the input of a row of resources as far after the last pill as the pills stand apart', async () => {
+	it('starts the text of the input of a row of resources close after the last pill, half as far as the pills stand apart, as the caret between two pills does', async () => {
 		await renderList(withAnchors(createTestCardBody([createProperty('rdfs:seeAlso', [createIriView('ex:A', 'A'), createIriView('ex:B', 'B')])])));
 
 		const row = rows()[0];
@@ -1798,11 +1810,27 @@ describe('StatementList, edited in a browser', () => {
 		await userEvent.click(within(row).getByLabelText('New value'));
 
 		const pills = row.querySelectorAll('.resource-values [data-value-index]');
-		const inner = (within(row).getByLabelText('New value') as unknown as { wrappedElement: HTMLInputElement }).wrappedElement;
-		const textStart = inner.getBoundingClientRect().left + parseFloat(getComputedStyle(inner).paddingLeft) + parseFloat(getComputedStyle(inner).borderLeftWidth);
 		const pillGap = pills[1].getBoundingClientRect().left - pills[0].getBoundingClientRect().right;
 
-		expect(Math.round(textStart - pills[1].getBoundingClientRect().right)).toBe(Math.round(pillGap));
+		expect(Math.round(newValueTextStart(row) - pills[1].getBoundingClientRect().right)).toBe(Math.round(pillGap / 2));
+	});
+
+	it('starts the text of the input of a row of resources where the pills start when it wraps onto a line of its own', async () => {
+		const labels = Array.from({ length: 12 }, (_, index) => `Resource number ${index}`);
+
+		await renderList(withAnchors(createTestCardBody([createProperty('rdfs:seeAlso', labels.map((label, index) => createIriView(`ex:R${index}`, label)))])), [], RESOURCES, 600);
+
+		const row = rows()[0];
+
+		await userEvent.click(within(row).getByLabelText('New value'));
+
+		const firstPill = row.querySelector('.resource-values [data-value-index]')!.getBoundingClientRect();
+		const lastPill = Array.from(row.querySelectorAll('.resource-values [data-value-index]')).pop()!.getBoundingClientRect();
+		const field = row.querySelector('.resource-values > .combobox')!.getBoundingClientRect();
+
+		// The focused input takes a line of its own after the pills.
+		expect(field.top).toBeGreaterThanOrEqual(lastPill.bottom - 1);
+		expect(Math.round(newValueTextStart(row))).toBe(Math.round(firstPill.left));
 	});
 
 	it('keeps text typed into the input of a row of resources, with resource at the end of the field, which shows with the focus and becomes a button with the first character', async () => {

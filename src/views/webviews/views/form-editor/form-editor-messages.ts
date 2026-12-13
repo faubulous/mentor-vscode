@@ -7,6 +7,8 @@
 import type { EditOperation } from '@src/services/editing/edit-operation';
 import type { EditProblem } from '@src/services/editing/edit-problem';
 import type { StatementValue } from '@src/services/editing/statement-value';
+import type { ClassExpressionTextRead } from '@src/services/editing/class-expression-text-reader';
+import type { ClassExpressionKind } from '@src/services/vocabulary/predicate-range';
 import type { PastedProperty } from '@src/services/editing/statement-text-serializer';
 import type { ExecuteCommandMessage } from '../../webview-messaging';
 import type { BlankNode, NamedNode } from '@rdfjs/types';
@@ -73,6 +75,12 @@ export type FormEditorHostMessage =
 	 * states, or none where it is no object list.
 	 */
 	| { id: 'PastedValues'; requestId: number; values?: StatementValue[] }
+	/**
+	 * The answer to a {@link FormEditorWebviewMessage} `ReadClassExpressions`: the values the text
+	 * states where it reads without problems, its tokens, its problems and what may be written at
+	 * the caret.
+	 */
+	| ({ id: 'ClassExpressionsRead'; requestId: number } & ClassExpressionTextRead)
 	/**
 	 * The keys that run the commands of the form editor, as the user may have bound them anew;
 	 * sent when the webview is ready and whenever the user changes their keybindings.
@@ -160,6 +168,13 @@ export type FormEditorWebviewMessage =
 	 * `PastedValues` of the same `requestId`.
 	 */
 	| { id: 'ReadPastedValues'; requestId: number; text: string }
+	/**
+	 * Read the text of a class expression or data range of a row, typed in the Manchester syntax,
+	 * by the names of the document; the host answers with a `ClassExpressionsRead` of the same
+	 * `requestId`. `caret` asks what may be written there; `anchor` names the written value the
+	 * text edits, which an unchanged expression refers to.
+	 */
+	| { id: 'ReadClassExpressions'; requestId: number; subject: NamedNode | BlankNode; predicate: string; kind: ClassExpressionKind; text: string; caret?: number; anchor?: number }
 	/**
 	 * Put a resource on the clipboard as Turtle, its blocks as the document writes them, as Copy
 	 * on a card does; Cut removes the resource from the document then, without asking.

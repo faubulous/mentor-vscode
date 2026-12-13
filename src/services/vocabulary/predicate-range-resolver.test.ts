@@ -100,4 +100,50 @@ describe('PredicateRangeResolver', () => {
 		expect(resolver.rangeClassesOf(`${SCHEMA}author`, [])).toEqual([`${SCHEMA}Person`, `${SCHEMA}Organization`]);
 		expect(resolver.rangeClassesOf(`${V}planted`, [])).toEqual([]);
 	});
+
+	describe('class expressions', () => {
+		/**
+		 * A resolver over the ranges RDFS and OWL give their properties of classes and datatypes.
+		 * @returns The resolver.
+		 */
+		function createExpressionResolver(): PredicateRangeResolver {
+			const store = new Store(new OwlReasoner());
+
+			store.loadTurtle(`${PREAMBLE}
+				@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+				owl:Class rdfs:subClassOf rdfs:Class .
+				rdfs:Datatype rdfs:subClassOf rdfs:Class .
+				rdf:type rdfs:range rdfs:Class .
+				rdfs:range rdfs:range rdfs:Class .
+				rdfs:subClassOf rdfs:range rdfs:Class .
+				owl:equivalentClass rdfs:range owl:Class .
+				owl:onDataRange rdfs:range rdfs:Datatype .
+				v:classOrLeaf rdfs:range rdfs:Class , v:Leaf .
+			`, 'http://example.org/vocabulary', true);
+
+			return new PredicateRangeResolver(store, new PropertyShapeIndex(store));
+		}
+
+		it('takes class expressions where the ranges are classes of classes', () => {
+			const resolver = createExpressionResolver();
+
+			expect(resolver.resolve(RDFS.subClassOf, [])).toEqual({ type: 'resource', source: 'range', classExpression: 'class' });
+			expect(resolver.resolve(`${_OWL}equivalentClass`, [])?.classExpression).toBe('class');
+			expect(resolver.resolve(RDFS.range, [`${_OWL}ObjectProperty`])?.classExpression).toBe('class');
+		});
+
+		it('takes data ranges where the ranges are classes of datatypes, and as the range of a datatype property', () => {
+			const resolver = createExpressionResolver();
+
+			expect(resolver.resolve(`${_OWL}onDataRange`, [])?.classExpression).toBe('dataRange');
+			expect(resolver.resolve(RDFS.range, [`${_OWL}DatatypeProperty`])?.classExpression).toBe('dataRange');
+		});
+
+		it('takes none for the types of a resource, or where the ranges are not all classes of classes', () => {
+			const resolver = createExpressionResolver();
+
+			expect(resolver.resolve(RDF.type, [])?.classExpression).toBeUndefined();
+			expect(resolver.resolve(`${V}classOrLeaf`, [])?.classExpression).toBeUndefined();
+		});
+	});
 });
