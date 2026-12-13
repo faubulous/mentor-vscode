@@ -6,6 +6,7 @@
  */
 
 import type { BlankNode, Literal, NamedNode } from '@rdfjs/types';
+import type { ManchesterSyntaxToken } from '@faubulous/mentor-rdf-parsers';
 import type { PredicateRangeData } from '@src/services/vocabulary/predicate-range';
 
 /**
@@ -77,6 +78,44 @@ export interface TermData {
 	 * The comment lines written above this value, when it does not stand first under its predicate.
 	 */
 	comments?: string[];
+
+	/**
+	 * Set when the value is a class expression or data range of a predicate that takes them, as
+	 * the Manchester syntax writes it.
+	 */
+	manchester?: ManchesterExpressionData;
+}
+
+/**
+ * A class expression or data range as the Manchester text of its value shows it, such as
+ * `Pizza and ('has topping' some Cheese)`: the text, and its tokens as they are highlighted.
+ */
+export interface ManchesterExpressionData {
+	/**
+	 * The text.
+	 */
+	text: string;
+
+	/**
+	 * The tokens of the text, in order, names with the IRIs they stand for.
+	 */
+	tokens: ManchesterTokenData[];
+}
+
+/**
+ * A token of a Manchester text as it is shown: a name with the label and the glyph of the resource
+ * it stands for, which its pill shows.
+ */
+export interface ManchesterTokenData extends ManchesterSyntaxToken {
+	/**
+	 * The label of the resource a name stands for.
+	 */
+	label?: string;
+
+	/**
+	 * The glyph of the resource a name stands for.
+	 */
+	iconName?: string;
 }
 
 /**

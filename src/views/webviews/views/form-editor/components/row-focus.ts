@@ -5,10 +5,10 @@ export type RowColumn = 'predicate' | 'value';
 
 /**
  * The fields among the values of a row that take the focus, the kinds in the order they are tried:
- * the text of a literal, the input of a list and the input of a new value, before a rendered
- * comment above a value.
+ * the text of a literal or of class expressions, the input of a list and the input of a new value,
+ * before a rendered comment above a value.
  */
-const VALUE_FIELD_SELECTORS = ['.literal-field-input, .list-value-field .input-field, .is-adder .input-field', '.comment-body[tabindex="0"]'];
+const VALUE_FIELD_SELECTORS = ['.literal-field-input, .manchester-input, .list-value-field .input-field, .is-adder .input-field', '.comment-body[tabindex="0"]'];
 
 /**
  * The rows of a list of statements, leaving out those of the lists nested in it.
@@ -68,11 +68,18 @@ export function focusRowField(row: HTMLElement, column: RowColumn): boolean {
 }
 
 /**
- * Put the caret at the end of the text of a field: a text area, or the input a VS Code text field
- * wraps; any other field is left as it is.
+ * Put the caret at the end of the text of a field: a text area, the input a VS Code text field
+ * wraps, or the text of class expressions; any other field is left as it is.
  * @param field The field.
  */
 export function putCaretAtEnd(field: HTMLElement): void {
+	if (field.matches('.manchester-input')) {
+		field.ownerDocument.getSelection()?.selectAllChildren(field);
+		field.ownerDocument.getSelection()?.collapseToEnd();
+
+		return;
+	}
+
 	const input = field instanceof HTMLTextAreaElement || field instanceof HTMLInputElement
 		? field
 		: (field as HTMLElement & { wrappedElement?: HTMLInputElement | null }).wrappedElement;

@@ -31,6 +31,8 @@ import { ResourceViewBuilder } from '@src/services/resource/resource-view-builde
 import { ResourceCardService } from '@src/services/resource/resource-card-service';
 import { EditorSnapshotService } from '../../services/editing/editor-snapshot-service';
 import { PredicateRangeResolver } from '@src/services/vocabulary/predicate-range-resolver';
+import { ManchesterSyntaxService } from '@src/services/vocabulary/manchester-syntax-service';
+import { ClassExpressionTextReader } from '@src/services/editing/class-expression-text-reader';
 import { FORM_EDITOR_COMMANDS, FormEditorCommand, FormEditorKeybindings, getFormEditorCommandId } from './form-editor-command';
 import { TermCatalogueService } from '@src/services/vocabulary/term-catalogue-service';
 import { EditOutcome, FormEditorEditHandler } from './form-editor-edit-handler';
@@ -595,6 +597,9 @@ export class FormEditorSession implements vscode.Disposable {
 			case 'ReadPastedValues':
 				this._answerPastedValues(message.requestId, message.text);
 				break;
+			case 'ReadClassExpressions':
+				this._answerClassExpressions(message);
+				break;
 			case 'RevealOffset':
 				await this._revealOffset(message.version, message.offset);
 				break;
@@ -1086,8 +1091,11 @@ export class FormEditorSession implements vscode.Disposable {
 		const context = this._getTokenizedContext();
 		const entry = search.statement?.subject && this._index ? getEntry(this._index, search.statement.subject) : undefined;
 		const options = catalogue && context ? await catalogue.search(search, context, entry ? this._typesOf(entry) : undefined) : [];
+		const manchester = search.manchester && context ? _resolveIfRegistered<ManchesterSyntaxService>(ServiceToken.ManchesterSyntaxService) : undefined;
+		const names = manchester ? manchester.namesOf(context!) : undefined;
+		const named = names ? options.map(option => ({ ...option, manchesterName: names.nameOf(option.subject.value) })) : options;
 
-		this._postMessage({ id: 'TermSearchResult', requestId: search.requestId, options });
+		this._postMessage({ id: 'TermSearchResult', requestId: search.requestId, options: named });
 	}
 
 	/**
@@ -1117,6 +1125,27 @@ export class FormEditorSession implements vscode.Disposable {
 		const values = this._valueSerializer()?.deserialize(text);
 
 		this._postMessage({ id: 'PastedValues', requestId, values });
+	}
+
+	/**
+	 * Answer a request to read the text of a class expression of a row, typed in the Manchester
+	 * syntax, as values of its statement. Without a store, nothing reads.
+	 * @param request The request.
+	 */
+	private _answerClassExpressions(request: Extract<FormEditorWebviewMessage, { id: 'ReadClassExpressions' }>): void {
+		const manchester = _resolveIfRegistered<ManchesterSyntaxService>(ServiceToken.ManchesterSyntaxService);
+		const context = this._getTokenizedContext();
+
+		if (!manchester || !context) {
+			this._postMessage({ id: 'ClassExpressionsRead', requestId: request.requestId, tokens: [], problems: [] });
+
+			return;
+		}
+
+		const reader = new ClassExpressionTextReader(manchester, context, this._index);
+		const read = reader.read(request.text, request.subject, request.predicate, request.kind, request.caret, request.anchor);
+
+		this._postMessage({ id: 'ClassExpressionsRead', requestId: request.requestId, ...read });
 	}
 
 	/**

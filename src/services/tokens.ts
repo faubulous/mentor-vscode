@@ -87,6 +87,8 @@ export enum ServiceToken {
 	PredicateRangeResolver = "PredicateRangeResolver",
 	/** Searches the terms of the workspace, as the form editor's pickers and the completion of the text editor do. */
 	TermCatalogueService = "TermCatalogueService",
+	/** Writes the class expressions of the form editor in the Manchester syntax and reads them back. */
+	ManchesterSyntaxService = "ManchesterSyntaxService",
 	/** Builds what the cards of resources show besides their statements: store cards, types and usages. */
 	ResourceCardService = "ResourceCardService",
 	/** Gives the tooltips of resources in the definition tree and the hovers of the text editor: the compact card as Markdown. */

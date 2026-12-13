@@ -5,6 +5,7 @@ import { IDocumentContext } from '@src/services/document/document-context.interf
 import { ResourceReferenceProvider } from '@src/providers/resource-reference-provider';
 import { PredicateRangeResolver } from '@src/services/vocabulary/predicate-range-resolver';
 import { StoreIconResolver } from '@src/services/vocabulary/store-icon-resolver';
+import { ManchesterSyntaxService } from '@src/services/vocabulary/manchester-syntax-service';
 import { getClassWithSuperClasses } from '@src/utilities/store-statements';
 import { ResourceCardData } from './resource-card-data';
 import { ResourceIndexEntry, ResourceIndexOptions, getEntry, getStatementKey, typeIrisOf } from './resource-index';
@@ -55,12 +56,14 @@ export class ResourceCardService {
 	 * @param _references Counts the references to a resource across the indexed documents.
 	 * @param _icons Gives the glyphs of the IRIs a card shows as values, where registered.
 	 * @param _ranges Gives what values a predicate takes, where registered.
+	 * @param _manchester Writes class expressions as the Manchester syntax, where registered.
 	 */
 	constructor(
 		private readonly _store: Store | undefined,
 		private readonly _references: ResourceReferenceProvider,
 		private readonly _icons?: StoreIconResolver,
-		private readonly _ranges?: PredicateRangeResolver
+		private readonly _ranges?: PredicateRangeResolver,
+		private readonly _manchester?: ManchesterSyntaxService
 	) { }
 
 	/**
@@ -272,7 +275,8 @@ export class ResourceCardService {
 
 	/**
 	 * Options for building the statements about resources: the glyphs of the IRIs a card only
-	 * mentions, what values the predicates take, and what the reasoner infers come from the store.
+	 * mentions, what values the predicates take, how class expressions are written, and what the
+	 * reasoner infers come from the store.
 	 * @param graphs The graphs the inferences about a resource are read from, all graphs when absent.
 	 * @returns The options.
 	 */
@@ -283,6 +287,7 @@ export class ResourceCardService {
 		return {
 			resolveObjectIcon: icons ? iri => icons.resolve(iri) : undefined,
 			resolvePredicateRange: ranges ? (predicate, entry) => ranges.resolve(predicate, this.getTypes(entry, graphs)) : undefined,
+			writeClassExpression: this._manchester ? (term, statementsOf, kind, context) => this._manchester!.write(term, statementsOf, kind, context) : undefined,
 			inferredQuadsOf: resource => this.getShownInferredQuads(graphs, resource),
 			shownTypesOf: resource => this.getShownTypes(graphs, resource)
 		};

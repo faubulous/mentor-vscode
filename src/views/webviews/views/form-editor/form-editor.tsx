@@ -33,6 +33,7 @@ import { EditingHostService } from './services/editing-host-service';
 import { ResourceDataService } from './services/resource-data-service';
 import { TermSearchService } from './services/term-search-service';
 import { FormClipboardService } from './services/form-clipboard-service';
+import { ClassExpressionService } from './services/class-expression-service';
 import { EditingController } from './state/editing-controller';
 import { FormEditorContext, FormEditorContextValue } from './state/form-editor-context';
 import { KeyLabels } from './state/key-labels';
@@ -107,6 +108,7 @@ function FormEditor(): React.JSX.Element {
 	const controller = useMemo(() => new EditingController(hostService), [hostService]);
 	const termSearch = useMemo(() => new TermSearchService(message => messagingRef.current?.postMessage(message)), []);
 	const clipboard = useMemo(() => new FormClipboardService(message => messagingRef.current?.postMessage(message)), []);
+	const classExpressions = useMemo(() => new ClassExpressionService(message => messagingRef.current?.postMessage(message)), []);
 	const focusedBlockId = useFocusedBlock(scrollElement);
 	const busyIds = useBusyResources(controller);
 	const routeUndo = useUndoRouting(scrollElement);
@@ -115,7 +117,7 @@ function FormEditor(): React.JSX.Element {
 
 	const onMessage = useCallback((message: FormEditorMessages) => {
 		// The answers to the requests of the pickers, fields and boxes are the services', whatever they are.
-		if (termSearch.accept(message) || clipboard.accept(message)) {
+		if (termSearch.accept(message) || clipboard.accept(message) || classExpressions.accept(message)) {
 			return;
 		}
 
@@ -160,7 +162,7 @@ function FormEditor(): React.JSX.Element {
 			default:
 				break;
 		}
-	}, [documentDataService, storeDataService, hostService, termSearch, clipboard, updateViewState]);
+	}, [documentDataService, storeDataService, hostService, termSearch, clipboard, classExpressions, updateViewState]);
 
 	const messaging = useWebviewMessaging<FormEditorMessages>(onMessage);
 
@@ -404,6 +406,7 @@ function FormEditor(): React.JSX.Element {
 		editing: editable ? controller : undefined,
 		termSearch,
 		clipboard,
+		classExpressions,
 		namespaces: snapshot?.namespaces ?? [],
 		languageTags: snapshot?.languageTags ?? {},
 		languageFilter,
@@ -423,7 +426,7 @@ function FormEditor(): React.JSX.Element {
 		revealedResource: revealed,
 		filterText,
 		keyLabels
-	}), [snapshot, keyLabels, editable, controller, termSearch, clipboard, languageFilter, inferredHidden, oneLine, handleRevealResource, handleOpenExternal, handleGoToDefinition, handleRenameResource, handleRevealPosition, handleRevealOffset, handlePasteResources, handleRemoveResource, revealed, filterText]);
+	}), [snapshot, keyLabels, editable, controller, termSearch, clipboard, classExpressions, languageFilter, inferredHidden, oneLine, handleRevealResource, handleOpenExternal, handleGoToDefinition, handleRenameResource, handleRevealPosition, handleRevealOffset, handlePasteResources, handleRemoveResource, revealed, filterText]);
 
 	if (!snapshot) {
 		return (

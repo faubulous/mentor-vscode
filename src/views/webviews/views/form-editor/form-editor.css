@@ -1378,11 +1378,11 @@ body {
 	border-radius: 0;
 }
 
-.resource-values :is(.is-selection-joins-next, .is-selection-reaches-caret-after) > .resource-value {
+.resource-values .is-selection-joins-next > .resource-value {
 	--selection-reach-end: var(--chip-gap);
 }
 
-.resource-values.is-input-inside > .is-selection-reaches-caret-after > .resource-value {
+.resource-values .is-selection-reaches-caret-after > .resource-value {
 	--selection-reach-end: calc(var(--chip-gap) / 2);
 }
 
@@ -1412,6 +1412,15 @@ body {
 	--caret-room: 6px;
 	width: calc(var(--input-chars, 0) * 1ch + var(--caret-room));
 	margin-inline: calc(var(--chip-gap) / -2) calc(-1 * (var(--caret-room) + var(--chip-gap) / 2));
+}
+
+/*
+ * After the last value the caret stands close to it, as in a text box, half a gap away as between
+ * two values. The value gives up the rest of the gap, not the input, so an input that wraps onto a
+ * line of its own still starts where the values do.
+ */
+.resource-values:not(.is-input-inside, .is-input-after-block, .is-editing-value) > :has(+ .combobox) {
+	margin-inline-end: calc(var(--chip-gap) / -2);
 }
 
 /* Before the card of a node, with nothing before it on its line, the input takes the line before the card, as the card keeps a line of its own. */
@@ -1822,8 +1831,8 @@ body {
 }
 
 /*
- * A resource as plain text in resource blue, the icon of its kind just before its label, cut off
- * where it runs out of room.
+ * A resource as plain text in resource blue, without the icon of its kind, cut off where it runs
+ * out of room.
  */
 .form-editor {
 	/* How long the pointer rests on a row, a value or a comment before its grip and its ⋮ button show. */
@@ -1842,12 +1851,6 @@ body {
 	line-height: var(--chip-h);
 	outline: none;
 	white-space: nowrap;
-}
-
-.resource-value > .resource-icon {
-	flex: none;
-	margin-right: 3px;
-	color: inherit;
 }
 
 .resource-value[role="link"] {
@@ -2278,7 +2281,7 @@ body {
 }
 
 /* The literal and the box of values take the inset by padding of their own; a text field has it inside. */
-.statement-cells :is(.literal-field-box.input-field, .resource-values) {
+.statement-cells :is(.literal-field-box.input-field, .manchester-box.input-field, .resource-values) {
 	width: calc(100% - var(--form-field-text-inset));
 	margin-inline-start: calc(-1 * var(--form-field-text-inset));
 	padding-inline: var(--form-field-text-inset);
@@ -2405,7 +2408,7 @@ body {
 }
 
 /* The room the lines of the text leave in the line box of the row lies on the box, so a text cut at rest shows no part of the line after the cut. */
-.statement-cells .literal-field-box.input-field {
+.statement-cells :is(.literal-field-box, .manchester-box).input-field {
 	min-height: var(--text-line);
 	padding-block: var(--text-pad);
 }
@@ -2420,6 +2423,69 @@ body {
 
 .literal-field-input {
 	color: var(--vscode-foreground);
+}
+
+/*
+ * A class expression of a row as text in the Manchester syntax, the names of resources as their
+ * pills. The list of completions opens under the field, as the list of a picker opens under its
+ * field.
+ */
+.manchester-field {
+	anchor-name: --combobox;
+	anchor-scope: --combobox;
+	position: relative;
+	display: block;
+	width: 100%;
+}
+
+.manchester-input,
+.manchester-text {
+	display: block;
+	line-height: var(--text-line);
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+	outline: none;
+	caret-color: var(--vscode-foreground);
+}
+
+.manchester-input:empty::before {
+	content: attr(data-placeholder);
+	color: var(--form-muted);
+}
+
+/* A pill stands in the line of the text, as high as the line, and the caret steps over it. */
+.manchester-field .resource-value {
+	height: auto;
+	line-height: inherit;
+	vertical-align: bottom;
+	user-select: none;
+}
+
+.manchester-keyword {
+	color: var(--vscode-symbolIcon-keywordForeground, var(--vscode-editorLink-activeForeground));
+}
+
+.manchester-literal {
+	color: var(--vscode-debugTokenExpression-string, var(--vscode-foreground));
+}
+
+.manchester-unknown {
+	color: var(--vscode-errorForeground);
+}
+
+.manchester-field .has-problem,
+.manchester-field .resource-value.has-problem > .resource-value-label {
+	text-decoration: underline wavy var(--vscode-editorError-foreground, var(--vscode-errorForeground));
+	text-decoration-skip-ink: none;
+}
+
+/* The keywords among the completions are told from the names by their colour, as in the text. */
+.manchester-completion-list .combobox-option.is-keyword > .combobox-option-label {
+	color: var(--vscode-symbolIcon-keywordForeground, inherit);
+}
+
+.manchester-completion-list .combobox-option.is-keyword.is-active > .combobox-option-label {
+	color: inherit;
 }
 
 /*

@@ -3,6 +3,7 @@ import { BlankNode, NamedNode } from '@rdfjs/types';
 import { DocumentPosition, NamespaceData, ResourceListItemData } from '../form-editor-model';
 import { ITermSearchService } from '../services/term-search-service.interface';
 import { IFormClipboardService } from '../services/form-clipboard-service.interface';
+import { IClassExpressionService } from '../services/class-expression-service.interface';
 import { IEditingController } from './editing-controller.interface';
 import { KeyLabels } from './key-labels';
 import { LanguageFilter } from './language-filter';
@@ -35,6 +36,12 @@ export interface FormEditorContextValue {
 	 * values are neither copied nor pasted as Turtle.
 	 */
 	clipboard?: IFormClipboardService;
+
+	/**
+	 * Reads the text of the rows of class expressions and data ranges, typed in the Manchester
+	 * syntax. Absent where they show as nested cards.
+	 */
+	classExpressions?: IClassExpressionService;
 
 	/**
 	 * The namespace declarations of the document.

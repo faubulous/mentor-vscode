@@ -21,13 +21,15 @@ export class SequentialTermSearch {
 	 * @param _limit How many terms are asked for.
 	 * @param _onAnswer Called with each answer and the text it is for.
 	 * @param _statement The statement the picker picks terms for, if it tells one.
+	 * @param _manchester Whether the terms are named in the Manchester syntax as well.
 	 */
 	constructor(
 		private readonly _service: ITermSearchService,
 		private readonly _targetType: TermSearchTargetType,
 		private readonly _limit: number,
 		private readonly _onAnswer: (text: string, options: readonly ResourceOptionData[]) => void,
-		private readonly _statement?: TermSearchStatement
+		private readonly _statement?: TermSearchStatement,
+		private readonly _manchester?: boolean
 	) { }
 
 	/**
@@ -57,7 +59,7 @@ export class SequentialTermSearch {
 	private _send(text: string): void {
 		this._searching = true;
 
-		void this._service.search(this._targetType, text, this._limit, this._statement).then(options => {
+		void this._service.search(this._targetType, text, this._limit, this._statement, this._manchester).then(options => {
 			this._searching = false;
 
 			if (this._disposed) {

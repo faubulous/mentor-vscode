@@ -1,8 +1,8 @@
 import { OWL, RDF, RDFS, SH, Store, XSD, _XSD } from '@faubulous/mentor-rdf';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { getSchemaOrgIris, getSchemaOrgLocalName, SchemaOrg } from '@src/utilities/schema-org';
-import { getObjectIris, isInstanceOf } from '@src/utilities/store-statements';
-import { PredicateRangeData } from './predicate-range';
+import { getClassWithSuperClasses, getObjectIris, isInstanceOf } from '@src/utilities/store-statements';
+import { ClassExpressionKind, PredicateRangeData } from './predicate-range';
 import { PropertyShapeData, PropertyShapeIndex } from './property-shape-index';
 
 /**
@@ -129,15 +129,60 @@ export class PredicateRangeResolver {
 	 * @returns The range, or `undefined`.
 	 */
 	private _read(predicate: string, typeIris: readonly string[]): PredicateRangeData | undefined {
+		const classExpression = this._classExpressionOf(predicate, typeIris);
 		const range = this._fromShapes(predicate, typeIris) ?? this._fromRanges(predicate);
 
 		if (range) {
-			return { ...range, source: 'range' };
+			return classExpression ? { ...range, source: 'range', classExpression } : { ...range, source: 'range' };
+		}
+
+		if (classExpression) {
+			return { type: 'resource', source: 'range', classExpression };
 		}
 
 		const fallback = this._fromPropertyType(predicate);
 
 		return fallback ? { ...fallback, source: 'propertyType' } : undefined;
+	}
+
+	/**
+	 * Tell whether a predicate takes class expressions or data ranges: where all its ranges are
+	 * classes of classes, such as `rdfs:Class` and `owl:Class`, it takes class expressions, and where
+	 * they are classes of datatypes, data ranges; the range of a datatype property is a data range.
+	 * The types of resources are no class expressions here, as a card shows them apart.
+	 * @param predicate The IRI of the predicate.
+	 * @param typeIris The types of the resource.
+	 * @returns The kind of expression, or `undefined` where it takes none.
+	 */
+	private _classExpressionOf(predicate: string, typeIris: readonly string[]): ClassExpressionKind | undefined {
+		if (predicate === RDF.type) {
+			return undefined;
+		}
+
+		if (predicate === RDFS.range && typeIris.includes(OWL.DatatypeProperty)) {
+			return 'dataRange';
+		}
+
+		const kinds = new Set(this._rangesOf(predicate).map(range => this._expressionKindOfRange(range)));
+		const [kind] = kinds;
+
+		return kinds.size === 1 ? kind : undefined;
+	}
+
+	/**
+	 * Tell what kind of expression a range of a predicate is a class of: `rdfs:Datatype` and its
+	 * subclasses of data ranges, other subclasses of `rdfs:Class` of class expressions.
+	 * @param range The IRI of the range.
+	 * @returns The kind, or `undefined` where the range is no class of classes.
+	 */
+	private _expressionKindOfRange(range: string): ClassExpressionKind | undefined {
+		const classes = getClassWithSuperClasses(this._store, range);
+
+		if (classes.has(RDFS.Datatype)) {
+			return 'dataRange';
+		}
+
+		return classes.has(RDFS.Class) ? 'class' : undefined;
 	}
 
 	/**

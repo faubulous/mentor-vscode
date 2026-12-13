@@ -20,6 +20,7 @@ import {
 import { AnnotationResolver } from './annotation-resolver';
 import { CollectionItem, ResourceIndex, ResourceIndexEntry, ResourceIndexOptions, getEntry, isCollectionChainPredicate, typeIrisOf } from './resource-index';
 import { getCommentRunLines, getCommentLines } from './comment-attribution';
+import { ClassExpressionKind } from '@src/services/vocabulary/predicate-range';
 
 /**
  * How many values of a statement the summary of a blank node names before it cuts them off.
@@ -117,7 +118,7 @@ export class ResourceViewBuilder {
 
 		return {
 			subject: entry.term,
-			predicates: predicates.map(group => this._withRange(group, entry)),
+			predicates: predicates.map(group => this._withClassExpressions(this._withRange(group, entry))),
 			// A resource of its own shows them above its card, where they were written; a node
 			// written inside another has no card of its own to stand outside of.
 			leadingComments: entry.nested ? getCommentLines(this._index.comments.resourceComments(entry.term)) : undefined,
@@ -233,6 +234,81 @@ export class ResourceViewBuilder {
 		const range = predicate.termType === 'NamedNode' ? this._options.resolvePredicateRange?.(predicate.value, entry) : undefined;
 
 		return range ? { ...property, range } : property;
+	}
+
+	/**
+	 * Add to the values of a property whose predicate takes class expressions or data ranges how the
+	 * Manchester syntax writes them, where it can.
+	 * @param property The property, with its range.
+	 * @returns The property with the expressions of its values.
+	 */
+	private _withClassExpressions(property: PredicateData): PredicateData {
+		const kind = property.range?.classExpression;
+
+		if (!kind || !this._options.writeClassExpression) {
+			return property;
+		}
+
+		return { ...property, values: property.values.map(value => this._withClassExpression(value, kind)) };
+	}
+
+	/**
+	 * Add to a value how the Manchester syntax writes it: an IRI by its name, and a blank node where
+	 * it is a well-formed expression written inline, of nodes held nowhere else and without comments,
+	 * as the text would hide them.
+	 * @param value The value.
+	 * @param kind Whether it is a class expression or a data range.
+	 * @returns The value with its expression, or as it is where it has none.
+	 */
+	private _withClassExpression(value: TermData, kind: ClassExpressionKind): TermData {
+		if (value.comments || value.term.termType === 'Literal') {
+			return value;
+		}
+
+		const visited: ResourceIndexEntry[] = [];
+		let complete = true;
+		const statementsOf = (node: BlankNode): readonly Quad[] => {
+			const entry = getEntry(this._index, node);
+
+			if (!entry) {
+				complete = false;
+
+				return [];
+			}
+
+			visited.push(entry);
+
+			return entry.quads;
+		};
+		const manchester = this._options.writeClassExpression!(value.term, statementsOf, kind, this._context);
+
+		if (!manchester || !complete || visited.some(entry => !entry.nested || this._hasComments(entry))) {
+			return value;
+		}
+
+		return { ...value, manchester };
+	}
+
+	/**
+	 * Whether comments are written about a resource: above or after it, or about its properties
+	 * or values.
+	 * @param entry The resource.
+	 * @returns Whether there are any.
+	 */
+	private _hasComments(entry: ResourceIndexEntry): boolean {
+		const comments = this._index.comments;
+		const term = entry.term;
+
+		if (comments.resourceComments(term).length > 0 || comments.endComments(term).length > 0) {
+			return true;
+		}
+
+		return entry.quads.some(quad => {
+			const predicate = quad.predicate.value;
+			const valueComments = hasSourcePosition(quad.objectToken) ? comments.valueComments(term, predicate, quad.objectToken.startOffset) : [];
+
+			return comments.propertyComments(term, predicate).length > 0 || valueComments.length > 0;
+		});
 	}
 
 	/**

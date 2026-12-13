@@ -9,6 +9,7 @@ import { ResourceIndexOptions, getEntry } from './resource-index';
 import { ResourceIndexBuilder } from './resource-index-builder';
 import { ResourceViewBuilder } from './resource-view-builder';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
+import { ManchesterClassExpressionSerializer } from '@faubulous/mentor-rdf-serializers';
 
 const EX = 'http://example.org/';
 const NAMESPACES = { ex: EX, rdfs: _RDFS, owl: _OWL, sh: _SH, xsd: _XSD };
@@ -184,6 +185,45 @@ describe('ResourceViewBuilder predicate ranges', () => {
 
 		expect(ranges).toEqual({ 'rdfs:label': undefined, 'ex:knows': { type: 'resource', source: 'range' } });
 		expect(asked).toEqual([`${EX}Thing ${_RDFS}label`, `${EX}Thing ${EX}knows`]);
+	});
+});
+
+describe('ResourceViewBuilder class expressions', () => {
+	/**
+	 * Options that give `rdfs:subClassOf` the range of class expressions and write them by the
+	 * prefixed names of the tests.
+	 */
+	const OPTIONS: ResourceIndexOptions = {
+		resolvePredicateRange: predicate => predicate === RDFS.subClassOf ? { type: 'resource', source: 'range', classExpression: 'class' } : undefined,
+		writeClassExpression: (term, statementsOf, kind) => new ManchesterClassExpressionSerializer({ prefixes: NAMESPACES }).serialize(term, statementsOf, kind)
+	};
+
+	/**
+	 * The Manchester texts of the values of the first property of the first resource.
+	 * @param body The Turtle body.
+	 * @returns The texts, `undefined` for a value written without one.
+	 */
+	function expressionsOf(body: string): (string | undefined)[] {
+		return detailOf(body, {}, OPTIONS).predicates[0].values.map(value => value.manchester?.text);
+	}
+
+	it('writes the named classes and the inline expressions of a predicate that takes class expressions', () => {
+		expect(expressionsOf('ex:Pizza rdfs:subClassOf ex:Food , [ a owl:Restriction ; owl:onProperty ex:hasTopping ; owl:someValuesFrom [ owl:unionOf ( ex:Cheese ex:Tomato ) ] ] .\n'))
+			.toEqual(['ex:Food', 'ex:hasTopping some (ex:Cheese or ex:Tomato)']);
+	});
+
+	it('writes no expression for the values of a predicate that takes none', () => {
+		expect(expressionsOf('ex:Pizza rdfs:seeAlso ex:Food .\n')).toEqual([undefined]);
+	});
+
+	it('writes no expression for a node with comments, as the text would hide them', () => {
+		expect(expressionsOf('ex:Pizza rdfs:subClassOf [ owl:onProperty ex:hasTopping ;\n    # Only cheese.\n    owl:someValuesFrom ex:Cheese ] .\n')).toEqual([undefined]);
+		expect(expressionsOf('ex:Pizza rdfs:subClassOf [ owl:unionOf ( ex:Cheese\n    # Or tomato.\n    ex:Tomato ) ] .\n')).toEqual([undefined]);
+	});
+
+	it('writes no expression for a labelled node or one with other statements', () => {
+		expect(expressionsOf('ex:Pizza rdfs:subClassOf _:r .\n_:r owl:onProperty ex:hasTopping ; owl:someValuesFrom ex:Cheese .\n')).toEqual([undefined]);
+		expect(expressionsOf('ex:Pizza rdfs:subClassOf [ owl:onProperty ex:hasTopping ; owl:someValuesFrom ex:Cheese ; rdfs:label "x" ] .\n')).toEqual([undefined]);
 	});
 });
 

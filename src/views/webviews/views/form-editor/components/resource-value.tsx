@@ -1,10 +1,8 @@
 import { KeyboardEvent, MouseEvent } from 'react';
 import { getTermLabel } from '@src/services/resource/term-labels';
-import { DEFAULT_ICON } from '@src/utilities/subject-icon';
 import { TermData } from '../form-editor-model';
 import { getResourceTooltipAttributes } from './resource-tooltip';
 import { getStatusLineAttributes } from '../hooks/use-status-line-subject';
-import { ResourceIcon } from './resource-icon';
 
 /**
  * Properties of the {@link ResourceValue} component.
@@ -33,7 +31,7 @@ export interface ResourceValueProps {
 }
 
 /**
- * A resource value as plain text in the colour of resources, led by the icon of its kind, with its
+ * A resource value as plain text in the colour of resources, without the icon of its kind, with its
  * prefixed name and IRI in its tooltip. What the reasoner infers is set in italics, a step dimmer; a
  * term the document knows nothing about has a dashed underline. Where its statement is edited, the
  * value takes the keys of its row, which remove and move it; it has no button of its own.
@@ -67,7 +65,6 @@ export function ResourceValue({ view, onNavigate, onKeyDown, valueRef }: Resourc
 			onClick={onNavigate ? handleClick : undefined}
 			onKeyDown={onKeyDown ?? (onNavigate ? handleKeyDown : undefined)}
 		>
-			<ResourceIcon iconName={view.iconName ?? DEFAULT_ICON} size={14} />
 			<span className="resource-value-label">{label}</span>
 		</span>
 	);
