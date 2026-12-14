@@ -17,6 +17,7 @@ import { useFormEditorCommand } from '../hooks/use-form-editor-command';
 import { useInsertionPointActions } from '../hooks/use-insertion-point-actions';
 import { useCardDrag } from '../hooks/use-card-drag';
 import { FormEditorCommand } from '../form-editor-command';
+import { BlockListSkeleton } from './block-list-skeleton';
 import { CommentBlock } from './comment-block';
 import { CommentField } from './comment-field';
 import { focusFirstHeaderControl } from './document-header-focus';
@@ -144,6 +145,7 @@ export function BlockList({ blocks: formBlocks, dataService, scrollElement, card
 	const { oneLine } = useFormEditorContext();
 	const window = useBlockListVirtualizer({ scrollElement, blocks, cardStates, oneLine, pinnedIds, scrollMargin, scrollPaddingStart: stickyHeight });
 	const { startIndex, endIndex } = window.visibleRange;
+	const span = window.drawnSpan;
 
 	usePrefetch(dataService, blocks, startIndex, endIndex);
 	useRevealRequest(revealRequest, blocks, window.scrollToIndex);
@@ -205,6 +207,8 @@ export function BlockList({ blocks: formBlocks, dataService, scrollElement, card
 	return (
 		<>
 			<div ref={listRef} className="block-list" style={{ height: window.totalSize, position: 'relative' }} {...cardDrag.listDrop}>
+				{span && <BlockListSkeleton top={0} height={span.start} rowHeight={span.rowHeight} endsOnRows />}
+				{span && <BlockListSkeleton top={span.end} height={window.totalSize - span.end} rowHeight={span.rowHeight} endsOnRows={false} />}
 				{window.items.map(item => {
 					const block = blocks[item.index];
 

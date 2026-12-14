@@ -25,6 +25,8 @@ body {
 	--form-text-edge: 38px;
 	/* How far a card of the list reaches past the column on each side, which the header reaches too. */
 	--form-card-reach: 8px;
+	/* The room under each card of the list. */
+	--form-card-gap: 6px;
 	/* The height of the context bar, below which the title bars of the cards stay. */
 	--form-context-bar-height: 30px;
 	/* The inset of the text in a field, which plain text in its place takes too, so the two line up. */
@@ -977,8 +979,29 @@ body {
 
 .form-block > .resource-card {
 	--card-surface: var(--form-card-shade);
-	margin: 0 calc(-1 * var(--card-pad-x)) 6px;
+	margin: 0 calc(-1 * var(--card-pad-x)) var(--form-card-gap);
 	border-radius: var(--card-radius);
+}
+
+/*
+ * Where the list draws no rows, as a fast scroll reaches before they are drawn, it shows the boxes
+ * of collapsed cards, as far apart as the rows it draws, each with a bar where its title goes. The
+ * boxes reach past the column as the cards do, and end on the rows above them or start on the rows
+ * below.
+ */
+.block-list-skeleton {
+	--skeleton-title-edge: calc(var(--form-card-reach) + var(--form-text-edge));
+	--skeleton-title: color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+	position: absolute;
+	left: calc(-1 * var(--form-card-reach));
+	right: calc(-1 * var(--form-card-reach));
+	pointer-events: none;
+	background-image:
+		linear-gradient(to bottom, transparent 13px, var(--skeleton-title) 13px 21px, transparent 21px),
+		linear-gradient(to bottom, var(--form-card-shade) calc(100% - var(--form-card-gap)), transparent calc(100% - var(--form-card-gap)));
+	background-size: 25% var(--skeleton-row), 100% var(--skeleton-row);
+	background-position: var(--skeleton-title-edge) var(--skeleton-phase), 0 var(--skeleton-phase);
+	background-repeat: repeat-y;
 }
 
 /* A collapsed card is its title bar and its definition, with room under them; less in the single-line view, which shows no definition. */
