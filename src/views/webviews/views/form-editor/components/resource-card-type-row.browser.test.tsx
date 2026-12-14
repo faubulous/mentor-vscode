@@ -78,6 +78,18 @@ describe('ResourceCard, the row of its types in a browser', () => {
 	});
 });
 
+describe('ResourceCard, a type that is a blank node in a browser', () => {
+	it('starts a new blank node among the types with [, as a nested card in the row of the types', async () => {
+		const { row, box } = await renderCard();
+
+		await userEvent.click(box);
+		await userEvent.keyboard('{End}[[');
+
+		await expect.poll(() => within(row).queryByRole('group', { name: 'New blank node' })).not.toBeNull();
+		expect(box.textContent).toBe('Tree, Plant');
+	});
+});
+
 describe('ResourceCard, the label it is titled by in a browser', () => {
 	it('opens the annotation picker of the label under its annotation, which stays in its place while the picker has the focus', async () => {
 		await renderCard();

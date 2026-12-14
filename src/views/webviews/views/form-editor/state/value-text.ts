@@ -111,6 +111,30 @@ export function getAppliedValueTextCaret(text: string, caret: number): number {
 }
 
 /**
+ * Whether an offset of a text stands inside a quoted name, a string or an IRI, after its opening
+ * quote or angle bracket and before its closing one.
+ * @param text The text.
+ * @param offset The offset.
+ * @returns `true` inside quotes.
+ */
+export function isQuotedValueTextAt(text: string, offset: number): boolean {
+	for (let index = 0; index < offset; index++) {
+		if (text[index] === '\'' || text[index] === '"' || text[index] === '<') {
+			const end = _endOfQuoted(text, index);
+			const closed = end < text.length && text[end] === (text[index] === '<' ? '>' : text[index]);
+
+			if (offset <= end || (!closed && end === text.length - 1)) {
+				return true;
+			}
+
+			index = end;
+		}
+	}
+
+	return false;
+}
+
+/**
  * The parts of a text between the commas and line ends outside brackets, quotes and IRIs.
  * @param text The text.
  * @returns Each part and where it starts, in order.

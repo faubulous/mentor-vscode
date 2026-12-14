@@ -1,4 +1,5 @@
 import { FocusEvent, Fragment, KeyboardEvent, MouseEvent, ReactNode, useEffect, useRef, useState } from 'react';
+import type { BlankNode, NamedNode } from '@rdfjs/types';
 import { RDF } from '@faubulous/mentor-rdf/ontologies';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { ClassExpressionKind, NamespaceData, PredicateData, TermData } from '../form-editor-model';
@@ -22,6 +23,7 @@ import { useFormEditorContext, useKeyLabels } from '../state/form-editor-context
 import { CommentDraft, CommentScope } from '../state/comment-scope';
 import { getCommentTarget } from '../state/comment-editor';
 import { StatementRowEditor } from '../state/statement-row-editor';
+import { IEditingController } from '../state/editing-controller.interface';
 import { StatementRowState } from '../state/statement-row-state';
 import { getLiteralAnnotation, getPrefixedNameIn, PrefixedNameOf } from './datatype-labels';
 import { EditedRow } from './edited-row';
@@ -191,7 +193,7 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 	const edited: EditedRow | undefined = editor && state && services
 		? { editor, state, services, defaultType, focusNewValue: () => _focusNewValueField(rowRef.current), focusValue: (index, caret) => setValueFocus({ index, caret }) }
 		: undefined;
-	const { languageFilter = LanguageFilter.ALL, namespaces, markdownPredicates = [], classExpressions } = useFormEditorContext();
+	const { languageFilter = LanguageFilter.ALL, namespaces, markdownPredicates = [], classExpressions, editing } = useFormEditorContext();
 	const values = _shownValues(state?.draft.values ?? property?.values.map(view => ({ kind: 'written' as const, view })) ?? [], services, languageFilter);
 	const literals = [...values.filter(entry => _kindOf(entry.view) === 'literal'), ..._missingLanguageField(edited, languageFilter)];
 	const resources = values.filter(entry => _kindOf(entry.view) === 'resource');
@@ -383,7 +385,7 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 				)}
 				<span className="statement-values">
 					{literals.map(entry => <StatementValueCell key={entry.index} {...entry} edited={edited} comment={_commentOf(entry.value, entry.view, entry.index, scope)} scope={scope} markdown={markdown} {...context} />)}
-					{edited ? _valueTextEditor(edited, textValues, { kind: expressionKind, header: header !== undefined, scope }) : _valueText(textValues, namespaces, scope)}
+					{edited ? _valueTextEditor(edited, textValues, { kind: expressionKind, header: header !== undefined, scope, describesDraft: _isResourceDraft(editing, edited.editor.subject) }) : _valueText(textValues, namespaces, scope)}
 					{cardWholes.map(renderWhole)}
 					{inferred.length > 0 && _inferredValuesOf(inferred, { context, scope, markdown, namespaces, edited: edited !== undefined })}
 				</span>
@@ -662,27 +664,33 @@ interface ValueTextEditorOptions {
 	 * Where the comments of the values are written.
 	 */
 	scope: CommentScope;
+
+	/**
+	 * Whether the row is of a resource not yet written, whose types are written as IRIs only.
+	 */
+	describesDraft: boolean;
 }
 
 /**
  * The text editor of the resources and expressions of an edited row, under the comments written
  * above them. In a row of literals or nested cards without such values it shows only while it has
  * the focus, as Ctrl+Enter in a literal or Ctrl+↓ from the row above give it, and stands after the
- * nested cards. `[` typed where a value is to start starts a new blank node where a new value
- * starts as a resource, and `"` a literal, outside the types of a resource. A row for a new statement takes no value until its predicate is picked, and the
- * editor asks for that.
+ * nested cards. `[` starts a new blank node, as a nested card, but in the types of a resource not
+ * yet written; `"` typed where a value is to start starts a literal, outside the types of a
+ * resource. A row for a new statement takes no value until its predicate is picked, and the editor
+ * asks for that.
  * @param edited The row.
  * @param entries The values of the text, in order.
  * @param options What the editor is set up with.
  * @returns The editor.
  */
 function _valueTextEditor(edited: EditedRow, entries: readonly ShownValue[], options: ValueTextEditorOptions): React.JSX.Element {
-	const { kind, header, scope } = options;
-	const { editor, defaultType } = edited;
+	const { kind, header, scope, describesDraft } = options;
+	const { editor } = edited;
 	const onIntent = entries.length === 0 && edited.state.draft.values.length > 0;
-	const starts = header ? {} : {
-		onStartNode: !kind && defaultType.type === 'resource' ? () => editor.addNode() : undefined,
-		onStartText: () => edited.focusValue(editor.startLiteral(''))
+	const starts = {
+		onStartNode: header && describesDraft ? undefined : () => editor.addNode(),
+		onStartText: header ? undefined : () => edited.focusValue(editor.startLiteral(''))
 	};
 	const classes = ['statement-value', 'is-adder', ...(entries.length === 0 ? ['is-after-values'] : []), ...(onIntent ? ['is-on-intent'] : [])];
 
@@ -1001,4 +1009,14 @@ function _wholeKeyOf(entry: ShownValue): string {
  */
 function _anchoredValuesOf(values: readonly ShownValue[]): { index: number; anchor: number }[] {
 	return values.flatMap(({ value, view, index }) => value.kind === 'written' && view.anchor !== undefined ? [{ index, anchor: view.anchor }] : []);
+}
+
+/**
+ * Whether a resource is one not yet written, which the edit of its types describes.
+ * @param editing The editing of the form, where it can be edited.
+ * @param subject The resource.
+ * @returns `true` for a draft resource.
+ */
+function _isResourceDraft(editing: IEditingController | undefined, subject: NamedNode | BlankNode): boolean {
+	return subject.termType === 'NamedNode' && editing?.isResourceDraft(subject) === true;
 }
