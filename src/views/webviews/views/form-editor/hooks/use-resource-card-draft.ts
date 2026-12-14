@@ -1,4 +1,4 @@
-import { FocusEvent, KeyboardEvent, useMemo } from 'react';
+import { FocusEvent, KeyboardEvent, useMemo, useRef } from 'react';
 import { BlankNode, NamedNode } from '@rdfjs/types';
 import { ResourceCardBodyData } from '../form-editor-model';
 import { ResourceCardDraft } from '../state/resource-card-draft-context';
@@ -16,7 +16,8 @@ export interface ResourceCardDraftState extends ResourceCardBodyState {
 	draft?: ResourceCardDraft;
 
 	/**
-	 * Gives the draft up where the focus leaves the card while the resource is not being described.
+	 * Gives the draft up where the focus leaves the card while the resource is not being described,
+	 * once what its rows were writing is written; a text a row could not write keeps the card.
 	 */
 	onBlur?: (event: FocusEvent<HTMLElement>) => void;
 
@@ -39,8 +40,15 @@ export function useResourceCardDraftState(subject: NamedNode | BlankNode, loaded
 	const { editing } = useFormEditorContext();
 	const drafted = draft !== undefined && loaded.cardBody === undefined;
 	const draftBody = useMemo<ResourceCardBodyData>(() => getDraftCardBody(subject), [subject]);
+	const writingRef = useRef<Promise<boolean>[]>([]);
+	const heldDraft = useMemo<ResourceCardDraft | undefined>(() => draft && {
+		...draft,
+		holdWhile: writing => {
+			writingRef.current.push(writing);
+		}
+	}, [draft]);
 
-	if (!drafted) {
+	if (!drafted || !heldDraft) {
 		return loaded;
 	}
 
@@ -50,19 +58,30 @@ export function useResourceCardDraftState(subject: NamedNode | BlankNode, loaded
 	return {
 		cardBody: draftBody,
 		stale: false,
-		draft,
+		draft: heldDraft,
 		onBlur: event => {
+			const card = event.currentTarget;
 			const next = event.relatedTarget;
+			const writing = writingRef.current;
 
-			if (!(next instanceof Node && event.currentTarget.contains(next)) && pending()) {
-				draft.onGiveUp();
+			writingRef.current = [];
+
+			if (next instanceof Node && card.contains(next)) {
+				return;
 			}
+
+			// The rows write on leaving, which the blur of the card follows before they are done.
+			void Promise.all(writing).then(written => {
+				if (written.every(Boolean) && !card.contains(card.ownerDocument.activeElement) && pending()) {
+					heldDraft.onGiveUp();
+				}
+			});
 		},
 		onKeyDown: event => {
 			if (event.key === 'Escape' && pending()) {
 				event.preventDefault();
 				event.stopPropagation();
-				draft.onGiveUp();
+				heldDraft.onGiveUp();
 			}
 		}
 	};

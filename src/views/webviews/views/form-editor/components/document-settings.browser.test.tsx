@@ -237,6 +237,22 @@ describe('DocumentSettings, in a real browser', () => {
 		expect(card?.className).toBe('resource-card is-expanded is-metadata');
 	});
 
+	it('writes the type of the new resource where the focus leaves its card, keeping the card', async () => {
+		const { host } = await renderSettings({ documentResource: null });
+
+		await userEvent.click(within(section('metadata')).getByRole('button', { name: 'Add property' }));
+
+		const input = within(section('metadata')).getByLabelText('Values');
+
+		await waitFor(() => expect(document.activeElement).toBe(input));
+		await userEvent.keyboard('owl:Ontology');
+		await act(async () => input.blur());
+
+		await waitFor(() => expect(host.submitted[0]?.operations).toEqual([{ op: 'addResource', subject: RdfDataFactory.namedNode('http://example.org'), types: [RdfDataFactory.namedNode(`${OWL_NAMESPACE}Ontology`)], before: ACCOUNT.subject }]));
+
+		expect(within(section('metadata')).queryByLabelText('Values')).not.toBeNull();
+	});
+
 	it('gives up the new resource on Escape, writing nothing, and offers Add property again', async () => {
 		const { host } = await renderSettings({ documentResource: null });
 

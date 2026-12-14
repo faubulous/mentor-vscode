@@ -8,7 +8,7 @@ import { createEditingHostStub } from '@src/utilities/mocks/editing-host-fixture
 import { EditingController } from '../state/editing-controller';
 import { FormBlock } from '../state/form-block';
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
-import { chooseContextMenuItem, chooseMenuItem, enterValueText, renderWebview, runCommand } from '@src/utilities/mocks/webview-test-utils';
+import { applyValueText, chooseContextMenuItem, chooseMenuItem, enterValueText, renderWebview, runCommand, typeValueText } from '@src/utilities/mocks/webview-test-utils';
 import { ClassExpressionServiceStub } from '@src/utilities/mocks/class-expression-service-stub';
 import { EXAMPLE_NAMESPACE, createLiteralView, createProperty, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
@@ -305,6 +305,27 @@ describe('BlockList', () => {
 			expect(card.className).toBe('resource-card is-expanded');
 		});
 
+		it.each(['blur', 'insertPropertyAfterField'] as const)('writes the type of a new resource where the focus leaves its card, keeping the card (%s)', async leave => {
+			const { host, blocks } = await renderEditable();
+
+			await insertBesideCard(blocks[2].id, 'Above', 'Insert Resource');
+
+			const card = screen.getByRole('article', { name: 'New resource' });
+			const editor = within(card).getByLabelText('Values');
+
+			await typeValueText(editor, 'ex:Plant');
+
+			// Alt+Enter adds a property to the card, and the focus leaves the type row for it.
+			if (leave === 'insertPropertyAfterField') {
+				await runCommand(leave, editor);
+			}
+
+			await applyValueText(editor);
+
+			expect(host.submitted[0]?.operations).toEqual([{ op: 'addResource', subject: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}NewResource`), types: [RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}Plant`)], before: RESOURCES[1].subject, run: 0 }]);
+			expect(screen.getByRole('article', { name: 'New resource' })).toBe(card);
+		});
+
 		it('opens the insert menu of the insertion point below a card by Insert Below in its title bar, and of the one above by Insert Above', async () => {
 			const { blocks } = await renderEditable();
 			const chevron = document.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(blocks[1].id)}"] .resource-card-chevron`)!;
@@ -377,7 +398,7 @@ describe('BlockList', () => {
 			const { host, blocks } = await renderEditable();
 
 			await insertBesideCard(blocks[2].id, 'Below', 'Insert Resource');
-			await act(async () => fireEvent.focusOut(within(screen.getByRole('article', { name: 'New resource' })).getByLabelText('Values')));
+			await applyValueText(within(screen.getByRole('article', { name: 'New resource' })).getByLabelText('Values'));
 
 			expect(screen.queryByRole('article', { name: 'New resource' })).toBeNull();
 			expect(host.submitted).toEqual([]);
