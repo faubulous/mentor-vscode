@@ -1990,7 +1990,8 @@ body {
  * The label of a row whose first value is a nested card stands on the line of the title of the
  * card, which is higher than a line of a row.
  */
-.statement-line:has(> .statement-cells > .statement-values > .statement-value:first-child > .statement-value-movable > .resource-card.is-nested:first-child, > .statement-cells > .statement-values > .statement-value.is-adder:first-child > .resource-values > .resource-values-block:first-child .resource-card.is-nested) > .statement-cells > .statement-predicate {
+/* The text of the values shown only with the focus, which stands before the cards, does not count; a card that can move stands in a frame of its own. */
+.statement-line:has(> .statement-cells > .statement-values > :is(.statement-value:first-child, .statement-value.is-on-intent:first-child + .statement-value) > .resource-card.is-nested:first-child, > .statement-cells > .statement-values > :is(.statement-value:first-child, .statement-value.is-on-intent:first-child + .statement-value) > .statement-value-movable > .resource-card.is-nested:first-child) > .statement-cells > .statement-predicate {
 	padding-top: calc((var(--head-h) + 4px - var(--line-box)) / 2);
 }
 
@@ -2202,9 +2203,9 @@ body {
  * reaching back before their column by the inset of their text, which they keep inside their end,
  * so their text stands where plain text would. A cell under the pointer shows a faint fill; the
  * cell with the focus is framed in the focus colour over that fill. Frame and fill take no room, so
- * nothing moves in any state.
+ * nothing moves in any state. The text of the values of a row frames only the line of its caret.
  */
-.statement-cells :is(.input-field:not(.is-new), .resource-values) {
+.statement-cells :is(.input-field:not(.is-new, .value-text-editor), .resource-values) {
 	--field-fill: initial;
 	box-sizing: border-box;
 	min-height: var(--line-box);
@@ -2213,7 +2214,7 @@ body {
 }
 
 /* The literal and the box of values take the inset by padding of their own; a text field has it inside. */
-.statement-cells :is(.literal-field-box.input-field, .manchester-box.input-field, .resource-values) {
+.statement-cells :is(.literal-field-box.input-field, .resource-values) {
 	width: calc(100% - var(--form-field-text-inset));
 	margin-inline-start: calc(-1 * var(--form-field-text-inset));
 	padding-inline: var(--form-field-text-inset);
@@ -2224,7 +2225,7 @@ body {
  * A cell fills on hover unless it has the focus, which fills it fully. A box of values fills only
  * while the pointer is its own, not in a card nested in it.
  */
-.statement-cells :is(.input-field:not(.is-new), .resource-values):hover:not(:focus-within, :has(.resource-values-block:hover)) {
+.statement-cells :is(.input-field:not(.is-new, .value-text-editor), .resource-values):hover:not(:focus-within, :has(.resource-values-block:hover)) {
 	--field-fill: var(--form-cell-hover);
 }
 
@@ -2238,7 +2239,7 @@ body {
  * card frames itself only while the focus is its own, not in that card. The frame lies inside the
  * cell, so the sticky title bar over the row above does not cover its top edge.
  */
-.statement-cells :is(.input-field:not(.is-new), .resource-values):focus-within {
+.statement-cells :is(.input-field:not(.is-new, .value-text-editor), .resource-values):focus-within {
 	--field-fill: var(--form-field-focus-background);
 	outline: 1px solid var(--form-focus);
 	outline-offset: -1px;
@@ -2340,7 +2341,7 @@ body {
 }
 
 /* The room the lines of the text leave in the line box of the row lies on the box, so a text cut at rest shows no part of the line after the cut. */
-.statement-cells :is(.literal-field-box, .manchester-box).input-field {
+.statement-cells .literal-field-box.input-field {
 	min-height: var(--text-line);
 	padding-block: var(--text-pad);
 }
@@ -2358,57 +2359,115 @@ body {
 }
 
 /*
- * A class expression of a row as text in the Manchester syntax, the names of resources as their
- * pills. The list of completions opens under the field, as the list of a picker opens under its
- * field.
+ * The resources and expressions of a row as one text in the Manchester syntax, the values separated
+ * by commas, on one line that wraps as text does, or each value on a line of its own. Names of
+ * resources take the colour of links; keywords, brackets and literals that of the text; commas are
+ * muted. The editor of an edited row is the same text with a caret: the pointer is the I-beam, the
+ * text shows no fill on hover, and while it has the focus the line that holds the caret is framed,
+ * reaching beyond the text by its inset, with the kind of the values at its end, in the room every
+ * line of the editor keeps free for it. The list of completions opens under the editor.
  */
-.manchester-field {
-	anchor-name: --combobox;
-	anchor-scope: --combobox;
-	position: relative;
+.value-text {
+	--value-text-inset: 6px;
 	display: block;
 	width: 100%;
-}
-
-.manchester-input,
-.manchester-text {
-	display: block;
+	box-sizing: border-box;
+	padding-block: calc((var(--line-box) - var(--text-line) - 2px) / 2);
 	line-height: var(--text-line);
 	overflow-wrap: anywhere;
 	white-space: pre-wrap;
+	cursor: text;
 	outline: none;
+}
+
+/* The editor anchors the list of its completions, which stands beside it. */
+.statement-value:has(> .value-text-editor) {
+	anchor-scope: --combobox;
+}
+
+.value-text-editor {
+	anchor-name: --combobox;
+	position: relative;
 	caret-color: var(--vscode-foreground);
 }
 
-.manchester-input:empty::before {
-	content: attr(data-placeholder);
-	color: var(--form-muted);
+.value-text-line {
+	position: relative;
+	margin-inline: calc(-1 * (var(--value-text-inset) + 1px));
+	padding-inline: var(--value-text-inset);
+	border: 1px solid transparent;
+	border-radius: 4px;
 }
 
-/* A pill stands in the line of the text, as high as the line, and the caret steps over it. */
-.manchester-field .resource-value {
-	height: auto;
-	line-height: inherit;
-	vertical-align: bottom;
+.value-text-editor > .value-text-line {
+	padding-inline-end: 76px;
+}
+
+.value-text.is-rows > .value-text-line + .value-text-line {
+	margin-block-start: 2px;
+}
+
+.value-text-editor:focus > .value-text-line.is-current {
+	border-color: var(--form-focus);
+	background: var(--vscode-list-inactiveSelectionBackground);
+}
+
+.value-text-editor:focus > .value-text-line.is-current::after {
+	content: var(--value-text-hint);
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline-end: 8px;
+	color: var(--form-muted);
+	font-size: 12px;
+	font-style: normal;
+	pointer-events: none;
 	user-select: none;
 }
 
-.manchester-keyword {
-	color: var(--vscode-symbolIcon-keywordForeground, var(--vscode-editorLink-activeForeground));
+.value-text-editor.is-empty[data-placeholder]::before {
+	content: attr(data-placeholder);
+	position: absolute;
+	inset-inline-start: 0;
+	color: var(--form-muted);
+	pointer-events: none;
 }
 
-.manchester-literal {
-	color: var(--vscode-debugTokenExpression-string, var(--vscode-foreground));
+.value-text .manchester-entity {
+	color: var(--form-resource);
 }
 
-.manchester-unknown {
-	color: var(--vscode-errorForeground);
+.value-text.is-inferred .manchester-entity {
+	color: var(--form-resource-dim);
 }
 
-.manchester-field .has-problem,
-.manchester-field .resource-value.has-problem > .resource-value-label {
+.value-text :is(.manchester-keyword, .manchester-punctuation, .manchester-literal, .manchester-unknown) {
+	color: var(--vscode-foreground);
+}
+
+.value-text .manchester-comma {
+	color: var(--form-muted);
+}
+
+.value-text .has-problem {
 	text-decoration: underline wavy var(--vscode-editorError-foreground, var(--vscode-errorForeground));
 	text-decoration-skip-ink: none;
+	text-underline-offset: 3px;
+}
+
+/* The names of a text of a row that only reads are links. */
+.value-text.has-links [data-iri] {
+	cursor: pointer;
+}
+
+.value-text.has-links [data-iri]:hover {
+	text-decoration: underline;
+}
+
+/* With the modifier of Go to Definition held, the name under the pointer reads as a link. */
+[data-definition-modifier] .value-text [data-iri]:hover {
+	text-decoration: underline solid;
+	text-underline-offset: 2px;
+	cursor: pointer;
 }
 
 /* The keywords among the completions are told from the names by their colour, as in the text. */

@@ -9,7 +9,7 @@ import { Menu } from './menu';
 import { VALUE_BOX_FOCUS_EVENT } from './focus-stops';
 import { NewValueTypeMarker } from './new-value-type-marker';
 import { LiteralAnnotationPickerSelection } from './literal-annotation-picker-items';
-import { focusRowField, getRowsOf, putCaretAtEnd } from './row-focus';
+import { focusRowField, getRowsOf } from './row-focus';
 import { TermPicker } from './term-picker';
 import { ResourceValue } from './resource-value';
 import { useKeyLabels } from '../state/form-editor-context';
@@ -811,21 +811,11 @@ function _stopGapsOf(blocks: readonly ReactNode[], count: number): number[] {
 }
 
 /**
- * Move the focus into a block, as Enter on it does: into the text of a class expression, the caret
- * at its end, into the first field of the rows of its nested card, or onto the chevron of a
- * collapsed one.
+ * Move the focus into a block, as Enter on it does: into the first field of the rows of its nested
+ * card, or onto the chevron of a collapsed one.
  * @param block The element of the block.
  */
 function _enterBlock(block: HTMLElement | null): void {
-	const expression = block?.querySelector<HTMLElement>(':scope > .manchester-field > .manchester-input');
-
-	if (expression) {
-		expression.focus();
-		putCaretAtEnd(expression);
-
-		return;
-	}
-
 	const list = block?.querySelector<HTMLElement>('.statement-list');
 
 	if (list && getRowsOf(list).some(row => focusRowField(row, 'value'))) {

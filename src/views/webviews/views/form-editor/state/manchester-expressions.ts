@@ -55,7 +55,7 @@ export type ManchesterPiece =
  * @param tokens The tokens of the text before the edit.
  * @returns The tokens that still stand in the edited text.
  */
-export function shiftTokens<T extends ManchesterSyntaxToken>(before: string, after: string, tokens: readonly T[]): T[] {
+export function shiftTokens<T extends Pick<ManchesterSyntaxToken, 'range'>>(before: string, after: string, tokens: readonly T[]): T[] {
 	if (before === after) {
 		return [...tokens];
 	}

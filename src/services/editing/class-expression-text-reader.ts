@@ -86,10 +86,11 @@ export class ClassExpressionTextReader {
 	 * @param caret The offset of the caret, where completions are asked for.
 	 * @param anchors The anchors of the written values the text edits, which a value the same as
 	 * one of them refers to; none for new values only.
+	 * @param bound The IRI each name the text was shown or inserted with stands for, by name.
 	 * @returns What the text reads as.
 	 */
-	read(text: string, subject: NamedNode | BlankNode, predicate: string, kind: ClassExpressionKind | undefined, caret?: number, anchors: readonly number[] = []): ClassExpressionTextRead {
-		const result = this._manchester.read(text, kind, this._context, caret);
+	read(text: string, subject: NamedNode | BlankNode, predicate: string, kind: ClassExpressionKind | undefined, caret?: number, anchors: readonly number[] = [], bound: Readonly<Record<string, string>> = {}): ClassExpressionTextRead {
+		const result = this._manchester.read(text, kind, this._context, caret, bound);
 		const problems = kind ? result.problems : [...result.problems, ..._expressionProblemsOf(result.expressions)];
 		const read = { tokens: result.tokens, problems, completion: result.completion };
 

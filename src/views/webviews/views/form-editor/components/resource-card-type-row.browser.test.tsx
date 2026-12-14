@@ -16,7 +16,7 @@ const NAMESPACES = Object.entries(TEST_NAMESPACES).map(([prefix, iri]) => ({ pre
 /**
  * Render the expanded, edited card of a resource of two types with a label, which titles it, and a
  * resource value.
- * @returns The row of the types, its box and the row of the resource value.
+ * @returns The row of the types, the editor of its values and the row of the resource value.
  */
 async function renderCard(): Promise<{ row: HTMLElement; box: HTMLElement; other: HTMLElement }> {
 	const cardBody = withAnchors(createTestCardBody([
@@ -38,55 +38,43 @@ async function renderCard(): Promise<{ row: HTMLElement; box: HTMLElement; other
 		</div>
 	);
 
-	await expect.poll(() => document.querySelector('.statement-line.is-types-row .resource-values')).not.toBeNull();
+	await expect.poll(() => document.querySelector('.statement-line.is-types-row .value-text-editor')).not.toBeNull();
 
 	const row = document.querySelector<HTMLElement>('.statement-line.is-types-row')!;
 
-	return { row, box: row.querySelector<HTMLElement>('.resource-values')!, other: document.querySelector<HTMLElement>('[data-predicate$="part"]')! };
-}
-
-/**
- * The fill a cell of values shows: under the pointer, or with the focus.
- * @param box The box of values.
- * @returns The fill, empty at rest.
- */
-function fillOf(box: HTMLElement): string {
-	return getComputedStyle(box).getPropertyValue('--field-fill').trim();
+	return { row, box: row.querySelector<HTMLElement>('.value-text-editor')!, other: document.querySelector<HTMLElement>('[data-predicate$="part"]')! };
 }
 
 describe('ResourceCard, the row of its types in a browser', () => {
-	it('names the types type and aligns them with the values of the other rows, their box taking the value column, a click anywhere in it putting the caret into the input', async () => {
+	it('names the types type and aligns them with the values of the other rows, their text taking the value column, a click anywhere in it putting the caret into it', async () => {
 		const { row, box, other } = await renderCard();
 		const leftOf = (element: Element | null): number => Math.round(element!.getBoundingClientRect().left);
 		const rect = box.getBoundingClientRect();
 
 		expect(row.querySelector('.statement-predicate')?.textContent).toBe('type');
 		expect(leftOf(row.querySelector('.statement-predicate'))).toBe(leftOf(other.querySelector('.statement-predicate')));
-		expect(leftOf(row.querySelector('.resource-value'))).toBe(leftOf(other.querySelector('.resource-value')));
-		expect(Math.round(rect.right)).toBe(Math.round(other.querySelector('.resource-values')!.getBoundingClientRect().right));
+		expect(leftOf(box.querySelector('[data-iri]'))).toBe(leftOf(other.querySelector('.value-text-editor [data-iri]')));
+		expect(Math.round(rect.right)).toBe(Math.round(other.querySelector('.value-text-editor')!.getBoundingClientRect().right));
 
 		await userEvent.click(box, { position: { x: rect.width - 10, y: rect.height / 2 } });
 
-		expect(document.activeElement?.classList.contains('input-field')).toBe(true);
-		expect(box.contains(document.activeElement)).toBe(true);
+		expect(document.activeElement).toBe(box);
 	});
 
-	it('shows that the types can be edited by a fill while pointed at, framed in the focus colour with the focus, and no hint', async () => {
+	it('shows no fill while pointed at, frames the line of the caret in the focus colour with the focus, and no hint', async () => {
 		const { box } = await renderCard();
-		const field = box.querySelector<HTMLElement>('.combobox > .input-field')!;
-
-		expect(fillOf(box)).toBe('');
-		expect(getComputedStyle(box).outlineStyle).toBe('none');
-		expect((field as unknown as { placeholder: string }).placeholder).toBe('');
+		const line = box.querySelector<HTMLElement>('.value-text-line')!;
+		const background = getComputedStyle(line).backgroundColor;
 
 		await userEvent.hover(box);
 
-		expect(fillOf(box)).toBe(getComputedStyle(box).getPropertyValue('--form-cell-hover').trim());
+		expect(getComputedStyle(line).backgroundColor).toBe(background);
 
 		await userEvent.click(box);
 
-		expect(getComputedStyle(box).outlineStyle).toBe('solid');
-		expect(fillOf(box)).toBe(getComputedStyle(box).getPropertyValue('--form-field-focus-background').trim());
+		expect(line.classList.contains('is-current')).toBe(true);
+		expect(getComputedStyle(line).borderTopColor).not.toBe('rgba(0, 0, 0, 0)');
+		expect(getComputedStyle(line, '::after').content).toBe('none');
 	});
 });
 

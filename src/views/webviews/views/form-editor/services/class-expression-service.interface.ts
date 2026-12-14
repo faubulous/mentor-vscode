@@ -37,6 +37,12 @@ export interface ClassExpressionRequest {
 	 * for new values only.
 	 */
 	anchors?: number[];
+
+	/**
+	 * The IRI each name the text was shown or inserted with stands for, by name, so a label that
+	 * names several resources reads as the one it was shown for.
+	 */
+	names?: Record<string, string>;
 }
 
 /**

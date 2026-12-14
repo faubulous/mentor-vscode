@@ -5,7 +5,8 @@ import { RDF, RDFS } from '@faubulous/mentor-rdf';
 import { createEditingHostStub } from '@src/utilities/mocks/editing-host-fixtures';
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
 import { EXAMPLE_NAMESPACE, TEST_NAMESPACES, TEST_SUBJECT, createIriView, createLiteralView, createProperty, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
-import { renderWebview } from '@src/utilities/mocks/webview-test-utils';
+import { renderWebview, typeInto, typeValueText } from '@src/utilities/mocks/webview-test-utils';
+import { ClassExpressionServiceStub } from '@src/utilities/mocks/class-expression-service-stub';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { ResourceCardBodyData, TermData } from '../form-editor-model';
 import { EditingController } from '../state/editing-controller';
@@ -40,7 +41,7 @@ const NODE_CARD_BODY: ResourceCardBodyData = withAnchors({ subject: NODE, predic
 function renderCard() {
 	const host = createEditingHostStub();
 	const editing = new EditingController(host);
-	const context: FormEditorContextValue = { readOnly: false, editing, namespaces: NAMESPACES, languageTags: {}, resources: [] };
+	const context: FormEditorContextValue = { readOnly: false, editing, namespaces: NAMESPACES, languageTags: {}, resources: [], classExpressions: ClassExpressionServiceStub.of(CARD_BODY, NODE_CARD_BODY) };
 
 	renderWebview(
 		<FormEditorContext.Provider value={context}>
@@ -59,28 +60,25 @@ function rowOf(label: string): HTMLElement {
 }
 
 /**
- * The input of a new value of a row of the card itself.
+ * The text of the values of a row of the card itself.
  */
-function newValueInputOf(row: HTMLElement): HTMLElement | undefined {
-	return Array.from(row.querySelectorAll<HTMLElement>('[aria-label="New value"]')).find(input => input.closest('.resource-card.is-nested') === null);
+function valuesOf(row: HTMLElement): HTMLElement | undefined {
+	return Array.from(row.querySelectorAll<HTMLElement>('[aria-label="Values"]')).find(editor => editor.closest('.resource-card.is-nested') === null);
 }
 
 /**
- * Start a new blank node in a row, as typing `[` into its empty input of a new value does.
+ * Start a new blank node in a row, as typing `[` into its empty text of values does.
  * @returns The nested card of the new node.
  */
-function startNode(row: HTMLElement): HTMLElement {
-	fireEvent.keyDown(newValueInputOf(row)!, { key: '[' });
+async function startNode(row: HTMLElement): Promise<HTMLElement> {
+	const editor = valuesOf(row)!;
+
+	await typeValueText(editor, '');
+	await act(async () => {
+		fireEvent.keyDown(editor, { key: '[' });
+	});
 
 	return within(row).getByRole('group', { name: 'New blank node' });
-}
-
-/**
- * Type into a field, as the user does.
- */
-function type(field: HTMLElement, text: string): void {
-	(field as HTMLInputElement).value = text;
-	fireEvent.input(field);
 }
 
 /**
@@ -96,12 +94,13 @@ describe('StatementList, with new blank nodes', () => {
 	it('starts a new blank node with [, asks for its type, and writes it with the type when the row is left', async () => {
 		const { host } = renderCard();
 		const row = rowOf('rdfs:seeAlso');
-		const card = startNode(row);
+		const card = await startNode(row);
+		// The type of the new node is picked in a box of its own.
 		const input = within(card).getByLabelText('New value');
 
 		expect(input.getAttribute('placeholder')).toBe('');
 
-		type(input, 'ex:Leaf');
+		typeInto(input, 'ex:Leaf');
 		fireEvent.keyDown(input, { key: 'Enter' });
 		await leave(input);
 
@@ -120,21 +119,21 @@ describe('StatementList, with new blank nodes', () => {
 		const { host } = renderCard();
 		const row = rowOf('rdfs:seeAlso');
 
-		await leave(within(startNode(row)).getByLabelText('New value'));
+		await leave(within(await startNode(row)).getByLabelText('New value'));
 
 		expect(within(row).queryByRole('group', { name: 'New blank node' })).toBeNull();
 
-		fireEvent.keyDown(within(startNode(row)).getByLabelText('New value'), { key: 'Escape' });
+		fireEvent.keyDown(within(await startNode(row)).getByLabelText('New value'), { key: 'Escape' });
 
 		expect(within(row).queryByRole('group', { name: 'New blank node' })).toBeNull();
 		expect(host.submitted).toEqual([]);
 	});
 
-	it('keeps the input of a new value after a row of blank nodes only, as after any values, with no Add value', () => {
+	it('keeps the text of the values after a row of blank nodes only, as after any values, with no Add value', () => {
 		renderCard();
 		const row = rowOf('rdfs:comment');
 
-		expect(newValueInputOf(row)).toBeDefined();
+		expect(valuesOf(row)).toBeDefined();
 		expect(within(row).queryByRole('button', { name: 'Add value' })).toBeNull();
 	});
 });

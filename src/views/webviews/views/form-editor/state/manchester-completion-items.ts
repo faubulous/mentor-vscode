@@ -33,6 +33,17 @@ export interface ManchesterCompletionItem {
 	insert: string;
 
 	/**
+	 * The name of the term of the item that names no other term, written in place of the text it
+	 * inserts where that stands for another term in the text already.
+	 */
+	uniqueInsert?: string;
+
+	/**
+	 * The IRI of the term of the item; none for a keyword.
+	 */
+	iri?: string;
+
+	/**
 	 * What is shown after the label, muted, such as the IRI of a term.
 	 */
 	detail?: string;
@@ -84,6 +95,8 @@ export function getCompletionItems(completion: ManchesterCompletion, typed: stri
 	const names = completion.expects.length > 0 ? terms.map((term): ManchesterCompletionItem => ({
 		label: term.label,
 		insert: term.manchesterName ?? `<${term.subject.value}>`,
+		uniqueInsert: term.manchesterUniqueName ?? `<${term.subject.value}>`,
+		iri: term.subject.value,
 		detail: term.subject.value,
 		iconName: term.iconName,
 		keyword: false

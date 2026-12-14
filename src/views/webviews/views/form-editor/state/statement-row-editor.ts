@@ -569,6 +569,20 @@ export class StatementRowEditor implements EditWriter {
 	}
 
 	/**
+	 * Replace the values the text of the values of the row shows with those read from it, and write
+	 * the row.
+	 * @param targets The values the text showed.
+	 * @param values The values read, in order.
+	 * @param expressions The text of each value read, in the order of the values.
+	 */
+	replaceTextValues(targets: readonly RowValue[], values: readonly StatementValue[], expressions: readonly ManchesterExpressionData[]): void {
+		const written = [...this._state.draft.values, ...this._state.stored.values];
+
+		this._update(this._state.withDraft(this._state.draft.withTextValuesReplaced(targets, values, expressions, written)));
+		this._requestValues();
+	}
+
+	/**
 	 * Some of the values as the clipboard takes them, as copying a selection of values does.
 	 * @param indexes The indexes of the values, in order.
 	 * @returns The values.

@@ -1,0 +1,83 @@
+import { describe, expect, it } from 'vitest';
+import { ManchesterExpressionData, ManchesterTokenData } from '../form-editor-model';
+import { getBoundNames, getValueTextContent, joinValueText, layOutValueText, splitValueText } from './value-text';
+
+/**
+ * The text of a value that is a single name.
+ * @param name The name.
+ * @returns The text and its token.
+ */
+function name(name: string): ManchesterExpressionData {
+	return { text: name, tokens: [{ kind: 'entity', range: { start: 0, end: name.length }, iri: `http://example.org/${name}` }] };
+}
+
+/**
+ * The text of a value that is an expression of a property, a keyword and a class.
+ * @returns The text and its tokens.
+ */
+function restriction(): ManchesterExpressionData {
+	const tokens: ManchesterTokenData[] = [
+		{ kind: 'entity', range: { start: 0, end: 16 }, iri: 'http://example.org/temporalPartOf' },
+		{ kind: 'keyword', range: { start: 17, end: 21 } },
+		{ kind: 'entity', range: { start: 22, end: 29 }, iri: 'http://example.org/process' }
+	];
+
+	return { text: 'temporal part of only process', tokens };
+}
+
+describe('getValueTextContent', () => {
+	it('puts values that are single names on one line, separated by a comma and a space', () => {
+		const content = getValueTextContent([name('TransitiveProperty'), name('ObjectProperty')]);
+
+		expect(content).toMatchObject({ text: 'TransitiveProperty, ObjectProperty', rows: false });
+		expect(content.tokens.map(token => [token.kind, token.range.start, token.range.end])).toEqual([['entity', 0, 18], ['punctuation', 18, 19], ['entity', 20, 34]]);
+	});
+
+	it('puts each value on a line of its own once one is an expression, each line but the last ending with a comma', () => {
+		const content = getValueTextContent([restriction(), name('occurrent')]);
+
+		expect(content).toMatchObject({ text: 'temporal part of only process,\noccurrent', rows: true });
+		expect(content.tokens[content.tokens.length - 1].range).toEqual({ start: 31, end: 40 });
+	});
+
+	it('is empty for no values', () => {
+		expect(getValueTextContent([])).toEqual({ text: '', tokens: [], rows: false });
+	});
+});
+
+describe('splitValueText', () => {
+	it('splits at commas and line ends outside brackets, collapses white space and drops empty values', () => {
+		expect(splitValueText('A,  B\nC , ,\n  has part  some (D or E),')).toEqual(['A', 'B', 'C', 'has part some (D or E)']);
+	});
+
+	it('keeps commas in brackets, quotes and IRIs inside their value', () => {
+		expect(splitValueText('{a, b}, \'x, y\', <http://x/a,b>, "1, 2"')).toEqual(['{a, b}', '\'x, y\'', '<http://x/a,b>', '"1, 2"']);
+	});
+});
+
+describe('layOutValueText', () => {
+	it('lays out values read on one line in rows where a keyword or a bracket stands in one, at the same offsets', () => {
+		const values = ['A', 'B some C'];
+		const tokens: ManchesterTokenData[] = [
+			{ kind: 'entity', range: { start: 0, end: 1 } },
+			{ kind: 'punctuation', range: { start: 1, end: 2 } },
+			{ kind: 'entity', range: { start: 3, end: 4 } },
+			{ kind: 'keyword', range: { start: 5, end: 9 } },
+			{ kind: 'entity', range: { start: 10, end: 11 } }
+		];
+
+		expect(joinValueText(values)).toBe('A, B some C');
+		expect(layOutValueText(values, tokens)).toMatchObject({ text: 'A,\nB some C', rows: true });
+		expect(layOutValueText(['A', 'B'], tokens.slice(0, 3))).toMatchObject({ text: 'A, B', rows: false });
+	});
+});
+
+describe('getBoundNames', () => {
+	it('tells the resource of each name shown and inserted, and none for a name that stands for two', () => {
+		const shown = getValueTextContent([name('Twin'), name('Pizza')]);
+		const bound = getBoundNames(shown, { Cheese: 'http://example.org/Cheese', Pizza: 'http://other.org/Pizza' });
+
+		expect({ ...bound }).toEqual({ Twin: 'http://example.org/Twin', Cheese: 'http://example.org/Cheese' });
+		expect(bound['constructor']).toBeUndefined();
+	});
+});

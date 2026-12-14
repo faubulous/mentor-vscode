@@ -237,21 +237,24 @@ export class ResourceViewBuilder {
 	}
 
 	/**
-	 * Add to the values of a property how the text of its values writes them: each resource by its
-	 * name, and where the predicate takes class expressions or data ranges, each blank node by its
-	 * expression in the Manchester syntax, where it can.
+	 * Add to the values of a property how the text of its values writes them: the resources by
+	 * their names, and where the predicate takes class expressions or data ranges, each blank node
+	 * by its expression in the Manchester syntax, where it can.
 	 * @param property The property, with its range.
 	 * @returns The property with the names and expressions of its values.
 	 */
 	private _withClassExpressions(property: PredicateData): PredicateData {
 		const kind = property.range?.classExpression;
-		const { writeName, writeClassExpression } = this._options;
+		const { writeNames, writeClassExpression } = this._options;
+		const resources = property.values.flatMap(value => value.term.termType === 'NamedNode' ? [value.term.value] : []);
+		const names = writeNames && resources.length > 0 ? writeNames(resources, this._context) : [];
+		let resourceIndex = 0;
 
 		return {
 			...property,
 			values: property.values.map(value => {
 				if (value.term.termType === 'NamedNode') {
-					return writeName ? { ...value, manchester: writeName(value.term.value, this._context) } : value;
+					return writeNames ? { ...value, manchester: names[resourceIndex++] } : value;
 				}
 
 				return kind && writeClassExpression ? this._withClassExpression(value, kind) : value;

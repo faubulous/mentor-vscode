@@ -67,7 +67,40 @@ export class ManchesterSyntaxService {
 	 * @returns The name and its token.
 	 */
 	writeName(iri: string, context: IDocumentContext): ManchesterExpressionData {
-		const name = this.namesOf(context).nameOf(iri);
+		return this._shownName(this.namesOf(context).nameOf(iri), iri, context);
+	}
+
+	/**
+	 * Write the names of the resources among the values of a row as its text shows them, which
+	 * tells the form editor the resource each name stands for: each by its label without quotes,
+	 * even where the label names other resources of the workspace too, but by its name as
+	 * {@link writeName} writes it where another value of the row has the same label.
+	 * @param iris The IRIs of the resources.
+	 * @param context The document.
+	 * @returns The name and its token of each resource, in order.
+	 */
+	writeNames(iris: readonly string[], context: IDocumentContext): ManchesterExpressionData[] {
+		const names = this.namesOf(context);
+		const labelNames = iris.map(iri => names.labelNameOf(iri));
+		const resourcesByName = new Map<string, Set<string>>();
+
+		labelNames.forEach((name, index) => resourcesByName.set(name, (resourcesByName.get(name) ?? new Set()).add(iris[index])));
+
+		return iris.map((iri, index) => {
+			const name = resourcesByName.get(labelNames[index])!.size === 1 ? labelNames[index] : names.nameOf(iri);
+
+			return this._shownName(name, iri, context);
+		});
+	}
+
+	/**
+	 * A name as the form editor shows it: a label of several words without quotes.
+	 * @param name The name in the Manchester syntax.
+	 * @param iri The IRI it stands for.
+	 * @param context The document.
+	 * @returns The name and its token.
+	 */
+	private _shownName(name: string, iri: string, context: IDocumentContext): ManchesterExpressionData {
 		const shown = unquoteLabels(name, [{ kind: 'entity', range: { start: 0, end: name.length }, iri }]);
 
 		return { text: shown.text, tokens: this.describeTokens(shown.tokens, context) };
@@ -82,12 +115,14 @@ export class ManchesterSyntaxService {
 	 * of whatever kind, where a class is expected.
 	 * @param context The document.
 	 * @param caret The offset of the caret, where completions are asked for.
+	 * @param bound The IRI each name the text was shown or inserted with stands for, by name, which
+	 * resolves a label that names several resources.
 	 * @returns What the text reads as, its names with the labels and glyphs of their resources.
 	 */
-	read(text: string, kind: ClassExpressionKind | undefined, context: IDocumentContext, caret?: number): Omit<ClassExpressionReadResult, 'tokens'> & { tokens: ManchesterTokenData[] } {
+	read(text: string, kind: ClassExpressionKind | undefined, context: IDocumentContext, caret?: number, bound: Readonly<Record<string, string>> = {}): Omit<ClassExpressionReadResult, 'tokens'> & { tokens: ManchesterTokenData[] } {
 		const names = this.namesOf(context);
 		const quoted = names.labelQuoting.quote(text);
-		const resolver = kind ? names : names.withoutKinds();
+		const resolver = names.withBoundNames(bound, kind !== undefined);
 		const result = this._reader.read(quoted.text, resolver, { expect: kind ?? 'class', caret: caret !== undefined ? quoted.quotedOffsetOf(caret) : undefined });
 		const shown = (range: TextRange): TextRange => ({ start: quoted.shownOffsetOf(range.start), end: quoted.shownOffsetOf(range.end) });
 

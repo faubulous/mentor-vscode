@@ -218,7 +218,7 @@ describe('DocumentSettings, in a real browser', () => {
 
 		await userEvent.click(within(section('metadata')).getByRole('button', { name: 'Add property' }));
 
-		const input = within(section('metadata')).getByLabelText('New value');
+		const input = within(section('metadata')).getByLabelText('Values');
 
 		await waitFor(() => expect(document.activeElement).toBe(input));
 
@@ -241,10 +241,10 @@ describe('DocumentSettings, in a real browser', () => {
 		const { host } = await renderSettings({ documentResource: null });
 
 		await userEvent.click(within(section('metadata')).getByRole('button', { name: 'Add property' }));
-		await waitFor(() => expect(document.activeElement).toBe(within(section('metadata')).getByLabelText('New value')));
+		await waitFor(() => expect(document.activeElement).toBe(within(section('metadata')).getByLabelText('Values')));
 		await userEvent.keyboard('{Escape}');
 
-		expect(within(section('metadata')).queryByLabelText('New value')).toBeNull();
+		expect(within(section('metadata')).queryByLabelText('Values')).toBeNull();
 		expect(within(section('metadata')).getByRole('button', { name: 'Add property' })).toBeTruthy();
 		expect(host.submitted).toEqual([]);
 	});

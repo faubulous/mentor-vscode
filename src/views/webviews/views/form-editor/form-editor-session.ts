@@ -33,7 +33,7 @@ import { EditorSnapshotService } from '../../services/editing/editor-snapshot-se
 import { PredicateRangeResolver } from '@src/services/vocabulary/predicate-range-resolver';
 import { ManchesterSyntaxService } from '@src/services/vocabulary/manchester-syntax-service';
 import { ClassExpressionTextReader } from '@src/services/editing/class-expression-text-reader';
-import { FORM_EDITOR_COMMANDS, FormEditorCommand, FormEditorKeybindings, getFormEditorCommandId } from './form-editor-command';
+import { DefinitionModifier, FORM_EDITOR_COMMANDS, FormEditorCommand, FormEditorKeybindings, getFormEditorCommandId } from './form-editor-command';
 import { TermCatalogueService } from '@src/services/vocabulary/term-catalogue-service';
 import { EditOutcome, FormEditorEditHandler } from './form-editor-edit-handler';
 import { FormEditorHostMessage, FormEditorWebviewMessage } from './form-editor-messages';
@@ -92,6 +92,12 @@ const SUPPORTED_SYNTAXES: ReadonlySet<RdfSyntax> = new Set([
  * Markdown.
  */
 const MARKDOWN_PROPERTIES_SETTING = 'markdownProperties';
+
+/**
+ * The setting that tells which modifier adds cursors in the text editors of VS Code, which moves
+ * going to a definition by a click to the other one.
+ */
+const MULTI_CURSOR_MODIFIER_SETTING = 'editor.multiCursorModifier';
 
 /**
  * The settings that change how a document is shown, which rebuild the snapshot when they change.
@@ -544,7 +550,7 @@ export class FormEditorSession implements vscode.Disposable {
 			}
 		}
 
-		this._postMessage({ id: 'Keybindings', keybindings });
+		this._postMessage({ id: 'Keybindings', keybindings, definitionModifier: _definitionModifier() });
 	}
 
 	/**
@@ -649,6 +655,10 @@ export class FormEditorSession implements vscode.Disposable {
 	private _onDidChangeConfiguration(event: vscode.ConfigurationChangeEvent): void {
 		if (RENDERING_SETTINGS.some(section => event.affectsConfiguration(section))) {
 			this._rebuildWhenLoaded();
+		}
+
+		if (event.affectsConfiguration(MULTI_CURSOR_MODIFIER_SETTING)) {
+			void this._publishKeybindings();
 		}
 	}
 
@@ -1092,8 +1102,12 @@ export class FormEditorSession implements vscode.Disposable {
 		const entry = search.statement?.subject && this._index ? getEntry(this._index, search.statement.subject) : undefined;
 		const options = catalogue && context ? await catalogue.search(search, context, entry ? this._typesOf(entry) : undefined) : [];
 		const manchester = search.manchester && context ? _resolveIfRegistered<ManchesterSyntaxService>(ServiceToken.ManchesterSyntaxService) : undefined;
-		const names = manchester ? manchester.namesOf(context!) : undefined;
-		const named = names ? options.map(option => ({ ...option, manchesterName: names.nameOf(option.subject.value) })) : options;
+		// The names are written as the form shows them: labels of several words without quotes.
+		const named = manchester ? options.map(option => ({
+			...option,
+			manchesterName: manchester.writeNames([option.subject.value], context!)[0].text,
+			manchesterUniqueName: manchester.writeName(option.subject.value, context!).text
+		})) : options;
 
 		this._postMessage({ id: 'TermSearchResult', requestId: search.requestId, options: named });
 	}
@@ -1143,7 +1157,7 @@ export class FormEditorSession implements vscode.Disposable {
 		}
 
 		const reader = new ClassExpressionTextReader(manchester, context, this._index);
-		const read = reader.read(request.text, request.subject, request.predicate, request.kind, request.caret, request.anchors);
+		const read = reader.read(request.text, request.subject, request.predicate, request.kind, request.caret, request.anchors, request.names);
 
 		this._postMessage({ id: 'ClassExpressionsRead', requestId: request.requestId, ...read });
 	}
@@ -1385,4 +1399,14 @@ function _localPartCaseOf(types: readonly string[]): LocalPartCase | undefined {
  */
 function _resolveIfRegistered<T>(token: ServiceToken): T | undefined {
 	return container.isRegistered(token) ? container.resolve<T>(token) : undefined;
+}
+
+/**
+ * The modifier a click on a name goes to its definition with: Ctrl (⌘ on macOS), unless that adds
+ * cursors in the text editors, as `editor.multiCursorModifier` set to `ctrlCmd` makes it, which
+ * leaves Alt.
+ * @returns The modifier.
+ */
+function _definitionModifier(): DefinitionModifier {
+	return vscode.workspace.getConfiguration().get<string>(MULTI_CURSOR_MODIFIER_SETTING) === 'ctrlCmd' ? 'alt' : 'ctrlCmd';
 }

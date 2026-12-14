@@ -99,6 +99,20 @@ export class ManchesterNames implements ManchesterEntityResolver {
 	}
 
 	/**
+	 * The name an entity is shown by where the text tells which entity each of its names stands
+	 * for: its label, quoted where it is not one simple name, even where it names other entities
+	 * too; else its name as {@link nameOf} writes it.
+	 * @param iri The IRI of the entity.
+	 * @returns The name.
+	 */
+	labelNameOf(iri: string): string {
+		const label = this._index(iri);
+		const prefixedName = getPrefixedName(this._context.namespaces, iri);
+
+		return label && label !== prefixedName ? this._serializer.quoteName(label) : this.nameOf(iri);
+	}
+
+	/**
 	 * Quotes the labels of several words that a text shows without quotes, as the form editor shows
 	 * them, before the text is read.
 	 * @returns The quoting.
@@ -118,6 +132,21 @@ export class ManchesterNames implements ManchesterEntityResolver {
 	 */
 	withoutKinds(): ManchesterEntityResolver {
 		return { resolve: name => this.resolve(name), kindOf: () => undefined };
+	}
+
+	/**
+	 * A resolver of the same names that first resolves the names a text tells the entities of, as
+	 * the form editor tells those it showed or inserted, so a label that names several entities
+	 * reads as the one it was shown for.
+	 * @param bound The IRI each name of the text stands for, by name.
+	 * @param kinds Whether the resolver tells the kinds of entities.
+	 * @returns The resolver.
+	 */
+	withBoundNames(bound: Readonly<Record<string, string>>, kinds: boolean): ManchesterEntityResolver {
+		return {
+			resolve: name => Object.prototype.hasOwnProperty.call(bound, name.text) ? { iri: bound[name.text] } : this.resolve(name),
+			kindOf: iri => kinds ? this.kindOf(iri) : undefined
+		};
 	}
 
 	/**

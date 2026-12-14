@@ -7,7 +7,8 @@ import { createEditingHostStub } from '@src/utilities/mocks/editing-host-fixture
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
 import { TEST_NAMESPACES, TEST_SUBJECT, createIriView, createLiteralView, createProperty, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
 import { createTermSearchStub } from '@src/utilities/mocks/term-search-fixtures';
-import { chooseContextMenuItem, renderWebview, runCommand, typeInto } from '@src/utilities/mocks/webview-test-utils';
+import { applyValueText, chooseContextMenuItem, renderWebview, runCommand, typeInto, typeValueText } from '@src/utilities/mocks/webview-test-utils';
+import { ClassExpressionServiceStub } from '@src/utilities/mocks/class-expression-service-stub';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { ResourceCardBodyData, TermData } from '../form-editor-model';
 import { EditingController } from '../state/editing-controller';
@@ -54,7 +55,7 @@ async function renderCard(nodeCardBody: ResourceCardBodyData = NODE_CARD_BODY, e
 	const dataService = createResourceDataServiceStub([CARD_BODY, nodeCardBody]);
 	// The host tells that rdfs:seeAlso takes resources, as it knows it to.
 	const termSearch = createTermSearchStub({}, [], { [RDFS.seeAlso]: { type: 'resource', source: 'propertyType' } });
-	const context: FormEditorContextValue = { readOnly: false, editing, termSearch, namespaces: NAMESPACES, languageTags: {}, resources: [] };
+	const context: FormEditorContextValue = { readOnly: false, editing, termSearch, namespaces: NAMESPACES, languageTags: {}, resources: [], classExpressions: ClassExpressionServiceStub.of(CARD_BODY, nodeCardBody) };
 
 	renderWebview(
 		<FormEditorContext.Provider value={context}>
@@ -231,11 +232,12 @@ describe('StatementList, with a blank node', () => {
 		const row = within(nestedCard()).getByRole('group', { name: 'New statement' });
 
 		typeInto(within(row).getByLabelText('Predicate'), 'rdfs:seeAlso');
-		fireEvent.focusOut(within(row).getByLabelText('Predicate'), { relatedTarget: within(row).getByLabelText('New value') });
+		fireEvent.focusOut(within(row).getByLabelText('Predicate'), { relatedTarget: within(row).getByLabelText('Values') });
 		// The answer of the host about the range of the predicate arrives.
 		await act(async () => { });
-		typeInto(within(row).getByLabelText('New value'), 'ex:Leaf');
-		await leave(within(row).getByLabelText('New value'));
+		await typeValueText(within(row).getByLabelText('Values'), 'ex:Leaf');
+		await applyValueText(within(row).getByLabelText('Values'));
+		await leave(within(row).getByLabelText('Values'));
 
 		expect(host.submitted.map(record => record.operations)).toEqual([[{
 			op: 'setValues',
@@ -294,18 +296,18 @@ describe('StatementList, with a blank node', () => {
 		expect(document.activeElement).toBe(within(nestedCard()).getByRole('button', { name: 'Expand' }));
 	});
 
-	it('offers the input of the type of an untyped node at once, without a link or a hint, and writes the type typed into it', async () => {
+	it('offers the text of the type of an untyped node at once, without a link or a placeholder, and writes the type typed into it', async () => {
 		const { host } = await renderCard();
 		const header = within(nestedCard()).getByRole('group', { name: 'Type' });
 
 		expect(within(header).queryByRole('button', { name: 'Choose type' })).toBeNull();
 
-		const input = within(header).getByLabelText('New value');
+		const editor = within(header).getByLabelText('Values');
 
-		expect(input.getAttribute('placeholder')).toBe('');
+		expect(editor.getAttribute('data-placeholder')).toBeNull();
 
-		typeInto(input, 'ex:Leaf');
-		await leave(input);
+		await typeValueText(editor, 'ex:Leaf');
+		await applyValueText(editor);
 
 		expect(host.submitted.map(record => record.operations)).toEqual([[{
 			op: 'setValues',
