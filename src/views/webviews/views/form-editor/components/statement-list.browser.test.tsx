@@ -1068,7 +1068,7 @@ it('moves from the start of the text of the values to the predicate of its row b
 		await expect.poll(() => optionLabelsOf(header)).toEqual(['Plant', 'Planter']);
 	});
 
-it('starts a new blank node with [ where a value is to start, puts the focus into the input of its type, and writes it with the type', async () => {
+	it('starts a new blank node with [ where a value is to start, puts the focus into the input of its type, and writes it with the type', async () => {
 		const { host } = await renderList();
 		const row = rows()[1];
 
@@ -1093,6 +1093,22 @@ it('starts a new blank node with [ where a value is to start, puts the focus int
 		}]);
 		// The comma that started the value is dropped as the text is applied.
 		expect(valueTextOf(row)).toBe('Thing');
+	});
+
+	it('starts a new blank node with [ right after a name too, but types it inside an IRI', async () => {
+		await renderList();
+
+		const row = rows()[1];
+
+		await userEvent.click(valuesOf(row));
+		await userEvent.keyboard('{End}, <http://example.org/a[[');
+
+		expect(valueTextOf(row)).toBe('Thing, <http://example.org/a[');
+		expect(within(row).queryByRole('group', { name: 'New blank node' })).toBeNull();
+
+		await userEvent.keyboard('{Backspace}>[[');
+
+		await expect.poll(() => within(row).queryByRole('group', { name: 'New blank node' })).not.toBeNull();
 	});
 
 	it('opens the menu of a nested card, which has no button, by its key and by a right-click on its title bar, and removes the node from it', async () => {

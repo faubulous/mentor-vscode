@@ -11,7 +11,7 @@ import { useFormEditorContext } from '../state/form-editor-context';
 import { shiftTokens } from '../state/manchester-expressions';
 import { getDefaultAnnotation, startsLiteral } from '../state/new-value-type';
 import { RowValue } from '../state/row-value';
-import { getAppliedValueTextCaret, getBoundNames, getValueTextContent, joinValueText, layOutValueText, splitValueText } from '../state/value-text';
+import { getAppliedValueTextCaret, getBoundNames, getValueTextContent, isQuotedValueTextAt, joinValueText, layOutValueText, splitValueText } from '../state/value-text';
 import { runFormEditorCommand, useFormEditorCommand } from './use-form-editor-command';
 import { useClassExpressionRead } from './use-class-expression-read';
 import { isDefinitionModifierHeld } from './use-definition-modifier';
@@ -337,10 +337,12 @@ export function useValueTextEditor(entries: readonly ValueTextEntry[], kind: Cla
 			return;
 		}
 
-		// `[` typed where a value is to start starts a blank node, which stands after the text as its nested card, and `"` a literal.
-		const start = event.key === '[' ? starts.onStartNode : event.key === '"' ? starts.onStartText : undefined;
+		// `[` starts a blank node, which stands after the text as its nested card, where it is no text of a name or a facet; `"` typed where a value is to start starts a literal.
+		const at = selectionRef.current.focus;
+		const opensNode = event.key === '[' && _opensNode(shown.text, at, kind);
+		const start = opensNode ? starts.onStartNode : event.key === '"' && _isAtEmptyValue(shown.text, at) ? starts.onStartText : undefined;
 
-		if (start && _isAtEmptyValue(shown.text, selectionRef.current.focus)) {
+		if (start) {
 			event.preventDefault();
 			start();
 
@@ -491,6 +493,23 @@ function _handleEditorKey(event: KeyboardEvent<HTMLDivElement>, context: EditorK
 			goToDefinition(iri);
 		}
 	}
+}
+
+/**
+ * Whether `[` typed at an offset of a text starts a blank node: anywhere but in a quoted name, a
+ * string or an IRI, and in a text of expressions but right after a name, where it starts the
+ * facets of a datatype.
+ * @param text The text.
+ * @param offset The offset.
+ * @param kind Whether the text holds class expressions or data ranges; none for names only.
+ * @returns `true` where `[` starts a blank node.
+ */
+function _opensNode(text: string, offset: number, kind: ClassExpressionKind | undefined): boolean {
+	if (isQuotedValueTextAt(text, offset)) {
+		return false;
+	}
+
+	return !kind || offset === 0 || /[\s,(]/.test(text[offset - 1]);
 }
 
 /**

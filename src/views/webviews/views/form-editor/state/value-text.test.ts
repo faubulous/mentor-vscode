@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ManchesterExpressionData, ManchesterTokenData } from '../form-editor-model';
-import { getAppliedValueTextCaret, getBoundNames, getValueTextContent, joinValueText, layOutValueText, splitValueText } from './value-text';
+import { getAppliedValueTextCaret, getBoundNames, getValueTextContent, isQuotedValueTextAt, joinValueText, layOutValueText, splitValueText } from './value-text';
 
 /**
  * The text of a value that is a single name.
@@ -93,5 +93,16 @@ describe('getAppliedValueTextCaret', () => {
 		expect(getAppliedValueTextCaret('A, , B', 3)).toBe(1);
 		expect(getAppliedValueTextCaret(' , B', 0)).toBe(0);
 		expect(getAppliedValueTextCaret('A, B, ', 6)).toBe(4);
+	});
+});
+
+describe('isQuotedValueTextAt', () => {
+	it('tells an offset inside a quoted name, a string or an IRI, closed or still being typed', () => {
+		expect(isQuotedValueTextAt("'has part' some A", 4)).toBe(true);
+		expect(isQuotedValueTextAt("'has part' some A", 10)).toBe(false);
+		expect(isQuotedValueTextAt('A, <http://example.org/a', 24)).toBe(true);
+		expect(isQuotedValueTextAt('A, <http://example.org/a>', 25)).toBe(false);
+		expect(isQuotedValueTextAt('"a, b', 5)).toBe(true);
+		expect(isQuotedValueTextAt('A, B', 4)).toBe(false);
 	});
 });
