@@ -120,6 +120,12 @@ export interface ResourceIndexOptions {
 	writeClassExpression?: (term: Quad_Object, statementsOf: StatementLookup, kind: ClassExpressionKind, context: IDocumentContext) => ManchesterExpressionData | undefined;
 
 	/**
+	 * Write the name of a resource as the text of the values of a row shows it, the same name its
+	 * text is read back by.
+	 */
+	writeName?: (iri: string, context: IDocumentContext) => ManchesterExpressionData;
+
+	/**
 	 * Read the statements the reasoner infers about a resource and the statements read for it do
 	 * not assert, which its card shows after those, read-only.
 	 */

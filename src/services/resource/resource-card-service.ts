@@ -288,6 +288,7 @@ export class ResourceCardService {
 			resolveObjectIcon: icons ? iri => icons.resolve(iri) : undefined,
 			resolvePredicateRange: ranges ? (predicate, entry) => ranges.resolve(predicate, this.getTypes(entry, graphs)) : undefined,
 			writeClassExpression: this._manchester ? (term, statementsOf, kind, context) => this._manchester!.write(term, statementsOf, kind, context) : undefined,
+			writeName: this._manchester ? (iri, context) => this._manchester!.writeName(iri, context) : undefined,
 			inferredQuadsOf: resource => this.getShownInferredQuads(graphs, resource),
 			shownTypesOf: resource => this.getShownTypes(graphs, resource)
 		};

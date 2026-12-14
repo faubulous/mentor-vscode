@@ -17,9 +17,10 @@ export interface ClassExpressionRequest {
 	predicate: string;
 
 	/**
-	 * Whether the row takes class expressions or data ranges.
+	 * Whether the row takes class expressions or data ranges; none for a row of resources that
+	 * takes names only.
 	 */
-	kind: ClassExpressionKind;
+	kind?: ClassExpressionKind;
 
 	/**
 	 * The text, typed in the Manchester syntax.
@@ -32,20 +33,20 @@ export interface ClassExpressionRequest {
 	caret?: number;
 
 	/**
-	 * The anchor of the written value the text edits, which an unchanged expression refers to;
-	 * none for a new value.
+	 * The anchors of the written values the text edits, which an unchanged value refers to; none
+	 * for new values only.
 	 */
-	anchor?: number;
+	anchors?: number[];
 }
 
 /**
- * Reads the text of a class expression or data range of a row, typed in the Manchester syntax. The
+ * Reads the text of the values of a row, typed in the Manchester syntax and separated by commas. The
  * form editor implements it over the webview message channel, as only the host knows the names of
  * the document and what they stand for.
  */
 export interface IClassExpressionService {
 	/**
-	 * Read the text of a class expression of a row.
+	 * Read the text of the values of a row.
 	 * @param request The text and where it stands.
 	 * @returns The values the text states where it reads without problems, its tokens, its
 	 * problems and what may be written at the caret.

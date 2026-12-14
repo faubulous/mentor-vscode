@@ -169,12 +169,13 @@ export type FormEditorWebviewMessage =
 	 */
 	| { id: 'ReadPastedValues'; requestId: number; text: string }
 	/**
-	 * Read the text of a class expression or data range of a row, typed in the Manchester syntax,
+	 * Read the text of the values of a row, separated by commas and typed in the Manchester syntax,
 	 * by the names of the document; the host answers with a `ClassExpressionsRead` of the same
-	 * `requestId`. `caret` asks what may be written there; `anchor` names the written value the
-	 * text edits, which an unchanged expression refers to.
+	 * `requestId`. `kind` tells whether the row takes class expressions or data ranges, and is left
+	 * out for a row of resources that takes names only. `caret` asks what may be written there;
+	 * `anchors` name the written values the text edits, which an unchanged value refers to.
 	 */
-	| { id: 'ReadClassExpressions'; requestId: number; subject: NamedNode | BlankNode; predicate: string; kind: ClassExpressionKind; text: string; caret?: number; anchor?: number }
+	| { id: 'ReadClassExpressions'; requestId: number; subject: NamedNode | BlankNode; predicate: string; kind?: ClassExpressionKind; text: string; caret?: number; anchors?: number[] }
 	/**
 	 * Put a resource on the clipboard as Turtle, its blocks as the document writes them, as Copy
 	 * on a card does; Cut removes the resource from the document then, without asking.
