@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { TermSearchStatement, TermSearchTargetType } from '../form-editor-model';
-import { getCompletionItems, getCompletionSearchText, getCompletionTargetType, ManchesterCompletionItem } from '../state/manchester-completion-items';
+import { getCompletionItems, getCompletionSearchText, getCompletionTargetType, getNameCompletion, ManchesterCompletionItem } from '../state/manchester-completion-items';
 import { ClassExpressionAnswer } from './use-class-expression-read';
 import { useTermOptions } from './use-term-options';
 
@@ -43,7 +43,8 @@ export interface ManchesterCompletionState {
 /**
  * The keywords and names that may be written at the caret of a text of class expressions, while
  * the list of them is open: the keywords the host read as fitting there, and the terms of the
- * kinds it expects, searched for what is typed at the caret and named in the Manchester syntax.
+ * kinds it expects, searched for what is typed at the caret and named in the Manchester syntax. A
+ * text of names only is searched at once, for the value at the caret, without waiting for the host.
  * @param text The text.
  * @param caret Where the caret stands.
  * @param answer What the host read the text as, for the text it is for.
@@ -55,10 +56,10 @@ export interface ManchesterCompletionState {
 export function useManchesterCompletion(text: string, caret: number, answer: ClassExpressionAnswer | undefined, statement: TermSearchStatement | undefined, namesOf?: TermSearchTargetType): ManchesterCompletionState {
 	const [open, setOpenState] = useState(false);
 	const [active, setActive] = useState(0);
-	const read = open && answer?.text === text && answer.caret === caret ? answer.read.completion : undefined;
-	const completion = read && namesOf ? { ...read, keywords: [] } : read;
+	const read = open && !namesOf && answer?.text === text && answer.caret === caret ? answer.read.completion : undefined;
+	const completion = open && namesOf ? getNameCompletion(text, caret, namesOf) : read;
 	const typed = completion ? text.slice(completion.range.start, completion.range.end) : '';
-	const targetType = namesOf && completion && completion.expects.length > 0 ? namesOf : getCompletionTargetType(completion);
+	const targetType = namesOf ?? getCompletionTargetType(completion);
 	const terms = useTermOptions(targetType, getCompletionSearchText(typed), completion !== undefined, statement, true);
 	const items = completion ? getCompletionItems(completion, typed, terms) : [];
 

@@ -1,5 +1,6 @@
 import type { ManchesterCompletion, ManchesterEntityKind } from '@faubulous/mentor-rdf-parsers';
 import { ResourceOptionData, TermSearchTargetType } from '../form-editor-model';
+import { getValueTextValueAt } from './value-text';
 
 /**
  * How many keywords and terms the completion of a Manchester text offers at most.
@@ -57,6 +58,23 @@ export interface ManchesterCompletionItem {
 	 * Whether the item is a keyword.
 	 */
 	keyword: boolean;
+}
+
+/**
+ * What may be written at the caret of a text of names only, which needs no reading: each value
+ * between the commas is one name, which a picked name replaces, or a name goes at the caret where
+ * it stands in no value.
+ * @param text The text.
+ * @param caret Where the caret stands.
+ * @param namesOf The type of terms the text names.
+ * @returns The completion, which expects names of that type and offers no keywords.
+ */
+export function getNameCompletion(text: string, caret: number, namesOf: TermSearchTargetType): ManchesterCompletion {
+	const value = getValueTextValueAt(text, caret);
+	const range = value && caret >= value.start ? { start: value.start, end: value.end } : { start: caret, end: caret };
+	const kind = TARGET_TYPES.find(([, type]) => type === namesOf)?.[0] ?? 'class';
+
+	return { range, expects: [kind], keywords: [] };
 }
 
 /**
