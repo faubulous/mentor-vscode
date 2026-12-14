@@ -77,7 +77,46 @@ export function layOutValueText(values: readonly string[], tokens: readonly Manc
  * @returns The text of each value, in order.
  */
 export function splitValueText(text: string): string[] {
-	const values: string[] = [];
+	return _segmentsOf(text).map(segment => _normalized(segment.text)).filter(value => value !== '');
+}
+
+/**
+ * Where a caret of a text stands once the text is applied: in the same value, as many characters
+ * into it as stood before the caret, white space collapsed as the value is; a caret in a value
+ * left out as empty stands at the end of the value before it, or at the start where none is.
+ * @param text The text.
+ * @param caret The offset of the caret in the text.
+ * @returns The offset of the caret in the values joined, which their layout keeps.
+ */
+export function getAppliedValueTextCaret(text: string, caret: number): number {
+	let offset = 0;
+	let end = 0;
+
+	for (const segment of _segmentsOf(text)) {
+		const value = _normalized(segment.text);
+
+		if (caret <= segment.start + segment.text.length) {
+			const before = segment.text.slice(0, Math.max(0, caret - segment.start)).replace(/\s+/g, ' ').trimStart();
+
+			return value === '' ? end : offset + Math.min(before.length, value.length);
+		}
+
+		if (value !== '') {
+			end = offset + value.length;
+			offset = end + ONE_LINE_SEPARATOR.length;
+		}
+	}
+
+	return end;
+}
+
+/**
+ * The parts of a text between the commas and line ends outside brackets, quotes and IRIs.
+ * @param text The text.
+ * @returns Each part and where it starts, in order.
+ */
+function _segmentsOf(text: string): { start: number; text: string }[] {
+	const segments: { start: number; text: string }[] = [];
 	let depth = 0;
 	let start = 0;
 
@@ -91,14 +130,23 @@ export function splitValueText(text: string): string[] {
 		} else if (')]}'.includes(character)) {
 			depth = Math.max(0, depth - 1);
 		} else if ((character === ',' || character === '\n') && depth === 0) {
-			values.push(text.slice(start, index));
+			segments.push({ start, text: text.slice(start, index) });
 			start = index + 1;
 		}
 	}
 
-	values.push(text.slice(start));
+	segments.push({ start, text: text.slice(start) });
 
-	return values.map(value => value.replace(/\s+/g, ' ').trim()).filter(value => value !== '');
+	return segments;
+}
+
+/**
+ * A value as applying reads it: its runs of white space one space, trimmed.
+ * @param value The text of the value.
+ * @returns The value.
+ */
+function _normalized(value: string): string {
+	return value.replace(/\s+/g, ' ').trim();
 }
 
 /**

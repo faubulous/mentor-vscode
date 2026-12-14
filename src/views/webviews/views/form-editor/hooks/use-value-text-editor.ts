@@ -11,7 +11,8 @@ import { useFormEditorContext } from '../state/form-editor-context';
 import { shiftTokens } from '../state/manchester-expressions';
 import { getDefaultAnnotation, startsLiteral } from '../state/new-value-type';
 import { RowValue } from '../state/row-value';
-import { getBoundNames, getValueTextContent, joinValueText, layOutValueText, splitValueText } from '../state/value-text';
+import { getAppliedValueTextCaret, getBoundNames, getValueTextContent, joinValueText, layOutValueText, splitValueText } from '../state/value-text';
+import { runFormEditorCommand, useFormEditorCommand } from './use-form-editor-command';
 import { useClassExpressionRead } from './use-class-expression-read';
 import { isDefinitionModifierHeld } from './use-definition-modifier';
 import { ManchesterCompletionState, useManchesterCompletion } from './use-manchester-completion';
@@ -126,9 +127,11 @@ export interface ValueTextEditing {
 /**
  * Drive the editor of the text of the values of a row: the values in the Manchester syntax,
  * separated by commas, on one line or in rows. A click places the caret and what is shown is what
- * is edited. Typing changes no colour, problem or layout; Enter, Tab and leaving the editor apply
- * the text, which is split into its values and read, the layout decided again; Escape reverts it to
- * the text it had when it took the focus. A text with problems is kept with them underlined and
+ * is edited. Typing changes no colour, problem or layout; Enter applies the text in place, the
+ * caret kept in its value, and Ctrl+Enter, Tab and leaving the editor apply it and move on; the text
+ * is split into its values and read, the layout decided again. Escape reverts the text to what it
+ * was when it took the focus or was applied last, and with nothing to revert leaves the editor for
+ * the row. A text with problems is kept with them underlined and
  * nothing is written; an emptied text removes the values. In rows, a comma typed at the end of a
  * line opens a new line; `[` typed where a value is to start starts a blank node and `"` a
  * literal, where the row takes them. The name under the pointer goes to its definition by a click with the
@@ -198,57 +201,110 @@ export function useValueTextEditor(entries: readonly ValueTextEntry[], kind: Cla
 		type(shown.text.slice(0, start) + inserted + shown.text.slice(Math.max(anchor, focus)), start + inserted.length);
 	};
 
-	const apply = async (): Promise<void> => {
+	/**
+	 * Apply the text: split it into its values, read them and write them, the caret kept in its
+	 * value. A text with problems is kept with them, and writes nothing.
+	 * @returns Whether the text is applied, as one with nothing to apply is.
+	 */
+	const apply = async (): Promise<boolean> => {
 		const current = typedRef.current;
 
 		if (!current || current.committed) {
-			return;
+			return true;
 		}
 
 		const values = splitValueText(current.text);
 		const targets = entriesRef.current.map(entry => entry.value);
+		const caret = getAppliedValueTextCaret(current.text, selectionRef.current.focus);
 
 		if (joinValueText(values) === joinValueText(splitValueText(written.text))) {
+			selectionRef.current = { anchor: caret, focus: caret };
 			setTyped(undefined);
 			reading.reset();
 
-			return;
+			return true;
 		}
 
 		if (values.length === 0) {
+			selectionRef.current = { anchor: 0, focus: 0 };
 			setTyped({ text: '', tokens: [], problems: [], committed: true });
 			editor.replaceTextValues(targets, [], []);
 
-			return;
+			return true;
 		}
 
 		const read = await reading.settle(joinValueText(values));
 
 		if (!read || typedRef.current?.text !== current.text) {
-			return;
+			return false;
 		}
 
 		const layout = layOutValueText(values, read.tokens);
 
+		selectionRef.current = { anchor: caret, focus: caret };
 		setTyped({ text: layout.text, tokens: layout.tokens, problems: read.values ? [] : read.problems, committed: read.values !== undefined });
 
 		if (read.values) {
 			editor.replaceTextValues(targets, read.values, read.expressions ?? []);
 		}
+
+		return read.values !== undefined;
 	};
 
-	const leave = (revert: boolean): void => {
-		revertingRef.current = revert;
-
-		if (revert) {
-			insertedRef.current = {};
-			setTyped(snapshotRef.current);
-			reading.reset();
+	/**
+	 * Apply the text and keep the focus, so that Escape afterwards reverts to what was applied.
+	 */
+	const applyInPlace = async (): Promise<void> => {
+		if (await apply()) {
+			snapshotRef.current = typedRef.current;
 		}
+	};
+
+	/**
+	 * Revert the text to what it was when the editor took the focus or the text was applied last.
+	 * @returns Whether there was anything to revert.
+	 */
+	const revert = (): boolean => {
+		const snapshot = snapshotRef.current;
 
 		completions.setOpen(false);
+
+		if (shown.text === (snapshot ?? written).text) {
+			return false;
+		}
+
+		const length = (snapshot ?? written).text.length;
+
+		insertedRef.current = {};
+		selectionRef.current = { anchor: Math.min(selectionRef.current.anchor, length), focus: Math.min(selectionRef.current.focus, length) };
+		setTyped(snapshot);
+		reading.reset();
+
+		return true;
+	};
+
+	/**
+	 * Leave the editor for its row, writing nothing on the way.
+	 */
+	const leave = (): void => {
+		revertingRef.current = true;
 		rootRef.current?.closest<HTMLElement>('.statement-line')?.focus();
 	};
+
+	// The key that adds a property elsewhere applies the text and goes on to the values of the next row, as Ctrl+↓ does.
+	useFormEditorCommand(rootRef, (command, target) => {
+		if (command !== 'insertBelow' || target !== rootRef.current) {
+			return false;
+		}
+
+		void apply().then(applied => {
+			if (applied && rootRef.current) {
+				runFormEditorCommand('focusNextRow', rootRef.current);
+			}
+		});
+
+		return true;
+	});
 
 	const handleInput = (): void => {
 		const root = rootRef.current;
@@ -291,7 +347,7 @@ export function useValueTextEditor(entries: readonly ValueTextEntry[], kind: Cla
 			return;
 		}
 
-		_handleEditorKey(event, { shown, rows, selection: selectionRef.current, leave, insert, openCompletions, goToDefinition: onGoToDefinition });
+		_handleEditorKey(event, { shown, rows, selection: selectionRef.current, applyInPlace, revert, leave, insert, openCompletions, goToDefinition: onGoToDefinition });
 	};
 
 	const openCompletions = (): void => {
@@ -382,22 +438,24 @@ interface EditorKeyContext {
 	shown: TypedValueText;
 	rows: boolean;
 	selection: ValueTextSelection;
-	leave: (revert: boolean) => void;
+	applyInPlace: () => Promise<void>;
+	revert: () => boolean;
+	leave: () => void;
 	insert: (text: string) => void;
 	openCompletions: () => void;
 	goToDefinition: ((iri: string) => void) | undefined;
 }
 
 /**
- * Handle a key of the editor: Enter applies the text and leaves the editor, Escape reverts it,
- * leaves and goes on to the row, Shift+Enter breaks no line, a comma at the end of a line in rows
- * opens a new line, Ctrl+Space asks for completions and F12 goes to the definition of the name at
- * the caret.
+ * Handle a key of the editor: Enter applies the text and keeps the focus, Escape reverts it and
+ * with nothing to revert leaves for the row, Shift+Enter breaks no line, Enter with a modifier goes
+ * on up to the form as its command, a comma at the end of a line in rows opens a new line,
+ * Ctrl+Space asks for completions and F12 goes to the definition of the name at the caret.
  * @param event The key event.
  * @param context What the keys act with.
  */
 function _handleEditorKey(event: KeyboardEvent<HTMLDivElement>, context: EditorKeyContext): void {
-	const { shown, rows, selection, leave, insert, openCompletions, goToDefinition } = context;
+	const { shown, rows, selection, applyInPlace, revert, leave, insert, openCompletions, goToDefinition } = context;
 	const plain = !event.ctrlKey && !event.metaKey && !event.altKey;
 
 	if (event.key === 'Enter' && plain) {
@@ -405,12 +463,20 @@ function _handleEditorKey(event: KeyboardEvent<HTMLDivElement>, context: EditorK
 		event.stopPropagation();
 
 		if (!event.shiftKey) {
-			leave(false);
+			void applyInPlace();
 		}
-	} else if (event.key === 'Escape') {
-		// The row gives up what else was typed into it, as Escape in any of its fields does.
+	} else if (event.key === 'Enter') {
+		// The command reaches the form by the key, which goes on up to the webview.
 		event.preventDefault();
-		leave(true);
+	} else if (event.key === 'Escape') {
+		event.preventDefault();
+
+		// With nothing to revert, the row gives up what else was typed into it, as Escape in any of its fields does.
+		if (revert()) {
+			event.stopPropagation();
+		} else {
+			leave();
+		}
 	} else if (event.key === ',' && plain && rows && selection.anchor === selection.focus && _atLineEnd(shown.text, selection.focus)) {
 		event.preventDefault();
 		insert(',\n');
