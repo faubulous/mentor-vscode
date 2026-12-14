@@ -12,6 +12,7 @@ import { MenuControl, useMenu } from './use-menu';
 import { useResourceCardBody } from './use-resource-card-body';
 import { useResourceCardDraftState } from './use-resource-card-draft';
 import { ResourceCardDraft } from '../state/resource-card-draft-context';
+import { getTypeRowSlotOf } from '../state/type-row-slot-context';
 
 /**
  * The chevron of a card of the list.
@@ -325,7 +326,7 @@ function _focusAfterToggle(card: HTMLElement, request: CardFocusRequest): boolea
 
 	const list = card.querySelector<HTMLElement>(LIST_SELECTOR);
 
-	return list !== null && focusCardEdge(list, request === 'end' ? -1 : 1, request === 'type' ? 'predicate' : undefined);
+	return list !== null && focusCardEdge(list, request === 'end' ? -1 : 1, request === 'type' ? _typeColumnOf(list) : undefined);
 }
 
 /**
@@ -387,8 +388,9 @@ interface CardEdgeContext {
  * Move the focus at the edges of a card, as the moves of the list of the card go on there: Ctrl+↑
  * from the first field to the chevron, Ctrl+↓ from the chevron of an expanded card into its first
  * field; Ctrl+→ on the chevron of a collapsed card expands it, and on that of an expanded card goes
- * on to its type; Ctrl+← on the first predicate of the card, its type where it shows one, goes back
- * to the chevron, and on the chevron of an expanded
+ * on to its type, into the values of the row of the types where the title bar holds it; Ctrl+← on the
+ * first predicate of the card, its type where it shows one, or in the row of the types in the title
+ * bar, goes back to the chevron, and on the chevron of an expanded
  * card collapses it. What goes past a card
  * is left to the list of the cards.
  * @param command The command.
@@ -409,7 +411,7 @@ function _runEdgeCommand(command: FormEditorCommand, target: Element, context: C
 
 	switch (command) {
 		case 'focusPreviousRow':
-			return list?.contains(target) === true && _focus(chevron);
+			return !!list && _holdsStop(list, target) && _focus(chevron);
 		case 'focusNextRow':
 			return onChevron && expanded && !!list && focusCardEdge(list, 1);
 		case 'focusNextCell':
@@ -426,23 +428,51 @@ function _runEdgeCommand(command: FormEditorCommand, target: Element, context: C
 				setFocusRequest('chevron');
 			}
 
-			return onChevron || (!!list && _isFirstPredicateOf(list, target) && _focus(chevron));
+			return onChevron || (!!list && _isCardStartOf(list, target) && _focus(chevron));
 		default:
 			return false;
 	}
 }
 
 /**
- * Indicate whether an element is the predicate of the first row of the list of a card, or a field
- * in it.
+ * Indicate whether an element is where a card starts for Ctrl+←: in the row of the types where the
+ * title bar of the card holds it, whose predicate takes no focus, else the predicate of the first
+ * row of the list of the card, or a field in it.
  * @param list The list of the card.
  * @param target The element.
- * @returns `true` for the first predicate of the card.
+ * @returns `true` at the start of the card.
  */
-function _isFirstPredicateOf(list: HTMLElement, target: Element): boolean {
+function _isCardStartOf(list: HTMLElement, target: Element): boolean {
+	const typeRowSlot = getTypeRowSlotOf(list);
+
+	if (typeRowSlot) {
+		return typeRowSlot.contains(target);
+	}
+
 	const predicate = target.closest('.statement-predicate');
 
 	return predicate !== null && predicate.parentElement?.parentElement === getRowsOf(list)[0];
+}
+
+/**
+ * The column the focus goes to the type of a card in: the values of the row of the types where
+ * the title bar holds it, as its predicate takes no focus there, else the predicates.
+ * @param list The list of the card.
+ * @returns The column.
+ */
+function _typeColumnOf(list: HTMLElement): 'predicate' | 'value' {
+	return getTypeRowSlotOf(list) ? 'value' : 'predicate';
+}
+
+/**
+ * Indicate whether an element is in the rows of a card: in its list, or in the row of its types
+ * where the title bar of the card holds it.
+ * @param list The list of the card.
+ * @param target The element.
+ * @returns `true` for an element in the rows.
+ */
+function _holdsStop(list: HTMLElement, target: Element): boolean {
+	return list.contains(target) || getTypeRowSlotOf(list)?.contains(target) === true;
 }
 
 /**

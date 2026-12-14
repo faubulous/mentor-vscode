@@ -41,7 +41,10 @@ describe('DocumentHeader, in a real browser', () => {
 		renderDocumentView({ width: 1100 });
 		await waitForVersion();
 
-		const card = document.querySelector('.form-block > .resource-card')!.getBoundingClientRect();
+		const cardElement = document.querySelector<HTMLElement>('.form-block > .resource-card')!;
+		const bounds = cardElement.getBoundingClientRect();
+		// The inside of the frame of the card, which the header lines up with.
+		const card = { left: bounds.left + cardElement.clientLeft, right: bounds.right - cardElement.clientLeft };
 		const icon = header().querySelector('.type-icon')!.getBoundingClientRect();
 		const more = within(header()).getByRole('button', { name: 'More actions' }).getBoundingClientRect();
 
@@ -57,13 +60,15 @@ describe('DocumentHeader, in a real browser', () => {
 		renderDocumentView({ width: 700 });
 		await waitForVersion();
 
-		const card = document.querySelector('.form-block > .resource-card')!.getBoundingClientRect();
+		const cardElement = document.querySelector<HTMLElement>('.form-block > .resource-card')!;
+		// The inside of the frame of the card, which reaches past the column by the room the card keeps.
+		const card = { left: cardElement.getBoundingClientRect().left + cardElement.clientLeft };
 		const cardIcon = document.querySelector('.form-block .resource-card-title-bar .type-icon')!.getBoundingClientRect();
 		const edge = textLeftOf('.form-block .resource-card-label');
 		const icon = header().querySelector('.type-icon')!.getBoundingClientRect();
 
 		// The icons share their left edge, in from the room the card keeps; the text of the header stands behind its larger icon.
-		expect(icon.left).toBe(card.left + 8 + 2);
+		expect(icon.left).toBe(card.left + 8);
 		expect(cardIcon.left).toBe(icon.left);
 		expect(Math.round(edge - card.left)).toBe(8 + 20);
 		expect(Math.abs(textLeftOf('.document-header-title-field') - (card.left + 8 + 38))).toBeLessThanOrEqual(2);
@@ -346,7 +351,8 @@ describe('DocumentHeader, in a real browser', () => {
 		const description = within(titleBar).getByText('A record of what is owed');
 
 		expect(card().classList.contains('is-one-line')).toBe(true);
-		expect(card().getBoundingClientRect().height).toBe(titleBar.getBoundingClientRect().height + 4);
+		// Its title bar is the whole card, with no room under it.
+		expect(card().clientHeight).toBe(titleBar.getBoundingClientRect().height);
 		expect(description.getBoundingClientRect().left).toBeGreaterThan(label.getBoundingClientRect().right);
 		expect(getComputedStyle(description).color).not.toBe(getComputedStyle(label).color);
 

@@ -125,6 +125,11 @@ export type FormEditorWebviewMessage =
 	 */
 	| { id: 'RevealInTextEditor'; position: DocumentPosition }
 	/**
+	 * Show the usages of the resource written at a position of the document in the references view,
+	 * from a text editor beside the form.
+	 */
+	| { id: 'ShowUsages'; position: DocumentPosition }
+	/**
 	 * Show an offset of the document of `version` in a text editor beside the form, as an anchor of
 	 * a term gives it, or the end of the document where no offset is given.
 	 */

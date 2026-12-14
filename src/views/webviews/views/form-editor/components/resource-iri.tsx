@@ -12,10 +12,16 @@ export interface ResourceIriProps {
 	 * The resource.
 	 */
 	cardHeader: ResourceCardHeaderData;
+
+	/**
+	 * Whether the field renames the resource where the document can be written; a resource the
+	 * document does not describe yet is not renamed.
+	 */
+	renamable?: boolean;
 }
 
 /**
- * The IRI of a resource, as the title bar of an expanded card shows it: its prefixed name where the
+ * The IRI of a resource, as the footer of an expanded card shows it: its prefixed name where the
  * document declares a prefix for its namespace, else the full IRI, as a field that renames the
  * resource where the document can be written, which holds the full IRI while it has the focus,
  * else as text, with the matches of the find of the form marked. A blank node shows its
@@ -23,13 +29,13 @@ export interface ResourceIriProps {
  * @param props The resource.
  * @returns The IRI.
  */
-export function ResourceIri({ cardHeader }: ResourceIriProps): React.JSX.Element {
+export function ResourceIri({ cardHeader, renamable = true }: ResourceIriProps): React.JSX.Element {
 	const { readOnly, onRenameResource, filterText } = useFormEditorContext();
 	const named = cardHeader.subject.termType === 'NamedNode' ? cardHeader.subject : undefined;
 	const written = named?.value ?? `_:${cardHeader.subject.value}`;
 	const abbreviation = named ? cardHeader.prefixedName : undefined;
 	const localPart = cardHeader.localPart;
-	const renamed = named && !readOnly && localPart !== undefined ? onRenameResource : undefined;
+	const renamed = named && renamable && !readOnly && localPart !== undefined ? onRenameResource : undefined;
 
 	// A hidden copy of the shown text makes the IRI as wide as its text, which a field cannot measure.
 	return (

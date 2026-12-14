@@ -12,7 +12,6 @@ import { useValueReorder } from '../hooks/use-value-reorder';
 import { useValueCommentMoves } from '../hooks/use-value-comment-moves';
 import { FormEditorCommand } from '../form-editor-command';
 import { RowReorder } from '../hooks/use-row-reorder';
-import { usePredicateDrag } from '../hooks/use-predicate-drag';
 import { usePredicateRange } from '../hooks/use-predicate-range';
 import { useRowEditorState } from '../hooks/use-row-editor-state';
 import { StatementServices } from '../hooks/use-statement-services';
@@ -38,6 +37,7 @@ import { CommentField } from './comment-field';
 import { CommentLine } from './comment-line';
 import { getRowErrorMessage } from './row-error-message';
 import { RowError } from './row-error';
+import { RowRemoveButton } from './row-remove-button';
 import { StatementRowContext } from './statement-row-context';
 import { StatementValueCell } from './statement-value-cell';
 import { getResourceTooltipAttributes } from './resource-tooltip';
@@ -45,6 +45,7 @@ import { getStatusLineAttributes } from '../hooks/use-status-line-subject';
 import { getTermLabel } from '@src/services/resource/term-labels';
 import { ValueTextEditor } from './value-text-editor';
 import { ValueText } from './value-text';
+import { RowGrip } from './row-grip';
 import { getValueTextExpression } from '../hooks/use-value-text-editor';
 
 /**
@@ -68,6 +69,12 @@ export interface RowHeader {
 	 * Tells the row of the types apart.
 	 */
 	kind: 'types';
+
+	/**
+	 * Whether the row stands in the title bar of its card, where its predicate takes no input: a
+	 * press on it is one on the title bar, which toggles and drags the card.
+	 */
+	inTitleBar?: boolean;
 }
 
 /**
@@ -169,8 +176,9 @@ interface ShownValue {
  * a field per literal with the label of its language tag or datatype after the text, and the text
  * of its resources and expressions as an editor that is always one, in the order the document
  * writes them, followed by the nested cards of its other blank nodes. The row is dragged
- * among the rows of its card by its predicate label while the label is not being edited. A
- * right-click on the row and Shift+F10 in it open its context menu: the folding of its nested
+ * among the rows of its card by the grip before its text, which shows while the pointer or the
+ * focus is in the row, as does the button at its end that removes the property with all its
+ * values; its predicate is a field like any other. A right-click on the row and Shift+F10 in it open its context menu: the folding of its nested
  * cards, Insert Above and Below, the moves, the clipboard, Copy IRI of its predicate, Reveal in
  * Editor and Remove. A header row without
  * a value asks for it with a link that turns into the input in place. The row is written when the
@@ -189,7 +197,6 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 	const pressRef = useRef<Element | null>(null);
 	const [valueFocus, setValueFocus] = useState<{ index: number; caret?: number }>();
 	const [newValueFocus, setNewValueFocus] = useState(false);
-	const predicateDrag = usePredicateDrag(reorder?.moves);
 	const range = usePredicateRange(editor?.subject, state?.draft.predicate, property);
 	const defaultType = getDefaultValueType(header !== undefined, state?.draft.values ?? [], range);
 	const edited: EditedRow | undefined = editor && state && services
@@ -350,6 +357,7 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 			ref={rowRef}
 			className={`statement-line is-${rowKind}-row${edited ? ' is-editable' : ''}${editor?.isNew && !header ? ' is-draft' : ''}${header ? ' is-types-row' : ''}${titled ? ' is-card-label' : ''}${reorder?.dragged ? ' is-dragged' : ''}${reorder?.dropPlacement ? ` is-drop-${reorder.dropPlacement}` : ''}${propertyComment ? ' has-comment' : ''}`}
 			role="group"
+			hidden={editor?.isRemoved}
 			aria-label={header ? 'Type' : editor?.isNew ? 'New statement' : label}
 			data-predicate={_predicateIriOf(predicateView)}
 			tabIndex={edited ? -1 : undefined}
@@ -366,18 +374,13 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 			</span>
 			<NestedCardsCollapseContext.Provider value={nestedScope.value}>
 			<div className="statement-cells">
-				{header && _headerPredicate()}
+				{reorder?.moves && <span className="row-handle"><RowGrip label={label} iconSize={16} {...reorder.moves} /></span>}
+				{header && _headerPredicate(header.inTitleBar === true)}
 				{!header && (
 					<span
-						className={`statement-predicate${_isIriLabel(predicateView, label) ? ' is-iri' : ''}${predicateDrag.className}`}
+						className={`statement-predicate${_isIriLabel(predicateView, label) ? ' is-iri' : ''}`}
 						{...getResourceTooltipAttributes(predicateView?.term)}
 						{...getStatusLineAttributes(predicateView?.term)}
-						draggable={predicateDrag.draggable}
-						onFocus={predicateDrag.onFocus}
-						onBlur={predicateDrag.onBlur}
-						onClick={predicateDrag.onClick}
-						onDragStart={predicateDrag.onDragStart}
-						onDragEnd={predicateDrag.onDragEnd}
 					>
 						{edited && (renameProperty || onlyInferred) ? <PredicateField editor={edited.editor} state={edited.state} label={label} autoFocus={autoFocus} onPredicateTaken={() => setNewValueFocus(true)} inferred={onlyInferred} /> : _predicateText(label, onlyInferred)}
 						{cardWholes.length > 0 && <span className="statement-predicate-count">{cardWholes.length}</span>}
@@ -393,6 +396,7 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 					{cardWholes.map(renderWhole)}
 					{inferred.length > 0 && _inferredValuesOf(inferred, { context, scope, markdown, namespaces, edited: edited !== undefined, resources: followingInferred.length === 0 })}
 				</span>
+				{removeProperty && <RowRemoveButton onRemove={removeProperty} />}
 				{error && <RowError message={error} onDismiss={state?.rejection ? () => editor?.dismissRejection() : undefined} />}
 			</div>
 			</NestedCardsCollapseContext.Provider>
@@ -627,10 +631,16 @@ function _focusNewValueField(row: HTMLElement | null): void {
 /**
  * The predicate of the row of the types a card leads with: "type", as the other rows name theirs.
  * It only reads, but takes the focus, as Ctrl+↑ and Ctrl+↓ in the column of the predicates stop at
- * it.
+ * it. In the title bar of a card it takes no input at all: no focus and no tooltip, a press on it
+ * being one on the title bar.
+ * @param inTitleBar Whether the row stands in the title bar of its card.
  * @returns The predicate cell.
  */
-function _headerPredicate(): React.JSX.Element {
+function _headerPredicate(inTitleBar: boolean): React.JSX.Element {
+	if (inTitleBar) {
+		return <span className="statement-predicate">type</span>;
+	}
+
 	const type = RdfDataFactory.namedNode(RDF.type);
 
 	return <span className="statement-predicate" tabIndex={-1} {...getResourceTooltipAttributes(type)} {...getStatusLineAttributes(type)}>type</span>;

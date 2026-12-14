@@ -15,7 +15,7 @@ const NAMESPACES = Object.entries(TEST_NAMESPACES).map(([prefix, iri]) => ({ pre
 
 /**
  * Render an expanded card of a label and a resource value above the status line, in a view of a
- * given width.
+ * given width that has no context bar, which the title bar of the card would stay under.
  * @param width The width of the view.
  * @returns The view.
  */
@@ -24,7 +24,7 @@ async function renderForm(width = 1200): Promise<HTMLElement> {
 	const listItem = createResourceListItem('Tree', { subject: cardBody.subject });
 
 	render(
-		<div className="form-editor" style={{ width, height: 400 }}>
+		<div className="form-editor" style={{ width, height: 400, '--form-context-bar-height': '0px' } as React.CSSProperties}>
 			<FormEditorContext.Provider value={{ readOnly: false, editing: new EditingController(createEditingHostStub()), namespaces: NAMESPACES, languageTags: {}, labelPredicates: [] }}>
 				<div className="form-editor-body">
 					<div className="form-editor-scroll">
@@ -130,7 +130,10 @@ describe('The status line, in a browser', () => {
 		await act(async () => document.querySelector<HTMLElement>('.resource-card-chevron')!.focus());
 		await expect.poll(shownHints).toEqual(['Expand or Collapse', 'Menu', 'Jump to card', 'Insert below', 'Move card']);
 
-		await userEvent.click(rowOf('rdfs:seeAlso').querySelector<HTMLElement>('.row-gutter')!, { button: 'right' });
+		const cells = rowOf('rdfs:seeAlso').querySelector<HTMLElement>(':scope > .statement-cells')!;
+
+		// The column of the language tags is no field of the row.
+		await userEvent.click(cells, { button: 'right', position: { x: cells.clientWidth - 40, y: 10 } });
 		await expect.poll(shownHints).toEqual(['Select', 'Run', 'Close']);
 	});
 

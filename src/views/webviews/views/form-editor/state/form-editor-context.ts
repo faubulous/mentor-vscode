@@ -131,6 +131,13 @@ export interface FormEditorContextValue {
 	onRevealInTextEditor?: (position: DocumentPosition) => void;
 
 	/**
+	 * Show the usages of the resource written at a position of the document, as the usage count
+	 * over a definition in the text editor does: from a text editor beside the form, in the
+	 * references view.
+	 */
+	onShowUsages?: (position: DocumentPosition) => void;
+
+	/**
 	 * Show an offset of the document in a text editor beside the form, as the anchor of a term
 	 * gives it, or the end of the document.
 	 * @param version The version of the document the offset is of.
