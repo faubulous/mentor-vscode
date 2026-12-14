@@ -2,7 +2,7 @@ import { FocusEvent, Fragment, KeyboardEvent, MouseEvent, ReactNode, useEffect, 
 import type { BlankNode, NamedNode } from '@rdfjs/types';
 import { RDF } from '@faubulous/mentor-rdf/ontologies';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
-import { ClassExpressionKind, NamespaceData, PredicateData, TermData } from '../form-editor-model';
+import { ClassExpressionKind, ManchesterExpressionData, NamespaceData, PredicateData, TermData } from '../form-editor-model';
 import { MenuControl } from '../hooks/use-menu';
 import { useRowMenu } from '../hooks/use-row-menu';
 import { getContextMenuGroups } from '../state/context-menu-commands';
@@ -207,6 +207,8 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 	// A row of class expressions shows each of its blank nodes it can write as the text of its expression; any other row reads names only.
 	const expressionKind = header || (edited && !classExpressions) ? undefined : range?.classExpression;
 	const textValues = values.filter(entry => _isTextValue(entry, expressionKind));
+	// The resources the reasoner infers follow the text of the values that are written, where there is one.
+	const followingInferred = textValues.length > 0 ? inferred.filter(entry => _kindOf(entry.view) === 'resource').map(entry => getValueTextExpression(entry, namespaces)) : [];
 	const cardWholes = wholes.filter(entry => !textValues.includes(entry));
 	const rowKind = _rowKindOf(literals.length, textValues.length, cardWholes.length);
 	const markdown = markdownPredicates.some(predicate => predicate.value === _predicateIriOf(predicateView));
@@ -387,9 +389,9 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 				)}
 				<span className="statement-values">
 					{literals.map(entry => <StatementValueCell key={entry.index} {...entry} edited={edited} comment={_commentOf(entry.value, entry.view, entry.index, scope)} scope={scope} markdown={markdown} {...context} />)}
-					{edited ? _valueTextEditor(edited, textValues, { kind: expressionKind, header: header !== undefined, scope, describesDraft: _isResourceDraft(editing, edited.editor.subject) }) : _valueText(textValues, namespaces, scope)}
+					{edited ? _valueTextEditor(edited, textValues, { kind: expressionKind, header: header !== undefined, scope, describesDraft: _isResourceDraft(editing, edited.editor.subject), inferred: followingInferred }) : _valueText(textValues, namespaces, scope, followingInferred)}
 					{cardWholes.map(renderWhole)}
-					{inferred.length > 0 && _inferredValuesOf(inferred, { context, scope, markdown, namespaces, edited: edited !== undefined })}
+					{inferred.length > 0 && _inferredValuesOf(inferred, { context, scope, markdown, namespaces, edited: edited !== undefined, resources: followingInferred.length === 0 })}
 				</span>
 				{error && <RowError message={error} onDismiss={state?.rejection ? () => editor?.dismissRejection() : undefined} />}
 			</div>
@@ -658,6 +660,11 @@ interface ValueTextEditorOptions {
 	kind: ClassExpressionKind | undefined;
 
 	/**
+	 * The resources the reasoner infers for the row, which follow the text.
+	 */
+	inferred: readonly ManchesterExpressionData[];
+
+	/**
 	 * Whether the row is the types of its resource, which offers classes.
 	 */
 	header: boolean;
@@ -687,7 +694,7 @@ interface ValueTextEditorOptions {
  * @returns The editor.
  */
 function _valueTextEditor(edited: EditedRow, entries: readonly ShownValue[], options: ValueTextEditorOptions): React.JSX.Element {
-	const { kind, header, scope, describesDraft } = options;
+	const { kind, header, scope, describesDraft, inferred } = options;
 	const { editor } = edited;
 	const onIntent = entries.length === 0 && edited.state.draft.values.length > 0;
 	const starts = {
@@ -699,23 +706,24 @@ function _valueTextEditor(edited: EditedRow, entries: readonly ShownValue[], opt
 	return (
 		<span className={classes.join(' ')}>
 			{_textCommentsOf(entries, scope)}
-			<ValueTextEditor entries={entries} kind={kind} edited={edited} namesOf={header ? 'class' : 'resource'} starts={starts} />
+			<ValueTextEditor entries={entries} kind={kind} edited={edited} namesOf={header ? 'class' : 'resource'} starts={starts} inferred={inferred} />
 		</span>
 	);
 }
 
 /**
  * The resources and expressions of a row that only reads, as the text an edited row shows them in,
- * under the comments written above them, and those the reasoner infers after them, in a text of
- * their own in italics.
+ * under the comments written above them, and those the reasoner infers after them, in italics: on
+ * the same line where they all stand on one line, on a line of their own otherwise.
  * @param entries The values of the text, in order.
  * @param namespaces The namespace declarations of the document.
  * @param scope Where the comments of the values are written.
+ * @param following The resources the reasoner infers for the row besides those among the values.
  * @returns The text, or nothing for a row without such values.
  */
-function _valueText(entries: readonly ShownValue[], namespaces: readonly NamespaceData[], scope: CommentScope): React.JSX.Element | null {
+function _valueText(entries: readonly ShownValue[], namespaces: readonly NamespaceData[], scope: CommentScope, following: readonly ManchesterExpressionData[]): React.JSX.Element | null {
 	const asserted = entries.filter(entry => !entry.view.inferred);
-	const inferred = entries.filter(entry => entry.view.inferred);
+	const inferred = [...entries.filter(entry => entry.view.inferred).map(entry => getValueTextExpression(entry, namespaces)), ...following];
 
 	if (entries.length === 0) {
 		return null;
@@ -724,8 +732,9 @@ function _valueText(entries: readonly ShownValue[], namespaces: readonly Namespa
 	return (
 		<span className="statement-value">
 			{_textCommentsOf(asserted, scope)}
-			{asserted.length > 0 && <ValueText values={asserted.map(entry => getValueTextExpression(entry, namespaces))} />}
-			{inferred.length > 0 && <ValueText className="is-inferred" values={inferred.map(entry => getValueTextExpression(entry, namespaces))} />}
+			{asserted.length > 0
+				? <ValueText values={asserted.map(entry => getValueTextExpression(entry, namespaces))} inferred={inferred} />
+				: <ValueText className="is-inferred" values={inferred} />}
 		</span>
 	);
 }
@@ -900,6 +909,11 @@ interface InferredValuesContext {
 	 * Whether the row is edited, where the names are no links, as those of its own values are not.
 	 */
 	edited: boolean;
+
+	/**
+	 * Whether the resources are shown here, rather than after the text of the written values.
+	 */
+	resources: boolean;
 }
 
 /**
@@ -913,7 +927,7 @@ interface InferredValuesContext {
 function _inferredValuesOf(inferred: readonly ShownValue[], where: InferredValuesContext): React.JSX.Element {
 	const { context, scope, markdown, namespaces, edited } = where;
 	const cellOf = (entry: ShownValue): React.JSX.Element => <StatementValueCell key={entry.index} {...entry} comment={_commentOf(entry.value, entry.view, entry.index, scope)} scope={scope} markdown={markdown} {...context} />;
-	const resources = inferred.filter(entry => _kindOf(entry.view) === 'resource');
+	const resources = where.resources ? inferred.filter(entry => _kindOf(entry.view) === 'resource') : [];
 
 	return (
 		<span className="statement-inferred-values">

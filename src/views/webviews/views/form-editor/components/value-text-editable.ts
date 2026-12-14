@@ -1,5 +1,6 @@
 import type { ManchesterProblem } from '@faubulous/mentor-rdf-parsers';
 import { ManchesterTokenData } from '../form-editor-model';
+import { ValueTextContent } from '../state/value-text';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { ManchesterSegment, getManchesterSegments } from '../state/manchester-expressions';
 import { getStatusLineAttributes } from '../hooks/use-status-line-subject';
@@ -9,6 +10,12 @@ import { getResourceTooltipAttributes } from './resource-tooltip';
  * The class of a line of the text of values.
  */
 export const VALUE_TEXT_LINE_CLASS = 'value-text-line';
+
+/**
+ * The class of the values the reasoner infers, written after the last line of the text, which is
+ * no part of the text: it cannot be edited, and the caret stands before it.
+ */
+export const INFERRED_TEXT_CLASS = 'value-text-inferred';
 
 /**
  * The class of the line that holds the caret, which is framed while the editor has the focus.
@@ -34,13 +41,15 @@ export interface ValueTextSelection {
 /**
  * Show the text of values in an element: each line of the text as a line element, its parts
  * coloured by their tokens, the names of resources in the colour of links, and the problems
- * underlined. What the element showed before is replaced.
+ * underlined, and the values the reasoner infers after the last line, a comma apart. What the
+ * element showed before is replaced.
  * @param root The element.
  * @param text The text.
  * @param tokens The tokens of the text.
  * @param problems The problems of the text.
+ * @param inferred The values the reasoner infers, on one line; none for no such values.
  */
-export function renderValueText(root: HTMLElement, text: string, tokens: readonly ManchesterTokenData[], problems: readonly ManchesterProblem[]): void {
+export function renderValueText(root: HTMLElement, text: string, tokens: readonly ManchesterTokenData[], problems: readonly ManchesterProblem[], inferred?: ValueTextContent): void {
 	const segments = getManchesterSegments(text, tokens, problems);
 	const lines: HTMLElement[] = [_lineElement()];
 
@@ -60,7 +69,35 @@ export function renderValueText(root: HTMLElement, text: string, tokens: readonl
 		line.append(document.createElement('br'));
 	}
 
+	if (inferred && inferred.text !== '') {
+		lines[lines.length - 1].append(_inferredNode(inferred));
+	}
+
 	root.replaceChildren(...lines);
+}
+
+/**
+ * Keep a caret that stands after the values the reasoner infers before them, at the end of the
+ * text, where typing writes and Backspace does not take the inferred values away.
+ * @param root The element of values.
+ */
+export function keepCaretBeforeInferred(root: HTMLElement): void {
+	const selection = root.ownerDocument.getSelection();
+	const inferred = root.querySelector(`.${INFERRED_TEXT_CLASS}`);
+	const line = inferred?.parentElement;
+
+	if (!selection?.isCollapsed || !inferred || !line || !selection.focusNode) {
+		return;
+	}
+
+	const inside = inferred.contains(selection.focusNode);
+	const after = selection.focusNode === line && selection.focusOffset > Array.prototype.indexOf.call(line.childNodes, inferred);
+
+	if (inside || after) {
+		const end = getValueTextOf(root).length;
+
+		setValueTextSelection(root, { anchor: end, focus: end });
+	}
 }
 
 /**
@@ -132,7 +169,7 @@ export function markCurrentLine(root: HTMLElement, offset: number | undefined): 
 }
 
 /**
- * The text of a node, without the placeholder of an empty line.
+ * The text of a node, without the placeholder of an empty line or the values the reasoner infers.
  * @param node The node.
  * @returns The text.
  */
@@ -141,7 +178,11 @@ function _textOf(node: Node): string {
 		return node.nodeValue ?? '';
 	}
 
-	return node instanceof Element && node.tagName === 'BR' ? '' : Array.from(node.childNodes).map(_textOf).join('');
+	if (node instanceof Element && (node.tagName === 'BR' || node.classList.contains(INFERRED_TEXT_CLASS))) {
+		return '';
+	}
+
+	return Array.from(node.childNodes).map(_textOf).join('');
 }
 
 /**
@@ -185,13 +226,16 @@ function _positionAt(root: HTMLElement, offset: number): { node: Node; offset: n
 }
 
 /**
- * Where an offset of the text of a line stands among its text nodes.
+ * Where an offset of the text of a line stands among its text nodes, before the values the
+ * reasoner infers.
  * @param line The line.
  * @param offset The offset in its text.
  * @returns The node and the offset in it.
  */
 function _positionInLine(line: Element, offset: number): { node: Node; offset: number } {
-	const walker = line.ownerDocument.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+	const walker = line.ownerDocument.createTreeWalker(line, NodeFilter.SHOW_TEXT, {
+		acceptNode: node => node.parentElement?.closest(`.${INFERRED_TEXT_CLASS}`) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
+	});
 	let passed = 0;
 	let last: Text | undefined;
 
@@ -219,6 +263,25 @@ function _lineElement(): HTMLElement {
 	line.className = VALUE_TEXT_LINE_CLASS;
 
 	return line;
+}
+
+/**
+ * The values the reasoner infers as they follow the text: a comma, then their names, which cannot
+ * be edited.
+ * @param inferred The values, on one line.
+ * @returns The node.
+ */
+function _inferredNode(inferred: ValueTextContent): HTMLElement {
+	const span = document.createElement('span');
+	const comma = document.createElement('span');
+
+	comma.className = 'manchester-comma';
+	comma.textContent = ',';
+	span.className = `${INFERRED_TEXT_CLASS} is-inferred`;
+	span.setAttribute('contenteditable', 'false');
+	span.append(comma, document.createTextNode(' '), ...getManchesterSegments(inferred.text, inferred.tokens, []).map(_segmentNode));
+
+	return span;
 }
 
 /**

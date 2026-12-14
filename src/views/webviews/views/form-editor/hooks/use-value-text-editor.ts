@@ -5,14 +5,14 @@ import { ClassExpressionKind, ManchesterExpressionData, ManchesterTokenData, Nam
 import { EditedRow } from '../components/edited-row';
 import { isShownUnquoted } from '@src/services/vocabulary/manchester-label-quoting';
 import { getPrefixedNameIn } from '../components/datatype-labels';
-import { ValueTextSelection, getValueTextOf, getValueTextSelection, markCurrentLine, renderValueText, setValueTextSelection } from '../components/value-text-editable';
+import { ValueTextSelection, getValueTextOf, getValueTextSelection, keepCaretBeforeInferred, markCurrentLine, renderValueText, setValueTextSelection } from '../components/value-text-editable';
 import { handleCompletionListKey } from '../components/manchester-completion-list';
 import { useFormEditorContext } from '../state/form-editor-context';
 import { useResourceCardDraft } from '../state/resource-card-draft-context';
 import { shiftTokens } from '../state/manchester-expressions';
 import { getDefaultAnnotation, startsLiteral } from '../state/new-value-type';
 import { RowValue } from '../state/row-value';
-import { getAppliedValueTextCaret, getBoundNames, getValueTextContent, getValueTextValueAt, isQuotedValueTextAt, isValueTextSeparatorAt, joinValueText, layOutValueText, splitValueText } from '../state/value-text';
+import { ValueTextContent, getAppliedValueTextCaret, getBoundNames, getInferredTextContent, getValueTextContent, getValueTextSignature, getValueTextValueAt, isQuotedValueTextAt, isValueTextSeparatorAt, joinValueText, layOutValueText, splitValueText } from '../state/value-text';
 import { LiteralAnnotation } from '../state/literal-annotation';
 import { PrefixProposal } from '../state/prefix-proposal';
 import { runFormEditorCommand, useFormEditorCommand } from './use-form-editor-command';
@@ -101,6 +101,12 @@ export interface ValueTextEditing {
 	rows: boolean;
 
 	/**
+	 * Whether the values the reasoner infers follow the text on its line, which they do while both
+	 * stand on one line; they stand on a line of their own otherwise.
+	 */
+	inferredFollow: boolean;
+
+	/**
 	 * Whether the editor takes no typing, as before the predicate of a new row is picked.
 	 */
 	readOnly: boolean;
@@ -164,9 +170,10 @@ export interface ValueTextEditing {
  * @param edited The row.
  * @param namesOf The type of terms offered where the row takes names only.
  * @param starts What `[` and `"` typed where a value is to start start, where the row takes them.
+ * @param inferred The values the reasoner infers for the row, which follow the text and cannot be edited.
  * @returns The editing.
  */
-export function useValueTextEditor(entries: readonly ValueTextEntry[], kind: ClassExpressionKind | undefined, edited: EditedRow, namesOf: TermSearchTargetType | undefined, starts: ValueStarts = {}): ValueTextEditing {
+export function useValueTextEditor(entries: readonly ValueTextEntry[], kind: ClassExpressionKind | undefined, edited: EditedRow, namesOf: TermSearchTargetType | undefined, starts: ValueStarts = {}, inferred: readonly ManchesterExpressionData[] = []): ValueTextEditing {
 	const { editor, state } = edited;
 	const { namespaces, definitionModifier, onGoToDefinition } = useFormEditorContext();
 	const draft = useResourceCardDraft();
@@ -196,7 +203,9 @@ export function useValueTextEditor(entries: readonly ValueTextEntry[], kind: Cla
 		setTypedState(next);
 	};
 
-	useRenderedText(rootRef, shown, selectionRef);
+	const following = getInferredTextContent({ ...shown, rows }, inferred);
+
+	useRenderedText(rootRef, shown, selectionRef, following);
 
 	// The text the values write replaces an applied text once they change, as the document wrote them.
 	useEffect(() => {
@@ -437,6 +446,11 @@ export function useValueTextEditor(entries: readonly ValueTextEntry[], kind: Cla
 			return;
 		}
 
+		// A key acts before the inferred values after the text, even right after End put the caret after them.
+		if (rootRef.current) {
+			keepCaretBeforeInferred(rootRef.current);
+		}
+
 		if (completions.items.length > 0 && handleCompletionListKey(event, completions.items, completions.active, completions.setActive, pick, () => completions.setOpen(false))) {
 			return;
 		}
@@ -488,6 +502,7 @@ export function useValueTextEditor(entries: readonly ValueTextEntry[], kind: Cla
 		rootRef,
 		empty: shown.text === '',
 		rows,
+		inferredFollow: following !== undefined,
 		readOnly: !predicate,
 		completions,
 		pick,
@@ -662,9 +677,10 @@ function _atLineEnd(text: string, offset: number): boolean {
  * @param rootRef The element.
  * @param shown The text shown.
  * @param selectionRef The selection, put back after the element is rendered.
+ * @param inferred The values the reasoner infers, where they follow the text on its line.
  */
-function useRenderedText(rootRef: RefObject<HTMLDivElement | null>, shown: TypedValueText, selectionRef: RefObject<ValueTextSelection>): void {
-	const signature = JSON.stringify([shown.text, shown.tokens.map(token => [token.kind, token.range.start, token.range.end, token.iri]), shown.problems]);
+function useRenderedText(rootRef: RefObject<HTMLDivElement | null>, shown: TypedValueText, selectionRef: RefObject<ValueTextSelection>, inferred: ValueTextContent | undefined): void {
+	const signature = JSON.stringify([getValueTextSignature(shown, inferred), shown.problems]);
 
 	useLayoutEffect(() => {
 		const root = rootRef.current;
@@ -673,7 +689,7 @@ function useRenderedText(rootRef: RefObject<HTMLDivElement | null>, shown: Typed
 			return;
 		}
 
-		renderValueText(root, shown.text, shown.tokens, shown.problems);
+		renderValueText(root, shown.text, shown.tokens, shown.problems, inferred);
 
 		const focused = root.ownerDocument.activeElement;
 
@@ -702,6 +718,11 @@ function useCurrentLine(rootRef: RefObject<HTMLDivElement | null>, selectionRef:
 	useEffect(() => {
 		const follow = (): void => {
 			const root = rootRef.current;
+
+			if (root && root.ownerDocument.activeElement === root) {
+				keepCaretBeforeInferred(root);
+			}
+
 			const selection = root && root.ownerDocument.activeElement === root ? getValueTextSelection(root) : undefined;
 
 			if (!root || !selection) {

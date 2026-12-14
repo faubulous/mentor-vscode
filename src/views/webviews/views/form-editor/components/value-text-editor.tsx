@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { ClassExpressionKind, TermSearchTargetType } from '../form-editor-model';
+import { ClassExpressionKind, ManchesterExpressionData, TermSearchTargetType } from '../form-editor-model';
 import { FormEditorCommand } from '../form-editor-command';
 import { useFormEditorCommand } from '../hooks/use-form-editor-command';
 import { useLiteralAnnotationPicker } from '../hooks/use-literal-annotation-picker';
@@ -11,6 +11,7 @@ import { LiteralAnnotationButton } from './literal-annotation-button';
 import { LiteralAnnotationPicker } from './literal-annotation-picker';
 import { LiteralAnnotationPickerSelection } from './literal-annotation-picker-items';
 import { ManchesterCompletionList } from './manchester-completion-list';
+import { ValueText } from './value-text';
 
 /**
  * The annotation of the values of the text at the end of the line that holds the caret: they are
@@ -48,6 +49,12 @@ export interface ValueTextEditorProps {
 	 * starts literals turns its values into literals as well.
 	 */
 	starts?: ValueStarts;
+
+	/**
+	 * The resources the reasoner infers for the row, which follow the text on its line, in italics,
+	 * and cannot be edited; on a line of their own where the values stand on lines of their own.
+	 */
+	inferred?: readonly ManchesterExpressionData[];
 }
 
 /**
@@ -59,8 +66,8 @@ export interface ValueTextEditorProps {
  * @param props The values and the row.
  * @returns The editor.
  */
-export function ValueTextEditor({ entries, kind, edited, namesOf, starts }: ValueTextEditorProps): React.JSX.Element {
-	const editing = useValueTextEditor(entries, kind, edited, namesOf, starts);
+export function ValueTextEditor({ entries, kind, edited, namesOf, starts, inferred = [] }: ValueTextEditorProps): React.JSX.Element {
+	const editing = useValueTextEditor(entries, kind, edited, namesOf, starts, inferred);
 	const listId = useId();
 	const pickerListId = useId();
 	const keyLabels = useKeyLabels();
@@ -114,6 +121,7 @@ export function ValueTextEditor({ entries, kind, edited, namesOf, starts }: Valu
 				onPaste={handlers.onPaste}
 				onDrop={event => event.preventDefault()}
 			/>
+			{inferred.length > 0 && !editing.inferredFollow && <ValueText className="is-inferred" links={false} values={inferred} />}
 			{listed && <ManchesterCompletionList id={listId} items={completions.items} active={completions.active} onActivate={completions.setActive} onPick={editing.pick} />}
 			{editing.turnsIntoLiteral && <LiteralAnnotationButton annotation={RESOURCE_ANNOTATION} variant="is-value-text-annotation" shortcut={keyLabels.of('openAnnotationPicker')} onAct={picker.toggle} />}
 			{picker.open && <LiteralAnnotationPicker picker={picker} listId={pickerListId} />}

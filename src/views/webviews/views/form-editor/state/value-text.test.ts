@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ManchesterExpressionData, ManchesterTokenData } from '../form-editor-model';
-import { getAppliedValueTextCaret, getBoundNames, getValueTextContent, isQuotedValueTextAt, isValueTextSeparatorAt, joinValueText, layOutValueText, splitValueText } from './value-text';
+import { getAppliedValueTextCaret, getBoundNames, getInferredTextContent, getValueTextContent, isQuotedValueTextAt, isValueTextSeparatorAt, joinValueText, layOutValueText, splitValueText } from './value-text';
 
 /**
  * The text of a value that is a single name.
@@ -93,6 +93,22 @@ describe('getAppliedValueTextCaret', () => {
 		expect(getAppliedValueTextCaret('A, , B', 3)).toBe(1);
 		expect(getAppliedValueTextCaret(' , B', 0)).toBe(0);
 		expect(getAppliedValueTextCaret('A, B, ', 6)).toBe(4);
+	});
+});
+
+describe('getInferredTextContent', () => {
+	const name = (text: string) => ({ text, tokens: [{ kind: 'entity' as const, range: { start: 0, end: text.length }, iri: `urn:${text}` }] });
+	const expression = { text: 'p some C', tokens: [{ kind: 'keyword' as const, range: { start: 2, end: 6 } }] };
+
+	it('lets inferred values follow a text of one line that holds a value', () => {
+		expect(getInferredTextContent({ text: 'A', tokens: [], rows: false }, [name('B'), name('C')])?.text).toBe('B, C');
+	});
+
+	it('puts them on a line of their own after a text in rows, an empty text, or where one of them is an expression', () => {
+		expect(getInferredTextContent({ text: 'A,\nB', tokens: [], rows: true }, [name('C')])).toBeUndefined();
+		expect(getInferredTextContent({ text: '', tokens: [], rows: false }, [name('C')])).toBeUndefined();
+		expect(getInferredTextContent({ text: 'A', tokens: [], rows: false }, [expression])).toBeUndefined();
+		expect(getInferredTextContent({ text: 'A', tokens: [], rows: false }, [])).toBeUndefined();
 	});
 });
 

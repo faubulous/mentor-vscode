@@ -70,6 +70,32 @@ export function layOutValueText(values: readonly string[], tokens: readonly Manc
 }
 
 /**
+ * The values the reasoner infers as they follow a text on its line: only where the text and they
+ * stand on one line, and the text holds a value they follow.
+ * @param content The text.
+ * @param inferred The values the reasoner infers.
+ * @returns The inferred values on one line, or `undefined` where they stand on a line of their own.
+ */
+export function getInferredTextContent(content: ValueTextContent, inferred: readonly ManchesterExpressionData[]): ValueTextContent | undefined {
+	const following = inferred.length > 0 ? getValueTextContent(inferred) : undefined;
+
+	return following && !following.rows && !content.rows && content.text !== '' ? following : undefined;
+}
+
+/**
+ * What tells a text of values and the inferred values after it apart from another: their text and
+ * their tokens.
+ * @param content The text.
+ * @param inferred The inferred values after it, if any.
+ * @returns The signature.
+ */
+export function getValueTextSignature(content: Pick<ValueTextContent, 'text' | 'tokens'>, inferred?: ValueTextContent): string {
+	const tokensOf = (tokens: ValueTextContent['tokens']): unknown[] => tokens.map(token => [token.kind, token.range.start, token.range.end, token.iri]);
+
+	return JSON.stringify([content.text, tokensOf(content.tokens), inferred?.text, tokensOf(inferred?.tokens ?? [])]);
+}
+
+/**
  * The values of a text, as applying it reads them: the text is split at every comma and line end
  * outside brackets, quotes and IRIs, the runs of white space of each value become one space, and
  * empty values are left out.
