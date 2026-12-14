@@ -1,6 +1,7 @@
 import { BlankNode, NamedNode } from '@rdfjs/types';
 import { RDF } from '@faubulous/mentor-rdf/ontologies';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ResourceCardBodyData } from '../form-editor-model';
 import { useRowReorder } from '../hooks/use-row-reorder';
 import { useStatementRows } from '../hooks/use-statement-rows';
@@ -14,6 +15,7 @@ import { LeadingRow, StatementRowEntry } from '../state/statement-rows';
 import { PropertyPosition } from '../state/property-position';
 import { getCommentTarget } from '../state/comment-editor';
 import { useResourceCardDraft } from '../state/resource-card-draft-context';
+import { useTypeRowSlot } from '../state/type-row-slot-context';
 import { CommentField } from './comment-field';
 import { CommentLine } from './comment-line';
 import { AddPropertyRow } from './add-property-row';
@@ -59,6 +61,12 @@ export interface StatementListProps {
 const TYPES_HEADER: RowHeader = { kind: 'types' };
 
 /**
+ * The row of the types in the title bar of an expanded card of the list, whose predicate takes no
+ * input there.
+ */
+const TITLE_BAR_TYPES_HEADER: RowHeader = { kind: 'types', inTitleBar: true };
+
+/**
  * The type leads the rows of every card, written `a` while the resource has none.
  */
 const TYPE_ROW: LeadingRow = { predicates: [RDF.type], predicateText: 'a' };
@@ -72,8 +80,9 @@ const TYPE_ROW: LeadingRow = { predicates: [RDF.type], predicateText: 'a' };
  * predicate; the row closes again when it is left with nothing typed, and Escape gives it up and
  * returns the focus to where it was asked for. The row of the label a card of the list is titled
  * by shows it in the size of a title. The types of the resource lead the rows as the row of
- * `type`, asking to choose one while there is none, in a nested card as in a card of the list; the
- * list is drawn only while its card is open. The context menu of a row inserts, moves and removes
+ * `type`, asking to choose one while there is none, in a nested card as in a card of the list; an
+ * expanded card of the list draws that row in its title bar, where it takes part in the moves of
+ * the focus as the first row. The list is drawn only while its card is open. The context menu of a row inserts, moves and removes
  * its property, and its grip moves it among the other rows. The menu of the card collapses and
  * expands the nested cards all at once. Ctrl+↑ and Ctrl+↓ move the focus between the rows, in the
  * same column, and past the last row to the property actions row.
@@ -110,6 +119,10 @@ export function StatementList({ cardBody, stale = false, dataService, depth, vis
 	const [endCommentAsked, setEndCommentAsked] = useState(false);
 	const insertOrigin = useRef<HTMLElement | null>(null);
 	const addPropertyActions = useAddPropertyActions(cardBody, dataService.version);
+	// The title bar of a card of the list holds the row of the types, which waits for it to be drawn.
+	const slot = useTypeRowSlot();
+	const typeRowSlot = nested ? undefined : slot;
+	const typeRowSlotRef = useMemo(() => ({ current: typeRowSlot ?? null }), [typeRowSlot]);
 
 	const insertProperty = (position: PropertyPosition | undefined, text = ''): void => {
 		const editor = addRow?.(position);
@@ -163,7 +176,7 @@ export function StatementList({ cardBody, stale = false, dataService, depth, vis
 		insertProperty(_positionAt(rows, placement === 'above' && index >= 0 ? index : index + 1));
 	};
 
-	useFormEditorCommand(listRef, (command: FormEditorCommand, target: Element): boolean => {
+	const runCommand = (command: FormEditorCommand, target: Element): boolean => {
 		const list = listRef.current;
 
 		if (!list) {
@@ -171,7 +184,10 @@ export function StatementList({ cardBody, stale = false, dataService, depth, vis
 		}
 
 		return (depth === 0 && _runFocusCommand(command, target, list)) || _runListCommand(command, target, list, addRow ? () => insertProperty(undefined) : undefined);
-	});
+	};
+
+	useFormEditorCommand(listRef, runCommand);
+	useFormEditorCommand(typeRowSlotRef, runCommand);
 
 	const rowOf = (entry: StatementRowEntry | undefined, rowHeader?: RowHeader): React.JSX.Element => (
 		<StatementRow
@@ -196,7 +212,8 @@ export function StatementList({ cardBody, stale = false, dataService, depth, vis
 
 	return (
 		<div ref={listRef} className={`statement-list${editable ? ' is-editable' : ''}`} {...listDrop}>
-			{rowOf(leadingEntry, TYPES_HEADER)}
+			{typeRowSlot === undefined && rowOf(leadingEntry, TYPES_HEADER)}
+			{typeRowSlot && createPortal(rowOf(leadingEntry, TITLE_BAR_TYPES_HEADER), typeRowSlot)}
 			{rows.map(entry => rowOf(entry))}
 			{(cardBody.endComments || endCommentAsked) && (
 				<CommentLine className="statement-end-comment">

@@ -17,6 +17,7 @@ import { FormEditorContext } from '../state/form-editor-context';
 import { handleArrowKey } from './arrow-key-navigation';
 import { getValueTextOf, getValueTextSelection } from './value-text-editable';
 import { TYPING_REST_MS } from '../hooks/use-write-on-typing-rest';
+import { ResourceCardFooter } from './resource-card-footer';
 import { ResourceCardTitleBar } from './resource-card-title-bar';
 import { StatementList } from './statement-list';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
@@ -34,8 +35,9 @@ const NO_BARS = { height: 'auto', overflow: 'visible', '--form-context-bar-heigh
  * type with the space after it.
  */
 const CARD_ROOM = 8;
-const GUTTER = 2;
-const GUTTER_GAP = 16 + 2;
+const GUTTER = 0;
+const TYPE_ICON = 16;
+const GUTTER_GAP = TYPE_ICON + 4;
 
 /**
  * Where the text of a card starts, from its left edge: past the room before the icon, the gutter,
@@ -60,6 +62,12 @@ const CARD_END_ROOM = 0;
 const CONTENT_END = CARD_END_ROOM + ROW_REACH;
 
 /**
+ * The room the values of a row leave at the end of its cells, for the remove button under the
+ * expander and the gap before it, less the inset of the text of a field.
+ */
+const VALUES_END_ROOM = 20 + 8 - 5;
+
+/**
  * Where the values of a row of a wide card start, from its left edge: past the predicate column
  * and the gap after it.
  */
@@ -67,13 +75,14 @@ const VALUE_EDGE = CONTENT_EDGE + 120 + 12;
 
 /**
  * How far the box of a nested card starts before the values it stands among, and the room it keeps
- * inside before its icon, after its expander and at the end of its rows.
+ * inside after its expander and at the end of its rows; and the room before its icon.
  */
 const NESTED_EDGE = 4;
+const NESTED_ICON_EDGE = 2;
 
 /**
- * Where the text of the IRI in the title bar of an expanded card starts: on the content edge, as
- * the label of a collapsed card does, the icon of its type in the gap before it.
+ * Where the text of the IRI in the footer of an expanded card starts: on the content edge, as the
+ * rows do.
  */
 const IRI_EDGE = CONTENT_EDGE;
 
@@ -95,7 +104,7 @@ const MIXED = withAnchors(createTestCardBody([createProperty('ex:note', [createL
 const RESOURCES = [createResourceListItem('Plant', { label: 'Plant' }), createResourceListItem('Shrub', { label: 'Shrub' })];
 
 /**
- * The title bar of an expanded card, which shows the IRI of its resource.
+ * The title bar of an expanded card.
  * @param props The resource.
  * @returns The title bar.
  */
@@ -127,6 +136,7 @@ async function renderList(cardBody: ResourceCardBodyData = SAMPLE, others: Resou
 					<div className="resource-card-body">
 						<StatementList cardBody={current} dataService={dataService} depth={0} visited={[current.subject]} />
 					</div>
+					<ResourceCardFooter cardHeader={createResourceListItem('Tree', { subject: current.subject })} />
 				</article>
 			</FormEditorContext.Provider>
 			<button type="button" className="outside">Outside</button>
@@ -200,6 +210,17 @@ function iriTextOf(card: HTMLElement): number {
 	const text = card.querySelector('.resource-card-iri-text')!;
 
 	return Math.round(text.getBoundingClientRect().left + parseFloat(getComputedStyle(text).paddingLeft) - card.getBoundingClientRect().left - card.clientLeft);
+}
+
+/**
+ * The grip of a row, which shows as the pointer rests on the row.
+ * @param row The row.
+ * @returns The grip.
+ */
+async function gripOf(row: HTMLElement): Promise<HTMLElement> {
+	await userEvent.hover(row.querySelector<HTMLElement>(':scope > .statement-cells > .statement-predicate')!);
+
+	return row.querySelector<HTMLElement>(':scope > .statement-cells > .row-handle > .row-grip')!;
 }
 
 /**
@@ -508,6 +529,41 @@ it('places the caret by a click and selects a word by a double click, nothing mo
 		await leaveList();
 
 		expect(editor.querySelector('.is-current')).toBeNull();
+	});
+
+	it('stands the lines of the values of one row close together, the room above and under the text belonging to the first and the last line', () => {
+		render(
+			<div className="form-editor" style={NO_BARS}>
+				<div className="resource-card" style={{ width: 600 }}>
+					<div className="statement-cells">
+						<span className="statement-values">
+							<div className="value-text value-text-editor">
+								<div className="value-text-line">ex:A and ex:B,</div>
+								<div className="value-text-line">ex:C</div>
+							</div>
+						</span>
+					</div>
+				</div>
+			</div>
+		);
+
+		const lines = Array.from(document.querySelectorAll<HTMLElement>('.value-text-line'));
+		// The line of text inside each line: its box less its border and padding.
+		const textBoxOf = (line: HTMLElement): { top: number; bottom: number } => {
+			const style = getComputedStyle(line);
+			const box = line.getBoundingClientRect();
+
+			return {
+				top: box.top + parseFloat(style.borderTopWidth) + parseFloat(style.paddingTop),
+				bottom: box.bottom - parseFloat(style.borderBottomWidth) - parseFloat(style.paddingBottom)
+			};
+		};
+		const [first, second] = lines.map(textBoxOf);
+		const [firstLine, secondLine] = lines.map(line => line.getBoundingClientRect());
+
+		expect(second.top - first.bottom).toBeCloseTo(2, 1);
+		expect(first.top - firstLine.top).toBeCloseTo(secondLine.bottom - second.bottom, 1);
+		expect(first.top - firstLine.top).toBeGreaterThan(2);
 	});
 
 	it('shows the resources the reasoner infers after the values on their line, which the caret stays before and Backspace does not remove', async () => {
@@ -1019,7 +1075,7 @@ it('moves from the start of the text of the values to the predicate of its row b
 		expect(document.activeElement).toBe(valuesOf(rows()[0]));
 	});
 
-	it('draws no box around a field at rest, a fill when pointed at and a frame in the focus colour over the fill with the focus, the field one line box high on the first line of its row, its text off its edges, moving nothing', async () => {
+	it('draws no box around a field at rest, a fill framed in the colour of the border of an input when pointed at and a frame in the focus colour over the fill with the focus, the field one line box high on the first line of its row, its text off its edges, moving nothing', async () => {
 		await renderList();
 
 		const row = rows()[0];
@@ -1041,12 +1097,16 @@ it('moves from the start of the text of the values to the predicate of its row b
 		await userEvent.hover(field);
 
 		expect(fill()).toBe(getComputedStyle(field).getPropertyValue('--form-cell-hover').trim());
-		expect(getComputedStyle(field).outlineStyle).toBe('none');
+		expect(getComputedStyle(field).outlineStyle).toBe('solid');
+
+		const hoverFrame = getComputedStyle(field).outlineColor;
+
 		expect(place()).toBe(atRest);
 
 		await userEvent.click(field);
 
 		expect(getComputedStyle(field).outlineStyle).toBe('solid');
+		expect(getComputedStyle(field).outlineColor).not.toBe(hoverFrame);
 		expect(fill()).toBe(getComputedStyle(field).getPropertyValue('--form-field-focus-background').trim());
 		expect(place()).toBe(atRest);
 
@@ -1054,8 +1114,8 @@ it('moves from the start of the text of the values to the predicate of its row b
 
 		expect(input.getBoundingClientRect().left - field.getBoundingClientRect().left).toBeCloseTo(inset, 0);
 		expect(field.getBoundingClientRect().right - input.getBoundingClientRect().right).toBeCloseTo(inset, 0);
-		// The field ends where the line of its row ends.
-		expect(field.getBoundingClientRect().right).toBeCloseTo(row.querySelector('.statement-cells')!.getBoundingClientRect().right, 0);
+		// The field ends before the column of the remove button at the end of its row.
+		expect(field.getBoundingClientRect().right).toBeCloseTo(row.querySelector('.statement-cells')!.getBoundingClientRect().right - VALUES_END_ROOM, 0);
 
 		// The field of the predicate meets the field of the value, with no gap between them, its text kept off the value.
 		const predicate = row.querySelector<HTMLElement>('.statement-predicate vscode-textfield')!;
@@ -1081,11 +1141,11 @@ it('moves from the start of the text of the values to the predicate of its row b
 		expect(getComputedStyle(rows()[0], '::after').borderBottomStyle).not.toBe('dotted');
 		expect(Math.round(row.left - left)).toBe(CONTENT_EDGE - ROW_REACH);
 		expect(Math.round(right - row.right)).toBe(CARD_END_ROOM);
-		// The gutter stands before the icon of the card, the cells reach the end of the row but for its reach.
+		// The gutter is the column of the icon of the card, the cells reach the end of the row but for its reach.
 		const gutter = rows()[0].querySelector(':scope > .row-gutter.is-start')!.getBoundingClientRect();
 
-		expect(Math.round(gutter.left - left)).toBe(CARD_ROOM);
-		expect(Math.round(gutter.width)).toBe(GUTTER);
+		expect(Math.round(gutter.left - left)).toBe(CARD_ROOM + GUTTER);
+		expect(Math.round(gutter.width)).toBe(TYPE_ICON);
 		expect(Math.round(row.right - cells.right)).toBe(ROW_REACH);
 	});
 
@@ -1326,18 +1386,21 @@ it('moves from the start of the text of the values to the predicate of its row b
 		expect(Array.from(titleBar.children).map(child => child.classList[0])).toEqual(['type-icon', 'nested-card-name', 'icon-button']);
 		expect(titleBar.querySelector('.nested-card-name')!.textContent).toBe('_:b1');
 		// The icon in from the edge of the box, the id past the icon, and the expander in from its end.
-		expect(leftIn(titleBar.querySelector('.type-icon')!)).toBe(NESTED_EDGE);
-		expect(leftIn(titleBar.querySelector('.nested-card-name')!)).toBe(NESTED_EDGE + GUTTER_GAP);
+		expect(leftIn(titleBar.querySelector('.type-icon')!)).toBe(NESTED_ICON_EDGE);
+		expect(leftIn(titleBar.querySelector('.nested-card-name')!)).toBe(NESTED_ICON_EDGE + GUTTER_GAP);
 		expect(Math.round(box.getBoundingClientRect().right - titleBar.querySelector('.card-expander')!.getBoundingClientRect().right)).toBe(NESTED_EDGE);
 	});
 
 	it('gives every row of one line the height of the row token of a wide card, whether it holds a field or pills', async () => {
 		await renderList();
 
-		expect(rows().map(row => Math.round(row.getBoundingClientRect().height))).toEqual([26, 26]);
+		const rowHeight = parseFloat(getComputedStyle(rows()[0]).getPropertyValue('--line-box')) + 2 * parseFloat(getComputedStyle(rows()[0].querySelector('.statement-cells')!).paddingTop);
+
+		expect(rowHeight).toBe(27.5);
+		expect(rows().map(row => row.getBoundingClientRect().height)).toEqual([rowHeight, rowHeight]);
 	});
 
-	it('stacks the predicate of a row of a narrow card above its values, both at the content edge, the text of its IRI after the icon of its type', async () => {
+	it('stacks the predicate of a row of a narrow card above its values, both at the content edge, the text of its IRI in the footer on the content edge too', async () => {
 		await renderList(SAMPLE, [], RESOURCES, 500);
 
 		const card = document.querySelector<HTMLElement>('.resource-card')!;
@@ -1368,14 +1431,14 @@ it('moves from the start of the text of the values to the predicate of its row b
 
 		const labelRow = within(card).getAllByRole('group', { name: 'rdfs:label' }).find(row => !box.contains(row))!;
 
-		// The values of a row end at the end of the content in the card, and at the room the box keeps at its end in the box.
-		expect(rightOf(card) - card.clientLeft - rightOf(labelRow.querySelector('.statement-values')!)).toBe(CONTENT_END);
-		expect(rightOf(box) - rightOf(within(box).getByRole('group', { name: 'rdfs:label' }).querySelector('.statement-values')!)).toBe(NESTED_EDGE);
+		// The values of a row end before the column of the remove button, in the card and in the box.
+		expect(rightOf(card) - card.clientLeft - rightOf(labelRow.querySelector('.statement-values')!)).toBe(CONTENT_END + VALUES_END_ROOM);
+		expect(rightOf(box) - rightOf(within(box).getByRole('group', { name: 'rdfs:label' }).querySelector('.statement-values')!)).toBe(NESTED_EDGE + VALUES_END_ROOM);
 		// A narrow card gives the box the whole row from the content edge, a wide one the value column, the box starting a little before either.
 		expect(leftOf(box) - leftOf(card) - card.clientLeft).toBe((width < 560 ? CONTENT_EDGE : VALUE_EDGE) - NESTED_EDGE);
 	});
 
-	it('puts the text of the predicates of a wide card at the content edge, the text of its IRI after the icon of its type, and every kind of value at the edge of the value column', async () => {
+	it('puts the text of the predicates of a wide card and of the IRI in its footer at the content edge, and every kind of value at the edge of the value column', async () => {
 		await renderList();
 
 		// Measured from the inside of the border of the card.
@@ -1454,19 +1517,19 @@ it('draws a resource as its name in resource blue, wrapping within the value col
 		expect(document.querySelector('.is-comment-drop')).toBeNull();
 	});
 
-	it('moves a row dragged by its predicate label onto the lower half of another to after it', async () => {
+	it('moves a row dragged by its grip onto the lower half of another to after it', async () => {
 		const { host } = await renderList();
-		const label = rows()[0].querySelector<HTMLElement>('.statement-predicate')!;
+		const grip = await gripOf(rows()[0]);
 		const target = rows()[1].getBoundingClientRect();
 
 		// Low in the lower half of the row.
-		await userEvent.dragAndDrop(label, rows()[1], { targetPosition: { x: target.width / 2, y: target.height * 0.75 } });
+		await userEvent.dragAndDrop(grip, rows()[1], { targetPosition: { x: target.width / 2, y: target.height * 0.75 } });
 		await expect.poll(() => host.submitted.length).toBe(1);
 
 		expect(host.submitted[0].operations).toEqual([{ op: 'moveProperty', subject: TEST_SUBJECT, predicate: RDFS.label, target: RDFS.subClassOf, placement: 'after' }]);
 	});
 
-	it('moves a row of a nested card, whose type is only inferred, dragged by its predicate label onto the lower half of another', async () => {
+	it('moves a row of a nested card, whose type is only inferred, dragged by its grip onto the lower half of another', async () => {
 		const node = RdfDataFactory.blankNode('shape');
 		const inferredType = { ...createIriView('owl:Class', 'Property Shape'), editable: false, inferred: true };
 		const nodeBody = withAnchors(createTestCardBody([
@@ -1486,10 +1549,10 @@ it('draws a resource as its name in resource blue, wrapping within the value col
 			await userEvent.click(expand);
 		}
 
-		const label = rowOf('ex:maxCount').querySelector<HTMLElement>('.statement-predicate')!;
+		const grip = await gripOf(rowOf('ex:maxCount'));
 		const target = rowOf('ex:minCount').getBoundingClientRect();
 
-		await userEvent.dragAndDrop(label, rowOf('ex:minCount'), { targetPosition: { x: target.width / 2, y: target.height * 0.75 } });
+		await userEvent.dragAndDrop(grip, rowOf('ex:minCount'), { targetPosition: { x: target.width / 2, y: target.height * 0.75 } });
 		await expect.poll(() => host.submitted.length).toBe(1);
 
 		// Into the gap after the row it is dropped on: before the row that follows that one.
@@ -1656,7 +1719,7 @@ it('puts the comment of a resource above the text of the values of its row, whic
 		expect(rows().map(row => row.getAttribute('aria-label'))).not.toContain('New statement');
 	});
 
-	it('stops Tab at the values and the Add property row only', async () => {
+	it('stops Tab at the values, the remove button of a row after them, and the Add property row only', async () => {
 		await renderList();
 
 		const stops: Element[] = [];
@@ -1670,14 +1733,15 @@ it('puts the comment of a resource above the text of the values of its row, whic
 		}
 
 		expect(stops.length).toBeGreaterThan(1);
-		expect(stops.filter(stop => !stop.matches('.literal-field-input, .is-adder .input-field, .comment-body, .add-property-row .input-field'))).toEqual([]);
+		expect(stops.filter(stop => !stop.matches('.literal-field-input, .is-adder .input-field, .comment-body, .row-remove, .add-property-row .input-field'))).toEqual([]);
+		expect(stops.some(stop => stop.matches('.row-remove'))).toBe(true);
 		expect(stops[stops.length - 1].matches('.add-property-row .input-field')).toBe(true);
 	});
 
-	it('dims a row while it is dragged by its predicate label', async () => {
+	it('dims a row while it is dragged by its grip', async () => {
 		await renderList();
 
-		const label = rows()[1].querySelector<HTMLElement>('.statement-predicate')!;
+		const label = await gripOf(rows()[1]);
 
 		await act(async () => {
 			fireEvent.dragStart(label, { dataTransfer: new DataTransfer() });
@@ -1695,10 +1759,9 @@ it('puts the comment of a resource above the text of the values of its row, whic
 
 	it('moves a row dropped over the first row of the card to the top, and one dropped under the last row to the bottom', async () => {
 		const { host, unmount } = await renderList();
-		const labelOf = (row: HTMLElement) => row.querySelector<HTMLElement>('.statement-predicate')!;
 		const first = rows()[0];
 
-		await userEvent.dragAndDrop(labelOf(rows()[1]), first, { targetPosition: { x: first.getBoundingClientRect().width / 2, y: 3 } });
+		await userEvent.dragAndDrop(await gripOf(rows()[1]), first, { targetPosition: { x: first.getBoundingClientRect().width / 2, y: 3 } });
 		await expect.poll(() => host.submitted.length).toBe(1);
 
 		expect(host.submitted[0].operations).toEqual([{ op: 'moveProperty', subject: TEST_SUBJECT, predicate: RDFS.subClassOf, target: RDFS.label, placement: 'before' }]);
@@ -1709,7 +1772,7 @@ it('puts the comment of a resource above the text of the values of its row, whic
 
 		const list = document.querySelector<HTMLElement>('.statement-list')!;
 
-		await userEvent.dragAndDrop(labelOf(rows()[0]), list, { targetPosition: { x: list.getBoundingClientRect().width / 2, y: list.getBoundingClientRect().height - 2 } });
+		await userEvent.dragAndDrop(await gripOf(rows()[0]), list, { targetPosition: { x: list.getBoundingClientRect().width / 2, y: list.getBoundingClientRect().height - 2 } });
 		await expect.poll(() => bottom.host.submitted.length).toBe(1);
 
 		expect(bottom.host.submitted[0].operations).toEqual([{ op: 'moveProperty', subject: TEST_SUBJECT, predicate: RDFS.label, target: RDFS.subClassOf, placement: 'after' }]);
@@ -2278,13 +2341,13 @@ describe('StatementList, Ctrl+↑ and Ctrl+↓ through the fields in a browser',
 
 		expect(nestedField.getBoundingClientRect().height).toBeCloseTo(parseFloat(getComputedStyle(nestedField).getPropertyValue('--line-box')), 0);
 
-		// The rows are as high; the nested card ends at the room its box keeps under its rows, a card keeps some room after it.
+		// The rows are as high; the nested card ends at the room its box keeps under its rows, a card keeps some room after it, before its footer.
 		const nestedRow = nestedField.closest<HTMLElement>('.add-property-row')!.getBoundingClientRect();
 		const cardRow = cardField.closest<HTMLElement>('.add-property-row')!.getBoundingClientRect();
 
 		expect(cardRow.height).toBe(nestedRow.height);
 		expect(Math.round(restrictionCard.getBoundingClientRect().bottom - nestedRow.bottom)).toBe(NESTED_EDGE);
-		expect(Math.round(card.getBoundingClientRect().bottom - cardRow.bottom)).toBe(8);
+		expect(Math.round(card.querySelector<HTMLElement>(':scope > .resource-card-footer')!.getBoundingClientRect().top - cardRow.bottom)).toBe(4);
 
 		// With the focus, the underline of the field of the card shows over the border of the card.
 		const field = cardField.getBoundingClientRect();

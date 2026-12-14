@@ -536,10 +536,17 @@ describe('StatementList, moving rows', () => {
 	const dataTransfer = { effectAllowed: '', dropEffect: '', setData: () => undefined, setDragImage: () => undefined };
 
 	/**
-	 * The predicate label of a row, which the row is dragged by.
+	 * The predicate label of a row.
 	 */
 	function labelOf(row: HTMLElement): HTMLElement {
 		return row.querySelector<HTMLElement>('.statement-predicate')!;
+	}
+
+	/**
+	 * The grip of a row, which the row is dragged by.
+	 */
+	function gripOf(row: HTMLElement): HTMLElement {
+		return row.querySelector<HTMLElement>('.row-handle > .row-grip')!;
 	}
 
 	/**
@@ -583,7 +590,7 @@ describe('StatementList, moving rows', () => {
 		const setDragImage = vi.fn();
 		const list = document.querySelector<HTMLElement>('.statement-list')!;
 
-		fireEvent.dragStart(labelOf(rows()[0]), { dataTransfer: { ...dataTransfer, setDragImage } });
+		fireEvent.dragStart(gripOf(rows()[0]), { dataTransfer: { ...dataTransfer, setDragImage } });
 
 		// Nothing follows the pointer: the image of the drag is an empty element.
 		expect(setDragImage).toHaveBeenCalledWith(expect.any(HTMLElement), 0, 0);
@@ -594,8 +601,8 @@ describe('StatementList, moving rows', () => {
 
 		expect(document.querySelector('.is-drop-before, .is-drop-after')).toBeNull();
 
-		fireEvent.dragEnd(labelOf(rows()[0]), { dataTransfer });
-		fireEvent.dragStart(labelOf(rows()[1]), { dataTransfer });
+		fireEvent.dragEnd(gripOf(rows()[0]), { dataTransfer });
+		fireEvent.dragStart(gripOf(rows()[1]), { dataTransfer });
 		fireEvent.dragOver(rows()[0], { dataTransfer });
 
 		expect(rows()[0].classList.contains('is-drop-before')).toBe(true);
@@ -623,7 +630,7 @@ describe('StatementList, moving rows', () => {
 
 		const at = (event: Event, clientY: number): Event => Object.defineProperty(event, 'clientY', { value: clientY });
 
-		fireEvent.dragStart(labelOf(rows()[1]), { dataTransfer });
+		fireEvent.dragStart(gripOf(rows()[1]), { dataTransfer });
 		fireEvent(rows()[0], at(createEvent.dragOver(rows()[0], { dataTransfer }), 5));
 
 		expect(rows()[0].classList.contains('is-drop-before')).toBe(true);
@@ -645,30 +652,25 @@ describe('StatementList, moving rows', () => {
 		expect(within(rows()[1]).getByRole('alert').textContent).toMatch(/separate blocks/);
 	});
 
-	it('drags a row by its predicate label, but not that of a new statement nor of the types, and has no button that removes a row', async () => {
+	it('drags a row by its grip and removes it by the button at its end, which neither a new statement nor the types have', async () => {
 		renderList();
 
 		await addProperty();
 
-		expect(rows().slice(0, 2).map(row => labelOf(row).getAttribute('draggable'))).toEqual(['true', 'true']);
-		expect(labelOf(rows()[2]).getAttribute('draggable')).not.toBe('true');
-		expect(types().querySelector('.statement-predicate')?.getAttribute('draggable')).not.toBe('true');
-		expect(screen.queryAllByRole('button', { name: /^Remove / })).toEqual([]);
+		const removeButtonOf = (row: HTMLElement): HTMLElement | null => within(row).queryByRole('button', { name: 'Remove property' });
+
+		expect(rows().slice(0, 2).map(row => gripOf(row)?.getAttribute('draggable'))).toEqual(['true', 'true']);
+		expect(gripOf(rows()[2])).toBeNull();
+		expect(types().querySelector('.row-grip')).toBeNull();
+		expect(rows().map(row => removeButtonOf(row) !== null)).toEqual([true, true, false]);
+		expect(removeButtonOf(types())).toBeNull();
 	});
 
-	it('lets the predicate label be edited rather than dragged while its field has the focus', async () => {
+	it('keeps the predicate a field like any other, which is not dragged', () => {
 		renderList();
 
-		const field = within(rows()[0]).getByLabelText('Predicate');
-
-		await act(async () => fireEvent.focus(field));
-
-		expect(labelOf(rows()[0]).getAttribute('draggable')).toBe('false');
-		expect(labelOf(rows()[0]).classList.contains('is-draggable')).toBe(false);
-
-		await act(async () => fireEvent.blur(field));
-
-		expect(labelOf(rows()[0]).getAttribute('draggable')).toBe('true');
+		expect(labelOf(rows()[0]).hasAttribute('draggable')).toBe(false);
+		expect(within(rows()[0]).getByLabelText('Predicate').closest('[draggable="true"]')).toBeNull();
 	});
 });
 
@@ -686,6 +688,24 @@ describe('StatementList, the menu of a row', () => {
 		await act(async () => fireEvent.contextMenu(rows()[0]));
 
 		expect(document.querySelector('.form-menu')?.getAttribute('aria-label')).toBe('Actions for rdfs:label');
+	});
+
+	it('removes the property of a row with all its values by the button at its end, which follows the values in the order of Tab', async () => {
+		const { host } = renderList();
+		const row = rows()[1];
+		const button = within(row).getByRole('button', { name: 'Remove property' });
+		const tabbable = Array.from(row.querySelectorAll<HTMLElement>('input, textarea, button, [tabindex="0"], [contenteditable="true"]')).filter(element => element.tabIndex >= 0);
+
+		expect(button.getAttribute('title')).toBe('Remove property');
+		expect(tabbable[tabbable.length - 1]).toBe(button);
+		expect(tabbable.indexOf(within(row).getByLabelText('Values'))).toBeLessThan(tabbable.indexOf(button));
+
+		await act(async () => button.click());
+
+		expect(operationsOf(host)).toEqual([[{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.subClassOf, values: [] }]]);
+		// The row is gone at once, before the host writes the edit and delivers the card without it.
+		expect(row.hidden).toBe(true);
+		expect(rows().filter(shown => !shown.hidden).map(shown => shown.getAttribute('aria-label'))).toEqual(['rdfs:label']);
 	});
 
 	it('removes the property of a row with Remove of its menu', async () => {

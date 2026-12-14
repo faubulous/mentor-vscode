@@ -68,19 +68,19 @@ describe('ResourceCard, its types', () => {
 		expect(titleBar.querySelector('.type-icon + .resource-card-label')?.textContent).toBe('Oak');
 	});
 
-	it('leads the rows of an expanded card with the row of its types, named type, then the others in document order, the title bar showing no types', () => {
+	it('holds the row of its types, named type, in the title bar of an expanded card, after the icon, the others following in document order', () => {
 		const { titleBar } = renderCard(OAK);
 		const types = typesRow();
 		const rows = Array.from(document.querySelectorAll('.resource-card-body .statement-list > .statement-line')).map(row => row.getAttribute('aria-label'));
 
 		expect(types.classList.contains('is-types-row')).toBe(true);
+		expect(types.parentElement?.parentElement).toBe(titleBar);
 		expect(types.querySelector('.statement-predicate')?.textContent).toBe('type');
 		expect(within(types).getByText('Tree').closest('.value-text-editor')).not.toBeNull();
-		expect(rows).toEqual(['Type', 'ex:p', 'rdfs:label']);
-		expect(titleBar.querySelector('.resource-value')).toBeNull();
-		// The label the card is titled by is shown in the size of a title, and after the IRI in its title bar while it is stuck.
+		expect(rows).toEqual(['ex:p', 'rdfs:label']);
+		// The label the card is titled by is shown in the size of a title, in its row.
 		expect(document.querySelector('.statement-line.is-card-label')?.getAttribute('aria-label')).toBe('rdfs:label');
-		expect(titleBar.querySelector('.resource-card-label')?.textContent).toBe('Oak');
+		expect(titleBar.querySelector('.resource-card-label')).toBeNull();
 	});
 
 	it('replaces the types by those typed into the text of the row, written as the text is applied', async () => {

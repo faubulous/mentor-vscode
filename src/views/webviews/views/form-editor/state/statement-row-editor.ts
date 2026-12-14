@@ -99,6 +99,8 @@ export class StatementRowEditor implements EditWriter {
 
 	private _retired = false;
 
+	private _removed = false;
+
 	private _unfitting?: { draft: StatementDraft; indexes: ReadonlySet<number> };
 
 	private _pickedPredicate?: PickedPredicate;
@@ -157,6 +159,14 @@ export class StatementRowEditor implements EditWriter {
 	 */
 	get isOpen(): boolean {
 		return this.isNew && !this._submitted;
+	}
+
+	/**
+	 * Whether the property of the row is being removed: its removal was asked for and not refused,
+	 * so the row is gone before the edit is written.
+	 */
+	get isRemoved(): boolean {
+		return this._removed && this._state.draft.values.length === 0 && this._state.rejection === undefined;
 	}
 
 	/**
@@ -248,6 +258,11 @@ export class StatementRowEditor implements EditWriter {
 		}
 
 		const keep = this._state.dirty || this._sending || this._awaitedVersion !== undefined || this.wantsToWrite;
+
+		// A property that comes back once nothing is pending, as an undo brings it, is shown again.
+		if (!keep) {
+			this._removed = false;
+		}
 
 		this._state = keep
 			? this._state.rebasedOnto(stored, data.predicateText)
@@ -682,6 +697,7 @@ export class StatementRowEditor implements EditWriter {
 	 * Remove the property with all its values and write that, as the remove button of a row does.
 	 */
 	removeProperty(): void {
+		this._removed = true;
 		this._update(this._state.withDraft(new StatementDraft(this._state.draft.predicate, [])));
 		this._requestValues();
 	}

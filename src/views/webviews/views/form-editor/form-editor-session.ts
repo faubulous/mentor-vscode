@@ -579,6 +579,9 @@ export class FormEditorSession implements vscode.Disposable {
 			case 'RevealInTextEditor':
 				await this._revealInTextEditor(message.position.line, message.position.character);
 				break;
+			case 'ShowUsages':
+				await this._showUsages(message.position.line, message.position.character);
+				break;
 			case 'ChooseLanguage':
 				this._chooseLanguage(message.choice);
 				break;
@@ -1249,6 +1252,19 @@ export class FormEditorSession implements vscode.Disposable {
 	 */
 	private async _revealInTextEditor(line: number, character: number): Promise<void> {
 		await this._revealPosition(new vscode.Position(Math.max(0, line), Math.max(0, character)));
+	}
+
+	/**
+	 * Show the usages of the resource written at a position in the references view, as the usage
+	 * count over a definition in the text editor does: the references view finds them from the
+	 * selection of the active text editor, so the position is shown in a text editor beside the form
+	 * first.
+	 * @param line The line of the position.
+	 * @param character The character of the position.
+	 */
+	private async _showUsages(line: number, character: number): Promise<void> {
+		await this._revealInTextEditor(line, character);
+		await vscode.commands.executeCommand('references-view.findReferences', this._document.uri);
 	}
 
 	/**

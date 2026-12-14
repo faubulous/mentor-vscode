@@ -333,6 +333,7 @@ function FormEditor(): React.JSX.Element {
 	const handleRevealProblem = useCallback((problem: DocumentProblem) => handleRevealInTextEditor(problem.line, problem.character), [handleRevealInTextEditor]);
 	const handleRevealPosition = useCallback((position: DocumentPosition) => handleRevealInTextEditor(position.line, position.character), [handleRevealInTextEditor]);
 	const handleRevealOffset = useCallback((version: number, offset?: number) => post({ id: 'RevealOffset', version, offset }), [post]);
+	const handleShowUsages = useCallback((position: DocumentPosition) => post({ id: 'ShowUsages', position }), [post]);
 	const handlePasteResources = useCallback((position: NewResourcePosition) => post({ id: 'PasteResources', position }), [post]);
 
 	// A new text or token narrows the list anew, and the steps start over.
@@ -427,12 +428,13 @@ function FormEditor(): React.JSX.Element {
 		definitionModifier,
 		onRenameResource: handleRenameResource,
 		onRevealInTextEditor: handleRevealPosition,
+		onShowUsages: handleShowUsages,
 		onRevealOffset: handleRevealOffset,
 		onPasteResources: editable ? handlePasteResources : undefined,
 		revealedResource: revealed,
 		filterText,
 		keyLabels
-	}), [snapshot, keyLabels, definitionModifier, editable, controller, termSearch, clipboard, classExpressions, languageFilter, inferredHidden, oneLine, handleRevealResource, handleOpenExternal, handleGoToDefinition, handleRenameResource, handleRevealPosition, handleRevealOffset, handlePasteResources, handleRemoveResource, revealed, filterText]);
+	}), [snapshot, keyLabels, definitionModifier, editable, controller, termSearch, clipboard, classExpressions, languageFilter, inferredHidden, oneLine, handleRevealResource, handleOpenExternal, handleGoToDefinition, handleRenameResource, handleRevealPosition, handleShowUsages, handleRevealOffset, handlePasteResources, handleRemoveResource, revealed, filterText]);
 
 	if (!snapshot) {
 		return (
