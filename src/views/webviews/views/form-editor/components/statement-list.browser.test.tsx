@@ -301,7 +301,7 @@ describe('StatementList, edited in a browser', () => {
 		await userEvent.keyboard('{Enter}');
 
 		await expect.poll(() => host.submitted.length).toBe(1);
-		expect(document.activeElement).toBe(row);
+		expect(document.activeElement).toBe(valuesOf(row));
 		expect(valueTextOf(row)).toBe(`Thing, <${EXAMPLE_NAMESPACE}Shrub>`);
 		expect(host.submitted[0].operations).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.subClassOf, values: [{ kind: 'existing', anchor: SAMPLE.predicates[2].values[0].anchor }, { kind: 'term', term: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}Shrub`) }] }]);
 	});

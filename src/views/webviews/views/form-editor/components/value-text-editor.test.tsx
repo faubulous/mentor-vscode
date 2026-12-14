@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, within } from '@testing-library/react';
+import { act, fireEvent, waitFor, within } from '@testing-library/react';
 import { RDFS } from '@faubulous/mentor-rdf';
 import { createEditingHostStub } from '@src/utilities/mocks/editing-host-fixtures';
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
 import { ClassExpressionServiceStub } from '@src/utilities/mocks/class-expression-service-stub';
-import { EXAMPLE_NAMESPACE, TEST_NAMESPACES, TEST_SUBJECT, createIriView, createProperty, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
-import { applyValueText, enterValueText, renderWebview, typeValueText } from '@src/utilities/mocks/webview-test-utils';
+import { EXAMPLE_NAMESPACE, TEST_NAMESPACES, TEST_SUBJECT, createIriView, createLiteralView, createProperty, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
+import { applyValueText, enterValueText, renderWebview, runCommand, typeValueText } from '@src/utilities/mocks/webview-test-utils';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { DefinitionModifier } from '../form-editor-command';
 import { ResourceCardBodyData } from '../form-editor-model';
@@ -132,27 +132,48 @@ describe('ValueTextEditor', () => {
 		expect(editor.querySelector(`[data-iri="${EXAMPLE_NAMESPACE}C"]`)?.textContent).toBe('ex:C');
 	});
 
-	it('applies the text by Enter, moving the focus to the row', async () => {
+	it('applies the text by Enter, keeping the focus in the editor', async () => {
 		const { host, row } = renderValues();
 		const editor = editorOf(row);
 
 		await enterValueText(editor, 'A, ex:C');
 
-		expect(document.activeElement).toBe(row);
+		expect(document.activeElement).toBe(editor);
 		expect(host.submitted[0].operations).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.seeAlso, values: [{ kind: 'existing', anchor: CARD_BODY.predicates[0].values[0].anchor }, { kind: 'term', term: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}C`) }] }]);
 	});
 
-	it('reverts the text to what it was when it took the focus by Escape, writing nothing', async () => {
+	it('reverts the text to what it was when it took the focus by Escape, writing nothing, and leaves for the row by Escape with nothing to revert', async () => {
 		const { host, row } = renderValues();
 		const editor = editorOf(row);
-
-		await typeValueText(editor, 'A');
-		await act(async () => {
+		const escape = () => act(async () => {
 			fireEvent.keyDown(editor, { key: 'Escape' });
 		});
 
+		await typeValueText(editor, 'A');
+		await escape();
+
 		expect(editor.textContent).toBe('A, B');
+		expect(document.activeElement).toBe(editor);
+
+		await escape();
+
+		expect(document.activeElement).toBe(row);
 		expect(host.submitted).toEqual([]);
+	});
+
+	it('applies the text by Ctrl+Enter, the command that adds a property elsewhere, and goes on to the values of the next row', async () => {
+		const cardBody = withAnchors(createTestCardBody([
+			createProperty('rdfs:seeAlso', [createIriView('ex:A', 'A'), createIriView('ex:B', 'B')]),
+			createProperty('rdfs:label', [createLiteralView('Tree', 'en')])
+		]));
+		const { host, row } = renderValues({ cardBody });
+		const editor = editorOf(row);
+
+		await typeValueText(editor, 'A, ex:C');
+
+		expect(await runCommand('insertBelow', editor)).toBe(true);
+		await waitFor(() => expect(document.activeElement?.closest('.statement-line')?.getAttribute('aria-label')).toBe('rdfs:label'));
+		expect(host.submitted[0].operations[0]).toMatchObject({ op: 'setValues', predicate: RDFS.seeAlso });
 	});
 
 	it('opens a new line by a comma typed at the end of a line of a text in rows', async () => {

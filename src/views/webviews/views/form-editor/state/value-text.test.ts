@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ManchesterExpressionData, ManchesterTokenData } from '../form-editor-model';
-import { getBoundNames, getValueTextContent, joinValueText, layOutValueText, splitValueText } from './value-text';
+import { getAppliedValueTextCaret, getBoundNames, getValueTextContent, joinValueText, layOutValueText, splitValueText } from './value-text';
 
 /**
  * The text of a value that is a single name.
@@ -79,5 +79,19 @@ describe('getBoundNames', () => {
 
 		expect({ ...bound }).toEqual({ Twin: 'http://example.org/Twin', Cheese: 'http://example.org/Cheese' });
 		expect(bound['constructor']).toBeUndefined();
+	});
+});
+
+describe('getAppliedValueTextCaret', () => {
+	it('keeps the caret in its value, as many characters into it, white space collapsed', () => {
+		expect(getAppliedValueTextCaret('A ,  Bee', 7)).toBe(5);
+		expect(getAppliedValueTextCaret('A,\nhas  part some B', 9)).toBe(8);
+		expect(getAppliedValueTextCaret('A, (B, C)', 7)).toBe(7);
+	});
+
+	it('puts a caret in an empty value at the end of the value before it, or at the start', () => {
+		expect(getAppliedValueTextCaret('A, , B', 3)).toBe(1);
+		expect(getAppliedValueTextCaret(' , B', 0)).toBe(0);
+		expect(getAppliedValueTextCaret('A, B, ', 6)).toBe(4);
 	});
 });
