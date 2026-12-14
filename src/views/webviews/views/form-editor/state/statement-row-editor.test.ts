@@ -116,6 +116,19 @@ describe('StatementRowEditor', () => {
 		expect(editor.takeEdit()).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.label, values: [] }]);
 	});
 
+	it('writes a literal as typing rests, but not one emptied, which only leaving the row removes', () => {
+		const typed = createEditor();
+		const emptied = createEditor();
+
+		typed.editor.inputLiteral(0, 'Oak');
+		typed.editor.confirmTyped();
+		emptied.editor.inputLiteral(0, '');
+		emptied.editor.confirmTyped();
+
+		expect(typed.requested).toEqual([typed.editor]);
+		expect(emptied.requested).toEqual([]);
+	});
+
 	it('hands a row for a new statement back to the card when it is left with nothing typed, and on Escape', () => {
 		const abandoned = vi.fn();
 		const { editor, requested } = createEditor('new', { abandoned });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ManchesterExpressionData, ManchesterTokenData } from '../form-editor-model';
-import { getAppliedValueTextCaret, getBoundNames, getValueTextContent, isQuotedValueTextAt, joinValueText, layOutValueText, splitValueText } from './value-text';
+import { getAppliedValueTextCaret, getBoundNames, getValueTextContent, isQuotedValueTextAt, isValueTextSeparatorAt, joinValueText, layOutValueText, splitValueText } from './value-text';
 
 /**
  * The text of a value that is a single name.
@@ -93,6 +93,16 @@ describe('getAppliedValueTextCaret', () => {
 		expect(getAppliedValueTextCaret('A, , B', 3)).toBe(1);
 		expect(getAppliedValueTextCaret(' , B', 0)).toBe(0);
 		expect(getAppliedValueTextCaret('A, B, ', 6)).toBe(4);
+	});
+});
+
+describe('isValueTextSeparatorAt', () => {
+	it('tells a comma between values from one inside brackets, quotes or an IRI', () => {
+		expect(isValueTextSeparatorAt('ex:A, ex:B', 4)).toBe(true);
+		expect(isValueTextSeparatorAt('ex:A, ex:B', 3)).toBe(false);
+		expect(isValueTextSeparatorAt('{ex:a, ex:b}', 6)).toBe(false);
+		expect(isValueTextSeparatorAt("'a, b'", 2)).toBe(false);
+		expect(isValueTextSeparatorAt('<http://x/a,b>', 11)).toBe(false);
 	});
 });
 

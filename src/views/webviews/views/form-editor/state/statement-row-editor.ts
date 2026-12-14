@@ -708,6 +708,18 @@ export class StatementRowEditor implements EditWriter {
 	}
 
 	/**
+	 * Write the values as typing rests, as {@link confirm} does, unless a literal was emptied: that
+	 * goes only as the row is left, so that clearing a text to type it anew writes nothing.
+	 */
+	confirmTyped(): void {
+		const draft = this._state.draft;
+
+		if (draft.withoutEmptiedLiterals() === draft) {
+			this.confirm();
+		}
+	}
+
+	/**
 	 * Write the row as the focus leaves it: text typed for a new value is taken as one, literals
 	 * whose text their datatype does not take go back to what is stored, and text that reads as no
 	 * term stays with its problem shown rather than being lost. New blank nodes no type was chosen
