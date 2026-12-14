@@ -133,7 +133,7 @@ describe('ResourceCard, its focus in a browser', () => {
 		expect(card.classList.contains('is-expanded')).toBe(false);
 	});
 
-	it('marks the row that holds the focus by a bar on its left, and keeps the bar with a fill on a row whose menu is open', async () => {
+	it('marks no row that holds the focus, and gives a row whose menu is open a fill', async () => {
 		render(<div className="form-editor" style={THEME}><Card /></div>);
 
 		const card = document.querySelector<HTMLElement>('.resource-card')!;
@@ -143,14 +143,10 @@ describe('ResourceCard, its focus in a browser', () => {
 
 		const field = within(card).getByLabelText('Value 1');
 		const row = field.closest<HTMLElement>('.statement-line')!;
-		const typesRow = card.querySelector<HTMLElement>('.statement-line.is-types-row')!;
-
-		expect(getComputedStyle(row).boxShadow).toBe('none');
 
 		await userEvent.click(field);
 
-		expect(getComputedStyle(row).boxShadow).toContain('inset');
-		expect(getComputedStyle(typesRow).boxShadow).toBe('none');
+		expect(getComputedStyle(row).boxShadow).toBe('none');
 		expect(getComputedStyle(row).backgroundColor).toBe('rgba(0, 0, 0, 0)');
 
 		// The key on the row opens its menu; in the field it would open the menu of the value.
@@ -160,7 +156,7 @@ describe('ResourceCard, its focus in a browser', () => {
 
 		await expect.poll(() => row.querySelector(':scope > .row-gutter > .form-menu')).not.toBeNull();
 
-		expect(getComputedStyle(row).boxShadow).toContain('inset');
+		expect(getComputedStyle(row).boxShadow).toBe('none');
 		expect(getComputedStyle(row).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
 	});
 });

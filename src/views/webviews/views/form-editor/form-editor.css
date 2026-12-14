@@ -3113,17 +3113,7 @@ body {
 	outline-offset: -1px;
 }
 
-/*
- * The row that holds the focus carries a grey bar on its left edge, over its whole height, a nested
- * card among its values included: the title bar of a nested card belongs to the row the card is a
- * value of, the rows of the card hold the bar themselves. A row whose menu is open keeps the
- * bar and takes a faint fill.
- */
-:is(.statement-line, .add-property-row):focus-within:not(:has(:is(.statement-line, .add-property-row):focus-within)),
-:is(.statement-line, .add-property-row):has(> .row-gutter.is-start > .form-menu) {
-	box-shadow: inset 2px 0 0 var(--form-row-bar);
-}
-
+/* A row whose menu is open takes a faint fill. */
 :is(.statement-line, .add-property-row):has(> .row-gutter.is-start > .form-menu) {
 	background: var(--form-hover);
 }
