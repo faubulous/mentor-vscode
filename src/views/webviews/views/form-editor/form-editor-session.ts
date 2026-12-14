@@ -1143,7 +1143,7 @@ export class FormEditorSession implements vscode.Disposable {
 		}
 
 		const reader = new ClassExpressionTextReader(manchester, context, this._index);
-		const read = reader.read(request.text, request.subject, request.predicate, request.kind, request.caret, request.anchor);
+		const read = reader.read(request.text, request.subject, request.predicate, request.kind, request.caret, request.anchors);
 
 		this._postMessage({ id: 'ClassExpressionsRead', requestId: request.requestId, ...read });
 	}
