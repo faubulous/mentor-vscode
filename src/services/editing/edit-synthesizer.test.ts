@@ -17,10 +17,11 @@ function inputOf(body: string, style: Partial<SynthesisInput['style']> = {}): Sy
 }
 
 /**
- * Synthesize and verify operations on a Turtle body, returning the edited body or the rejection reason.
+ * Synthesize and verify operations on a Turtle body, or one in another syntax, returning the
+ * edited body or the rejection reason.
  */
-function edit(body: string, operations: EditOperation[], style?: Partial<SynthesisInput['style']>): string {
-	return synthesizeEdit(body, operations, { style });
+function edit(body: string, operations: EditOperation[], style?: Partial<SynthesisInput['style']>, syntax?: RdfSyntax): string {
+	return synthesizeEdit(body, operations, { style, syntax });
 }
 
 const subject = RdfDataFactory.namedNode(`${EX}s`);
@@ -84,6 +85,13 @@ describe('EditSynthesizer', () => {
 			expect(edit(body, [{ op: 'addResource', subject: resource, types: [iri('C')], before: subject, run: 2 }])).toBe(`# first\n\n# second\n\nex:new a ex:C .\n\nex:s ex:p ex:c .\n`);
 		});
 
+		it('describes a resource above another in the graph that holds it', () => {
+			const body = `ex:g {\n    ex:s ex:p ex:c .\n}\n`;
+			const result = edit(body, [{ op: 'addResource', subject: resource, types: [iri('C')], before: subject }], undefined, RdfSyntax.TriG);
+
+			expect(result).toBe(`ex:g {\n    ex:new a ex:C .\n\n    ex:s ex:p ex:c .\n}\n`);
+		});
+
 		it('refuses a resource the document describes, one without types, and a place that is gone', () => {
 			expect(edit(`ex:new ex:p ex:c .\n`, [{ op: 'addResource', subject: resource, types: [iri('C')] }])).toBe('rejected:resourceTaken');
 			expect(edit(`ex:a ex:p ex:c .\n`, [{ op: 'addResource', subject: resource, types: [] }])).toBe('rejected:resourceWithoutTypes');
@@ -97,6 +105,14 @@ describe('EditSynthesizer', () => {
 
 			expect(edit(`ex:a ex:p ex:b .\n`, [{ op: 'pasteResources', text: `${pasted}\n` }])).toBe(`ex:a ex:p ex:b .\n\n${pasted}\n`);
 			expect(edit(`# about s\nex:s ex:p ex:c .\n`, [{ op: 'pasteResources', text: pasted, before: subject }])).toBe(`${pasted}\n\n# about s\nex:s ex:p ex:c .\n`);
+		});
+
+		it('writes pasted Turtle above another resource in the graph that holds it', () => {
+			const body = `ex:g {\n    ex:s ex:p ex:c .\n}\n`;
+			const result = edit(body, [{ op: 'pasteResources', text: 'ex:new a ex:C .', before: subject }], undefined, RdfSyntax.TriG);
+
+			expect(result).not.toMatch(/^(rejected|unverified):/);
+			expect(result).toContain('ex:new a ex:C .');
 		});
 
 		it('refuses text that states nothing in Turtle', () => {
