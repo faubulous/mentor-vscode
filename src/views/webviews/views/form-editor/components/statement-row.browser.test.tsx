@@ -136,25 +136,24 @@ describe('The predicate label and the gutters of a row, in a browser', () => {
 		expect(Math.round(firstRow.getBoundingClientRect().top)).toBe(Math.round(titleBar.getBoundingClientRect().bottom));
 	});
 
-	it('keeps the chevron and the ⋮ of the card in from its sides, the gutter of a row under the chevron, and the cells of a row up to its reach before the end of the row', async () => {
+	it('keeps the icon of the card in from its left side and the expander in from its right, the text of a row on the text edge, and the cells of a row up to its reach before the end of the row', async () => {
 		renderCard(true);
 
 		const card = document.querySelector<HTMLElement>('.resource-card:not(.is-nested)')!;
 		const bounds = card.getBoundingClientRect();
-		const chevron = within(card).getAllByRole('button', { name: 'Collapse' })[0].getBoundingClientRect();
-		const cardMenu = card.querySelector('.resource-card-menu .icon-button')!.getBoundingClientRect();
+		const icon = card.querySelector(':scope > .resource-card-title-bar > .type-icon')!.getBoundingClientRect();
+		const expander = within(card).getAllByRole('button', { name: 'Collapse' })[0].getBoundingClientRect();
 		const row = card.querySelector<HTMLElement>(':scope > .resource-card-body .statement-line:not(.is-types-row)')!;
 		const rowBox = row.getBoundingClientRect();
-		const startGutter = row.querySelector(':scope > .row-gutter.is-start')!.getBoundingClientRect();
 		const cells = row.querySelector(':scope > .statement-cells')!.getBoundingClientRect();
 		const reach = parseFloat(getComputedStyle(row).getPropertyValue('--row-reach'));
 
-		expect(Math.round(chevron.left - bounds.left)).toBe(8);
-		expect(Math.round(bounds.right - cardMenu.right)).toBe(8);
-		expect(Math.round(startGutter.left)).toBe(Math.round(chevron.left));
-		// The icon of the type and the gap after it stand between the gutter and the text edge, the row reaching into them.
-		expect(Math.round(rowBox.left - startGutter.right)).toBe(16 + 2 - Math.round(reach));
+		expect(Math.round(icon.left - bounds.left)).toBe(8 + 2);
+		expect(Math.round(bounds.right - expander.right)).toBe(8);
+		expect(card.querySelector('[aria-label="More actions"]')).toBeNull();
+		expect(Math.round(cells.left - bounds.left)).toBe(8 + 20);
 		expect(Math.round(rowBox.right - cells.right)).toBe(Math.round(reach));
+		expect(Math.round(bounds.right - cells.right)).toBe(8);
 		expect(row.querySelector(':scope > .row-gutter.is-end')).toBeNull();
 	});
 });

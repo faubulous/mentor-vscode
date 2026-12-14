@@ -20,16 +20,17 @@ const THEME = { '--vscode-foreground': 'rgb(204, 204, 204)', '--vscode-editor-ba
 
 /**
  * A card that can be written, collapsed at first, expanding and collapsing by its chevron.
- * @param props Whether the resource can be renamed, which shows its IRI as a field.
+ * @param props Whether the resource can be renamed, which shows its IRI as a field, and whether the
+ * definition tree revealed it.
  * @returns The card.
  */
-function Card({ renamable = false }: { renamable?: boolean }): React.JSX.Element {
+function Card({ renamable = false, revealed = false }: { renamable?: boolean; revealed?: boolean }): React.JSX.Element {
 	const [expanded, setExpanded] = useState(false);
 	const onRenameResource = renamable ? () => { } : undefined;
 	const cardHeader = createResourceListItem('Tree', { subject: CARD_BODY.subject, localPart: renamable ? 'Tree' : undefined });
 
 	return (
-		<FormEditorContext.Provider value={{ readOnly: false, editing: new EditingController(createEditingHostStub()), namespaces: [], languageTags: {}, onRenameResource }}>
+		<FormEditorContext.Provider value={{ readOnly: false, editing: new EditingController(createEditingHostStub()), namespaces: [], languageTags: {}, onRenameResource, revealedResource: revealed ? CARD_BODY.subject : undefined }}>
 			<div className="form-editor-content">
 				<div className="form-block is-resource" style={{ width: 600 }}>
 					<ResourceCard cardHeader={cardHeader} dataService={createResourceDataServiceStub([CARD_BODY])} expanded={expanded} onToggle={() => setExpanded(current => !current)} />
@@ -40,7 +41,7 @@ function Card({ renamable = false }: { renamable?: boolean }): React.JSX.Element
 }
 
 describe('ResourceCard, its focus in a browser', () => {
-	it('shows the IRI of an expanded card in the blue of the resources, and draws its guide line as a border, which stays one screen pixel wide at any zoom', async () => {
+	it('shows the IRI of an expanded card in the blue of the resources, and draws no rail beside its rows', async () => {
 		render(<div className="form-editor" style={{ ...THEME, '--vscode-textLink-foreground': 'rgb(55, 148, 255)' } as React.CSSProperties}><Card /></div>);
 
 		const card = document.querySelector<HTMLElement>('.resource-card')!;
@@ -50,7 +51,24 @@ describe('ResourceCard, its focus in a browser', () => {
 		const guide = getComputedStyle(card.querySelector('.resource-card-body > .statement-list')!, '::before');
 
 		expect(getComputedStyle(card.querySelector('.resource-card-iri')!).color).toBe('rgb(55, 148, 255)');
-		expect([guide.borderLeftStyle, guide.borderLeftWidth, guide.width]).toEqual(['solid', '1px', '0px']);
+		expect(guide.content).toBe('none');
+	});
+
+	it('frames a card the definition tree revealed over its sticky title bar, which would cover a frame of the card itself', async () => {
+		render(<div className="form-editor" style={THEME}><Card revealed /></div>);
+
+		const card = document.querySelector<HTMLElement>('.resource-card')!;
+
+		await userEvent.click(card.querySelector<HTMLElement>('.resource-card-title-bar .type-icon')!);
+
+		const frame = getComputedStyle(card, '::after');
+		const titleBar = getComputedStyle(card.querySelector('.resource-card-title-bar')!);
+
+		expect(card.classList.contains('is-revealed')).toBe(true);
+		expect(getComputedStyle(card).outlineStyle).toBe('none');
+		expect(frame.borderTopStyle).toBe('solid');
+		expect(frame.position).toBe('absolute');
+		expect(parseInt(frame.zIndex)).toBeGreaterThan(parseInt(titleBar.zIndex));
 	});
 
 	it('makes the field of the IRI in the title bar as wide as its prefixed name, which it shows whole and in the font of the interface', async () => {

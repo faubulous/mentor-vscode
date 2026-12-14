@@ -159,16 +159,16 @@ describe('BlockList', () => {
 		}
 
 		/**
-		 * Choose an item of the ⋮ menu of the card of a block.
+		 * Choose an item of the menu of the card of a block, which a right-click on its title bar opens.
 		 * @param id The identifier of the block.
 		 * @param item The name of the item.
 		 */
 		async function chooseCardItem(id: string, item: string): Promise<void> {
-			await chooseMenuItem(document.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(id)}"] .resource-card-menu > .icon-button`)!, item);
+			await chooseContextMenuItem(document.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(id)}"] .resource-card-title-bar`)!, item);
 		}
 
 		/**
-		 * Insert a block beside the card of a block from its ⋮ menu, which opens the insert menu of the
+		 * Insert a block beside the card of a block from its menu, which opens the insert menu of the
 		 * insertion point on that side of the card.
 		 * @param id The identifier of the block.
 		 * @param placement The side of the card.
@@ -182,13 +182,13 @@ describe('BlockList', () => {
 		}
 
 		/**
-		 * The items of the ⋮ menu of the card of a block; the menu is opened to read them and closed
+		 * The items of the menu of the card of a block; the menu is opened to read them and closed
 		 * again.
 		 * @param id The identifier of the block.
 		 * @returns The names of the items.
 		 */
 		async function cardItems(id: string): Promise<string[]> {
-			await act(async () => fireEvent.click(document.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(id)}"] .resource-card-menu > .icon-button`)!));
+			await act(async () => fireEvent.contextMenu(document.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(id)}"] .resource-card-title-bar`)!));
 
 			const menu = document.querySelector<HTMLElement>('.form-menu')!;
 			const names = within(menu).getAllByRole('menuitem', { hidden: true }).map(item => item.querySelector('.form-menu-label')!.textContent!);

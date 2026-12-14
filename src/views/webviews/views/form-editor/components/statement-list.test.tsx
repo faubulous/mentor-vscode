@@ -95,22 +95,27 @@ describe('StatementList', () => {
 		expect(screen.getAllByRole('listitem').map(item => item.textContent)).toEqual(['A', 'b']);
 	});
 
-	it('renders the card of a blank node in place of its value under the comment above the value, collapsed to its header with the comment of the node, and asks for one it does not hold', async () => {
+	it('renders the card of a blank node in place of its value under the comment above the value, collapsed to its title bar, with the comment of the node under it once open, and asks for one it does not hold', async () => {
 		const nestedCardBody: ResourceCardBodyData = { subject: RdfDataFactory.blankNode('b1'), leadingComments: ['the node'], predicates: [createProperty('rdfs:comment', [createLiteralView('inside')])] };
 		const cardBody = createTestCardBody([createProperty('ex:has', [{ ...createNestedView('b1'), comments: ['the value'] }, createNestedView('b2')])]);
 		const { dataService } = renderList(cardBody, {}, [nestedCardBody]);
 
 		expect(screen.queryByText('inside')).toBeNull();
 
-		await userEvent.click(screen.getByRole('button', { name: 'Expand' }));
+		expect(document.querySelector('.nested-card-caption')).toBeNull();
+
+		await userEvent.click(screen.getAllByRole('button', { name: 'Expand' })[0]);
 
 		expect(screen.getByText('inside').closest('.resource-card.is-nested')?.getAttribute('data-resource-id')).toBe('_:b1');
 		const caption = document.querySelector('.nested-card-caption')!;
 		const valueComment = screen.getByText('the value').closest('.statement-value-comment');
 
 		expect(caption.textContent).toBe('the node');
-		expect(caption.closest('.statement-line')?.getAttribute('aria-label')).toBe('Type');
+		expect(caption.previousElementSibling?.classList.contains('nested-card-title-bar')).toBe(true);
 		expect(valueComment?.nextElementSibling?.classList.contains('resource-card')).toBe(true);
+
+		await userEvent.click(screen.getByRole('button', { name: 'Expand' }));
+
 		expect(screen.getByText('Loading…').closest('.resource-card.is-nested')?.getAttribute('data-resource-id')).toBe('_:b2');
 		expect(dataService.requested).toEqual([RdfDataFactory.blankNode('b2')]);
 		expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();

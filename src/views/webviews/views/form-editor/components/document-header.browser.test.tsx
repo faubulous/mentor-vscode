@@ -53,18 +53,21 @@ describe('DocumentHeader, in a real browser', () => {
 		expect(Math.round(more.right)).toBe(Math.round(card.right));
 	});
 
-	it('starts its text on the text edge of the cards, its icon where their chevrons stand, where the view is too narrow for the margin', async () => {
+	it('starts its icon where the icons of the cards start, and its text a step after their text edge, where the view is too narrow for the margin', async () => {
 		renderDocumentView({ width: 700 });
 		await waitForVersion();
 
 		const card = document.querySelector('.form-block > .resource-card')!.getBoundingClientRect();
+		const cardIcon = document.querySelector('.form-block .resource-card-title-bar .type-icon')!.getBoundingClientRect();
 		const edge = textLeftOf('.form-block .resource-card-label');
 		const icon = header().querySelector('.type-icon')!.getBoundingClientRect();
 
-		expect(Math.abs(textLeftOf('.document-header-title-field') - edge)).toBeLessThanOrEqual(2);
-		expect(Math.abs(textLeftOf('.document-header-description-text') - edge)).toBeLessThanOrEqual(1);
-		// The chevrons stand in the room the card keeps before them; the icon where the old header put it.
+		// The icons share their left edge, in from the room the card keeps; the text of the header stands behind its larger icon.
 		expect(icon.left).toBe(card.left + 8 + 2);
+		expect(cardIcon.left).toBe(icon.left);
+		expect(Math.round(edge - card.left)).toBe(8 + 20);
+		expect(Math.abs(textLeftOf('.document-header-title-field') - (card.left + 8 + 38))).toBeLessThanOrEqual(2);
+		expect(Math.abs(textLeftOf('.document-header-description-text') - (card.left + 8 + 38))).toBeLessThanOrEqual(1);
 	});
 
 	it('draws a line across the whole view under the IRI, and starts the content shortly after it', async () => {

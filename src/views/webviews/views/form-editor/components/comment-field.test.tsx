@@ -205,12 +205,13 @@ describe('CommentField', () => {
 		expect(host.submitted[0].operations).toEqual([{ op: 'setComment', at: { kind: 'value', subject: TEST_SUBJECT, predicate: RDFS.seeAlso, anchor: cardBody.predicates[0].values[1].anchor }, lines: ['about B, edited'] }]);
 	});
 
-	it('writes the comment at the head of a nested node in the caption of its card', async () => {
+	it('writes the comment at the head of a nested node in the caption of its open card', async () => {
 		const node = RdfDataFactory.blankNode('b1');
 		const nested: ResourceCardBodyData = { subject: node, leadingComments: ['the node'], predicates: [createProperty('rdfs:comment', [createLiteralView('inside')])] };
 		const cardBody = withAnchors(createTestCardBody([createProperty('ex:has', [{ term: node, editable: true, nested: { term: node, propertyCount: 1 } }])]));
 		const { host } = renderList(cardBody, [nested]);
 
+		await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Expand' })));
 		await write(screen.getByRole('group', { name: 'Comment on the node' }), 'the node, edited');
 
 		expect(host.submitted[0].operations).toEqual([{ op: 'setComment', at: { kind: 'node', subject: node }, lines: ['the node, edited'] }]);
