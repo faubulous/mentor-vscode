@@ -1,11 +1,12 @@
 import { BlankNode, NamedNode } from '@rdfjs/types';
-import { MouseEvent, ReactNode, useEffect, useRef } from 'react';
+import { ReactNode, useEffect, useRef } from 'react';
 import { termToString } from 'rdf-string';
 import { NestedResourceData, ResourceCardBodyData } from '../form-editor-model';
 import { useMenu } from '../hooks/use-menu';
 import { useFormEditorCommand } from '../hooks/use-form-editor-command';
 import { FormEditorCommand } from '../form-editor-command';
 import { NestedCollapse, useNestedCollapse } from '../hooks/use-nested-collapse';
+import { useNestedCardKeys } from '../hooks/use-nested-card-keys';
 import { NestedCollapseScope, useNestedCollapseScope } from '../hooks/use-nested-collapse-scope';
 import { useResourceCardBody } from '../hooks/use-resource-card-body';
 import { IResourceDataService } from '../services/resource-data-service.interface';
@@ -14,6 +15,7 @@ import { ContextMenuActions, ContextMenuTarget } from '../state/context-menu-tar
 import { DragHandle } from '../state/drag-handle';
 import { NestedCardsCollapseContext, holdsNestedCard } from '../state/nested-cards-collapse-context';
 import { Menu } from './menu';
+import { NestedCardTitleBar } from './nested-card-title-bar';
 import { NestedResourcePlaceholder } from './nested-resource-placeholder';
 import { StatementList } from './statement-list';
 import { CommentField } from './comment-field';
@@ -37,8 +39,8 @@ export interface NestedCardActions extends Pick<ContextMenuActions, 'revealInEdi
 	onComment?: () => void;
 
 	/**
-	 * Drag the node among the values of its row by the type label of its card, or by the line of its
-	 * type while the card is collapsed; absent where the node does not move so.
+	 * Drag the node among the values of its row by the title bar of its card; absent where the node
+	 * does not move so.
 	 */
 	drag?: DragHandle;
 }
@@ -75,21 +77,20 @@ export interface NestedResourceCardProps {
 }
 
 /**
- * The elements of a collapsed nested card a click acts on itself, rather than opening the card: its
- * chevron, the comment of its caption and its menu.
+ * The expander of a nested card, in its own title bar.
  */
-const OWN_CLICK_SELECTOR = '.nested-card-chevron, .comment-field, .form-menu';
+const EXPANDER_SELECTOR = ':scope > .nested-card-title-bar > .nested-card-chevron';
 
 /**
- * A blank node rendered below the value that refers to it, as a nested card led by its type, with
- * the comment written at the head of the node as the caption of its header, edited in place. It has
- * no shade and no box: collapsed, it is the one line of its chevron and its type, which a click
- * anywhere opens; open, its rows start on the line of its chevron, and the gutter under the
- * chevron, its rail included, closes it. Opening or closing it puts the focus on its chevron, so
- * the keyboard can take over from there. Beyond the nesting limit it is a placeholder that scrolls
- * to the node. A right-click on the card, except in a text field, and Shift+F10 in its header open
- * its context menu, which folds the card and the cards in it, and copies, cuts and removes the node
- * where its row allows.
+ * A blank node among the values that refer to it, as a nested card: a shaded box led by a title bar
+ * built as that of a card of the list, the type of the node as the icon of its kind, the id of the
+ * node and the expander at its end. Collapsed, the card is its title bar; open, the comment written
+ * at the head of the node follows the title bar, edited in place, and then the rows of the node,
+ * the row of its types first. A click on the title bar opens or closes the card and puts the focus
+ * on its expander, so the keyboard can take over from there. Beyond the nesting limit it is a
+ * placeholder that scrolls to the node. A right-click on the card, except in a text field, and
+ * Shift+F10 on its expander open its context menu, which folds the card and the cards in it, and
+ * copies, cuts and removes the node where its row allows.
  * @param props The blank node and where it stands.
  * @returns The card, or nothing for a node that holds this card already.
  */
@@ -100,17 +101,24 @@ export function NestedResourceCard({ nested, dataService, depth, visited, action
 	const cardRef = useRef<HTMLDivElement>(null);
 	const collapse = useNestedCollapse(true);
 	const scope = useNestedCollapseScope();
+	const runFoldCommand = useNestedCardKeys(cardRef, collapse);
+	const cardHeader = dataService.getCardHeader?.(nested.term);
 
-	// Remove removes the node, Add comment above opens the comment above it, the moves move it among
-	// the values of its row and Open menu opens its menu, while the focus is in the header of its
-	// card or in no row of it; a row acts on itself.
+	// The keys that fold the card act from anywhere in it. Remove removes the node, Add comment above
+	// opens the comment above it, the moves move it among the values of its row and Open menu opens
+	// its menu under its expander, while the focus is in the title bar of the card or in no row of
+	// it; a row acts on itself.
 	useFormEditorCommand(cardRef, (command, target) => {
-		if (!_isOwnHeader(target, cardRef.current)) {
+		if (runFoldCommand(command, target)) {
+			return true;
+		}
+
+		if (!_isOwnTitleBar(target, cardRef.current)) {
 			return false;
 		}
 
 		if (command === 'openMenu') {
-			menu.openBelow(target);
+			menu.openAtButton();
 
 			return true;
 		}
@@ -133,33 +141,25 @@ export function NestedResourceCard({ nested, dataService, depth, visited, action
 		return <NestedResourcePlaceholder nested={nested} />;
 	}
 
-	if (!cardBody) {
-		return <div className="resource-card is-nested" data-resource-id={termToString(nested.term)}><div className="resource-form-loading">Loading…</div></div>;
-	}
-
 	const toggle = (): void => {
-		_chevronOf(cardRef.current)?.focus();
+		cardRef.current?.querySelector<HTMLElement>(EXPANDER_SELECTOR)?.focus();
 		collapse.toggle();
 	};
 
-	// A click anywhere on the line of a collapsed card opens it, a link to its type included.
-	const handleFoldedClick = (event: MouseEvent<HTMLDivElement>): void => {
-		if (event.target instanceof Element && event.target.closest(OWN_CLICK_SELECTOR)) {
-			return;
-		}
-
-		event.preventDefault();
-		event.stopPropagation();
-		toggle();
-	};
+	const open = !collapse.value && cardBody !== undefined;
+	const caption = open ? _captionOf(cardBody.leadingComments, { nested, visited, version: dataService.version }) : undefined;
 
 	return (
-		<div ref={cardRef} className={`resource-card is-nested${collapse.value ? '' : ' is-open'}`} data-resource-id={termToString(nested.term)} onContextMenu={menu.openOnContextMenu} onClickCapture={collapse.value ? handleFoldedClick : undefined}>
-			{!collapse.value && <span className="nested-card-gutter" aria-hidden="true" onClick={toggle} />}
-			<NestedCardsCollapseContext.Provider value={scope.value}>
-				<StatementList cardBody={cardBody} dataService={dataService} depth={depth} visited={[...visited, nested.term]} collapse={collapse} caption={_captionOf(cardBody.leadingComments, { nested, visited, version: dataService.version })} headerDrag={actions?.drag} />
-			</NestedCardsCollapseContext.Provider>
-			<Menu control={menu} label="Actions for the node" groups={getContextMenuGroups(_menuTargetOf(cardBody, collapse, scope, actions), keyLabels)} />
+		<div ref={cardRef} className={`resource-card is-nested${open ? ' is-open' : ''}`} data-resource-id={termToString(nested.term)} onContextMenu={cardBody ? menu.openOnContextMenu : undefined}>
+			<NestedCardTitleBar term={nested.term} cardHeader={cardHeader} expanded={!collapse.value} onToggle={toggle} expanderRef={menu.buttonRef} drag={actions?.drag} />
+			{!collapse.value && !cardBody && <div className="resource-form-loading">Loading…</div>}
+			{caption && <div className="nested-card-caption">{caption}</div>}
+			{open && (
+				<NestedCardsCollapseContext.Provider value={scope.value}>
+					<StatementList cardBody={cardBody} dataService={dataService} depth={depth} visited={[...visited, nested.term]} />
+				</NestedCardsCollapseContext.Provider>
+			)}
+			{cardBody && <Menu control={menu} label="Actions for the node" groups={getContextMenuGroups(_menuTargetOf(cardBody, collapse, scope, actions), keyLabels)} />}
 		</div>
 	);
 }
@@ -223,9 +223,9 @@ function _runNodeCommand(command: FormEditorCommand, target: Element, actions: N
 }
 
 /**
- * The caption of the header of a nested card: the comment written at the head of the node, before
- * its first statement. The comment written above the value that refers to the node stands above
- * the card, as the comments of other values do.
+ * The caption of an open nested card, under its title bar: the comment written at the head of the
+ * node, before its first statement. The comment written above the value that refers to the node
+ * stands above the card, as the comments of other values do.
  * @param nodeComments The comment lines at the head of the node.
  * @param where The node, the resources holding its card and the document version.
  * @returns The caption, or `undefined` where there is no comment.
@@ -238,29 +238,19 @@ function _captionOf(nodeComments: string[] | undefined, where: { nested: NestedR
 		: undefined;
 }
 
-
 /**
- * The chevron of a nested card, in the header of its own list of statements.
- * @param card The nested card.
- * @returns The chevron, or `null` where it has none.
- */
-function _chevronOf(card: Element | null): HTMLElement | null {
-	return card?.querySelector<HTMLElement>(':scope > .statement-list > .statement-line.is-card-header .nested-card-chevron') ?? null;
-}
-
-/**
- * Indicate whether the target of an event in a nested card is in the header of that card, or in no
- * row of it, rather than in one of its rows or in a card nested in it.
+ * Indicate whether the target of an event in a nested card is in the title bar of that card, or in
+ * no row of it, rather than in one of its rows or in a card nested in it.
  * @param target The target of the event.
  * @param card The nested card.
  * @returns `true` when the card itself is meant.
  */
-function _isOwnHeader(target: Element, card: Element | null): boolean {
+function _isOwnTitleBar(target: Element, card: Element | null): boolean {
 	if (!card || target.closest('.resource-card.is-nested') !== card) {
 		return false;
 	}
 
 	const row = target.closest('.statement-line');
 
-	return !row || !card.contains(row) || row.classList.contains('is-card-header');
+	return !row || !card.contains(row);
 }

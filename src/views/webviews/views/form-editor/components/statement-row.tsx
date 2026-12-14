@@ -27,7 +27,6 @@ import { CommentDraft, CommentScope } from '../state/comment-scope';
 import { getCommentTarget } from '../state/comment-editor';
 import { StatementRowEditor } from '../state/statement-row-editor';
 import { StatementRowState } from '../state/statement-row-state';
-import { DragHandle } from '../state/drag-handle';
 import { getLiteralAnnotation, getPrefixedNameIn, PrefixedNameOf } from './datatype-labels';
 import { EditedRow } from './edited-row';
 import { RowActions } from './row-actions';
@@ -63,56 +62,15 @@ const READ_ONLY_PREDICATE_SELECTOR = '.statement-predicate[tabindex], .statement
 const INTERACTIVE_SELECTOR = 'button, input, textarea, a, [tabindex], vscode-textfield, .comment-field, .resource-card, .resource-value-list, .resource-values';
 
 /**
- * The header of the nested card of a blank node, which the row of its type leads.
+ * The header a row is, if it leads its card with the types of its resource: the row of the types
+ * of an open card, on every level.
  */
-interface NestedCardHeader {
+export interface RowHeader {
 	/**
-	 * Tells the header of a nested card apart.
-	 */
-	kind: 'type';
-
-	/**
-	 * Whether the card shows only its header.
-	 */
-	collapsed: boolean;
-
-	/**
-	 * The other properties of the node, named in the header of a collapsed card without a type.
-	 */
-	summary: string;
-
-	/**
-	 * The comment written at the head of the node, shown in the header as its caption.
-	 */
-	caption?: ReactNode;
-
-	/**
-	 * Collapse or expand the card.
-	 */
-	onToggle: () => void;
-
-	/**
-	 * What drags the node among the values of its row: the type label of the card, or the line of
-	 * its type while the card is collapsed; absent where the node does not move so.
-	 */
-	drag?: DragHandle;
-}
-
-/**
- * The row of the types of an expanded card of the list, which leads its rows.
- */
-interface CardTypesHeader {
-	/**
-	 * Tells the types of a card of the list apart.
+	 * Tells the row of the types apart.
 	 */
 	kind: 'types';
 }
-
-/**
- * The header a row is, if it leads its card with the types of its resource: the header of a nested
- * card, or the row of the types of a card of the list.
- */
-export type RowHeader = NestedCardHeader | CardTypesHeader;
 
 /**
  * Properties of the {@link StatementRow} component.
@@ -257,8 +215,6 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 	const [draftComment, setDraftComment] = useState<CommentDraft>();
 	// A collapsed nested card shows its type without the label of its predicate, which would take
 	// room from the summary, and does not ask for a missing type.
-	const folded = header?.kind === 'type' && header.collapsed;
-	const headerDrag = header?.kind === 'type' ? header.drag : undefined;
 	const commentMoving = useValueCommentMoves(rowRef, {
 		subject: context.visited[context.visited.length - 1],
 		predicate: _predicateIriOf(predicateView),
@@ -275,9 +231,8 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 		onDraftDone: () => setDraftComment(undefined),
 		commentMoves: commentMoving.movesOf
 	};
-	// The inferred resources of an edited row stand in its box, after the resources it edits. The
-	// types of a collapsed nested card only read: they are edited once the card is expanded.
-	const boxed = edited !== undefined && !folded;
+	// The inferred resources of an edited row stand in its box, after the resources it edits.
+	const boxed = edited !== undefined;
 	const inferredResources = inferred.filter(entry => _kindOf(entry.view) === 'resource');
 	// The blank nodes of an edited row stand in its box, which the focus reaches as one field; a list is a box of its own.
 	const boxedWholes = boxed ? wholes.filter(entry => !entry.view.collection) : [];
@@ -405,7 +360,7 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 	return (
 		<div
 			ref={rowRef}
-			className={`statement-line is-${rowKind}-row${edited ? ' is-editable' : ''}${editor?.isNew && !header ? ' is-draft' : ''}${header?.kind === 'type' ? ' is-card-header' : header ? ' is-types-row' : ''}${titled ? ' is-card-label' : ''}${folded ? ' is-folded' : ''}${reorder?.dragged ? ' is-dragged' : ''}${reorder?.dropPlacement ? ` is-drop-${reorder.dropPlacement}` : ''}${propertyComment ? ' has-comment' : ''}`}
+			className={`statement-line is-${rowKind}-row${edited ? ' is-editable' : ''}${editor?.isNew && !header ? ' is-draft' : ''}${header ? ' is-types-row' : ''}${titled ? ' is-card-label' : ''}${reorder?.dragged ? ' is-dragged' : ''}${reorder?.dropPlacement ? ` is-drop-${reorder.dropPlacement}` : ''}${propertyComment ? ' has-comment' : ''}`}
 			role="group"
 			aria-label={header ? 'Type' : editor?.isNew ? 'New statement' : label}
 			data-predicate={_predicateIriOf(predicateView)}
@@ -420,11 +375,10 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 			{propertyComment && <CommentLine className="statement-property-comment">{propertyComment}</CommentLine>}
 			<span className="row-gutter is-start">
 				{menuTarget && <Menu control={menu} label={`Actions for ${label}`} groups={getContextMenuGroups(menuTarget, keyLabels)} />}
-				{header?.kind === 'type' && _chevron(header)}
 			</span>
 			<NestedCardsCollapseContext.Provider value={nestedScope.value}>
-			<div className={`statement-cells${folded && headerDrag ? ' is-draggable' : ''}`} {..._dragAttributesOf(folded ? headerDrag : undefined)}>
-				{header && !folded && _headerPredicate(headerDrag)}
+			<div className="statement-cells">
+				{header && _headerPredicate()}
 				{!header && (
 					<span
 						className={`statement-predicate${_isIriLabel(predicateView, label) ? ' is-iri' : ''}${predicateDrag.className}`}
@@ -447,11 +401,9 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 				)}
 				<span className="statement-values">
 					{literals.map(entry => <StatementValueCell key={entry.index} {...entry} edited={edited} comment={_commentOf(entry.value, entry.view, entry.index, scope)} scope={scope} markdown={markdown} {...context} />)}
-					{boxed && edited ? _resourceBox(edited, resources, { header: header?.kind, inferred: inferredResources.map(entry => entry.view), scope, wholes: boxedWholes, renderWhole, menuTools: valueTools, boxActions: { revealInEditor: menuTarget?.actions.revealInEditor } }) : !edited || folded ? _resourcePills(resources, context, scope) : undefined}
+					{boxed && edited ? _resourceBox(edited, resources, { header: header?.kind, inferred: inferredResources.map(entry => entry.view), scope, wholes: boxedWholes, renderWhole, menuTools: valueTools, boxActions: { revealInEditor: menuTarget?.actions.revealInEditor } }) : !edited ? _resourcePills(resources, context, scope) : undefined}
 					{ownWholes.map(renderWhole)}
 					{inferred.length > 0 && _inferredValuesOf(boxed ? inferred.filter(entry => _kindOf(entry.view) !== 'resource') : inferred, context, scope, markdown)}
-					{header?.kind === 'type' && header.collapsed && resources.length === 0 && inferredResources.length === 0 && _collapsedSummaryOf(header)}
-					{header?.kind === 'type' && header.caption && <span className="nested-card-caption">{header.caption}</span>}
 				</span>
 				{error && <RowError message={error} onDismiss={state?.rejection ? () => editor?.dismissRejection() : undefined} />}
 			</div>
@@ -460,15 +412,6 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 	);
 }
 
-/**
- * What the header of a collapsed nested card names where it has no type to show: the other
- * properties of the node.
- * @param header The header.
- * @returns The summary, or nothing when the node has no other properties.
- */
-function _collapsedSummaryOf(header: NestedCardHeader): React.JSX.Element | null {
-	return header.summary ? <span className="nested-card-summary">{header.summary}</span> : null;
-}
 
 /**
  * Open the menu of a row, as Shift+F10 does: under the element with the focus.
@@ -694,40 +637,15 @@ function _focusNewValueField(row: HTMLElement | null): void {
 }
 
 /**
- * The button that collapses and expands the nested card of a blank node, a Tab stop while the card
- * is collapsed.
- * @param header The header of the card.
- * @returns The button.
- */
-function _chevron(header: NestedCardHeader): React.JSX.Element {
-	return (
-		<button type="button" className="icon-button is-small nested-card-chevron" tabIndex={header.collapsed ? 0 : -1} aria-expanded={!header.collapsed} aria-label={header.collapsed ? 'Expand' : 'Collapse'} title={header.collapsed ? 'Expand' : 'Collapse'} onClick={header.onToggle}>
-			<vscode-icon name={header.collapsed ? 'chevron-right' : 'chevron-down'} size={14}></vscode-icon>
-		</button>
-	);
-}
-
-/**
  * The predicate of the row of the types a card leads with: "type", as the other rows name theirs.
  * It only reads, but takes the focus, as Ctrl+↑ and Ctrl+↓ in the column of the predicates stop at
- * it. In the header of a nested card that moves among the values of its row, the card is dragged
- * by it.
- * @param drag What drags the nested card, where it moves so.
+ * it.
  * @returns The predicate cell.
  */
-function _headerPredicate(drag: DragHandle | undefined): React.JSX.Element {
+function _headerPredicate(): React.JSX.Element {
 	const type = RdfDataFactory.namedNode(RDF.type);
 
-	return <span className={`statement-predicate${drag ? ' is-draggable' : ''}`} tabIndex={-1} {...getResourceTooltipAttributes(type)} {...getStatusLineAttributes(type)} {..._dragAttributesOf(drag)}>type</span>;
-}
-
-/**
- * The attributes that make an element the handle a thing is dragged by.
- * @param drag What drags the thing; none gives no attributes.
- * @returns The attributes.
- */
-function _dragAttributesOf(drag: DragHandle | undefined): Partial<DragHandle> & { draggable?: boolean } {
-	return drag ? { draggable: true, onDragStart: drag.onDragStart, onDragEnd: drag.onDragEnd } : {};
+	return <span className="statement-predicate" tabIndex={-1} {...getResourceTooltipAttributes(type)} {...getStatusLineAttributes(type)}>type</span>;
 }
 
 /**

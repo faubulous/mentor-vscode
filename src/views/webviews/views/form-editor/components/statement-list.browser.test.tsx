@@ -27,16 +27,16 @@ const SAMPLE = withAnchors(createSampleCardBody());
 const NO_BARS = { height: 'auto', overflow: 'visible', '--form-context-bar-height': '0px' } as React.CSSProperties;
 
 /**
- * The room before the chevron of a card, the chevron, as wide as the gutter of a row, and the gap
- * after it, which holds the icon of the type of the card and the space after the icon.
+ * The room before the icon of the type of a card, the gutter before the icon, and the icon of the
+ * type with the space after it.
  */
 const CARD_ROOM = 8;
-const GUTTER = 20;
+const GUTTER = 2;
 const GUTTER_GAP = 16 + 2;
 
 /**
- * Where the text of a card starts, from its left edge: past the room before the chevron, the
- * chevron and the gap after it.
+ * Where the text of a card starts, from its left edge: past the room before the icon, the gutter,
+ * the icon and the space after it.
  */
 const CONTENT_EDGE = CARD_ROOM + GUTTER + GUTTER_GAP;
 
@@ -46,13 +46,13 @@ const CONTENT_EDGE = CARD_ROOM + GUTTER + GUTTER_GAP;
 const ROW_REACH = 8;
 
 /**
- * The room after the rows of a card, before its edge.
+ * The room after the rows of a card, before its edge: none, the reach of a row ending on the edge.
  */
-const CARD_END_ROOM = 8;
+const CARD_END_ROOM = 0;
 
 /**
  * Where the cells of a row end, from the right edge of the card: before the reach of the row and
- * the room after it.
+ * the room after it, under the end of the expander of the card.
  */
 const CONTENT_END = CARD_END_ROOM + ROW_REACH;
 
@@ -60,7 +60,13 @@ const CONTENT_END = CARD_END_ROOM + ROW_REACH;
  * Where the values of a row of a wide card start, from its left edge: past the predicate column
  * and the gap after it.
  */
-const VALUE_EDGE = CONTENT_EDGE + 160 + 12;
+const VALUE_EDGE = CONTENT_EDGE + 120 + 12;
+
+/**
+ * How far the box of a nested card starts before the values it stands among, and the room it keeps
+ * inside before its icon, after its expander and at the end of its rows.
+ */
+const NESTED_EDGE = 4;
 
 /**
  * Where the text of the IRI in the title bar of an expanded card starts: on the content edge, as
@@ -246,6 +252,15 @@ async function focusPredicate(row: HTMLElement): Promise<HTMLElement> {
 	await expect.poll(() => field.matches(':focus-within') || field.contains(document.activeElement) || document.activeElement === field).toBe(true);
 
 	return field;
+}
+
+/**
+ * Expand a nested card by its expander and wait for the row of its types.
+ * @param card The nested card.
+ */
+async function expandNestedCard(card: HTMLElement): Promise<void> {
+	await userEvent.click(within(card).getByRole('button', { name: 'Expand' }));
+	await expect.poll(() => card.querySelector(':scope > .statement-list > .is-types-row')).not.toBeNull();
 }
 
 /**
@@ -1022,7 +1037,7 @@ describe('StatementList, edited in a browser', () => {
 		expect(getComputedStyle(rows()[0], '::after').borderBottomStyle).not.toBe('dotted');
 		expect(Math.round(row.left - left)).toBe(CONTENT_EDGE - ROW_REACH);
 		expect(Math.round(right - row.right)).toBe(CARD_END_ROOM);
-		// The gutter stands under the chevron of the card, the cells reach the end of the row but for its reach.
+		// The gutter stands before the icon of the card, the cells reach the end of the row but for its reach.
 		const gutter = rows()[0].querySelector(':scope > .row-gutter.is-start')!.getBoundingClientRect();
 
 		expect(Math.round(gutter.left - left)).toBe(CARD_ROOM);
@@ -1121,9 +1136,12 @@ describe('StatementList, edited in a browser', () => {
 
 		await renderList(cardBody, [nodeCardBody], RESOURCES, 1000, termSearch);
 
-		const header = within(document.querySelector<HTMLElement>('.resource-card.is-nested')!).getByRole('group', { name: 'Type' });
+		const card = document.querySelector<HTMLElement>('.resource-card.is-nested')!;
 
-		await userEvent.click(within(header).getByRole('button', { name: 'Expand' }));
+		await expandNestedCard(card);
+
+		const header = within(card).getByRole('group', { name: 'Type' });
+
 		await userEvent.click(within(header).getByLabelText('New value'));
 		await expect.poll(() => document.activeElement).toBe(within(header).getByLabelText('New value'));
 		await userEvent.keyboard('plan');
@@ -1156,18 +1174,18 @@ describe('StatementList, edited in a browser', () => {
 		}]);
 	});
 
-	it('opens the menu of a nested card, which has no button, by its key and by a right-click on its header, and removes the node from it', async () => {
+	it('opens the menu of a nested card, which has no button, by its key and by a right-click on its title bar, and removes the node from it', async () => {
 		const node = RdfDataFactory.blankNode('b1');
 		const cardBody = withAnchors(createTestCardBody([createProperty('rdfs:comment', [{ term: node, editable: true, nested: { term: node, propertyCount: 1 } }])]));
 		const nodeCardBody = withAnchors({ subject: node, predicates: [createProperty('rdfs:label', [createLiteralView('Leaf')])] });
 		const { host } = await renderList(cardBody, [nodeCardBody]);
 		const card = document.querySelector<HTMLElement>('.resource-card.is-nested')!;
-		const header = card.querySelector<HTMLElement>('.statement-line.is-card-header')!;
+		const titleBar = card.querySelector<HTMLElement>('.nested-card-title-bar')!;
 		const menu = () => document.querySelector<HTMLElement>('.form-menu');
 
 		expect(within(card).queryByRole('button', { name: 'More actions' })).toBeNull();
 
-		await act(async () => within(header).getByRole('button', { name: 'Expand' }).focus());
+		await act(async () => within(titleBar).getByRole('button', { name: 'Expand' }).focus());
 		await act(async () => {
 			runFormEditorCommand('openMenu', document.activeElement);
 		});
@@ -1177,7 +1195,7 @@ describe('StatementList, edited in a browser', () => {
 
 		expect(menu()).toBeNull();
 
-		await userEvent.click(header, { button: 'right' });
+		await userEvent.click(titleBar, { button: 'right' });
 		await expect.poll(() => menu()).not.toBeNull();
 		await userEvent.click(within(menu()!).getByRole('menuitem', { name: 'Remove' }));
 
@@ -1204,7 +1222,7 @@ describe('StatementList, edited in a browser', () => {
 		expect(long.getBoundingClientRect().height).toBe(atRest);
 	});
 
-	it('shows neither the type nor a request for one in a collapsed nested card where it has none, its summary in their place', async () => {
+	it('shows neither the type nor a request for one in a collapsed nested card, only its title bar: the icon of its type, the id of its node and its expander', async () => {
 		const node = RdfDataFactory.blankNode('b1');
 		const cardBody = withAnchors(createTestCardBody([createProperty('rdfs:comment', [{ term: node, editable: true, nested: { term: node, propertyCount: 1 } }])]));
 		const nodeCardBody = withAnchors({ subject: node, predicates: [createProperty('rdfs:label', [createLiteralView('Leaf')])] });
@@ -1212,11 +1230,17 @@ describe('StatementList, edited in a browser', () => {
 		await renderList(cardBody, [nodeCardBody]);
 
 		const box = document.querySelector<HTMLElement>('.resource-card.is-nested')!;
+		const titleBar = box.querySelector<HTMLElement>(':scope > .nested-card-title-bar')!;
+		const leftIn = (element: Element): number => Math.round(element.getBoundingClientRect().left - box.getBoundingClientRect().left);
 
 		expect(within(box).queryByRole('button', { name: 'Choose type' })).toBeNull();
-		expect(box.querySelector('.statement-line.is-card-header > .statement-cells > .statement-predicate')).toBeNull();
-		// The chevron in the gutter of the nested card and the summary right past it, as the folded row reaches no further in.
-		expect(Math.round(box.querySelector('.nested-card-summary')!.getBoundingClientRect().left - box.getBoundingClientRect().left)).toBe(GUTTER);
+		expect(box.querySelector('.statement-line')).toBeNull();
+		expect(Array.from(titleBar.children).map(child => child.classList[0])).toEqual(['type-icon', 'nested-card-name', 'icon-button']);
+		expect(titleBar.querySelector('.nested-card-name')!.textContent).toBe('_:b1');
+		// The icon in from the edge of the box, the id past the icon, and the expander in from its end.
+		expect(leftIn(titleBar.querySelector('.type-icon')!)).toBe(NESTED_EDGE);
+		expect(leftIn(titleBar.querySelector('.nested-card-name')!)).toBe(NESTED_EDGE + GUTTER_GAP);
+		expect(Math.round(box.getBoundingClientRect().right - titleBar.querySelector('.card-expander')!.getBoundingClientRect().right)).toBe(NESTED_EDGE);
 	});
 
 	it('gives every row of one line the height of the row token of a wide card, whether it holds a field or pills', async () => {
@@ -1257,11 +1281,11 @@ describe('StatementList, edited in a browser', () => {
 		const labelRow = within(card).getAllByRole('group', { name: 'rdfs:label' }).find(row => !box.contains(row))!;
 
 
-		// The values of a row end at the end of the content, in the card and in the box, inside its border.
+		// The values of a row end at the end of the content in the card, and at the room the box keeps at its end in the box.
 		expect(rightOf(card) - card.clientLeft - rightOf(labelRow.querySelector('.statement-values')!)).toBe(CONTENT_END);
-		expect(rightOf(box) - rightOf(within(box).getByRole('group', { name: 'rdfs:label' }).querySelector('.statement-values')!)).toBe(ROW_REACH);
-		// A narrow card gives the box the whole row from the content edge, a wide one the value column.
-		expect(leftOf(box) - leftOf(card) - card.clientLeft).toBe(width < 560 ? CONTENT_EDGE : VALUE_EDGE);
+		expect(rightOf(box) - rightOf(within(box).getByRole('group', { name: 'rdfs:label' }).querySelector('.statement-values')!)).toBe(NESTED_EDGE);
+		// A narrow card gives the box the whole row from the content edge, a wide one the value column, the box starting a little before either.
+		expect(leftOf(box) - leftOf(card) - card.clientLeft).toBe((width < 560 ? CONTENT_EDGE : VALUE_EDGE) - NESTED_EDGE);
 	});
 
 	it('puts the text of the predicates of a wide card at the content edge, the text of its IRI after the icon of its type, and every kind of value at the edge of the value column', async () => {
@@ -1325,12 +1349,12 @@ describe('StatementList, edited in a browser', () => {
 		await expect.poll(() => getComputedStyle(box).backgroundColor).not.toBe(unfilled);
 	});
 
-	it('moves a nested card dragged by the line of its type under the last one to the end, with no grip before it', async () => {
+	it('moves a nested card dragged by its title bar under the last one to the end, with no grip before it', async () => {
 		const nodes = [RdfDataFactory.blankNode('n1'), RdfDataFactory.blankNode('n2')];
 		const cardBody = withAnchors(createTestCardBody([createProperty('rdfs:seeAlso', nodes.map(node => ({ term: node, editable: true, nested: { term: node, propertyCount: 1 } })))]));
 		const { host } = await renderList(cardBody, nodes.map(node => withAnchors({ subject: node, predicates: [createProperty('rdfs:label', [createLiteralView(node.value)])] })));
 		const [first, second] = Array.from(document.querySelectorAll<HTMLElement>('.statement-value-movable'));
-		const handle = first.querySelector<HTMLElement>('.resource-card.is-nested .statement-cells.is-draggable')!;
+		const handle = first.querySelector<HTMLElement>('.resource-card.is-nested > .nested-card-title-bar.is-draggable')!;
 		const anchors = cardBody.predicates[0].values.map(value => value.anchor);
 
 		expect(first.querySelector('.row-grip')).toBeNull();
@@ -1651,7 +1675,7 @@ describe('StatementList, edited in a browser', () => {
 		await userEvent.click(field);
 		await runCommand('focusNextRow');
 
-		expect(nestedCard.querySelector('.statement-line.is-card-header')!.contains(document.activeElement)).toBe(true);
+		expect(nestedCard.querySelector('.statement-line.is-types-row')!.contains(document.activeElement)).toBe(true);
 
 		await runCommand('focusNextRow');
 
@@ -1749,8 +1773,10 @@ describe('StatementList, edited in a browser', () => {
 		expect(getComputedStyle(document.querySelector('.statement-line.is-types-row .statement-predicate')!).cursor).toBe('default');
 		expect(getComputedStyle(row.querySelector('.statement-predicate vscode-textfield')!.shadowRoot!.querySelector('input')!).cursor).toBe('text');
 
-		// The free room of the box before the card.
-		await userEvent.click(box, { position: { x: Math.max(1, Math.floor((cardBox.left - boxBounds.left) / 2)), y: Math.round(cardBox.top - boxBounds.top + cardBox.height / 2) } });
+		// The free room of the box at the end of the line after the card, the card starting before the box.
+		expect(boxBounds.bottom).toBeGreaterThan(cardBox.bottom);
+
+		await userEvent.click(box, { position: { x: Math.floor(boxBounds.width - 2), y: Math.round((cardBox.bottom + boxBounds.bottom) / 2 - boxBounds.top) } });
 
 		expect(input.matches(':focus-within')).toBe(true);
 	});
@@ -1777,14 +1803,14 @@ describe('StatementList, edited in a browser', () => {
 			return Math.round(box.querySelector('.resource-value')!.getBoundingClientRect().left - box.getBoundingClientRect().left);
 		};
 
-		const typeRoom = await roomBeforeChip(card.querySelector<HTMLElement>('.statement-line.is-card-header')!);
+		const typeRoom = await roomBeforeChip(card.querySelector<HTMLElement>('.statement-line.is-types-row')!);
 		const rowRoom = await roomBeforeChip(card.querySelector<HTMLElement>('.statement-line[aria-label="rdfs:seeAlso"]')!);
 
 		expect(typeRoom).toBe(rowRoom);
 		expect(typeRoom).toBeLessThan(30);
 	});
 
-	it('keeps the predicate of a row that starts with a collapsed nested card on the line of the header of the card, the row as high as any', async () => {
+	it('moves the predicate of a row that starts with a collapsed nested card down onto the line of the title bar of the card', async () => {
 		const node = RdfDataFactory.blankNode('b1');
 		const cardBody = withAnchors(createTestCardBody([createProperty('rdfs:comment', [{ term: node, editable: true, nested: { term: node, propertyCount: 1 } }])]));
 		const nodeCardBody = withAnchors({ subject: node, predicates: [createProperty('rdfs:label', [createLiteralView('Leaf')])] });
@@ -1794,11 +1820,10 @@ describe('StatementList, edited in a browser', () => {
 		const row = rows()[0];
 		const centreOf = (element: Element): number => element.getBoundingClientRect().top + element.getBoundingClientRect().height / 2;
 		const box = row.querySelector('.resource-card.is-nested')!;
-		// The line of the text of the predicate field, which fills the row.
+		// The line of the text of the predicate field.
 		const centre = centreOf(row.querySelector('.statement-predicate vscode-textfield')!.shadowRoot!.querySelector('.root')!);
 
-		expect(Math.round(row.getBoundingClientRect().height)).toBe(26);
-
+		expect(Math.abs(centreOf(box.querySelector('.nested-card-title-bar')!) - centre)).toBeLessThanOrEqual(1);
 		expect(Math.abs(centreOf(box.querySelector('.nested-card-chevron')!) - centre)).toBeLessThanOrEqual(1);
 	});
 
@@ -2163,13 +2188,8 @@ describe('StatementList, asking for a value in a browser', () => {
 		const box = document.querySelector<HTMLElement>('.list-value-field .resource-values')!;
 		const card = box.querySelector<HTMLElement>('.resource-values-block')!;
 
-		const expand = within(card).queryByRole('button', { name: 'Expand' });
-
-		if (expand) {
-			await userEvent.click(expand);
-		}
-
-		await userEvent.click(card.querySelector<HTMLElement>('.statement-line.is-card-header .resource-values')!);
+		await expandNestedCard(card.querySelector<HTMLElement>('.resource-card.is-nested')!);
+		await userEvent.click(card.querySelector<HTMLElement>('.statement-line.is-types-row .resource-values')!);
 
 		expect(card.contains(document.activeElement)).toBe(true);
 		expect(Math.round(box.getBoundingClientRect().bottom - card.getBoundingClientRect().bottom)).toBeLessThan(10);
@@ -2196,14 +2216,11 @@ describe('StatementList, editing the items of a list in a browser', () => {
 		await renderList(createTestCardBody([createProperty('ex:intersectionOf', [list])]), [nodeCardBody]);
 
 		const card = document.querySelector<HTMLElement>('.list-value-field .resource-card.is-nested')!;
-		const expand = within(card).queryByRole('button', { name: 'Expand' });
 
-		if (expand) {
-			await userEvent.click(expand);
-		}
+		await expandNestedCard(card);
 
 		const accentOf = (element: Element): string => getComputedStyle(element).outlineStyle;
-		const typeBox = card.querySelector<HTMLElement>('.statement-line.is-card-header .resource-values')!;
+		const typeBox = card.querySelector<HTMLElement>('.statement-line.is-types-row .resource-values')!;
 
 		await userEvent.click(typeBox);
 
@@ -2374,10 +2391,10 @@ describe('StatementList, Ctrl+↑ and Ctrl+↓ through the fields in a browser',
 	async function renderNestedCards(): Promise<void> {
 		await renderList(cardBody, [outerCardBody, restrictionCardBody]);
 
-		for (const name of ['Class', 'Restriction']) {
+		for (const opened of [1, 2]) {
 			await expect.poll(() => within(document.body).queryAllByRole('button', { name: 'Expand' }).length).toBeGreaterThan(0);
 			await userEvent.click(within(document.body).getAllByRole('button', { name: 'Expand' })[0]);
-			await expect.poll(() => document.querySelector(`.resource-card.is-nested .is-card-header .resource-value[aria-label*="${name}"], .resource-card.is-nested .is-card-header`)).not.toBeNull();
+			await expect.poll(() => document.querySelectorAll('.resource-card.is-nested > .statement-list > .is-types-row').length).toBe(opened);
 		}
 
 		await expect.poll(() => document.querySelectorAll('.resource-card.is-nested .add-property-row').length).toBe(2);
@@ -2481,7 +2498,7 @@ describe('StatementList, Ctrl+↑ and Ctrl+↓ through the fields in a browser',
 		expect(await walk('focusBeforeNestedCard', 1)).toEqual(['rdfs:label Tree']);
 	});
 
-	it('gives each Add property row a field of one line box, the row ending a nested card at once and a card after some room', async () => {
+	it('gives each Add property row a field of one line box, the row ending a nested card at the room of its box and a card after some room', async () => {
 		await renderNestedCards();
 
 		const restrictionCard = document.querySelector<HTMLElement>('.resource-card.is-nested[data-resource-id="_:restriction"]')!;
@@ -2491,12 +2508,12 @@ describe('StatementList, Ctrl+↑ and Ctrl+↓ through the fields in a browser',
 
 		expect(nestedField.getBoundingClientRect().height).toBeCloseTo(parseFloat(getComputedStyle(nestedField).getPropertyValue('--line-box')), 0);
 
-		// The rows are as high; the nested card ends with its row, a card keeps some room after it.
+		// The rows are as high; the nested card ends at the room its box keeps under its rows, a card keeps some room after it.
 		const nestedRow = nestedField.closest<HTMLElement>('.add-property-row')!.getBoundingClientRect();
 		const cardRow = cardField.closest<HTMLElement>('.add-property-row')!.getBoundingClientRect();
 
 		expect(cardRow.height).toBe(nestedRow.height);
-		expect(Math.round(restrictionCard.getBoundingClientRect().bottom - nestedRow.bottom)).toBe(0);
+		expect(Math.round(restrictionCard.getBoundingClientRect().bottom - nestedRow.bottom)).toBe(NESTED_EDGE);
 		expect(Math.round(card.getBoundingClientRect().bottom - cardRow.bottom)).toBe(8);
 
 		// With the focus, the underline of the field of the card shows over the border of the card.

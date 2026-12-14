@@ -70,12 +70,12 @@ async function renderCard(nodeCardBody: ResourceCardBodyData = NODE_CARD_BODY, e
 }
 
 /**
- * The items of the context menu of the nested card, which a right-click on its header opens; the
+ * The items of the context menu of the nested card, which a right-click on its title bar opens; the
  * menu stays open.
  * @returns The names of the items.
  */
 async function openNestedMenu(): Promise<string[]> {
-	await act(async () => fireEvent.contextMenu(within(nestedCard()).getByRole('group', { name: 'Type' })));
+	await act(async () => fireEvent.contextMenu(titleBarOf(nestedCard())));
 
 	return within(document.querySelector<HTMLElement>('.form-menu[aria-label="Actions for the node"]')!).getAllByRole('menuitem', { hidden: true }).map(item => item.querySelector('.form-menu-label')!.textContent!);
 }
@@ -113,6 +113,15 @@ async function addNestedProperty(): Promise<void> {
  */
 function nestedCard(): HTMLElement {
 	return document.querySelector<HTMLElement>('.resource-card.is-nested')!;
+}
+
+/**
+ * The title bar of a nested card.
+ * @param card The nested card.
+ * @returns The title bar.
+ */
+function titleBarOf(card: HTMLElement): HTMLElement {
+	return card.querySelector<HTMLElement>(':scope > .nested-card-title-bar')!;
 }
 
 /**
@@ -183,10 +192,10 @@ describe('StatementList, with a blank node', () => {
 		expect(host.submitted.map(record => record.operations)).toEqual([[{ op: 'setValues', subject: NODE, predicate: RDFS.comment, values: [] }]]);
 	});
 
-	it('removes the blank node by the command of removal in the header of its card', async () => {
+	it('removes the blank node by the command of removal in the title bar of its card', async () => {
 		const { host } = await renderCard();
 
-		await runCommand('remove', within(nestedCard()).getByRole('group', { name: 'Type' }));
+		await runCommand('remove', within(titleBarOf(nestedCard())).getByRole('button', { name: 'Collapse' }));
 
 		expect(host.submitted.map(record => record.operations)).toEqual([[{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.comment, values: [{ kind: 'existing', anchor: 120 }] }]]);
 	});
@@ -236,48 +245,49 @@ describe('StatementList, with a blank node', () => {
 		}]]);
 	});
 
-	it('leads the nested card with its type, collapsed at first to the type alone, without its predicate or the other properties, with a chevron that expands it', async () => {
+	it('leads the nested card with a title bar of the id of the node and the expander at its end, which is all of it while collapsed, and the row of its types once expanded', async () => {
 		const typed: ResourceCardBodyData = withAnchors({ subject: NODE, predicates: [...NODE_CARD_BODY.predicates, createProperty('rdf:type', [createIriView('owl:Restriction', 'Restriction')])] });
 
 		await renderCard(typed, false);
 
-		const header = within(nestedCard()).getByRole('group', { name: 'Type' });
+		const titleBar = titleBarOf(nestedCard());
 
-		expect(nestedCard().querySelector('.statement-line')).toBe(header);
-		expect(header.querySelector('.statement-predicate')).toBeNull();
-		expect(within(header).getByText('Restriction')).toBeTruthy();
-		// Collapsed, the types only read: no input, and no button that removes one.
-		expect(within(header).queryByLabelText('New value')).toBeNull();
-		expect(within(header).queryByLabelText('Remove Restriction')).toBeNull();
-		expect(within(nestedCard()).queryByRole('group', { name: 'rdfs:label' })).toBeNull();
+		expect(Array.from(titleBar.children).map(child => child.className.split(' ')[0])).toEqual(['type-icon', 'nested-card-name', 'icon-button']);
+		expect(titleBar.querySelector('.nested-card-name')?.textContent).toBe('_:b1');
+		expect(titleBar.querySelector('.card-expander vscode-icon')?.getAttribute('name')).toBe('chevron-down');
+		expect(nestedCard().querySelector('.statement-line')).toBeNull();
+		expect(within(nestedCard()).queryByText('Restriction')).toBeNull();
 		expect(within(nestedCard()).queryByLabelText('Add property')).toBeNull();
-		expect(header.querySelector('.nested-card-summary')).toBeNull();
 
-		await userEvent.click(within(header).getByRole('button', { name: 'Expand' }));
+		await userEvent.click(within(titleBar).getByRole('button', { name: 'Expand' }));
 
+		const typesRow = nestedCard().querySelector<HTMLElement>('.statement-line')!;
+
+		expect(typesRow).toBe(within(nestedCard()).getByRole('group', { name: 'Type' }));
+		expect(typesRow.querySelector('.statement-predicate')?.textContent).toBe('type');
+		expect(within(typesRow).getByText('Restriction')).toBeTruthy();
 		expect(within(nestedCard()).getByRole('group', { name: 'rdfs:label' })).toBeTruthy();
 		expect(within(nestedCard()).getByLabelText('Add property')).toBeTruthy();
-		// Expanded, the header names its predicate, type, as the other rows do.
-		expect(header.querySelector('.statement-predicate')?.textContent).toBe('type');
+		expect(titleBar.querySelector('.card-expander vscode-icon')?.getAttribute('name')).toBe('chevron-up');
 
-		await userEvent.click(within(header).getByRole('button', { name: 'Collapse' }));
+		await userEvent.click(within(titleBar).getByRole('button', { name: 'Collapse' }));
 
 		expect(within(nestedCard()).queryByRole('group', { name: 'rdfs:label' })).toBeNull();
 	});
 
-	it('opens a collapsed nested card by a click anywhere on its line, and closes it by a click on its gutter, the focus on its chevron each time', async () => {
-		const typed: ResourceCardBodyData = withAnchors({ subject: NODE, predicates: [...NODE_CARD_BODY.predicates, createProperty('rdf:type', [createIriView('owl:Restriction', 'Restriction')])] });
+	it('opens and closes the nested card by a click on its title bar, the focus on its expander each time, and stays open for a click in its rows', async () => {
+		await renderCard(NODE_CARD_BODY, false);
 
-		await renderCard(typed, false);
-
-		expect(nestedCard().querySelector('.nested-card-gutter')).toBeNull();
-
-		await userEvent.click(within(nestedCard()).getByText('Restriction'));
+		await userEvent.click(nestedCard().querySelector<HTMLElement>('.nested-card-name')!);
 
 		expect(nestedCard().classList.contains('is-open')).toBe(true);
-		expect(document.activeElement).toBe(within(nestedCard()).getAllByRole('button', { name: 'Collapse' })[0]);
+		expect(document.activeElement).toBe(within(titleBarOf(nestedCard())).getByRole('button', { name: 'Collapse' }));
 
-		await userEvent.click(nestedCard().querySelector<HTMLElement>('.nested-card-gutter')!);
+		await userEvent.click(nestedRowOf('rdfs:label').querySelector<HTMLElement>('.statement-predicate')!);
+
+		expect(nestedCard().classList.contains('is-open')).toBe(true);
+
+		await userEvent.click(nestedCard().querySelector<HTMLElement>('.nested-card-name')!);
 
 		expect(nestedCard().classList.contains('is-open')).toBe(false);
 		expect(within(nestedCard()).queryByRole('group', { name: 'rdfs:label' })).toBeNull();
@@ -364,38 +374,38 @@ describe('StatementList, with several blank nodes in a row', () => {
 	}
 
 	/**
-	 * The header of the nested card of a node.
+	 * The title bar of the nested card of a node.
 	 * @param index The index of the node.
-	 * @returns The header.
+	 * @returns The title bar.
 	 */
 	function headerOf(index: number): HTMLElement {
-		return within(document.querySelectorAll<HTMLElement>('.resource-card.is-nested')[index]).getByRole('group', { name: 'Type' });
+		return titleBarOf(document.querySelectorAll<HTMLElement>('.resource-card.is-nested')[index]);
 	}
 
-	it('moves each nested card among the values of the row by the line of its type, and by its type label once expanded, in place of a grip', async () => {
+	it('moves each nested card among the values of the row by its title bar, collapsed and expanded, in place of a grip', async () => {
 		renderTwoNodes();
 
-		expect([0, 1].map(index => headerOf(index).querySelector('.statement-cells')?.getAttribute('draggable'))).toEqual(['true', 'true']);
+		expect([0, 1].map(index => headerOf(index).getAttribute('draggable'))).toEqual(['true', 'true']);
 		expect(screen.queryAllByRole('button', { name: /^Move value / })).toHaveLength(0);
 
 		await userEvent.click(within(headerOf(0)).getByRole('button', { name: 'Expand' }));
 
-		expect(headerOf(0).querySelector('.statement-cells')?.getAttribute('draggable')).toBeNull();
-		expect(headerOf(0).querySelector('.statement-predicate')?.getAttribute('draggable')).toBe('true');
+		expect(headerOf(0).getAttribute('draggable')).toBe('true');
+		expect(document.querySelector('.resource-card.is-nested .statement-line.is-types-row .statement-predicate')?.getAttribute('draggable')).toBeNull();
 	});
 
-	it('moves a nested card down by its command in its header, as a move of its value in the document', async () => {
+	it('moves a nested card down by its command in its title bar, as a move of its value in the document', async () => {
 		const { host, anchors } = renderTwoNodes();
 
-		await runCommand('moveDown', headerOf(0));
+		await runCommand('moveDown', within(headerOf(0)).getByRole('button', { name: 'Expand' }));
 
 		expect(host.submitted[0].operations).toEqual([{ op: 'moveValue', subject: TEST_SUBJECT, predicate: RDFS.seeAlso, anchor: anchors[0], target: anchors[1], placement: 'after' }]);
 	});
 
-	it('moves a nested card up by its command in its header', async () => {
+	it('moves a nested card up by its command in its title bar', async () => {
 		const { host, anchors } = renderTwoNodes();
 
-		await runCommand('moveUp', headerOf(1));
+		await runCommand('moveUp', within(headerOf(1)).getByRole('button', { name: 'Expand' }));
 
 		expect(host.submitted[0].operations[0]).toEqual({ op: 'moveValue', subject: TEST_SUBJECT, predicate: RDFS.seeAlso, anchor: anchors[1], target: anchors[0], placement: 'before' });
 	});

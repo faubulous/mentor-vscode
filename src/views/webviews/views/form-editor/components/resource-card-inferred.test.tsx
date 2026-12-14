@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { act, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { RDFS } from '@faubulous/mentor-rdf';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { createEditingHostStub } from '@src/utilities/mocks/editing-host-fixtures';
@@ -134,7 +134,7 @@ describe('ResourceCard, with the statements the reasoner infers', () => {
 		expect(rowOf('rdfs:seeAlso').querySelector('.row-remove')).toBeNull();
 	});
 
-	it('shows the inferred type of an untyped nested node as a pill that is no link, as those edited are not', () => {
+	it('shows the inferred type of an untyped nested node as a pill that is no link, as those edited are not', async () => {
 		const editing = new EditingController(createEditingHostStub());
 		const node = RdfDataFactory.blankNode('n0');
 		const nodeBody: ResourceCardBodyData = { subject: node, predicates: [createProperty('rdf:type', [inferredView('owl:Class', 'Class')]), ...withAnchors(createTestCardBody([createProperty('rdfs:label', [{ term: RdfDataFactory.literal('Node'), editable: true }])])).predicates] };
@@ -146,6 +146,8 @@ describe('ResourceCard, with the statements the reasoner infers', () => {
 				<ResourceCard cardHeader={TREE} dataService={dataService} expanded onToggle={() => undefined} />
 			</FormEditorContext.Provider>
 		);
+
+		await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Expand' })));
 
 		const pill = screen.getByText('Class').closest('.resource-value')!;
 

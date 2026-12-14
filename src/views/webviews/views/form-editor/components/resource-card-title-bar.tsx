@@ -1,9 +1,10 @@
-import { MouseEvent, useRef } from 'react';
+import { MouseEvent } from 'react';
 import { ResourceCardHeaderData } from '../form-editor-model';
 import { MenuControl } from '../hooks/use-menu';
 import { getStatusLineAttributes } from '../hooks/use-status-line-subject';
 import { ContextMenuActions, ContextMenuTarget } from '../state/context-menu-target';
 import { useFormEditorContext } from '../state/form-editor-context';
+import { CardExpander } from './card-expander';
 import { CardUsage } from './card-usage';
 import { HighlightedText } from './highlighted-text';
 import { ResourceCardMenu } from './resource-card-menu';
@@ -33,13 +34,14 @@ export interface ResourceCardTitleBarProps {
 	onToggle: () => void;
 
 	/**
-	 * What the ⋮ menu does with the place of the card and its nested cards, besides what the title
-	 * bar gives it.
+	 * What the menu of the card does with the place of the card and its nested cards, besides what
+	 * the title bar gives it.
 	 */
 	actions: Pick<ContextMenuActions, 'insertAbove' | 'insertBelow' | 'moveUp' | 'moveDown' | 'expandAll' | 'collapseAll'>;
 
 	/**
-	 * The ⋮ menu, which a right-click on the card opens as well.
+	 * The menu of the card, which a right-click on the card and Shift+F10 on its expander open, under
+	 * the expander for the keys.
 	 */
 	menu: MenuControl;
 
@@ -69,18 +71,19 @@ export interface ResourceCardTitleBarProps {
 }
 
 /**
- * The title bar of a card of the list, which stays in view while the card scrolls: the chevron, the
- * type of the resource as the icon of its kind, the usage count and the ⋮ menu of the card. The
- * icon stays where it is whether the card is collapsed or expanded. Collapsed, the card names the
- * resource after the icon by its label, in the single-line view of the form followed by
- * its description on the same line; the chevron of a collapsed card is a Tab stop. Expanded, the bar
+ * The title bar of a card of the list, which stays in view while the card scrolls: the type of the
+ * resource as the icon of its kind, the name of the resource, the usage count and the expander at
+ * its end, which the menu of the card opens under. The icon stays where it is whether the card is
+ * collapsed or expanded. Collapsed, the card names the resource after the icon by its label, in the
+ * single-line view of the form followed by its description on the same line; the expander of a
+ * collapsed card is a Tab stop. Expanded, the bar
  * shows the IRI of the resource, by its prefixed name where the document declares a prefix for its
  * namespace, followed by the label the document gives it while the bar is stuck to the top of the
  * view, so the bar names the card it heads once the row of the label has scrolled away; the row of
  * the types leads the statements of the card. A blank node without a label is named by its
  * statements, muted, in place of the label, collapsed and expanded. A
- * click on the bar, but on its other buttons, its fields and its menu, toggles the card and puts the
- * focus on the chevron, which marks the card. A card that can be moved is dragged by its bar.
+ * click on the bar, but on its fields and its menu, toggles the card and puts the focus on the
+ * expander, which marks the card. A card that can be moved is dragged by its bar.
  * @param props The resource, the state of the card and what its buttons do.
  * @returns The title bar.
  */
@@ -105,24 +108,24 @@ export function ResourceCardTitleBar({ cardHeader, expanded, onToggle, actions, 
 			remove: writable && onRemoveResource ? () => onRemoveResource(term) : undefined
 		}
 	};
-	const chevronLabel = expanded ? 'Collapse' : 'Expand';
 	// A card of the list is named by its label; an open card by its IRI, which its label follows while
 	// the bar is stuck. A blank node without a label is named by its statements instead.
 	const summary = !cardHeader.label && cardHeader.summary?.length ? cardHeader.summary : undefined;
 	const named = labelled && summary === undefined;
 
-	const chevronRef = useRef<HTMLButtonElement>(null);
+	// The expander is the button the menu opens under.
+	const expanderRef = menu.buttonRef;
 
-	// A click on the bar puts the focus on the chevron, and on what is no button or field of the bar
+	// A click on the bar puts the focus on the expander, and on what is no button or field of the bar
 	// toggles the card.
 	const handleClick = (event: MouseEvent<HTMLDivElement>): void => {
 		const control = event.target instanceof Element ? event.target.closest('button, .form-menu, .input-field') : null;
 
-		if (control && control !== chevronRef.current) {
+		if (control && control !== expanderRef.current) {
 			return;
 		}
 
-		chevronRef.current?.focus();
+		expanderRef.current?.focus();
 
 		if (!control) {
 			onToggle();
@@ -131,9 +134,6 @@ export function ResourceCardTitleBar({ cardHeader, expanded, onToggle, actions, 
 
 	return (
 		<div className={`resource-card-title-bar${expanded ? '' : ' is-collapsed'}${drag ? ' is-draggable' : ''}`} {...getStatusLineAttributes(drafted ? undefined : cardHeader.subject)} onClick={handleClick} draggable={drag !== undefined} onDragStart={drag?.onDragStart} onDragEnd={drag?.onDragEnd}>
-			<button ref={chevronRef} type="button" className="icon-button resource-card-chevron" tabIndex={expanded ? -1 : 0} aria-expanded={expanded} aria-label={chevronLabel} title={chevronLabel} onClick={onToggle}>
-				<vscode-icon name={expanded ? 'chevron-down' : 'chevron-right'} size={16}></vscode-icon>
-			</button>
 			{/* A draft has no type yet, nor a kind to tell: its place stays free, so its text stands on the text edge. */}
 			{drafted ? <span className="type-icon" aria-hidden="true" /> : <TypeIcon cardHeader={cardHeader} />}
 			{named && !expanded && <ResourceCardTitle cardHeader={cardHeader} />}
@@ -144,9 +144,8 @@ export function ResourceCardTitleBar({ cardHeader, expanded, onToggle, actions, 
 			<span className="resource-card-title-end">
 				{cardHeader.usageCount !== undefined && <CardUsage count={cardHeader.usageCount} />}
 			</span>
-			<span className="resource-card-tools">
-				<ResourceCardMenu target={target} control={menu} />
-			</span>
+			<CardExpander expanded={expanded} onToggle={onToggle} className="resource-card-chevron" tabbable={!expanded} buttonRef={expanderRef} />
+			<ResourceCardMenu target={target} control={menu} />
 		</div>
 	);
 }
