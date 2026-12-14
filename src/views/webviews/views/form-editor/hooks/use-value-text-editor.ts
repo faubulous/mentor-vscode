@@ -206,11 +206,20 @@ export function useValueTextEditor(entries: readonly ValueTextEntry[], kind: Cla
 
 	useCurrentLine(rootRef, selectionRef, completions, setCaret);
 
-	const type = (text: string, at: number): void => {
+	/**
+	 * Take a text as it is typed, its tokens and problems moved with it but read anew only once it
+	 * is applied; a name it was given by a completion is coloured at once, as its resource is known.
+	 * @param text The text.
+	 * @param at Where the caret stands in it.
+	 * @param named The token of a name inserted by a completion.
+	 */
+	const type = (text: string, at: number, named?: ManchesterTokenData): void => {
 		const before = typedRef.current ?? { ...written, problems: [], committed: true };
+		const outside = <T extends { range: { start: number; end: number } }>(items: T[]): T[] => named ? items.filter(item => item.range.end <= named.range.start || item.range.start >= named.range.end) : items;
+		const tokens = [...outside(shiftTokens(before.text, text, before.tokens)), ...(named ? [named] : [])].sort((first, second) => first.range.start - second.range.start);
 
 		selectionRef.current = { anchor: at, focus: at };
-		setTyped({ text, tokens: shiftTokens(before.text, text, before.tokens), problems: shiftTokens(before.text, text, before.problems), committed: false });
+		setTyped({ text, tokens, problems: outside(shiftTokens(before.text, text, before.problems)), committed: false });
 		setCaret(at);
 		completions.setOpen(true);
 		reading.request(text, at);
@@ -420,7 +429,7 @@ export function useValueTextEditor(entries: readonly ValueTextEntry[], kind: Cla
 				insertedRef.current = { ...insertedRef.current, [inserted.insert]: inserted.iri };
 			}
 
-			type(picked.text, picked.caret);
+			type(picked.text, picked.caret, inserted.iri ? { kind: 'entity', range: picked.range, iri: inserted.iri } : undefined);
 			completions.setOpen(false);
 		}
 	};

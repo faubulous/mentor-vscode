@@ -33,11 +33,11 @@ export interface ManchesterCompletionState {
 
 	/**
 	 * The text with an item written in place of what is typed at the caret, followed by a space at
-	 * the end of the text, and where the caret goes after it.
+	 * the end of the text, where the caret goes after it and where the item stands in it.
 	 * @param item The item.
-	 * @returns The text and the caret, or `undefined` while nothing is offered.
+	 * @returns The text, the caret and the range of the item, or `undefined` while nothing is offered.
 	 */
-	written: (item: ManchesterCompletionItem) => { text: string; caret: number } | undefined;
+	written: (item: ManchesterCompletionItem) => { text: string; caret: number; range: { start: number; end: number } } | undefined;
 }
 
 /**
@@ -67,7 +67,7 @@ export function useManchesterCompletion(text: string, caret: number, answer: Cla
 		setActive(0);
 	};
 
-	const written = (item: ManchesterCompletionItem): { text: string; caret: number } | undefined => {
+	const written = (item: ManchesterCompletionItem): { text: string; caret: number; range: { start: number; end: number } } | undefined => {
 		if (!completion) {
 			return undefined;
 		}
@@ -75,7 +75,9 @@ export function useManchesterCompletion(text: string, caret: number, answer: Cla
 		const after = text.slice(completion.range.end);
 		const inserted = after === '' ? `${item.insert} ` : item.insert;
 
-		return { text: text.slice(0, completion.range.start) + inserted + after, caret: completion.range.start + inserted.length };
+		const start = completion.range.start;
+
+		return { text: text.slice(0, start) + inserted + after, caret: start + inserted.length, range: { start, end: start + item.insert.length } };
 	};
 
 	return { items, active, setActive, setOpen, written };

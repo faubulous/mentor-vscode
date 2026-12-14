@@ -295,8 +295,9 @@ describe('StatementList, edited in a browser', () => {
 
 		await userEvent.keyboard('{Enter}');
 
-		// The test search names no term in the syntax, so the IRI is written.
+		// The test search names no term in the syntax, so the IRI is written, coloured as a name at once.
 		expect(valueTextOf(row)).toBe(`Thing, <${EXAMPLE_NAMESPACE}Shrub> `);
+		expect(valuesOf(row).querySelector(`.manchester-entity[data-iri="${EXAMPLE_NAMESPACE}Shrub"]`)?.textContent).toBe(`<${EXAMPLE_NAMESPACE}Shrub>`);
 
 		await userEvent.keyboard('{Enter}');
 
