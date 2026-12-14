@@ -1,4 +1,4 @@
-import { ClipboardEvent, KeyboardEvent, MouseEvent, RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ClipboardEvent, FocusEvent, KeyboardEvent, MouseEvent, RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { NamedNode } from '@rdfjs/types';
 import type { ManchesterProblem } from '@faubulous/mentor-rdf-parsers';
 import { ClassExpressionKind, ManchesterExpressionData, ManchesterTokenData, NamespaceData, TermData, TermSearchTargetType } from '../form-editor-model';
@@ -11,7 +11,9 @@ import { useFormEditorContext } from '../state/form-editor-context';
 import { shiftTokens } from '../state/manchester-expressions';
 import { getDefaultAnnotation, startsLiteral } from '../state/new-value-type';
 import { RowValue } from '../state/row-value';
-import { getAppliedValueTextCaret, getBoundNames, getValueTextContent, isQuotedValueTextAt, joinValueText, layOutValueText, splitValueText } from '../state/value-text';
+import { getAppliedValueTextCaret, getBoundNames, getValueTextContent, getValueTextValueAt, isQuotedValueTextAt, joinValueText, layOutValueText, splitValueText } from '../state/value-text';
+import { LiteralAnnotation } from '../state/literal-annotation';
+import { PrefixProposal } from '../state/prefix-proposal';
 import { runFormEditorCommand, useFormEditorCommand } from './use-form-editor-command';
 import { useClassExpressionRead } from './use-class-expression-read';
 import { isDefinitionModifierHeld } from './use-definition-modifier';
@@ -72,9 +74,10 @@ export interface ValueStarts {
 	onStartNode?: () => void;
 
 	/**
-	 * Starts a new literal, which takes the focus, as `"` does.
+	 * Starts a new literal, which takes the focus, as `"` does with no text, and turning a value
+	 * into a literal does with its text and the annotation picked for it.
 	 */
-	onStartText?: () => void;
+	onStartText?: (text?: string, annotation?: LiteralAnnotation, missingPrefix?: PrefixProposal) => void;
 }
 
 /**
@@ -112,13 +115,32 @@ export interface ValueTextEditing {
 	pick: (item: Parameters<ManchesterCompletionState['written']>[0]) => void;
 
 	/**
+	 * Whether a value of the text can be turned into a literal, as the rows of the types of a
+	 * resource and rows still without a predicate cannot.
+	 */
+	turnsIntoLiteral: boolean;
+
+	/**
+	 * Turn the value at the caret into a literal of its text with an annotation, which takes the
+	 * focus, the rest of the text applied.
+	 * @param annotation The language or datatype of the literal.
+	 * @param missingPrefix The prefix to declare for the datatype, where the document declares none.
+	 */
+	turnIntoLiteral: (annotation: LiteralAnnotation, missingPrefix?: PrefixProposal) => Promise<void>;
+
+	/**
+	 * Give the editor the focus back with the caret where it stood, as after the annotation picker.
+	 */
+	focusAtCaret: () => void;
+
+	/**
 	 * The handlers of the events of the element.
 	 */
 	handlers: {
 		onInput: () => void;
 		onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
 		onFocus: () => void;
-		onBlur: () => void;
+		onBlur: (event: FocusEvent<HTMLDivElement>) => void;
 		onMouseDown: (event: MouseEvent<HTMLDivElement>) => void;
 		onPaste: (event: ClipboardEvent<HTMLDivElement>) => void;
 	};
@@ -291,6 +313,33 @@ export function useValueTextEditor(entries: readonly ValueTextEntry[], kind: Cla
 		rootRef.current?.closest<HTMLElement>('.statement-line')?.focus();
 	};
 
+	const turnIntoLiteral = async (annotation: LiteralAnnotation, missingPrefix?: PrefixProposal): Promise<void> => {
+		const before = typedRef.current ?? { ...written, problems: [], committed: true };
+		const value = getValueTextValueAt(before.text, selectionRef.current.focus);
+
+		if (!value || !starts.onStartText) {
+			return;
+		}
+
+		const text = before.text.slice(0, value.start) + before.text.slice(value.end);
+
+		selectionRef.current = { anchor: value.start, focus: value.start };
+		setTyped({ text, tokens: shiftTokens(before.text, text, before.tokens), problems: shiftTokens(before.text, text, before.problems), committed: false });
+		await apply();
+		starts.onStartText(_literalTextOf(value.text), annotation, missingPrefix);
+	};
+
+	const focusAtCaret = (): void => {
+		const root = rootRef.current;
+		const caret = selectionRef.current;
+
+		if (root) {
+			root.focus();
+			setValueTextSelection(root, caret);
+			markCurrentLine(root, caret.focus);
+		}
+	};
+
 	// The key that adds a property elsewhere applies the text and goes on to the values of the next row, as Ctrl+↓ does.
 	useFormEditorCommand(rootRef, (command, target) => {
 		if (command !== 'insertBelow' || target !== rootRef.current) {
@@ -383,13 +432,18 @@ export function useValueTextEditor(entries: readonly ValueTextEntry[], kind: Cla
 		readOnly: !predicate,
 		completions,
 		pick,
+		turnsIntoLiteral: starts.onStartText !== undefined && predicate !== undefined,
+		turnIntoLiteral,
+		focusAtCaret,
 		handlers: {
 			onInput: handleInput,
 			onKeyDown: handleKeyDown,
 			onFocus: () => {
 				snapshotRef.current = typedRef.current;
 			},
-			onBlur: () => {
+			onBlur: event => {
+				const root = rootRef.current;
+
 				completions.setOpen(false);
 
 				if (revertingRef.current) {
@@ -398,8 +452,9 @@ export function useValueTextEditor(entries: readonly ValueTextEntry[], kind: Cla
 					void apply();
 				}
 
-				if (rootRef.current) {
-					markCurrentLine(rootRef.current, undefined);
+				// The line keeps its mark while the focus is beside the editor, as in the annotation picker, which the mark anchors.
+				if (root && !(event.relatedTarget instanceof Node && root.parentElement?.contains(event.relatedTarget))) {
+					markCurrentLine(root, undefined);
 				}
 			},
 			onMouseDown: event => handleDefinitionMouseDown(event, definitionModifier, onGoToDefinition),
@@ -559,8 +614,14 @@ function useRenderedText(rootRef: RefObject<HTMLDivElement | null>, shown: Typed
 
 		renderValueText(root, shown.text, shown.tokens, shown.problems);
 
-		if (root.ownerDocument.activeElement === root) {
+		const focused = root.ownerDocument.activeElement;
+
+		if (focused === root) {
 			setValueTextSelection(root, selectionRef.current);
+		}
+
+		// The line of the caret keeps its mark while the focus is beside the editor, as in the annotation picker it anchors.
+		if (focused === root || (focused !== root.parentElement && root.parentElement?.contains(focused))) {
 			markCurrentLine(root, selectionRef.current.focus);
 		}
 		// The text is told by its signature, which changes whenever what is shown does.
@@ -637,4 +698,14 @@ function _nameOf(resource: NamedNode, label: string | undefined, namespaces: rea
 	}
 
 	return getPrefixedNameIn(namespaces)(resource) ?? `<${resource.value}>`;
+}
+
+/**
+ * The text of the literal a value is turned into: the value as it is written, an IRI or a quoted
+ * name without its angle brackets or quotes.
+ * @param value The text of the value.
+ * @returns The text of the literal.
+ */
+function _literalTextOf(value: string): string {
+	return /^(<[^>]*>|'.*'|".*")$/s.test(value) ? value.slice(1, -1) : value;
 }

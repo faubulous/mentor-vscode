@@ -111,6 +111,46 @@ export function getAppliedValueTextCaret(text: string, caret: number): number {
 }
 
 /**
+ * A value of a text, where it stands in the text.
+ */
+export interface ValueTextValue {
+	/**
+	 * Where the value starts in the text, after the white space before it.
+	 */
+	start: number;
+
+	/**
+	 * Where the value ends in the text, before the white space after it.
+	 */
+	end: number;
+
+	/**
+	 * The value as applying reads it, its runs of white space one space.
+	 */
+	text: string;
+}
+
+/**
+ * The value of a text an offset stands in, as the caret does: the part between the commas and
+ * line ends around it, the offset right before a comma standing in the value before the comma.
+ * @param text The text.
+ * @param offset The offset.
+ * @returns The value, or `undefined` where the offset stands in an empty value.
+ */
+export function getValueTextValueAt(text: string, offset: number): ValueTextValue | undefined {
+	const segment = _segmentsOf(text).find(candidate => offset <= candidate.start + candidate.text.length);
+	const value = segment ? _normalized(segment.text) : '';
+
+	if (!segment || value === '') {
+		return undefined;
+	}
+
+	const leading = segment.text.length - segment.text.trimStart().length;
+
+	return { start: segment.start + leading, end: segment.start + segment.text.trimEnd().length, text: value };
+}
+
+/**
  * Whether an offset of a text stands inside a quoted name, a string or an IRI, after its opening
  * quote or angle bracket and before its closing one.
  * @param text The text.

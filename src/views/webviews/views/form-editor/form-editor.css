@@ -2363,12 +2363,13 @@ body {
  * by commas, on one line that wraps as text does, or each value on a line of its own. Names of
  * resources take the colour of links; keywords, brackets and literals that of the text; commas are
  * muted. The editor of an edited row is the same text with a caret: the pointer is the I-beam, the
- * text shows no fill on hover, and while it has the focus the line that holds the caret is framed,
- * reaching beyond the text by its inset, with the kind of the values at its end, in the room every
- * line of the editor keeps free for it. The list of completions opens under the editor.
+ * text shows no fill on hover, and while it has the focus the line that holds the caret is framed
+ * as the box of a literal is, starting before the column by the inset of the text and ending with
+ * it, with the annotation of the values at its end, in the room every line of the editor keeps free
+ * for it. The list of completions opens under the editor.
  */
 .value-text {
-	--value-text-inset: 6px;
+	--value-text-inset: var(--form-field-text-inset);
 	display: block;
 	width: 100%;
 	box-sizing: border-box;
@@ -2380,9 +2381,10 @@ body {
 	outline: none;
 }
 
-/* The editor anchors the list of its completions, which stands beside it. */
+/* The editor anchors the list of its completions, which stands beside it, and its current line the annotation, which anchors the annotation picker. */
 .statement-value:has(> .value-text-editor) {
-	anchor-scope: --combobox;
+	position: relative;
+	anchor-scope: --combobox, --value-text-line, --value-text-annotation;
 }
 
 .value-text-editor {
@@ -2393,10 +2395,14 @@ body {
 
 .value-text-line {
 	position: relative;
-	margin-inline: calc(-1 * (var(--value-text-inset) + 1px));
-	padding-inline: var(--value-text-inset);
+	margin-inline-start: calc(-1 * var(--value-text-inset));
+	padding-inline: calc(var(--value-text-inset) - 1px);
 	border: 1px solid transparent;
 	border-radius: 4px;
+}
+
+.value-text-editor > .value-text-line.is-current {
+	anchor-name: --value-text-line;
 }
 
 .value-text-editor > .value-text-line {
@@ -2412,16 +2418,29 @@ body {
 	background: var(--vscode-list-inactiveSelectionBackground);
 }
 
-.value-text-editor:focus > .value-text-line.is-current::after {
-	content: var(--value-text-hint);
+/*
+ * The annotation of the values at the end of the line that holds the caret, on its first line of
+ * text, as far from the end of the frame as the annotation of a literal is from the end of its box.
+ * It shows while the focus is in the editor or in the annotation picker it opens.
+ */
+.literal-field-annotation.is-value-text-annotation {
 	position: absolute;
-	inset-block-start: 0;
-	inset-inline-end: 8px;
-	color: var(--form-muted);
-	font-size: 12px;
-	font-style: normal;
-	pointer-events: none;
-	user-select: none;
+	position-anchor: --value-text-line;
+	anchor-name: --value-text-annotation;
+	top: calc(anchor(top) + 1px + (var(--text-line) - var(--annotation-height)) / 2);
+	right: calc(anchor(right) + (var(--line-box) - var(--annotation-height)) / 2);
+	margin: 0;
+}
+
+.statement-value:not(:has(> .value-text-editor:focus, > .literal-annotation-picker)) > .is-value-text-annotation {
+	visibility: hidden;
+}
+
+/* The annotation picker of the values opens under their annotation and ends where it ends, as that of a literal does. */
+.statement-value > .literal-annotation-picker {
+	position-anchor: --value-text-annotation;
+	left: auto;
+	right: anchor(right);
 }
 
 .value-text-editor.is-empty[data-placeholder]::before {

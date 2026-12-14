@@ -24,6 +24,8 @@ import { CommentDraft, CommentScope } from '../state/comment-scope';
 import { getCommentTarget } from '../state/comment-editor';
 import { StatementRowEditor } from '../state/statement-row-editor';
 import { IEditingController } from '../state/editing-controller.interface';
+import { LiteralAnnotation } from '../state/literal-annotation';
+import { PrefixProposal } from '../state/prefix-proposal';
 import { StatementRowState } from '../state/statement-row-state';
 import { getLiteralAnnotation, getPrefixedNameIn, PrefixedNameOf } from './datatype-labels';
 import { EditedRow } from './edited-row';
@@ -690,14 +692,14 @@ function _valueTextEditor(edited: EditedRow, entries: readonly ShownValue[], opt
 	const onIntent = entries.length === 0 && edited.state.draft.values.length > 0;
 	const starts = {
 		onStartNode: header && describesDraft ? undefined : () => editor.addNode(),
-		onStartText: header ? undefined : () => edited.focusValue(editor.startLiteral(''))
+		onStartText: header ? undefined : (text = '', annotation?: LiteralAnnotation, missingPrefix?: PrefixProposal) => edited.focusValue(editor.startLiteral(text, annotation, missingPrefix))
 	};
 	const classes = ['statement-value', 'is-adder', ...(entries.length === 0 ? ['is-after-values'] : []), ...(onIntent ? ['is-on-intent'] : [])];
 
 	return (
 		<span className={classes.join(' ')}>
 			{_textCommentsOf(entries, scope)}
-			<ValueTextEditor entries={entries} kind={kind} edited={edited} namesOf={header ? 'class' : 'resource'} starts={starts} hinted={!header} />
+			<ValueTextEditor entries={entries} kind={kind} edited={edited} namesOf={header ? 'class' : 'resource'} starts={starts} />
 		</span>
 	);
 }
