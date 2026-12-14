@@ -85,6 +85,9 @@ describe('DocumentSettings, in a real browser', () => {
 	it('marks the selected tab by its underline on the line, not by a fill, and the others in a softer tone', async () => {
 		await renderSettings();
 
+		// A tab under the pointer is as bright as the selected one.
+		await userEvent.hover(section('metadata'));
+
 		const list = screen.getByRole('tablist', { name: 'Sections' });
 		const selected = getComputedStyle(entry('Metadata'));
 		const other = getComputedStyle(entry('Namespaces'));
