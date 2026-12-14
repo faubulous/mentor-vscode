@@ -12,7 +12,7 @@ import { useResourceCardDraft } from '../state/resource-card-draft-context';
 import { shiftTokens } from '../state/manchester-expressions';
 import { getDefaultAnnotation, startsLiteral } from '../state/new-value-type';
 import { RowValue } from '../state/row-value';
-import { getAppliedValueTextCaret, getBoundNames, getValueTextContent, getValueTextValueAt, isQuotedValueTextAt, joinValueText, layOutValueText, splitValueText } from '../state/value-text';
+import { getAppliedValueTextCaret, getBoundNames, getValueTextContent, getValueTextValueAt, isQuotedValueTextAt, isValueTextSeparatorAt, joinValueText, layOutValueText, splitValueText } from '../state/value-text';
 import { LiteralAnnotation } from '../state/literal-annotation';
 import { PrefixProposal } from '../state/prefix-proposal';
 import { runFormEditorCommand, useFormEditorCommand } from './use-form-editor-command';
@@ -184,6 +184,7 @@ export function useValueTextEditor(entries: readonly ValueTextEntry[], kind: Cla
 	const entriesRef = useRef(entries);
 	const snapshotRef = useRef<TypedValueText | undefined>(undefined);
 	const revertingRef = useRef(false);
+	const writeRequestedRef = useRef(false);
 	const shown = typed ?? { ...written, problems: [], committed: true };
 	const rows = typed ? typed.text.includes('\n') : written.rows;
 	const completions = useManchesterCompletion(shown.text, caret, reading.answer, predicate ? { subject: editor.subject, predicate } : undefined, kind ? undefined : namesOf);
@@ -283,6 +284,45 @@ export function useValueTextEditor(entries: readonly ValueTextEntry[], kind: Cla
 
 		return read.values !== undefined;
 	};
+
+	/**
+	 * Write the values of the text as it is typed, as a picked name or a comma that ends a value
+	 * does: the text stays as it is, with the caret where it is, and is laid out only once it is
+	 * applied. A text with problems writes nothing and shows them only once it is applied.
+	 */
+	const writeTyped = async (): Promise<void> => {
+		const current = typedRef.current;
+
+		if (!current || current.committed) {
+			return;
+		}
+
+		const values = splitValueText(current.text);
+
+		if (values.length === 0 || joinValueText(values) === joinValueText(splitValueText(written.text))) {
+			return;
+		}
+
+		const targets = entriesRef.current.map(entry => entry.value);
+		const read = await reading.settle(joinValueText(values));
+
+		// Writing reads the text at once, in place of the read the completion of the text waits for.
+		if (typedRef.current?.text === current.text) {
+			reading.request(current.text, selectionRef.current.focus, true);
+		}
+
+		if (read?.values) {
+			editor.replaceTextValues(targets, read.values, read.expressions ?? []);
+		}
+	};
+
+	// The text typed is written once it is drawn, when the read knows the names it was given.
+	useEffect(() => {
+		if (writeRequestedRef.current) {
+			writeRequestedRef.current = false;
+			void writeTyped();
+		}
+	});
 
 	/**
 	 * Apply the text and keep the focus, so that Escape afterwards reverts to what was applied.
@@ -386,6 +426,10 @@ export function useValueTextEditor(entries: readonly ValueTextEntry[], kind: Cla
 		}
 
 		type(text, selection.focus);
+
+		if (_typedSeparator(shown.text, text, selection.focus)) {
+			writeRequestedRef.current = true;
+		}
 	};
 
 	const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
@@ -433,6 +477,10 @@ export function useValueTextEditor(entries: readonly ValueTextEntry[], kind: Cla
 
 			type(picked.text, picked.caret, inserted.iri ? { kind: 'entity', range: picked.range, iri: inserted.iri } : undefined);
 			completions.setOpen(false);
+
+			if (inserted.iri) {
+				writeRequestedRef.current = true;
+			}
 		}
 	};
 
@@ -721,4 +769,15 @@ function _nameOf(resource: NamedNode, label: string | undefined, namespaces: rea
  */
 function _literalTextOf(value: string): string {
 	return /^(<[^>]*>|'.*'|".*")$/s.test(value) ? value.slice(1, -1) : value;
+}
+
+/**
+ * Whether typing turned a text into another by a comma that ends a value, just before the caret.
+ * @param before The text before.
+ * @param after The text typed.
+ * @param caret Where the caret stands in the text typed.
+ * @returns `true` where the comma separates values.
+ */
+function _typedSeparator(before: string, after: string, caret: number): boolean {
+	return caret > 0 && after.length === before.length + 1 && after.slice(0, caret - 1) + after.slice(caret) === before && isValueTextSeparatorAt(after, caret - 1);
 }

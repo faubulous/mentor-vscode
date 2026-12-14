@@ -15,6 +15,8 @@ import { ITermSearchService } from '../services/term-search-service.interface';
 import { EditingController } from '../state/editing-controller';
 import { FormEditorContext } from '../state/form-editor-context';
 import { handleArrowKey } from './arrow-key-navigation';
+import { getValueTextSelection } from './value-text-editable';
+import { TYPING_REST_MS } from '../hooks/use-write-on-typing-rest';
 import { ResourceCardTitleBar } from './resource-card-title-bar';
 import { StatementList } from './statement-list';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
@@ -282,6 +284,26 @@ describe('StatementList, edited in a browser', () => {
 		expect(host.submitted.map(edit => edit.operations[0])).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.label, values: [{ kind: 'term', term: RdfDataFactory.literal('Trees', 'en') }] }]);
 	});
 
+	it('writes an edited literal once typing rests, keeping the focus in it, but not a literal emptied to be typed anew', async () => {
+		const { host } = await renderList();
+		const field = within(rows()[0]).getByLabelText('Value 1') as HTMLTextAreaElement;
+
+		await userEvent.click(field);
+		await userEvent.keyboard('{End}s');
+
+		expect(host.submitted).toEqual([]);
+
+		await expect.poll(() => host.submitted.length).toBe(1);
+		expect(host.submitted[0].operations[0]).toEqual({ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.label, values: [{ kind: 'term', term: RdfDataFactory.literal('Trees', 'en') }] });
+		expect(document.activeElement).toBe(field);
+
+		await act(async () => host.settle({ ok: true, version: 2 }));
+		await userEvent.keyboard('{Control>}a{/Control}{Backspace}');
+		await new Promise(resolve => setTimeout(resolve, TYPING_REST_MS * 2));
+
+		expect(host.submitted).toHaveLength(1);
+	});
+
 	it('adds a resource typed after a comma, offering the resources of the workspace for the name at the caret', async () => {
 		const resources = [createTermOption(`${EXAMPLE_NAMESPACE}Shrub`, 'Shrub'), createTermOption(`${EXAMPLE_NAMESPACE}Shrubbery`, 'Shrubbery', { source: 'workspace' })];
 		const termSearch = createTermSearchStub({ resource: resources });
@@ -317,16 +339,31 @@ describe('StatementList, edited in a browser', () => {
 		await userEvent.click(valuesOf(row));
 		await userEvent.keyboard('{End}, shr');
 		await expect.poll(() => optionLabelsOf(row)).toEqual(['Shrub']);
-		await userEvent.keyboard('{Enter}, thi');
+		await userEvent.keyboard('{Enter}');
+
+		// A picked name is written at once, the text staying as it was typed.
+		await expect.poll(() => host.submitted.length).toBe(1);
+		expect(host.submitted[0].operations).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.subClassOf, values: [{ kind: 'existing', anchor: SAMPLE.predicates[2].values[0].anchor }, { kind: 'term', term: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}Shrub`) }] }]);
+		expect(valueTextOf(row)).toBe('Thing, Shrub ');
+
+		await userEvent.keyboard(', thi');
 		await expect.poll(() => optionLabelsOf(row)).toEqual(['Thing']);
 		await userEvent.keyboard('{Enter}');
 
 		expect(valueTextOf(row)).toBe('Thing, Shrub , <http://other.org/Thing> ');
+	});
 
-		await userEvent.keyboard('{Enter}');
+	it('writes the values as a comma ends one, keeping the text and the caret as typed', async () => {
+		const { host } = await renderList();
+		const row = rows()[1];
+
+		await userEvent.click(valuesOf(row));
+		await userEvent.keyboard('{End}, ex:Plant,');
 
 		await expect.poll(() => host.submitted.length).toBe(1);
-		expect(host.submitted[0].operations).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.subClassOf, values: [{ kind: 'existing', anchor: SAMPLE.predicates[2].values[0].anchor }, { kind: 'term', term: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}Shrub`) }, { kind: 'term', term: RdfDataFactory.namedNode('http://other.org/Thing') }] }]);
+		expect(host.submitted[0].operations).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.subClassOf, values: [{ kind: 'existing', anchor: SAMPLE.predicates[2].values[0].anchor }, { kind: 'term', term: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}Plant`) }] }]);
+		expect(valueTextOf(row)).toBe('Thing, ex:Plant,');
+		expect(getValueTextSelection(valuesOf(row))?.focus).toBe('Thing, ex:Plant,'.length);
 	});
 
 	it('lets Alt+Enter go on up to the form, where its command adds a property, keeping the text typed into the values and breaking no line of a literal', async () => {
@@ -460,6 +497,9 @@ it('places the caret by a click and selects a word by a double click, nothing mo
 		// The frame starts and ends where the box of a literal does, its text where the text of the literal stands, and the annotation as far from its end.
 		expect(Math.round(line.left)).toBe(Math.round(box.left));
 		expect(Math.round(line.right)).toBe(Math.round(box.right));
+		expect(line.height).toBeCloseTo(box.height, 1);
+		expect(Math.round(line.top - rows()[1].getBoundingClientRect().top)).toBe(Math.round(box.top - rows()[0].getBoundingClientRect().top));
+		expect(Math.round(annotation.getBoundingClientRect().top - line.top)).toBe(Math.round(literalAnnotation.top - box.top));
 		expect(Math.round(within(editor).getByText('Alpha').getBoundingClientRect().left)).toBe(Math.round(rows()[0].querySelector('.literal-field-text')!.getBoundingClientRect().left));
 		expect(Math.round(line.right - annotation.getBoundingClientRect().right)).toBe(Math.round(box.right - literalAnnotation.right));
 		expect(annotation.getBoundingClientRect().top).toBeGreaterThanOrEqual(line.top);

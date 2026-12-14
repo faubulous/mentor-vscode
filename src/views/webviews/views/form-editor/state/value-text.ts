@@ -151,6 +151,17 @@ export function getValueTextValueAt(text: string, offset: number): ValueTextValu
 }
 
 /**
+ * Whether the character at an offset of a text is a comma that ends a value, not one inside
+ * brackets, quotes or an IRI.
+ * @param text The text.
+ * @param offset The offset of the character.
+ * @returns `true` for a comma between values.
+ */
+export function isValueTextSeparatorAt(text: string, offset: number): boolean {
+	return text[offset] === ',' && _segmentsOf(text).some(segment => segment.start === offset + 1);
+}
+
+/**
  * Whether an offset of a text stands inside a quoted name, a string or an IRI, after its opening
  * quote or angle bracket and before its closing one.
  * @param text The text.
