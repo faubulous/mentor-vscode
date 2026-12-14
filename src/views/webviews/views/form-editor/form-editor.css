@@ -2362,18 +2362,18 @@ body {
  * The resources and expressions of a row as one text in the Manchester syntax, the values separated
  * by commas, on one line that wraps as text does, or each value on a line of its own. Names of
  * resources take the colour of links; keywords, brackets and literals that of the text; commas are
- * muted. The editor of an edited row is the same text with a caret: the pointer is the I-beam, the
- * text shows no fill on hover, and while it has the focus the line that holds the caret is framed
- * as the box of a literal is, starting before the column by the inset of the text and ending with
- * it, with the annotation of the values at its end, in the room every line of the editor keeps free
- * for it. The list of completions opens under the editor.
+ * muted. Each line is one line box high, as a field of a row is. The editor of an edited row is the
+ * same text with a caret: the pointer is the I-beam, the text shows no fill on hover, and while it
+ * has the focus the line that holds the caret is framed as the box of a literal is, as high,
+ * starting before the column by the inset of the text and ending with it, with the annotation of
+ * the values at its end, in the room every line of the editor keeps free for it. The list of
+ * completions opens under the editor.
  */
 .value-text {
 	--value-text-inset: var(--form-field-text-inset);
 	display: block;
 	width: 100%;
 	box-sizing: border-box;
-	padding-block: calc((var(--line-box) - var(--text-line) - 2px) / 2);
 	line-height: var(--text-line);
 	overflow-wrap: anywhere;
 	white-space: pre-wrap;
@@ -2396,6 +2396,7 @@ body {
 .value-text-line {
 	position: relative;
 	margin-inline-start: calc(-1 * var(--value-text-inset));
+	padding-block: calc(var(--text-pad) - 1px);
 	padding-inline: calc(var(--value-text-inset) - 1px);
 	border: 1px solid transparent;
 	border-radius: 4px;
@@ -2407,10 +2408,6 @@ body {
 
 .value-text-editor > .value-text-line {
 	padding-inline-end: 76px;
-}
-
-.value-text.is-rows > .value-text-line + .value-text-line {
-	margin-block-start: 2px;
 }
 
 .value-text-editor:focus > .value-text-line.is-current {
@@ -2427,7 +2424,7 @@ body {
 	position: absolute;
 	position-anchor: --value-text-line;
 	anchor-name: --value-text-annotation;
-	top: calc(anchor(top) + 1px + (var(--text-line) - var(--annotation-height)) / 2);
+	top: calc(anchor(top) + (var(--line-box) - var(--annotation-height)) / 2);
 	right: calc(anchor(right) + (var(--line-box) - var(--annotation-height)) / 2);
 	margin: 0;
 }
