@@ -14,6 +14,13 @@ export interface ResourceCardDraft {
 	 * Gives the resource up: the card is left without a type, or Escape is pressed in it.
 	 */
 	onGiveUp: () => void;
+
+	/**
+	 * Keeps the draft while a row writes what was typed into it, as the type row does when the
+	 * focus leaves it, so that the card does not give the resource up before its type is written.
+	 * @param writing Settles once the row has written, with whether nothing is left unwritten.
+	 */
+	holdWhile?: (writing: Promise<boolean>) => void;
 }
 
 /**

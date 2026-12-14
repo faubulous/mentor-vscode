@@ -8,6 +8,7 @@ import { getPrefixedNameIn } from '../components/datatype-labels';
 import { ValueTextSelection, getValueTextOf, getValueTextSelection, markCurrentLine, renderValueText, setValueTextSelection } from '../components/value-text-editable';
 import { handleCompletionListKey } from '../components/manchester-completion-list';
 import { useFormEditorContext } from '../state/form-editor-context';
+import { useResourceCardDraft } from '../state/resource-card-draft-context';
 import { shiftTokens } from '../state/manchester-expressions';
 import { getDefaultAnnotation, startsLiteral } from '../state/new-value-type';
 import { RowValue } from '../state/row-value';
@@ -168,6 +169,7 @@ export interface ValueTextEditing {
 export function useValueTextEditor(entries: readonly ValueTextEntry[], kind: ClassExpressionKind | undefined, edited: EditedRow, namesOf: TermSearchTargetType | undefined, starts: ValueStarts = {}): ValueTextEditing {
 	const { editor, state } = edited;
 	const { namespaces, definitionModifier, onGoToDefinition } = useFormEditorContext();
+	const draft = useResourceCardDraft();
 	const predicate = state.draft.predicate;
 	const anchors = entries.flatMap(entry => entry.value.kind === 'written' && entry.view.anchor !== undefined ? [entry.view.anchor] : []);
 	const written = getValueTextContent(entries.map(entry => getValueTextExpression(entry, namespaces)));
@@ -458,7 +460,9 @@ export function useValueTextEditor(entries: readonly ValueTextEntry[], kind: Cla
 				if (revertingRef.current) {
 					revertingRef.current = false;
 				} else {
-					void apply();
+					const applying = apply();
+
+					draft?.holdWhile?.(applying);
 				}
 
 				// The line keeps its mark while the focus is beside the editor, as in the annotation picker, which the mark anchors.
