@@ -437,25 +437,85 @@ it('places the caret by a click and selects a word by a double click, nothing mo
 		expect(document.getSelection()?.toString()).toBe('Beta');
 	});
 
-	it('frames the line of the caret while the editor has the focus, with the kind of the values at its end, and none at rest', async () => {
-		await renderList(withAnchors(createTestCardBody([createProperty('rdfs:seeAlso', [createIriView('ex:A', 'Alpha'), createIriView('ex:B', 'Beta')])])));
-		const editor = valuesOf(rows()[0]);
+	it('frames the line of the caret while the editor has the focus as the box of a literal, with the annotation of the values at its end, and none at rest', async () => {
+		await renderList(withAnchors(createTestCardBody([
+			createProperty('rdfs:label', [createLiteralView('Tree', 'en')]),
+			createProperty('rdfs:seeAlso', [createIriView('ex:A', 'Alpha'), createIriView('ex:B', 'Beta')])
+		])));
+		const editor = valuesOf(rows()[1]);
+		const annotation = rows()[1].querySelector<HTMLElement>('.is-value-text-annotation')!;
 
 		expect(editor.querySelector('.is-current')).toBeNull();
+		expect(getComputedStyle(annotation).visibility).toBe('hidden');
 
 		await userEvent.click(within(editor).getByText('Beta'));
 
-		const line = editor.querySelector<HTMLElement>('.value-text-line.is-current')!;
-		const text = within(editor).getByText('Alpha').getBoundingClientRect();
+		const line = editor.querySelector<HTMLElement>('.value-text-line.is-current')!.getBoundingClientRect();
+		const box = rows()[0].querySelector('.literal-field-box')!.getBoundingClientRect();
+		const literalAnnotation = within(rows()[0]).getByRole('button', { name: 'Language en, change' }).getBoundingClientRect();
 
-		expect(getComputedStyle(line).borderTopColor).not.toBe('rgba(0, 0, 0, 0)');
-		expect(getComputedStyle(line, '::after').content).toBe('"resource"');
-		// The frame reaches before the text by the inset of the text.
-		expect(Math.round(text.left - line.getBoundingClientRect().left)).toBe(7);
+		expect(getComputedStyle(editor.querySelector('.is-current')!).borderTopColor).not.toBe('rgba(0, 0, 0, 0)');
+		expect(getComputedStyle(annotation).visibility).toBe('visible');
+		// The frame starts and ends where the box of a literal does, its text where the text of the literal stands, and the annotation as far from its end.
+		expect(Math.round(line.left)).toBe(Math.round(box.left));
+		expect(Math.round(line.right)).toBe(Math.round(box.right));
+		expect(Math.round(within(editor).getByText('Alpha').getBoundingClientRect().left)).toBe(Math.round(rows()[0].querySelector('.literal-field-text')!.getBoundingClientRect().left));
+		expect(Math.round(line.right - annotation.getBoundingClientRect().right)).toBe(Math.round(box.right - literalAnnotation.right));
+		expect(annotation.getBoundingClientRect().top).toBeGreaterThanOrEqual(line.top);
+		expect(annotation.getBoundingClientRect().bottom).toBeLessThanOrEqual(line.bottom);
 
 		await leaveList();
 
 		expect(editor.querySelector('.is-current')).toBeNull();
+	});
+
+	it('turns the value at the caret into a literal with the annotation picker, as a literal turns into a resource, the rest of the text staying', async () => {
+		const { host } = await renderList();
+		const row = rows()[1];
+
+		await userEvent.click(valuesOf(row));
+		await userEvent.keyboard('{End}, Oak tree{ArrowLeft}');
+		await userEvent.click(within(row).getByRole('button', { name: 'Resource, change' }));
+
+		const picker = row.querySelector<HTMLElement>('.literal-annotation-picker')!;
+
+		expect(activeCodeOf(row)).toBe('resource');
+
+		// The annotation stays at the end of the line of the caret while the picker under it has the focus.
+		const annotation = row.querySelector<HTMLElement>('.is-value-text-annotation')!.getBoundingClientRect();
+
+		expect(Math.round(picker.getBoundingClientRect().right)).toBe(Math.round(annotation.right));
+		expect(annotation.left).toBeGreaterThan(valuesOf(row).getBoundingClientRect().left + valuesOf(row).getBoundingClientRect().width / 2);
+
+		await userEvent.click(within(picker).getByRole('tab', { name: 'Language' }));
+		await userEvent.click(within(picker).getByRole('option', { name: /^en,/ }));
+
+		await expect.poll(() => document.activeElement?.matches('.literal-field-input') && row.contains(document.activeElement)).toBe(true);
+		expect(valueTextOf(row)).toBe('Thing');
+		expect((document.activeElement as HTMLTextAreaElement).value).toBe('Oak tree');
+
+		await leaveList();
+
+		expect(host.submitted.map(edit => edit.operations[0])).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.subClassOf, values: [{ kind: 'existing', anchor: SAMPLE.predicates[2].values[0].anchor }, { kind: 'term', term: RdfDataFactory.literal('Oak tree', 'en') }] }]);
+	});
+
+	it('opens the annotation picker of the values with Ctrl+., and gives the focus back with the caret where it stood once it closes', async () => {
+		await renderList();
+
+		const row = rows()[1];
+		const editor = valuesOf(row);
+
+		await userEvent.click(editor);
+		await userEvent.keyboard('{End}{ArrowLeft}{ArrowLeft}');
+		await runCommand('openAnnotationPicker');
+
+		expect(row.querySelector('.literal-annotation-picker')).not.toBeNull();
+
+		await userEvent.keyboard('{Escape}');
+
+		expect(row.querySelector('.literal-annotation-picker')).toBeNull();
+		expect(document.activeElement).toBe(editor);
+		expect(document.getSelection()?.focusOffset).toBe(3);
 	});
 
 	it('changes the language of a literal with the annotation picker, which opens on its Language tab with the language highlighted', async () => {
@@ -803,15 +863,15 @@ it('moves from the start of the text of the values to the predicate of its row b
 		const [comment, count] = rows();
 
 		expect(within(comment).getByRole('button', { name: 'Language en, change' })).toBeTruthy();
-		expect(count.querySelector('.literal-field-annotation')).toBeNull();
+		expect(count.querySelector('.literal-field .literal-field-annotation')).toBeNull();
 
 		await userEvent.click(within(count).getByLabelText('Value 1'));
 
-		expect(count.querySelector('.literal-field-annotation')?.textContent).toMatch(/integer/);
+		expect(count.querySelector('.literal-field .literal-field-annotation')?.textContent).toMatch(/integer/);
 
 		await userEvent.click(document.querySelector<HTMLElement>('.outside')!);
 
-		expect(count.querySelector('.literal-field-annotation')).toBeNull();
+		expect(count.querySelector('.literal-field .literal-field-annotation')).toBeNull();
 	});
 
 	it('keeps the text selected by a drag out of a literal field that ends over the predicate of its row', async () => {
@@ -1455,6 +1515,24 @@ it('puts the comment of a resource above the text of the values of its row, whic
 		await userEvent.keyboard('{Control>}{Enter}{/Control}');
 
 		expect(host.submitted[0].operations).toEqual([{ op: 'setComment', at: { kind: 'property', subject: TEST_SUBJECT, predicate: RDFS.label }, lines: ['the name', '', 'the common name'] }]);
+	});
+
+	it('takes the highlighted predicate with Tab, as with Enter, and goes on to the values', async () => {
+		const comment = createTermOption(RDFS.comment, 'comment', { prefixedName: 'rdfs:comment' });
+		const schemaComment = createTermOption('https://schema.org/comment', 'comment', { source: 'workspace' });
+		const termSearch = createTermSearchStub({ predicate: [comment, schemaComment] });
+
+		await renderList(SAMPLE, [], RESOURCES, 1000, termSearch);
+		await runCommand('insertBelow', within(lastAddProperty()).getByLabelText('Add property'));
+		await userEvent.keyboard('comme');
+		await expect.poll(() => optionLabelsOf(rows()[rows().length - 1])).toEqual(['comment', 'comment']);
+		await userEvent.keyboard('{ArrowDown}{Tab}');
+
+		const row = rows()[rows().length - 1];
+
+		await expect.poll(() => document.activeElement?.closest('.statement-line')).toBe(row);
+		expect(row.getAttribute('data-predicate')).toBe('https://schema.org/comment');
+		expect(row.querySelector('.row-error')).toBeNull();
 	});
 
 	it('ends the card with the Add property row, as high as a row, under the line of a row, with its placeholder alone', async () => {

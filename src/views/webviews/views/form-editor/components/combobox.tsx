@@ -1,4 +1,5 @@
 import { FormEvent, KeyboardEvent, MouseEvent, ReactNode, Ref, RefCallback, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { VscodeTextfield } from '@vscode-elements/elements';
 import { ResourceIcon } from './resource-icon';
 
@@ -266,7 +267,20 @@ export function Combobox<T>(props: ComboboxProps<T>): React.JSX.Element {
 
 				return;
 			case 'Tab':
-				setOpen(false);
+				// Tab takes the highlighted option, as in the suggestions of VS Code, and moves the focus
+				// on, unless taking it moved the focus already, as a new row does to its values.
+				if (shown && !event.shiftKey) {
+					const field = event.currentTarget;
+
+					flushSync(() => pick(matches[Math.min(active, matches.length - 1)]));
+
+					if (!field.contains(field.ownerDocument.activeElement) && field.ownerDocument.activeElement !== field) {
+						event.preventDefault();
+					}
+				} else {
+					setOpen(false);
+				}
+
 				return;
 			default:
 				onKeyDown?.(event);
