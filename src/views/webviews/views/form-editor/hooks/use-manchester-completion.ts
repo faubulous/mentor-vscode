@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { TermSearchStatement } from '../form-editor-model';
+import { TermSearchStatement, TermSearchTargetType } from '../form-editor-model';
 import { getCompletionItems, getCompletionSearchText, getCompletionTargetType, ManchesterCompletionItem } from '../state/manchester-completion-items';
 import { ClassExpressionAnswer } from './use-class-expression-read';
 import { useTermOptions } from './use-term-options';
@@ -48,14 +48,18 @@ export interface ManchesterCompletionState {
  * @param caret Where the caret stands.
  * @param answer What the host read the text as, for the text it is for.
  * @param statement The statement the text is of.
+ * @param namesOf The type of terms offered where the text takes names only, without keywords; the
+ * kinds the host expects where absent.
  * @returns The completion.
  */
-export function useManchesterCompletion(text: string, caret: number, answer: ClassExpressionAnswer | undefined, statement: TermSearchStatement | undefined): ManchesterCompletionState {
+export function useManchesterCompletion(text: string, caret: number, answer: ClassExpressionAnswer | undefined, statement: TermSearchStatement | undefined, namesOf?: TermSearchTargetType): ManchesterCompletionState {
 	const [open, setOpenState] = useState(false);
 	const [active, setActive] = useState(0);
-	const completion = open && answer?.text === text && answer.caret === caret ? answer.read.completion : undefined;
+	const read = open && answer?.text === text && answer.caret === caret ? answer.read.completion : undefined;
+	const completion = read && namesOf ? { ...read, keywords: [] } : read;
 	const typed = completion ? text.slice(completion.range.start, completion.range.end) : '';
-	const terms = useTermOptions(getCompletionTargetType(completion), getCompletionSearchText(typed), completion !== undefined, statement, true);
+	const targetType = namesOf && completion && completion.expects.length > 0 ? namesOf : getCompletionTargetType(completion);
+	const terms = useTermOptions(targetType, getCompletionSearchText(typed), completion !== undefined, statement, true);
 	const items = completion ? getCompletionItems(completion, typed, terms) : [];
 
 	const setOpen = (next: boolean): void => {

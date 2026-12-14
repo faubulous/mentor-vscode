@@ -92,7 +92,7 @@ describe('The status line, in a browser', () => {
 		await userEvent.hover(rowOf('rdfs:label').querySelector<HTMLElement>('.statement-predicate')!);
 		await expect.poll(details).toEqual(['rdfs:label', RDFS.label]);
 
-		await userEvent.hover(rowOf('rdfs:seeAlso').querySelector<HTMLElement>('.resource-value')!);
+		await userEvent.hover(rowOf('rdfs:seeAlso').querySelector<HTMLElement>('.value-text [data-iri]')!);
 		await expect.poll(details).toEqual(['ex:Forest', `${EXAMPLE_NAMESPACE}Forest`]);
 
 		await userEvent.hover(document.querySelector<HTMLElement>('.resource-card-title-bar')!);

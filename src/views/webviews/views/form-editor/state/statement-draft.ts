@@ -156,6 +156,28 @@ export class StatementDraft {
 	}
 
 	/**
+	 * Replace the values the text of the values of a row shows with those read from it: they go
+	 * where the first of them stood, or after the other values where the text showed none, and the
+	 * values the text does not show keep their places. A value referred to by its anchor is the
+	 * written value of that anchor; terms are taken as they are, nodes and lists as new blank nodes
+	 * written with all they hold, which keep the text they were read from.
+	 * @param targets The values the text showed.
+	 * @param values The values read, in order.
+	 * @param expressions The text of each value read, in the order of the values.
+	 * @param written The written values the anchors refer to.
+	 * @returns The draft with the values.
+	 */
+	withTextValuesReplaced(targets: readonly RowValue[], values: readonly StatementValue[], expressions: readonly ManchesterExpressionData[], written: readonly RowValue[]): StatementDraft {
+		const replacing = values.flatMap((value, position) => _rowValuesOf(value, written, expressions[position]));
+		const indexes = targets.map(target => this.values.indexOf(target)).filter(index => index >= 0);
+		const start = indexes.length > 0 ? Math.min(...indexes) : this.values.length;
+		const kept = this.values.filter((value, index) => !indexes.includes(index));
+		const before = kept.filter(value => this.values.indexOf(value) < start);
+
+		return new StatementDraft(this.predicate, [...before, ...replacing, ...kept.slice(before.length)]);
+	}
+
+	/**
 	 * Add a value at a place among the others.
 	 * @param value The value.
 	 * @param at The index the value has afterwards, kept within the values.
@@ -474,7 +496,7 @@ export class StatementDraft {
 function _rowValuesOf(value: StatementValue, written: readonly RowValue[], manchester?: ManchesterExpressionData): RowValue[] {
 	switch (value.kind) {
 		case 'term':
-			return [{ kind: 'term', term: value.term }];
+			return [manchester && value.term.termType === 'NamedNode' ? { kind: 'term', term: value.term, name: manchester } : { kind: 'term', term: value.term }];
 		case 'node':
 		case 'list':
 			return [{ kind: 'term', term: RdfDataFactory.blankNode(), node: manchester ? { pasted: value, manchester } : { pasted: value } }];

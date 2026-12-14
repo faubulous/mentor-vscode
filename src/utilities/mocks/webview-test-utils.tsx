@@ -214,6 +214,59 @@ export function typeInto(field: HTMLElement, text: string): void {
 }
 
 /**
+ * Type the text of the values of a row into its editor, as the user does: the editor takes the
+ * focus, the text replaces what it held, and the caret stands after it.
+ * @param editor The editor of the values.
+ * @param text The text the editor holds afterwards.
+ */
+export async function typeValueText(editor: HTMLElement, text: string): Promise<void> {
+	await act(async () => {
+		editor.focus();
+		editor.textContent = text;
+
+		const node = editor.firstChild;
+
+		editor.ownerDocument.getSelection()?.collapse(node ?? editor, node ? text.length : 0);
+		fireEvent.input(editor);
+	});
+}
+
+/**
+ * Apply the text of the values of a row, as the focus leaving its editor does, and wait until the
+ * text is read and written.
+ * @param editor The editor of the values.
+ */
+export async function applyValueText(editor: HTMLElement): Promise<void> {
+	await act(async () => {
+		editor.blur();
+		await _settleReads();
+	});
+}
+
+/**
+ * Type the text of the values of a row into its editor and press Enter, as the user does, and wait
+ * until the text is read and written.
+ * @param editor The editor of the values.
+ * @param text The text.
+ */
+export async function enterValueText(editor: HTMLElement, text: string): Promise<void> {
+	await typeValueText(editor, text);
+	await act(async () => {
+		fireEvent.keyDown(editor, { key: 'Enter' });
+		await _settleReads();
+	});
+}
+
+/**
+ * Wait until the texts of values handed to the host are read and the reads are taken.
+ */
+async function _settleReads(): Promise<void> {
+	for (let turn = 0; turn < 5; turn++) {
+		await Promise.resolve();
+	}
+}
+
+/**
  * Press keys in a field one after another, as the user does, each a key name such as `ArrowLeft`
  * or a key with its modifiers, such as `{ key: 'ArrowLeft', shiftKey: true }`.
  * @param field The field.

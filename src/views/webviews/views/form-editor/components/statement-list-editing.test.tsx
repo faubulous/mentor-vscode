@@ -5,7 +5,8 @@ import { RDFS, XSD } from '@faubulous/mentor-rdf';
 import { createEditingHostStub, EditingHostStub } from '@src/utilities/mocks/editing-host-fixtures';
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
 import { EXAMPLE_NAMESPACE, TEST_NAMESPACES, TEST_SUBJECT, createIriView, createListView, createLiteralView, createProperty, createSampleCardBody, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
-import { chooseContextMenuItem, pressKeys, renderWebview, runCommand, typeInto } from '@src/utilities/mocks/webview-test-utils';
+import { applyValueText, chooseContextMenuItem, pressKeys, renderWebview, runCommand, typeInto, typeValueText } from '@src/utilities/mocks/webview-test-utils';
+import { ClassExpressionServiceStub } from '@src/utilities/mocks/class-expression-service-stub';
 import { PredicateData, ResourceCardBodyData } from '../form-editor-model';
 import { EditingController } from '../state/editing-controller';
 import { FormEditorContext, FormEditorContextValue } from '../state/form-editor-context';
@@ -30,8 +31,9 @@ function renderList(cardBody: ResourceCardBodyData = SAMPLE) {
 	const host = createEditingHostStub();
 	const editing = new EditingController(host);
 	const dataService = createResourceDataServiceStub([cardBody]);
+	const classExpressions = ClassExpressionServiceStub.of(cardBody);
 	const ui = (current: ResourceCardBodyData, stale = false) => (
-		<FormEditorContext.Provider value={{ readOnly: false, editing, namespaces: NAMESPACES, languageTags: {}, resources: [] } satisfies FormEditorContextValue}>
+		<FormEditorContext.Provider value={{ readOnly: false, editing, namespaces: NAMESPACES, languageTags: {}, resources: [], classExpressions } satisfies FormEditorContextValue}>
 			<StatementList cardBody={current} stale={stale} dataService={dataService} depth={0} visited={[current.subject]} />
 		</FormEditorContext.Provider>
 	);
@@ -123,8 +125,16 @@ async function typeNewStatement(predicate: string, value: string): Promise<void>
 
 	const row = rows()[rows().length - 1];
 
-	fireEvent.focusOut(within(row).getByLabelText('Predicate'), { relatedTarget: within(row).getByLabelText('New value') });
-	typeInto(within(row).getByLabelText('New value'), value);
+	const editor = within(row).getByLabelText('Values');
+
+	fireEvent.focusOut(within(row).getByLabelText('Predicate'), { relatedTarget: editor });
+	await typeValueText(editor, value);
+
+	// Text that starts a literal goes into a literal of its own; names are read as the editor is left.
+	if (document.activeElement === editor) {
+		await applyValueText(editor);
+	}
+
 	await leave(row);
 }
 
@@ -138,7 +148,7 @@ describe('StatementList, edited', () => {
 		expect((within(rows()[0]).getByLabelText('Value 1') as HTMLInputElement).value).toBe('Tree');
 		expect(within(rows()[0]).getByText('en', { selector: '.literal-field-annotation' })).toBeTruthy();
 		expect(within(rows()[0]).getByRole('button', { name: 'en' }).classList.contains('statement-predicate-annotation')).toBe(true);
-		expect(within(types()).getByText('Class').closest('.resource-value')).not.toBeNull();
+		expect(within(types()).getByText('Class').closest('.value-text-editor')).not.toBeNull();
 		// The predicate of an edited row tells its card in the tooltip, as that of a row that only reads, and has no title of its own.
 		expect(rows()[0].querySelector('.statement-predicate')?.getAttribute('data-tooltip-iri')).toBe(RDFS.label);
 		expect(within(rows()[0]).getByLabelText('Predicate').getAttribute('title')).toBeNull();
@@ -166,71 +176,43 @@ describe('StatementList, edited', () => {
 		expect(host.submitted).toEqual([]);
 	});
 
-	it('moves the selected values one place by Alt and an arrow, writes the new order and keeps them selected', async () => {
-		const { host } = renderList(withAnchors(createTestCardBody([createProperty('rdfs:subClassOf', [createIriView('ex:A', 'A'), createIriView('ex:B', 'B'), createIriView('ex:C', 'C')])])));
-		const field = within(rows()[0]).getByLabelText('New value');
-
-		await act(async () => field.focus());
-		await pressKeys(field, { key: 'ArrowLeft', shiftKey: true }, { key: 'ArrowLeft', altKey: true });
-
-		expect(host.submitted[0].operations).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.subClassOf, values: [{ kind: 'existing', anchor: 110 }, { kind: 'existing', anchor: 130 }, { kind: 'existing', anchor: 120 }] }]);
-		expect(rows()[0].querySelector('.is-selected')?.textContent).toBe('C');
-	});
-
-	it('moves a selected pill dragged to another place among the pills, and shows where it is dropped', async () => {
-		const { host } = renderList(withAnchors(createTestCardBody([createProperty('rdfs:subClassOf', [createIriView('ex:A', 'A'), createIriView('ex:B', 'B'), createIriView('ex:C', 'C')])])));
-		const wrapperOf = (label: string) => within(rows()[0]).getByText(label).closest<HTMLElement>('[data-value-index]')!;
-		const dataTransfer = { effectAllowed: '', dropEffect: '', setData: () => undefined };
-		const field = within(rows()[0]).getByLabelText('New value');
-
-		// Only the selection is dragged, as selected text is.
-		expect(wrapperOf('A').getAttribute('draggable')).toBe('false');
-
-		await act(async () => field.focus());
-		await pressKeys(field, { key: 'ArrowLeft' }, { key: 'ArrowLeft' }, { key: 'ArrowLeft', shiftKey: true });
-
-		expect(wrapperOf('A').getAttribute('draggable')).toBe('true');
-
-		fireEvent.dragStart(wrapperOf('A'), { dataTransfer });
-		// Without a pointer position in jsdom, the drop goes into the gap before the pill under it.
-		fireEvent.dragOver(wrapperOf('C'), { dataTransfer });
-
-		expect(wrapperOf('C').classList.contains('is-drop-before')).toBe(true);
-
-		await act(async () => {
-			fireEvent.drop(wrapperOf('C'), { dataTransfer });
-		});
-
-		expect(host.submitted[0].operations).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.subClassOf, values: [{ kind: 'existing', anchor: 120 }, { kind: 'existing', anchor: 110 }, { kind: 'existing', anchor: 130 }] }]);
-		expect(rows()[0].querySelector('.is-drop-before, .is-drop-after')).toBeNull();
-	});
-
-	it('adds a typed resource and removes a pill', async () => {
+	it('adds a name typed after a comma to the values of a row, keeping the values it showed', async () => {
 		const { host } = renderList();
-		const row = rows()[1];
-		const field = within(row).getByLabelText('New value');
+		const editor = within(rows()[1]).getByLabelText('Values');
 
-		typeInto(field, 'ex:Plant');
-		// The new value goes after the others, the caret after it, and Backspace removes the value before the caret.
-		await pressKeys(field, 'Enter', 'ArrowLeft', 'Backspace');
-		await leave(row);
+		expect(editor.textContent).toBe('Thing');
 
-		expect(host.submitted[0].operations).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.subClassOf, values: [{ kind: 'term', term: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}Plant`) }] }]);
+		await typeValueText(editor, 'Thing, ex:Plant');
+		await applyValueText(editor);
+
+		expect(host.submitted[0].operations).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.subClassOf, values: [{ kind: 'existing', anchor: 130 }, { kind: 'term', term: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}Plant`) }] }]);
 	});
 
-	it('shows why a typed value is no term and keeps it', async () => {
+	it('removes the values of a row whose text is emptied', async () => {
 		const { host } = renderList();
-		const row = rows()[1];
-		const field = within(row).getByLabelText('New value') as HTMLInputElement;
+		const editor = within(rows()[1]).getByLabelText('Values');
 
-		typeInto(field, 'foo:Plant');
-		fireEvent.keyDown(field, { key: 'Enter' });
+		await typeValueText(editor, '');
+		await applyValueText(editor);
 
-		expect(within(row).getByRole('alert').textContent).toMatch(/'foo' is not declared/);
+		expect(host.submitted[0].operations).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.subClassOf, values: [] }]);
+	});
 
-		await leave(row);
+	it('underlines a typed name that is no resource once the text is applied, keeps the text and writes nothing', async () => {
+		const { host } = renderList();
+		const editor = within(rows()[1]).getByLabelText('Values');
 
-		expect(field.value).toBe('foo:Plant');
+		await typeValueText(editor, 'Thing, foo:Plant');
+
+		expect(editor.querySelector('.has-problem')).toBeNull();
+
+		await applyValueText(editor);
+
+		const problem = editor.querySelector<HTMLElement>('.has-problem');
+
+		expect(problem?.textContent).toBe('foo:Plant');
+		expect(problem?.title).toMatch(/'foo' is not declared/);
+		expect(editor.textContent).toBe('Thing, foo:Plant');
 		expect(host.submitted).toEqual([]);
 	});
 
@@ -300,7 +282,7 @@ describe('StatementList, edited', () => {
 
 		fireEvent.focus(predicate);
 		typeInto(predicate, 'rdfs:comment');
-		fireEvent.focusOut(predicate, { relatedTarget: within(row).getByLabelText('New value') });
+		fireEvent.focusOut(predicate, { relatedTarget: within(row).getByLabelText('Values') });
 
 		expect(host.submitted.map(edit => edit.operations[0])).toEqual([{ op: 'setPredicate', subject: TEST_SUBJECT, predicate: RDFS.label, newPredicate: RDFS.comment }]);
 	});
@@ -312,7 +294,7 @@ describe('StatementList, edited', () => {
 
 		fireEvent.focus(predicate);
 		typeInto(predicate, 'rdfs:comment');
-		fireEvent.focusOut(predicate, { relatedTarget: within(row).getByLabelText('New value') });
+		fireEvent.focusOut(predicate, { relatedTarget: within(row).getByLabelText('Values') });
 		await settle(host);
 
 		const renamed: PredicateData = { ...SAMPLE.predicates[1], predicate: { term: RdfDataFactory.namedNode(RDFS.comment), prefixedName: 'rdfs:comment', editable: true } };
@@ -323,7 +305,7 @@ describe('StatementList, edited', () => {
 		expect(row.getAttribute('aria-label')).toBe('rdfs:comment');
 	});
 
-	it('goes on to the field of a new value with Escape in a value, and gives up what was typed with Escape there', async () => {
+	it('goes on to the text of the values with Escape in a value, and gives up what was typed with Escape there', async () => {
 		const { host } = renderList();
 		const field = within(rows()[0]).getByLabelText('Value 1') as HTMLInputElement;
 
@@ -332,7 +314,7 @@ describe('StatementList, edited', () => {
 
 		expect(field.value).toBe('Oak');
 
-		fireEvent.keyDown(within(rows()[0]).getByLabelText('New value'), { key: 'Escape' });
+		fireEvent.keyDown(within(rows()[0]).getByLabelText('Values'), { key: 'Escape' });
 		await leave(rows()[0]);
 
 		expect(field.value).toBe('Tree');
@@ -363,8 +345,8 @@ describe('StatementList, edited', () => {
 		const row = rows()[0];
 
 		typeInto(within(row).getByLabelText('Predicate'), 'rdfs:comment');
-		fireEvent.focusOut(within(row).getByLabelText('Predicate'), { relatedTarget: within(row).getByLabelText('New value') });
-		typeInto(within(row).getByLabelText('New value'), 'A tree');
+		fireEvent.focusOut(within(row).getByLabelText('Predicate'), { relatedTarget: within(row).getByLabelText('Values') });
+		await typeValueText(within(row).getByLabelText('Values'), 'A tree');
 		await leave(row);
 
 		expect(host.submitted[0].operations).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.comment, values: [{ kind: 'term', term: RdfDataFactory.literal('A tree') }], position: { target: RDFS.label, placement: 'before' } }]);
@@ -485,8 +467,8 @@ describe('StatementList, edited', () => {
 
 		typeInto(within(rows()[0]).getByLabelText('Value 1'), 'Oak');
 		await leave(rows()[0]);
-		typeInto(within(rows()[1]).getByLabelText('New value'), 'ex:Plant');
-		await leave(rows()[1]);
+		await typeValueText(within(rows()[1]).getByLabelText('Values'), 'Thing, ex:Plant');
+		await applyValueText(within(rows()[1]).getByLabelText('Values'));
 
 		expect(host.submitted).toHaveLength(1);
 
@@ -734,8 +716,8 @@ describe('StatementList, by its commands', () => {
 		const row = rows()[1];
 
 		typeInto(within(row).getByLabelText('Predicate'), 'rdfs:comment');
-		fireEvent.focusOut(within(row).getByLabelText('Predicate'), { relatedTarget: within(row).getByLabelText('New value') });
-		typeInto(within(row).getByLabelText('New value'), 'A tree');
+		fireEvent.focusOut(within(row).getByLabelText('Predicate'), { relatedTarget: within(row).getByLabelText('Values') });
+		await typeValueText(within(row).getByLabelText('Values'), 'A tree');
 		await leave(row);
 
 		expect(host.submitted[0].operations[0]).toMatchObject({ op: 'setValues', predicate: RDFS.comment, position: { target: RDFS.subClassOf, placement: 'before' } });
@@ -821,7 +803,7 @@ describe('StatementList, by its commands', () => {
 	});
 
 	it('removes the row the focus is in and moves the focus to the row after it, else to the one before it', async () => {
-		const { host } = renderList(LITERALS);
+		const { host, deliver } = renderList(LITERALS);
 		const [, comment, note] = rows();
 
 		await runCommand('remove', await focusLiteral(comment));
@@ -829,6 +811,9 @@ describe('StatementList, by its commands', () => {
 		expect(host.submitted[0].operations).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.comment, values: [] }]);
 		expect(document.activeElement).toBe(within(note).getByLabelText('Value 1'));
 
+		// The host shows the card without the property removed, whose emptied row would take the focus otherwise.
+		await settle(host);
+		await deliver({ ...LITERALS, predicates: LITERALS.predicates.filter((_, index) => index !== 1) }, { version: 2 });
 		await runCommand('remove', document.activeElement);
 
 		expect(document.activeElement?.closest('.statement-line')).toBe(rows()[0]);

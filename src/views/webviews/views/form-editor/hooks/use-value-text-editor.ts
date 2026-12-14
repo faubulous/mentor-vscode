@@ -1,0 +1,555 @@
+import { ClipboardEvent, KeyboardEvent, MouseEvent, RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { NamedNode } from '@rdfjs/types';
+import type { ManchesterProblem } from '@faubulous/mentor-rdf-parsers';
+import { ClassExpressionKind, ManchesterExpressionData, ManchesterTokenData, NamespaceData, TermData, TermSearchTargetType } from '../form-editor-model';
+import { EditedRow } from '../components/edited-row';
+import { isShownUnquoted } from '@src/services/vocabulary/manchester-label-quoting';
+import { getPrefixedNameIn } from '../components/datatype-labels';
+import { ValueTextSelection, getValueTextOf, getValueTextSelection, markCurrentLine, renderValueText, setValueTextSelection } from '../components/value-text-editable';
+import { handleCompletionListKey } from '../components/manchester-completion-list';
+import { useFormEditorContext } from '../state/form-editor-context';
+import { shiftTokens } from '../state/manchester-expressions';
+import { getDefaultAnnotation, startsLiteral } from '../state/new-value-type';
+import { RowValue } from '../state/row-value';
+import { getBoundNames, getValueTextContent, joinValueText, layOutValueText, splitValueText } from '../state/value-text';
+import { useClassExpressionRead } from './use-class-expression-read';
+import { isDefinitionModifierHeld } from './use-definition-modifier';
+import { ManchesterCompletionState, useManchesterCompletion } from './use-manchester-completion';
+
+/**
+ * A value of a row that the text of its values shows.
+ */
+export interface ValueTextEntry {
+	/**
+	 * The value.
+	 */
+	value: RowValue;
+
+	/**
+	 * The view of the value.
+	 */
+	view: TermData;
+
+	/**
+	 * The index of the value among the values of the row.
+	 */
+	index: number;
+}
+
+/**
+ * The text of the values as it is typed, apart from the text the values write.
+ */
+interface TypedValueText {
+	/**
+	 * The text.
+	 */
+	text: string;
+
+	/**
+	 * The tokens that colour it, as they were read last.
+	 */
+	tokens: ManchesterTokenData[];
+
+	/**
+	 * The problems that applying it found, underlined.
+	 */
+	problems: ManchesterProblem[];
+
+	/**
+	 * Whether the text was applied, so the text the values write replaces it once they change.
+	 */
+	committed: boolean;
+}
+
+/**
+ * What typing where a value is to start starts instead of text.
+ */
+export interface ValueStarts {
+	/**
+	 * Starts a new blank node after the values, as `[` does.
+	 */
+	onStartNode?: () => void;
+
+	/**
+	 * Starts a new literal, which takes the focus, as `"` does.
+	 */
+	onStartText?: () => void;
+}
+
+/**
+ * The editor of the text of the values of a row, as its element is driven.
+ */
+export interface ValueTextEditing {
+	/**
+	 * Holds the element of the editor.
+	 */
+	rootRef: RefObject<HTMLDivElement | null>;
+
+	/**
+	 * Whether the editor holds no text.
+	 */
+	empty: boolean;
+
+	/**
+	 * Whether each value stands on a line of its own.
+	 */
+	rows: boolean;
+
+	/**
+	 * Whether the editor takes no typing, as before the predicate of a new row is picked.
+	 */
+	readOnly: boolean;
+
+	/**
+	 * The completion offered at the caret.
+	 */
+	completions: ManchesterCompletionState;
+
+	/**
+	 * Pick a completion.
+	 */
+	pick: (item: Parameters<ManchesterCompletionState['written']>[0]) => void;
+
+	/**
+	 * The handlers of the events of the element.
+	 */
+	handlers: {
+		onInput: () => void;
+		onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
+		onFocus: () => void;
+		onBlur: () => void;
+		onMouseDown: (event: MouseEvent<HTMLDivElement>) => void;
+		onPaste: (event: ClipboardEvent<HTMLDivElement>) => void;
+	};
+}
+
+/**
+ * Drive the editor of the text of the values of a row: the values in the Manchester syntax,
+ * separated by commas, on one line or in rows. A click places the caret and what is shown is what
+ * is edited. Typing changes no colour, problem or layout; Enter, Tab and leaving the editor apply
+ * the text, which is split into its values and read, the layout decided again; Escape reverts it to
+ * the text it had when it took the focus. A text with problems is kept with them underlined and
+ * nothing is written; an emptied text removes the values. In rows, a comma typed at the end of a
+ * line opens a new line; `[` typed where a value is to start starts a blank node and `"` a
+ * literal, where the row takes them. The name under the pointer goes to its definition by a click with the
+ * modifier of Go to Definition, and that under the caret by F12.
+ * @param entries The values the text shows, in order.
+ * @param kind Whether the row takes class expressions or data ranges; none for names only.
+ * @param edited The row.
+ * @param namesOf The type of terms offered where the row takes names only.
+ * @param starts What `[` and `"` typed where a value is to start start, where the row takes them.
+ * @returns The editing.
+ */
+export function useValueTextEditor(entries: readonly ValueTextEntry[], kind: ClassExpressionKind | undefined, edited: EditedRow, namesOf: TermSearchTargetType | undefined, starts: ValueStarts = {}): ValueTextEditing {
+	const { editor, state } = edited;
+	const { namespaces, definitionModifier, onGoToDefinition } = useFormEditorContext();
+	const predicate = state.draft.predicate;
+	const anchors = entries.flatMap(entry => entry.value.kind === 'written' && entry.view.anchor !== undefined ? [entry.view.anchor] : []);
+	const written = getValueTextContent(entries.map(entry => getValueTextExpression(entry, namespaces)));
+	const insertedRef = useRef<Record<string, string>>({});
+	const names = getBoundNames(written, insertedRef.current);
+	const reading = useClassExpressionRead(predicate ? { subject: editor.subject, predicate, kind, anchors, names } : undefined);
+	const [typed, setTypedState] = useState<TypedValueText>();
+	const [caret, setCaret] = useState(0);
+	const rootRef = useRef<HTMLDivElement>(null);
+	const selectionRef = useRef<ValueTextSelection>({ anchor: 0, focus: 0 });
+	const typedRef = useRef(typed);
+	const entriesRef = useRef(entries);
+	const snapshotRef = useRef<TypedValueText | undefined>(undefined);
+	const revertingRef = useRef(false);
+	const shown = typed ?? { ...written, problems: [], committed: true };
+	const rows = typed ? typed.text.includes('\n') : written.rows;
+	const completions = useManchesterCompletion(shown.text, caret, reading.answer, predicate ? { subject: editor.subject, predicate } : undefined, kind ? undefined : namesOf);
+
+	entriesRef.current = entries;
+
+	const setTyped = (next: TypedValueText | undefined): void => {
+		typedRef.current = next;
+		setTypedState(next);
+	};
+
+	useRenderedText(rootRef, shown, selectionRef);
+
+	// The text the values write replaces an applied text once they change, as the document wrote them.
+	useEffect(() => {
+		insertedRef.current = {};
+
+		if (typedRef.current?.committed) {
+			setTyped(undefined);
+		}
+	}, [written.text]);
+
+	useCurrentLine(rootRef, selectionRef, completions, setCaret);
+
+	const type = (text: string, at: number): void => {
+		const before = typedRef.current ?? { ...written, problems: [], committed: true };
+
+		selectionRef.current = { anchor: at, focus: at };
+		setTyped({ text, tokens: shiftTokens(before.text, text, before.tokens), problems: shiftTokens(before.text, text, before.problems), committed: false });
+		setCaret(at);
+		completions.setOpen(true);
+		reading.request(text, at);
+	};
+
+	const insert = (inserted: string): void => {
+		const { anchor, focus } = selectionRef.current;
+		const start = Math.min(anchor, focus);
+
+		type(shown.text.slice(0, start) + inserted + shown.text.slice(Math.max(anchor, focus)), start + inserted.length);
+	};
+
+	const apply = async (): Promise<void> => {
+		const current = typedRef.current;
+
+		if (!current || current.committed) {
+			return;
+		}
+
+		const values = splitValueText(current.text);
+		const targets = entriesRef.current.map(entry => entry.value);
+
+		if (joinValueText(values) === joinValueText(splitValueText(written.text))) {
+			setTyped(undefined);
+			reading.reset();
+
+			return;
+		}
+
+		if (values.length === 0) {
+			setTyped({ text: '', tokens: [], problems: [], committed: true });
+			editor.replaceTextValues(targets, [], []);
+
+			return;
+		}
+
+		const read = await reading.settle(joinValueText(values));
+
+		if (!read || typedRef.current?.text !== current.text) {
+			return;
+		}
+
+		const layout = layOutValueText(values, read.tokens);
+
+		setTyped({ text: layout.text, tokens: layout.tokens, problems: read.values ? [] : read.problems, committed: read.values !== undefined });
+
+		if (read.values) {
+			editor.replaceTextValues(targets, read.values, read.expressions ?? []);
+		}
+	};
+
+	const leave = (revert: boolean): void => {
+		revertingRef.current = revert;
+
+		if (revert) {
+			insertedRef.current = {};
+			setTyped(snapshotRef.current);
+			reading.reset();
+		}
+
+		completions.setOpen(false);
+		rootRef.current?.closest<HTMLElement>('.statement-line')?.focus();
+	};
+
+	const handleInput = (): void => {
+		const root = rootRef.current;
+		const selection = root ? getValueTextSelection(root) : undefined;
+
+		if (!root || !selection) {
+			return;
+		}
+
+		const text = getValueTextOf(root);
+
+		// Text that starts a literal where the row takes literals goes into a literal of its own, and leaves the text empty.
+		if (shown.text === '' && entries.length === 0 && startsLiteral(text, edited.defaultType)) {
+			renderValueText(root, '', [], []);
+			setTyped(undefined);
+			edited.focusValue(editor.startLiteral(text, getDefaultAnnotation(edited.defaultType)), selection.focus);
+
+			return;
+		}
+
+		type(text, selection.focus);
+	};
+
+	const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+		if (event.nativeEvent.isComposing) {
+			return;
+		}
+
+		if (completions.items.length > 0 && handleCompletionListKey(event, completions.items, completions.active, completions.setActive, pick, () => completions.setOpen(false))) {
+			return;
+		}
+
+		// `[` typed where a value is to start starts a blank node, which stands after the text as its nested card, and `"` a literal.
+		const start = event.key === '[' ? starts.onStartNode : event.key === '"' ? starts.onStartText : undefined;
+
+		if (start && _isAtEmptyValue(shown.text, selectionRef.current.focus)) {
+			event.preventDefault();
+			start();
+
+			return;
+		}
+
+		_handleEditorKey(event, { shown, rows, selection: selectionRef.current, leave, insert, openCompletions, goToDefinition: onGoToDefinition });
+	};
+
+	const openCompletions = (): void => {
+		const at = selectionRef.current.focus;
+
+		setCaret(at);
+		completions.setOpen(true);
+		reading.request(shown.text, at, true);
+	};
+
+	const pick = (item: Parameters<ManchesterCompletionState['written']>[0]): void => {
+		// A label that stands for another resource in the text already is inserted by the name that names only this one.
+		const taken = item.iri !== undefined && names[item.insert] !== undefined && names[item.insert] !== item.iri;
+		const inserted = taken && item.uniqueInsert ? { ...item, insert: item.uniqueInsert } : item;
+		const picked = completions.written(inserted);
+
+		if (picked) {
+			if (inserted.iri) {
+				insertedRef.current = { ...insertedRef.current, [inserted.insert]: inserted.iri };
+			}
+
+			type(picked.text, picked.caret);
+			completions.setOpen(false);
+		}
+	};
+
+	return {
+		rootRef,
+		empty: shown.text === '',
+		rows,
+		readOnly: !predicate,
+		completions,
+		pick,
+		handlers: {
+			onInput: handleInput,
+			onKeyDown: handleKeyDown,
+			onFocus: () => {
+				snapshotRef.current = typedRef.current;
+			},
+			onBlur: () => {
+				completions.setOpen(false);
+
+				if (revertingRef.current) {
+					revertingRef.current = false;
+				} else {
+					void apply();
+				}
+
+				if (rootRef.current) {
+					markCurrentLine(rootRef.current, undefined);
+				}
+			},
+			onMouseDown: event => handleDefinitionMouseDown(event, definitionModifier, onGoToDefinition),
+			onPaste: event => {
+				event.preventDefault();
+				insert(event.clipboardData.getData('text/plain'));
+			}
+		}
+	};
+}
+
+/**
+ * Go to the definition of the name a click with the modifier of Go to Definition landed on, without
+ * placing the caret or giving the focus.
+ * @param event The press of the pointer.
+ * @param modifier The modifier.
+ * @param goToDefinition Goes to the definition of a resource.
+ * @returns Whether the press went to a definition.
+ */
+export function handleDefinitionMouseDown(event: MouseEvent<HTMLElement>, modifier: Parameters<typeof isDefinitionModifierHeld>[1], goToDefinition: ((iri: string) => void) | undefined): boolean {
+	const name = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-iri]') : null;
+
+	if (!name?.dataset.iri || !goToDefinition || event.button !== 0 || !isDefinitionModifierHeld(event, modifier)) {
+		return false;
+	}
+
+	event.preventDefault();
+	event.stopPropagation();
+	goToDefinition(name.dataset.iri);
+
+	return true;
+}
+
+/**
+ * What the keys of the editor act with.
+ */
+interface EditorKeyContext {
+	shown: TypedValueText;
+	rows: boolean;
+	selection: ValueTextSelection;
+	leave: (revert: boolean) => void;
+	insert: (text: string) => void;
+	openCompletions: () => void;
+	goToDefinition: ((iri: string) => void) | undefined;
+}
+
+/**
+ * Handle a key of the editor: Enter applies the text and leaves the editor, Escape reverts it,
+ * leaves and goes on to the row, Shift+Enter breaks no line, a comma at the end of a line in rows
+ * opens a new line, Ctrl+Space asks for completions and F12 goes to the definition of the name at
+ * the caret.
+ * @param event The key event.
+ * @param context What the keys act with.
+ */
+function _handleEditorKey(event: KeyboardEvent<HTMLDivElement>, context: EditorKeyContext): void {
+	const { shown, rows, selection, leave, insert, openCompletions, goToDefinition } = context;
+	const plain = !event.ctrlKey && !event.metaKey && !event.altKey;
+
+	if (event.key === 'Enter' && plain) {
+		event.preventDefault();
+		event.stopPropagation();
+
+		if (!event.shiftKey) {
+			leave(false);
+		}
+	} else if (event.key === 'Escape') {
+		// The row gives up what else was typed into it, as Escape in any of its fields does.
+		event.preventDefault();
+		leave(true);
+	} else if (event.key === ',' && plain && rows && selection.anchor === selection.focus && _atLineEnd(shown.text, selection.focus)) {
+		event.preventDefault();
+		insert(',\n');
+	} else if (event.key === ' ' && event.ctrlKey) {
+		event.preventDefault();
+		openCompletions();
+	} else if (event.key === 'F12' && plain && !event.shiftKey) {
+		const iri = shown.tokens.find(token => token.iri && token.range.start <= selection.focus && selection.focus <= token.range.end)?.iri;
+
+		if (iri && goToDefinition) {
+			event.preventDefault();
+			goToDefinition(iri);
+		}
+	}
+}
+
+/**
+ * Whether the value an offset of a text stands in is empty, as where a new value is to start: only
+ * white space stands between the commas or line ends around it.
+ * @param text The text.
+ * @param offset The offset.
+ * @returns `true` in an empty value.
+ */
+function _isAtEmptyValue(text: string, offset: number): boolean {
+	const before = text.slice(0, offset);
+	const after = text.slice(offset);
+	const start = Math.max(before.lastIndexOf(','), before.lastIndexOf('\n')) + 1;
+	const end = after.search(/[,\n]/);
+
+	return (before.slice(start) + after.slice(0, end < 0 ? undefined : end)).trim() === '';
+}
+
+/**
+ * Whether only white space stands between an offset of a text and the end of its line.
+ * @param text The text.
+ * @param offset The offset.
+ * @returns `true` at the end of a line.
+ */
+function _atLineEnd(text: string, offset: number): boolean {
+	const end = text.indexOf('\n', offset);
+
+	return text.slice(offset, end < 0 ? undefined : end).trim() === '';
+}
+
+/**
+ * Show the text in the element of the editor whenever it, its tokens or its problems change, and
+ * keep the selection where it stood while the editor has the focus.
+ * @param rootRef The element.
+ * @param shown The text shown.
+ * @param selectionRef The selection, put back after the element is rendered.
+ */
+function useRenderedText(rootRef: RefObject<HTMLDivElement | null>, shown: TypedValueText, selectionRef: RefObject<ValueTextSelection>): void {
+	const signature = JSON.stringify([shown.text, shown.tokens.map(token => [token.kind, token.range.start, token.range.end, token.iri]), shown.problems]);
+
+	useLayoutEffect(() => {
+		const root = rootRef.current;
+
+		if (!root) {
+			return;
+		}
+
+		renderValueText(root, shown.text, shown.tokens, shown.problems);
+
+		if (root.ownerDocument.activeElement === root) {
+			setValueTextSelection(root, selectionRef.current);
+			markCurrentLine(root, selectionRef.current.focus);
+		}
+		// The text is told by its signature, which changes whenever what is shown does.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [signature]);
+}
+
+/**
+ * Follow the caret of the editor: frame the line that holds it while the editor has the focus,
+ * and close the completions once the caret moved without typing.
+ * @param rootRef The element of the editor.
+ * @param selectionRef The selection, kept as the caret moves.
+ * @param completions The completions.
+ * @param setCaret Tells where the caret stands.
+ */
+function useCurrentLine(rootRef: RefObject<HTMLDivElement | null>, selectionRef: RefObject<ValueTextSelection>, completions: ManchesterCompletionState, setCaret: (caret: number) => void): void {
+	useEffect(() => {
+		const follow = (): void => {
+			const root = rootRef.current;
+			const selection = root && root.ownerDocument.activeElement === root ? getValueTextSelection(root) : undefined;
+
+			if (!root || !selection) {
+				return;
+			}
+
+			if (selection.focus !== selectionRef.current.focus) {
+				setCaret(selection.focus);
+				completions.setOpen(false);
+			}
+
+			selectionRef.current = selection;
+			markCurrentLine(root, selection.focus);
+		};
+
+		document.addEventListener('selectionchange', follow);
+
+		return () => document.removeEventListener('selectionchange', follow);
+	});
+}
+
+/**
+ * The text a value is shown by in the text of the values of its row: its name or expression as the
+ * document writes it, the name it was typed as, or, where neither is known, as for a value the
+ * reasoner infers, its label where it can stand without quotes, else its prefixed name or IRI.
+ * @param entry The value.
+ * @param namespaces The prefixes of the document.
+ * @returns The text and its tokens.
+ */
+export function getValueTextExpression(entry: Pick<ValueTextEntry, 'value' | 'view'>, namespaces: readonly NamespaceData[]): ManchesterExpressionData {
+	const { value, view } = entry;
+	const known = value.kind === 'written' ? view.manchester : value.name ?? value.node?.manchester;
+
+	if (known) {
+		return known;
+	}
+
+	const iri = view.term.value;
+	const text = view.term.termType === 'NamedNode' ? _nameOf(view.term, view.label, namespaces) : `_:${iri}`;
+
+	return { text, tokens: [{ kind: 'entity', range: { start: 0, end: text.length }, iri }] };
+}
+
+/**
+ * The name of a resource whose name in the Manchester syntax is not known: its label where it can
+ * stand without quotes, else its prefixed name, else its IRI.
+ * @param resource The resource.
+ * @param label The label of the resource, where it has one.
+ * @param namespaces The prefixes of the document.
+ * @returns The name.
+ */
+function _nameOf(resource: NamedNode, label: string | undefined, namespaces: readonly NamespaceData[]): string {
+	if (label && isShownUnquoted(label)) {
+		return label;
+	}
+
+	return getPrefixedNameIn(namespaces)(resource) ?? `<${resource.value}>`;
+}

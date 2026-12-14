@@ -1,4 +1,4 @@
-import { MouseEvent } from 'react';
+import { KeyboardEvent, MouseEvent } from 'react';
 import { ManchesterCompletionItem } from '../state/manchester-completion-items';
 import { showInTopLayer } from './combobox';
 import { ResourceIcon } from './resource-icon';
@@ -64,4 +64,44 @@ export function ManchesterCompletionList({ id, items, active, onActivate, onPick
 			))}
 		</ul>
 	);
+}
+
+/**
+ * Handle a key the open list of completions takes: the arrows move among the items, Enter and Tab
+ * pick the item the arrows stand on and Escape closes the list.
+ * @param event The key event.
+ * @param items The items.
+ * @param active The index of the item the arrows stand on.
+ * @param setActive Moves the arrows to an item.
+ * @param pick Picks an item.
+ * @param close Closes the list.
+ * @returns Whether the list took the key.
+ */
+export function handleCompletionListKey(event: KeyboardEvent<HTMLElement>, items: readonly ManchesterCompletionItem[], active: number, setActive: (index: number) => void, pick: (item: ManchesterCompletionItem) => void, close: () => void): boolean {
+	if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) {
+		return false;
+	}
+
+	switch (event.key) {
+		case 'ArrowDown':
+			setActive((active + 1) % items.length);
+			break;
+		case 'ArrowUp':
+			setActive((active - 1 + items.length) % items.length);
+			break;
+		case 'Enter':
+		case 'Tab':
+			pick(items[active] ?? items[0]);
+			break;
+		case 'Escape':
+			close();
+			break;
+		default:
+			return false;
+	}
+
+	event.preventDefault();
+	event.stopPropagation();
+
+	return true;
 }

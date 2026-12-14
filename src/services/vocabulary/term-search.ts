@@ -78,10 +78,16 @@ export interface ResourceOptionData {
 	fit?: TermFit;
 
 	/**
-	 * The name of the term in the Manchester syntax, such as its label in quotes, where the search
-	 * asked for it.
+	 * The name of the term in the Manchester syntax as the form shows it, its label where it has
+	 * one, where the search asked for it.
 	 */
 	manchesterName?: string;
+
+	/**
+	 * The name of the term in the Manchester syntax that names no other term, its label only where
+	 * no other term has it, where the search asked for it.
+	 */
+	manchesterUniqueName?: string;
 
 	/**
 	 * The prefix the document would declare for the namespace of the term to write it by its

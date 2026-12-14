@@ -196,7 +196,7 @@ describe('ResourceViewBuilder class expressions', () => {
 	const OPTIONS: ResourceIndexOptions = {
 		resolvePredicateRange: predicate => predicate === RDFS.subClassOf ? { type: 'resource', source: 'range', classExpression: 'class' } : undefined,
 		writeClassExpression: (term, statementsOf, kind) => new ManchesterClassExpressionSerializer({ prefixes: NAMESPACES }).serialize(term, statementsOf, kind),
-		writeName: iri => new ManchesterClassExpressionSerializer({ prefixes: NAMESPACES }).serialize(RdfDataFactory.namedNode(iri), () => [], 'class')!
+		writeNames: iris => iris.map(iri => new ManchesterClassExpressionSerializer({ prefixes: NAMESPACES }).serialize(RdfDataFactory.namedNode(iri), () => [], 'class')!)
 	};
 
 	/**

@@ -1,13 +1,10 @@
-import { FocusEvent, KeyboardEvent, MouseEvent, ReactNode, useEffect, useRef, useState } from 'react';
+import { FocusEvent, Fragment, KeyboardEvent, MouseEvent, ReactNode, useEffect, useRef, useState } from 'react';
 import { RDF } from '@faubulous/mentor-rdf/ontologies';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
-import { StatementValue } from '@src/services/editing/statement-value';
-import { ManchesterExpressionData, NamespaceData, PredicateData, TermData, TermSearchTargetType } from '../form-editor-model';
+import { ClassExpressionKind, NamespaceData, PredicateData, TermData } from '../form-editor-model';
 import { MenuControl } from '../hooks/use-menu';
 import { useRowMenu } from '../hooks/use-row-menu';
 import { getContextMenuGroups } from '../state/context-menu-commands';
-import { ContextMenuActions } from '../state/context-menu-target';
-import { getValueMenuActions, ValueMenuTools } from '../state/value-menu-actions';
 import { NestedCardsCollapseContext, holdsNestedCard } from '../state/nested-cards-collapse-context';
 import { runFormEditorCommand, useFormEditorCommand } from '../hooks/use-form-editor-command';
 import { useValueReorder } from '../hooks/use-value-reorder';
@@ -19,8 +16,7 @@ import { usePredicateRange } from '../hooks/use-predicate-range';
 import { useRowEditorState } from '../hooks/use-row-editor-state';
 import { StatementServices } from '../hooks/use-statement-services';
 import { LanguageFilter } from '../state/language-filter';
-import { DefaultValueType, getDefaultAnnotation, getDefaultValueType, startsLiteral } from '../state/new-value-type';
-import { ValueInputTarget } from '../state/value-input-target';
+import { getDefaultValueType } from '../state/new-value-type';
 import { RowValue } from '../state/row-value';
 import { useFormEditorContext, useKeyLabels } from '../state/form-editor-context';
 import { CommentDraft, CommentScope } from '../state/comment-scope';
@@ -36,18 +32,16 @@ import { PredicateField } from './predicate-field';
 import { PredicateAnnotations } from './predicate-annotations';
 import { CommentField } from './comment-field';
 import { CommentLine } from './comment-line';
-import { ResourceValues } from './resource-values';
 import { getRowErrorMessage } from './row-error-message';
 import { RowError } from './row-error';
 import { StatementRowContext } from './statement-row-context';
 import { StatementValueCell } from './statement-value-cell';
-import { LiteralAnnotationPickerSelection } from './literal-annotation-picker-items';
 import { getResourceTooltipAttributes } from './resource-tooltip';
 import { getStatusLineAttributes } from '../hooks/use-status-line-subject';
 import { getTermLabel } from '@src/services/resource/term-labels';
-import { TermValue } from './term-value';
-import { ResourceValue } from './resource-value';
-import { getManchesterExpression, ManchesterField } from './manchester-field';
+import { ValueTextEditor } from './value-text-editor';
+import { ValueText } from './value-text';
+import { getValueTextExpression } from '../hooks/use-value-text-editor';
 
 /**
  * The predicates that only read but take the focus: the "type" of a header and the predicate of a
@@ -164,13 +158,13 @@ interface ShownValue {
 
 /**
  * A statement of a card on the grid of its card: the predicate, a line per literal, the resources
- * as pills in one box, and the card of a blank node or the items of a list, each with the comment
- * lines written above it, and the comment lines written above the statement under its values. A
- * row that only reads shows the predicate by its label and the values as they are read. An edited
- * row shows the same layout as fields that are plain at rest and draw their box on intent: the
- * predicate field, a field per literal with the label of its language tag or datatype after the
- * text, and one box of the resources as pills and the blank nodes as their nested cards, in the
- * order the document writes them, with the input of the next value after them. The row is dragged
+ * and the class expressions as one text in the Manchester syntax, and the card of a blank node or
+ * the items of a list, each with the comment lines written above it, and the comment lines written
+ * above the statement under its values. A row that only reads shows the predicate by its label and
+ * the values as they are read. An edited row shows the same layout as fields: the predicate field,
+ * a field per literal with the label of its language tag or datatype after the text, and the text
+ * of its resources and expressions as an editor that is always one, in the order the document
+ * writes them, followed by the nested cards of its other blank nodes. The row is dragged
  * among the rows of its card by its predicate label while the label is not being edited. A
  * right-click on the row and Shift+F10 in it open its context menu: the folding of its nested
  * cards, Insert Above and Below, the moves, the clipboard, Copy IRI of its predicate, Reveal in
@@ -206,11 +200,11 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 	const predicateView = edited ? _editedPredicateView(edited.editor, edited.state, edited.services) : property?.predicate;
 	const label = predicateView ? getTermLabel(predicateView) : state?.predicateText ?? '';
 	const error = state ? getRowErrorMessage(state) : undefined;
-	// A row of class expressions shows each of its blank nodes as the text of its expression, where it can read what is typed into it.
+	// A row of class expressions shows each of its blank nodes it can write as the text of its expression; any other row reads names only.
 	const expressionKind = header || (edited && !classExpressions) ? undefined : range?.classExpression;
-	const expressionOf = (entry: ShownValue): ManchesterExpressionData | undefined => expressionKind ? getManchesterExpression(entry.value, entry.view) : undefined;
-	const cardWholes = wholes.filter(entry => !expressionOf(entry));
-	const rowKind = _rowKindOf(literals.length, resources.length, cardWholes.length);
+	const textValues = values.filter(entry => _isTextValue(entry, expressionKind));
+	const cardWholes = wholes.filter(entry => !textValues.includes(entry));
+	const rowKind = _rowKindOf(literals.length, textValues.length, cardWholes.length);
 	const markdown = markdownPredicates.some(predicate => predicate.value === _predicateIriOf(predicateView));
 	const [draftComment, setDraftComment] = useState<CommentDraft>();
 	// A collapsed nested card shows its type without the label of its predicate, which would take
@@ -231,19 +225,7 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 		onDraftDone: () => setDraftComment(undefined),
 		commentMoves: commentMoving.movesOf
 	};
-	// The inferred resources of an edited row stand in its box, after the resources it edits.
-	const boxed = edited !== undefined;
-	const inferredResources = inferred.filter(entry => _kindOf(entry.view) === 'resource');
-	// The blank nodes of an edited row stand in its box, which the focus reaches as one field; a list is a box of its own.
-	const boxedWholes = boxed ? wholes.filter(entry => !entry.view.collection) : [];
-	const ownWholes = boxed ? wholes.filter(entry => entry.view.collection) : wholes;
-	const renderWhole = (entry: ShownValue): React.JSX.Element => {
-		const expression = expressionOf(entry);
-
-		return expression && expressionKind
-			? <ManchesterField key={`expression-${entry.index}`} expression={expression} kind={expressionKind} {...entry} edited={edited} />
-			: <StatementValueCell key={_wholeKeyOf(entry)} {...entry} edited={edited} comment={_commentOf(entry.value, entry.view, entry.index, scope)} scope={scope} reorder={valueReorder(entry.index)} {...context} />;
-	};
+	const renderWhole = (entry: ShownValue): React.JSX.Element => <StatementValueCell key={_wholeKeyOf(entry)} {...entry} edited={edited} comment={_commentOf(entry.value, entry.view, entry.index, scope)} scope={scope} reorder={valueReorder(entry.index)} {...context} />;
 	const propertyComment = property && _propertyCommentOf(property, scope);
 	const { reorderOf: valueReorder, rowDrop: valueDrop } = useValueReorder(wholes.map(entry => entry.index), edited && !header ? editor : undefined, rowRef);
 
@@ -313,7 +295,7 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 		onRemove: removeProperty
 	};
 
-	const { control: menu, nestedScope, target: menuTarget, valueTools } = useRowMenu({
+	const { control: menu, nestedScope, target: menuTarget } = useRowMenu({
 		rowRef,
 		predicate: predicateView?.term,
 		// A header leaves its menu to its card, and a row for a new statement has none yet.
@@ -401,9 +383,9 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 				)}
 				<span className="statement-values">
 					{literals.map(entry => <StatementValueCell key={entry.index} {...entry} edited={edited} comment={_commentOf(entry.value, entry.view, entry.index, scope)} scope={scope} markdown={markdown} {...context} />)}
-					{boxed && edited ? _resourceBox(edited, resources, { header: header?.kind, inferred: inferredResources.map(entry => entry.view), scope, wholes: boxedWholes, renderWhole, menuTools: valueTools, boxActions: { revealInEditor: menuTarget?.actions.revealInEditor } }) : !edited ? _resourcePills(resources, context, scope) : undefined}
-					{ownWholes.map(renderWhole)}
-					{inferred.length > 0 && _inferredValuesOf(boxed ? inferred.filter(entry => _kindOf(entry.view) !== 'resource') : inferred, context, scope, markdown)}
+					{edited ? _valueTextEditor(edited, textValues, { kind: expressionKind, header: header !== undefined, scope }) : _valueText(textValues, namespaces, scope)}
+					{cardWholes.map(renderWhole)}
+					{inferred.length > 0 && _inferredValuesOf(inferred, { context, scope, markdown, namespaces, edited: edited !== undefined })}
 				</span>
 				{error && <RowError message={error} onDismiss={state?.rejection ? () => editor?.dismissRejection() : undefined} />}
 			</div>
@@ -663,257 +645,132 @@ function _predicateText(label: string, inferred: boolean): React.JSX.Element {
 }
 
 /**
- * What the box of the resources of an edited row shows besides them, and what its menu reaches with.
+ * What the text editor of the values of an edited row is set up with.
  */
-interface ResourceBoxOptions {
+interface ValueTextEditorOptions {
 	/**
-	 * The kind of header the row is, where it is one.
+	 * Whether the row takes class expressions or data ranges; none for names only.
 	 */
-	header?: RowHeader['kind'];
+	kind: ClassExpressionKind | undefined;
 
 	/**
-	 * The resources the reasoner infers, which stand after the others.
+	 * Whether the row is the types of its resource, which offers classes.
 	 */
-	inferred: readonly TermData[];
+	header: boolean;
 
 	/**
 	 * Where the comments of the values are written.
 	 */
 	scope: CommentScope;
-
-	/**
-	 * The blank nodes the box holds as their nested cards.
-	 */
-	wholes: readonly ShownValue[];
-
-	/**
-	 * Renders the nested card of a blank node.
-	 */
-	renderWhole: (entry: ShownValue) => ReactNode;
-
-	/**
-	 * What the menu of a value reaches beyond the box with.
-	 */
-	menuTools: ValueMenuTools;
-
-	/**
-	 * The commands of the menu of the box where no value is at the caret.
-	 */
-	boxActions: Pick<ContextMenuActions, 'revealInEditor'>;
 }
 
 /**
- * The box of the resources of an edited row, with the input of the next value after the pills, and
- * the blank nodes of the row among them as their nested cards, each on a line of its own, which
- * the arrows select as they do a pill. After a nested card the input shows only while it has the
- * focus; in a row of literals the box stands after them and shows only while it has the focus, as
- * Ctrl+Enter in a literal or Ctrl+↓ from the row above give it. It offers the terms of the workspace, the type of a resource its classes, and shows no
- * hint. `[` typed into the empty input starts a new blank node where a new value starts as a
- * resource. A row for a new statement takes no value until its predicate is picked, and its input
- * asks for that.
+ * The text editor of the resources and expressions of an edited row, under the comments written
+ * above them. In a row of literals or nested cards without such values it shows only while it has
+ * the focus, as Ctrl+Enter in a literal or Ctrl+↓ from the row above give it, and stands after the
+ * nested cards. `[` typed where a value is to start starts a new blank node where a new value
+ * starts as a resource, and `"` a literal, outside the types of a resource. A row for a new statement takes no value until its predicate is picked, and the
+ * editor asks for that.
  * @param edited The row.
- * @param resources The resources of the row.
- * @param options What the box shows besides the resources, and what its menu reaches with.
- * @returns The box.
+ * @param entries The values of the text, in order.
+ * @param options What the editor is set up with.
+ * @returns The editor.
  */
-function _resourceBox(edited: EditedRow, resources: readonly ShownValue[], options: ResourceBoxOptions): React.JSX.Element {
-	const { header, inferred, scope, wholes, renderWhole, menuTools, boxActions } = options;
-	const entries = [...resources, ...wholes].sort((first, second) => first.index - second.index);
-	const blocks = new Map(wholes.map(entry => [entry.index, entry]));
-	const isType = header !== undefined;
-	const { editor, state, defaultType, services } = edited;
-	const awaitsPredicate = editor.isNew && state.draft.predicate === undefined;
-	const targetAt = (at: number): ValueInputTarget | undefined => _pendingTargetAt(entries, at, state.pendingTarget);
-	const editing = entries.findIndex(entry => state.pendingTarget?.kind === 'replace' && entry.index === state.pendingTarget.index);
-	// After literals the input shows once it has the focus.
-	const onIntent = entries.length === 0 && state.draft.values.length > 0 && state.pendingText === '';
-	const classes = ['statement-value', 'is-adder', ...(resources.length === 0 ? ['is-after-values'] : []), ...(onIntent ? ['is-on-intent'] : [])];
+function _valueTextEditor(edited: EditedRow, entries: readonly ShownValue[], options: ValueTextEditorOptions): React.JSX.Element {
+	const { kind, header, scope } = options;
+	const { editor, defaultType } = edited;
+	const onIntent = entries.length === 0 && edited.state.draft.values.length > 0;
+	const starts = header ? {} : {
+		onStartNode: !kind && defaultType.type === 'resource' ? () => editor.addNode() : undefined,
+		onStartText: () => edited.focusValue(editor.startLiteral(''))
+	};
+	const classes = ['statement-value', 'is-adder', ...(entries.length === 0 ? ['is-after-values'] : []), ...(onIntent ? ['is-on-intent'] : [])];
 
 	return (
 		<span className={classes.join(' ')}>
-			<ResourceValues
-				resources={entries.map(({ value, view, index }) => ({ view, index, comment: blocks.has(index) ? undefined : _commentOf(value, view, index, scope) }))}
-				renderBlock={(_, position) => {
-					const whole = blocks.get(entries[position].index);
-
-					return whole ? renderWhole(whole) : undefined;
-				}}
-				inferred={inferred}
-				targetType={_targetTypeOf(isType, defaultType)}
-				statement={isType ? undefined : { subject: editor.subject, predicate: state.draft.predicate }}
-				pendingText={state.pendingText}
-				placeholder={awaitsPredicate ? 'Pick a property first' : ''}
-				readOnly={awaitsPredicate}
-				onPendingInput={(text, caret, at) => _inputPending(edited, text, caret, targetAt(at))}
-				onPick={(option, at) => editor.pickValue(option, targetAt(at))}
-				onCreate={() => editor.commitPending()}
-				onRemove={indexes => editor.removeValues(indexes)}
-				onMove={(from, to) => editor.moveValues(from, to)}
-				onCopy={services.clipboard ? positions => services.clipboard?.copy(_copiedValuesOf(editor, entries, inferred, positions), editor.version) : undefined}
-				onPaste={services.clipboard ? (text, at) => void _pasteValues(edited, text, targetAt(at)) : undefined}
-				onStartNode={!header && defaultType.type === 'resource' ? at => editor.addNode(targetAt(at)?.index) : undefined}
-				editing={editing >= 0 ? editing : undefined}
-				onEdit={position => _editInPlace(edited, entries[position])}
-				onCancelEdit={() => editor.cancelPending()}
-				onStartText={isType ? undefined : () => edited.focusValue(editor.startLiteral(''))}
-				newValueType={isType ? undefined : { languages: edited.services.languages, onPick: selection => _pickNewValueType(edited, selection) }}
-				valueActionsOf={position => getValueMenuActions(entries[position]?.view ?? inferred[position - entries.length], menuTools)}
-				boxActions={boxActions}
-			/>
+			{_textCommentsOf(entries, scope)}
+			<ValueTextEditor entries={entries} kind={kind} edited={edited} namesOf={header ? 'class' : 'resource'} starts={starts} hinted={!header} />
 		</span>
 	);
 }
 
 /**
- * The values of the box of a row put on the clipboard: those the row edits as its editor copies
- * them, and those the reasoner infers, which follow them, as their terms.
- * @param editor The editor of the row.
- * @param entries The values the box edits, in order.
- * @param inferred The values inferred, after them.
- * @param positions The places of the values among the values of the box, in order.
- * @returns The values to copy, in order.
- */
-function _copiedValuesOf(editor: StatementRowEditor, entries: readonly ShownValue[], inferred: readonly TermData[], positions: readonly number[]): StatementValue[] {
-	const edited = positions.filter(position => position < entries.length).map(position => entries[position].index);
-	const inferredValues = positions.filter(position => position >= entries.length).map((position): StatementValue => ({ kind: 'term', term: inferred[position - entries.length].term }));
-
-	return [...editor.copiedValuesOf(edited), ...inferredValues];
-}
-
-/**
- * Take the text typed for a new value: where a new value starts as a literal, the text goes into a
- * literal of its own, with the datatype a range names, which takes the focus with the caret where
- * it was; text for a resource stays in the input, which goes where it stands. The text of a value
- * edited in place is always read as a resource.
- * @param edited The row.
- * @param text The text.
- * @param caret Where the caret stands in the text.
- * @param target Where the text goes.
- */
-function _inputPending(edited: EditedRow, text: string, caret: number, target: ValueInputTarget | undefined): void {
-	if (target?.kind !== 'replace' && startsLiteral(text, edited.defaultType)) {
-		edited.focusValue(edited.editor.startLiteral(text, getDefaultAnnotation(edited.defaultType)), caret);
-	} else {
-		edited.editor.inputPending(text, target);
-	}
-}
-
-/**
- * Add the values pasted text states where the caret stands, or take the text as typed into the
- * input where it states none, as plain words do.
- * @param edited The row.
- * @param text The text.
- * @param target Where the values go.
- */
-async function _pasteValues(edited: EditedRow, text: string, target: ValueInputTarget | undefined): Promise<void> {
-	const values = await edited.services.clipboard?.readPasted(text);
-
-	if (values) {
-		edited.editor.pasteValues(values, target?.index);
-	} else {
-		_inputPending(edited, text, text.length, target);
-	}
-}
-
-/**
- * Where text typed into the gap of the caret among the values of a box goes: in the place of the
- * value edited in place, before the value after the gap, or after the values.
- * @param entries The values of the box, in order.
- * @param at The gap.
- * @param current Where the text goes now.
- * @returns The target.
- */
-function _pendingTargetAt(entries: readonly ShownValue[], at: number, current: ValueInputTarget | undefined): ValueInputTarget | undefined {
-	if (current?.kind === 'replace') {
-		return current;
-	}
-
-	return at < entries.length ? { kind: 'insert', index: entries[at].index } : undefined;
-}
-
-/**
- * Edit a resource value in place, as a double click on it does: its label goes into the input,
- * where it stood, and taken as it is keeps the value.
- * @param edited The row.
- * @param entry The value.
- */
-function _editInPlace(edited: EditedRow, entry: ShownValue): void {
-	if (entry.view.term.termType === 'NamedNode') {
-		edited.editor.editValue(entry.index, getTermLabel(entry.view));
-	}
-}
-
-/**
- * Give the text typed for a new value what was picked for it from the annotation picker of its
- * type: a datatype or a language makes a literal of it, which takes the focus; resource keeps it in
- * the input, as it is.
- * @param edited The row.
- * @param selection What the item picked gives the text.
- */
-function _pickNewValueType(edited: EditedRow, selection: LiteralAnnotationPickerSelection): void {
-	if (selection.type === 'literal') {
-		edited.focusValue(edited.editor.startLiteral(edited.state.pendingText.trim(), selection.annotation, selection.missingPrefix));
-	}
-}
-
-/**
- * The type of terms the input of the next value of a row offers: classes for the type of a
- * resource, resources where a new value starts as a resource, none where it starts as text.
- * @param isType Whether the row is the type of a resource.
- * @param defaultType The type a new value starts as.
- * @returns The type of terms, or `undefined` for none.
- */
-function _targetTypeOf(isType: boolean, defaultType: DefaultValueType): TermSearchTargetType | undefined {
-	if (isType) {
-		return 'class';
-	}
-
-	return defaultType.type === 'resource' ? 'resource' : undefined;
-}
-
-/**
- * The kind of a row, by the values it leads with, which decides how tall it is and where its
- * predicate sits: a literal row of fields, a resource row of pills, or a nested row of the cards
- * of blank nodes and lists. A row without values is a resource row, as its input is.
- * @param literals The number of literal fields of the row.
- * @param resources The number of pills of the row.
- * @param wholes The number of blank nodes and lists of the row.
- * @returns The kind.
- */
-function _rowKindOf(literals: number, resources: number, wholes: number): 'literal' | 'resource' | 'nested' {
-	if (literals > 0) {
-		return 'literal';
-	}
-
-	return resources === 0 && wholes > 0 ? 'nested' : 'resource';
-}
-
-/**
- * The resources of a row that only reads, as pills that lead to them; a pill with a comment takes a
- * line of its own, under its comment.
- * @param resources The resources of the row.
- * @param context Where the row stands.
+ * The resources and expressions of a row that only reads, as the text an edited row shows them in,
+ * under the comments written above them, and those the reasoner infers after them, in a text of
+ * their own in italics.
+ * @param entries The values of the text, in order.
+ * @param namespaces The namespace declarations of the document.
  * @param scope Where the comments of the values are written.
- * @returns The pills, or nothing for a row without resources.
+ * @returns The text, or nothing for a row without such values.
  */
-function _resourcePills(resources: readonly ShownValue[], context: StatementRowContext, scope: CommentScope): React.JSX.Element | null {
-	if (resources.length === 0) {
+function _valueText(entries: readonly ShownValue[], namespaces: readonly NamespaceData[], scope: CommentScope): React.JSX.Element | null {
+	const asserted = entries.filter(entry => !entry.view.inferred);
+	const inferred = entries.filter(entry => entry.view.inferred);
+
+	if (entries.length === 0) {
 		return null;
 	}
 
 	return (
 		<span className="statement-value">
-			<span className="resource-value-list">
-				{resources.map(({ value, view, index }) => {
-					const comment = _commentOf(value, view, index, scope);
-					const pill = <TermValue key={index} view={view} {...context} />;
-
-					// A pill with a comment takes a line of its own, under its comment.
-					return comment ? <span key={index} className="resource-value-line">{comment}{pill}</span> : pill;
-				})}
-			</span>
+			{_textCommentsOf(asserted, scope)}
+			{asserted.length > 0 && <ValueText values={asserted.map(entry => getValueTextExpression(entry, namespaces))} />}
+			{inferred.length > 0 && <ValueText className="is-inferred" values={inferred.map(entry => getValueTextExpression(entry, namespaces))} />}
 		</span>
 	);
+}
+
+/**
+ * The comments written above the values of the text of a row, which stand above the text, in the
+ * order of the values.
+ * @param entries The values of the text.
+ * @param scope Where the comments are written.
+ * @returns The comments.
+ */
+function _textCommentsOf(entries: readonly ShownValue[], scope: CommentScope): ReactNode[] {
+	return entries.flatMap(({ value, view, index }) => {
+		const comment = _commentOf(value, view, index, scope);
+
+		return comment ? [<Fragment key={index}>{comment}</Fragment>] : [];
+	});
+}
+
+/**
+ * Indicate whether a value of a row stands in the text of its values: a resource, and in a row of
+ * class expressions a blank node the text of whose expression is known.
+ * @param entry The value.
+ * @param kind Whether the row takes class expressions or data ranges; none for names only.
+ * @returns `true` for a value of the text.
+ */
+function _isTextValue(entry: ShownValue, kind: ClassExpressionKind | undefined): boolean {
+	const { value, view } = entry;
+
+	if (_kindOf(view) === 'resource') {
+		return true;
+	}
+
+	if (!kind || view.collection || view.term.termType !== 'BlankNode') {
+		return false;
+	}
+
+	return (value.kind === 'written' ? view.manchester : value.node?.manchester) !== undefined;
+}
+
+/**
+ * The kind of a row, by the values it leads with, which decides how tall it is and where its
+ * predicate sits: a literal row of fields, a resource row of pills, or a nested row of the cards
+ * of blank nodes and lists. A row without values is a resource row, as its text is.
+ * @param literals The number of literal fields of the row.
+ * @param texts The number of values in the text of the row.
+ * @param wholes The number of blank nodes and lists of the row.
+ * @returns The kind.
+ */
+function _rowKindOf(literals: number, texts: number, wholes: number): 'literal' | 'resource' | 'nested' {
+	if (literals > 0) {
+		return 'literal';
+	}
+
+	return texts === 0 && wholes > 0 ? 'nested' : 'resource';
 }
 
 /**
@@ -1006,16 +863,45 @@ function _commentDraftAt(target: EventTarget): CommentDraft | undefined {
 }
 
 /**
- * The values the reasoner infers for the predicate of an edited row, after those it edits, as a
- * row that only reads shows them: literals on lines of their own, resources as pills, and blank
- * nodes and lists whole. The pills are not links, as the pills of the values the row edits are not.
+ * Where the inferred values of a row stand and what they are shown with.
+ */
+interface InferredValuesContext {
+	/**
+	 * Where the row stands.
+	 */
+	context: StatementRowContext;
+
+	/**
+	 * Where the comments of the values are written.
+	 */
+	scope: CommentScope;
+
+	/**
+	 * Whether the property of the row takes Markdown, which its text literals are rendered from.
+	 */
+	markdown: boolean;
+
+	/**
+	 * The namespace declarations of the document, which name the resources.
+	 */
+	namespaces: readonly NamespaceData[];
+
+	/**
+	 * Whether the row is edited, where the names are no links, as those of its own values are not.
+	 */
+	edited: boolean;
+}
+
+/**
+ * The values the reasoner infers for the predicate of a row, after those it shows, read-only:
+ * literals on lines of their own, resources as a text as the row shows its own, in italics, their
+ * names links only in a row that only reads, and blank nodes and lists whole.
  * @param inferred The values.
- * @param context Where the row stands.
- * @param scope Where the comments of the values are written.
- * @param markdown Whether the property of the row takes Markdown, which its text literals are rendered from.
+ * @param where Where the values stand and what they are shown with.
  * @returns The values.
  */
-function _inferredValuesOf(inferred: readonly ShownValue[], context: StatementRowContext, scope: CommentScope, markdown: boolean): React.JSX.Element {
+function _inferredValuesOf(inferred: readonly ShownValue[], where: InferredValuesContext): React.JSX.Element {
+	const { context, scope, markdown, namespaces, edited } = where;
 	const cellOf = (entry: ShownValue): React.JSX.Element => <StatementValueCell key={entry.index} {...entry} comment={_commentOf(entry.value, entry.view, entry.index, scope)} scope={scope} markdown={markdown} {...context} />;
 	const resources = inferred.filter(entry => _kindOf(entry.view) === 'resource');
 
@@ -1024,9 +910,7 @@ function _inferredValuesOf(inferred: readonly ShownValue[], context: StatementRo
 			{inferred.filter(entry => _kindOf(entry.view) === 'literal').map(cellOf)}
 			{resources.length > 0 && (
 				<span className="statement-value">
-					<span className="resource-value-list">
-						{resources.map(({ view, index }) => <ResourceValue key={index} view={view} />)}
-					</span>
+					<ValueText className="is-inferred" links={!edited} values={resources.map(entry => getValueTextExpression(entry, namespaces))} />
 				</span>
 			)}
 			{inferred.filter(entry => _kindOf(entry.view) === 'whole').map(cellOf)}

@@ -8,6 +8,7 @@ import { IEditingController } from './editing-controller.interface';
 import { KeyLabels } from './key-labels';
 import { LanguageFilter } from './language-filter';
 import { NewResourcePosition } from './resource-draft';
+import { DefinitionModifier } from '../form-editor-command';
 
 /**
  * Everything the resource components need that is not part of the data itself. Held in a context
@@ -110,6 +111,11 @@ export interface FormEditorContextValue {
 	 * the document describes it, else where the workspace or a vocabulary defines it.
 	 */
 	onGoToDefinition?: (iri: string) => void;
+
+	/**
+	 * The modifier a click on a name in the text of values goes to its definition with.
+	 */
+	definitionModifier?: DefinitionModifier;
 
 	/**
 	 * Rename a resource as F2 does: give it another IRI in its namespace, wherever the workspace

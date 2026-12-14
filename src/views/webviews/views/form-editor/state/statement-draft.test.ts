@@ -97,6 +97,20 @@ describe('StatementDraft', () => {
 		expect(stored.withExpressionReplaced(stored.values[0], 0, [], [], stored.values).toStatementValues()).toEqual([{ kind: 'existing', anchor: 120 }, { kind: 'existing', anchor: 130 }]);
 	});
 
+	it('replaces the values the text of a row shows with those read from it, where the first stood, keeping the other values in their places', () => {
+		const property = withAnchors(createTestCardBody([createProperty('rdfs:seeAlso', [createLiteralView('Tree'), createIriView('ex:A'), createLiteralView('Baum'), createIriView('ex:B')])])).predicates[0];
+		const stored = StatementDraft.fromProperty(property);
+		const [tree, a, baum, b] = stored.values;
+		const c = RdfDataFactory.namedNode(`${EX}C`);
+		const replaced = stored.withTextValuesReplaced([a, b], [{ kind: 'term', term: c }, { kind: 'existing', anchor: 120 }], [{ text: 'C', tokens: [] }, { text: 'A', tokens: [] }], stored.values);
+
+		expect(replaced.toStatementValues()).toEqual([{ kind: 'existing', anchor: 110 }, { kind: 'term', term: c }, { kind: 'existing', anchor: 120 }, { kind: 'existing', anchor: 130 }]);
+		expect(replaced.values[0]).toBe(tree);
+		expect(replaced.values[3]).toBe(baum);
+		// A row whose text showed no values takes the values read after the others.
+		expect(StatementDraft.fromProperty({ ...property, values: property.values.slice(0, 1) }).withTextValuesReplaced([], [{ kind: 'term', term: c }], [{ text: 'C', tokens: [] }], []).toStatementValues()).toEqual([{ kind: 'existing', anchor: 110 }, { kind: 'term', term: c }]);
+	});
+
 	it('puts the values read for a value no longer among the values at its place', () => {
 		const stored = StatementDraft.fromProperty(createLabelProperty());
 		const left = stored.withNodeInserted(1);

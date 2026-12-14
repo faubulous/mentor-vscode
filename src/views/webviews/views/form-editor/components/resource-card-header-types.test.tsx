@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { RDF, RDFS } from '@faubulous/mentor-rdf';
 import { createEditingHostStub } from '@src/utilities/mocks/editing-host-fixtures';
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
 import { createResourceListItem, createTypePills } from '@src/utilities/mocks/resource-list-item-fixtures';
 import { EXAMPLE_NAMESPACE, TEST_NAMESPACES, TEST_SUBJECT, createIriView, createLiteralView, createProperty, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
-import { pressKeys, renderWebview, typeInto } from '@src/utilities/mocks/webview-test-utils';
+import { applyValueText, renderWebview, typeValueText } from '@src/utilities/mocks/webview-test-utils';
+import { ClassExpressionServiceStub } from '@src/utilities/mocks/class-expression-service-stub';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { PredicateData } from '../form-editor-model';
 import { EditingController } from '../state/editing-controller';
@@ -30,7 +31,8 @@ function renderCard(properties: PredicateData[], expanded = true) {
 		namespaces: NAMESPACES,
 		languageTags: {},
 		resources: [],
-		labelPredicates: [RdfDataFactory.namedNode(RDFS.label)]
+		labelPredicates: [RdfDataFactory.namedNode(RDFS.label)],
+		classExpressions: ClassExpressionServiceStub.of(cardBody)
 	};
 
 	renderWebview(
@@ -73,7 +75,7 @@ describe('ResourceCard, its types', () => {
 
 		expect(types.classList.contains('is-types-row')).toBe(true);
 		expect(types.querySelector('.statement-predicate')?.textContent).toBe('type');
-		expect(within(types).getByText('Tree').closest('.resource-value')).not.toBeNull();
+		expect(within(types).getByText('Tree').closest('.value-text-editor')).not.toBeNull();
 		expect(rows).toEqual(['Type', 'ex:p', 'rdfs:label']);
 		expect(titleBar.querySelector('.resource-value')).toBeNull();
 		// The label the card is titled by is shown in the size of a title, and after the IRI in its title bar while it is stuck.
@@ -81,29 +83,23 @@ describe('ResourceCard, its types', () => {
 		expect(titleBar.querySelector('.resource-card-label')?.textContent).toBe('Oak');
 	});
 
-	it('removes the type after the caret by Delete, as its pill has no remove button, and writes the types as the row is left', async () => {
+	it('replaces the types by those typed into the text of the row, written as the text is applied', async () => {
 		const { host } = renderCard(OAK);
-		const types = typesRow();
-		const field = within(types).getByLabelText('New value');
+		const editor = within(typesRow()).getByLabelText('Values');
 
-		typeInto(field, 'ex:Plant');
-		await pressKeys(field, 'Enter');
-		expect(within(types).queryByLabelText('Remove Tree')).toBeNull();
-		await pressKeys(field, 'Home', 'Delete');
-		await act(async () => {
-			fireEvent.focusOut(types, { relatedTarget: null });
-		});
+		await typeValueText(editor, 'ex:Plant');
+		await applyValueText(editor);
 
 		expect(host.submitted.map(record => record.operations)).toEqual([[{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDF.type, values: [{ kind: 'term', term: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}Plant`) }] }]]);
 	});
 
-	it('offers the input of the type of a resource without one at once, in the row of its types, without a link', async () => {
+	it('offers the text of the type of a resource without one at once, in the row of its types, without a link', async () => {
 		renderCard([createProperty('ex:p', [createIriView('ex:A', 'A')])]);
 		const types = typesRow();
 
 		expect(within(types).queryByRole('button', { name: 'Choose type' })).toBeNull();
-		// The input shows no hint.
-		expect(within(types).getByLabelText('New value').getAttribute('placeholder')).toBe('');
+		// The text shows no placeholder.
+		expect(within(types).getByLabelText('Values').getAttribute('data-placeholder')).toBeNull();
 		expect(screen.queryByRole('group', { name: 'Label' })).toBeNull();
 	});
 });

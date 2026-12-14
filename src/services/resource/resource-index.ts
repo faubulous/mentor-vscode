@@ -120,10 +120,10 @@ export interface ResourceIndexOptions {
 	writeClassExpression?: (term: Quad_Object, statementsOf: StatementLookup, kind: ClassExpressionKind, context: IDocumentContext) => ManchesterExpressionData | undefined;
 
 	/**
-	 * Write the name of a resource as the text of the values of a row shows it, the same name its
-	 * text is read back by.
+	 * Write the names of the resources among the values of a row as its text shows them, which
+	 * reads them back by the resources the form editor tells it they were shown for.
 	 */
-	writeName?: (iri: string, context: IDocumentContext) => ManchesterExpressionData;
+	writeNames?: (iris: readonly string[], context: IDocumentContext) => ManchesterExpressionData[];
 
 	/**
 	 * Read the statements the reasoner infers about a resource and the statements read for it do
