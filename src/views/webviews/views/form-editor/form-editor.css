@@ -2452,8 +2452,14 @@ body {
 	color: var(--form-resource);
 }
 
-.value-text.is-inferred .manchester-entity {
+.value-text.is-inferred .manchester-entity,
+.value-text-inferred .manchester-entity {
 	color: var(--form-resource-dim);
+}
+
+/* The values the reasoner infers after the text cannot be edited; the caret stays before them. */
+.value-text-inferred {
+	user-select: none;
 }
 
 .value-text :is(.manchester-keyword, .manchester-punctuation, .manchester-literal, .manchester-unknown) {

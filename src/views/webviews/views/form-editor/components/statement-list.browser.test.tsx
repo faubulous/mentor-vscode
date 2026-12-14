@@ -15,7 +15,7 @@ import { ITermSearchService } from '../services/term-search-service.interface';
 import { EditingController } from '../state/editing-controller';
 import { FormEditorContext } from '../state/form-editor-context';
 import { handleArrowKey } from './arrow-key-navigation';
-import { getValueTextSelection } from './value-text-editable';
+import { getValueTextOf, getValueTextSelection } from './value-text-editable';
 import { TYPING_REST_MS } from '../hooks/use-write-on-typing-rest';
 import { ResourceCardTitleBar } from './resource-card-title-bar';
 import { StatementList } from './statement-list';
@@ -508,6 +508,31 @@ it('places the caret by a click and selects a word by a double click, nothing mo
 		await leaveList();
 
 		expect(editor.querySelector('.is-current')).toBeNull();
+	});
+
+	it('shows the resources the reasoner infers after the values on their line, which the caret stays before and Backspace does not remove', async () => {
+		await renderList(withAnchors(createTestCardBody([
+			createProperty('rdfs:seeAlso', [createIriView('ex:A', 'Alpha'), { ...createIriView('ex:B', 'Beta'), editable: false, inferred: true }])
+		])));
+		const editor = valuesOf(rows()[0]);
+		const inferred = editor.querySelector<HTMLElement>('.value-text-inferred')!;
+
+		expect(editor.querySelectorAll('.value-text-line')).toHaveLength(1);
+		expect(inferred.textContent).toBe(', Beta');
+		expect(inferred.querySelector('.manchester-entity')?.textContent).toBe('Beta');
+		expect(Math.round(within(editor).getByText('Beta').getBoundingClientRect().top)).toBe(Math.round(within(editor).getByText('Alpha').getBoundingClientRect().top));
+
+		await userEvent.click(within(editor).getByText('Alpha'));
+		await userEvent.keyboard('{End}{Backspace}');
+
+		expect(getValueTextOf(editor)).toBe('Alph');
+		expect(editor.querySelector('.value-text-inferred')?.textContent).toBe(', Beta');
+
+		await userEvent.keyboard('a, ex:C');
+
+		expect(getValueTextOf(editor)).toBe('Alpha, ex:C');
+		expect(getValueTextSelection(editor)?.focus).toBe('Alpha, ex:C'.length);
+		expect(editor.querySelector('.value-text-inferred')?.textContent).toBe(', Beta');
 	});
 
 	it('turns the value at the caret into a literal with the annotation picker, as a literal turns into a resource, the rest of the text staying', async () => {

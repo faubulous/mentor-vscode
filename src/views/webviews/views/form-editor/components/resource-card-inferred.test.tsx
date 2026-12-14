@@ -15,6 +15,7 @@ import { ResourceCard } from './resource-card';
 import { MenuControl } from '../hooks/use-menu';
 import { ResourceCardTitleBar } from './resource-card-title-bar';
 import { CompactResourceCard } from './compact-resource-card';
+import { getValueTextOf } from './value-text-editable';
 
 const NAMESPACES = Object.entries(TEST_NAMESPACES).map(([prefix, iri]) => ({ prefix, iri }));
 
@@ -91,12 +92,15 @@ function titleTypes(): HTMLElement {
 }
 
 describe('ResourceCard, with the statements the reasoner infers', () => {
-	it('shows an inferred value in italics after the asserted values of its row, and a property only inferred', () => {
+	it('shows an inferred value in italics after the asserted values of its row, on their line, and a property only inferred', () => {
 		renderCard();
 
 		const texts = Array.from(titleTypes().querySelectorAll('.value-text'));
+		const inferred = titleTypes().querySelector('.value-text-inferred');
 
-		expect(texts.map(text => [text.textContent, text.classList.contains('is-inferred')])).toEqual([['Class', false], ['Named individual', true]]);
+		expect(texts.map(text => text.textContent)).toEqual(['Class, Named individual']);
+		expect(inferred?.textContent).toBe(', Named individual');
+		expect(inferred?.classList.contains('is-inferred')).toBe(true);
 		expect(rowOf('rdfs:seeAlso').querySelector('.value-text.is-inferred')?.textContent).toBe('Oak');
 	});
 
@@ -107,12 +111,13 @@ describe('ResourceCard, with the statements the reasoner infers', () => {
 
 		const types = titleTypes();
 		const editor = within(types).getByLabelText('Values');
-		const inferred = within(types).getByText('Named individual').closest('.value-text')!;
+		const inferred = within(types).getByText('Named individual').closest('.value-text-inferred')!;
 
 		expect(types.classList.contains('is-editable')).toBe(true);
-		expect(editor.textContent).toBe('Class');
-		expect(inferred.classList.contains('is-inferred')).toBe(true);
-		expect(editor.contains(inferred)).toBe(false);
+		expect(getValueTextOf(editor)).toBe('Class');
+		// The inferred values follow the text on its line, but are no part of it and cannot be edited.
+		expect(editor.contains(inferred)).toBe(true);
+		expect(inferred.getAttribute('contenteditable')).toBe('false');
 		expect(rowOf('rdfs:seeAlso').classList.contains('is-editable')).toBe(true);
 		expect(within(rowOf('rdfs:seeAlso')).getByLabelText('Values')).toBeTruthy();
 		// Its predicate is a field that only reads, as it has no statement to rename; it cannot be
