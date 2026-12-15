@@ -98,8 +98,9 @@ export function getCompletionSearchText(typed: string): string {
 
 /**
  * The items the completion of a Manchester text offers: the keywords that start with what is typed,
- * then the terms found for it, each by its name in the Manchester syntax. What is typed in full
- * already is not offered.
+ * then the terms found for it, each by its name in the Manchester syntax and each term once. What
+ * is typed in full already is not offered, unless the name stands for several terms, such as the
+ * label `Class` for `rdfs:Class` and `owl:Class`, so one of them can be picked.
  * @param completion What may be written at the caret.
  * @param typed The text typed at the caret, which a picked item replaces.
  * @param terms The terms found for it, best first.
@@ -110,15 +111,39 @@ export function getCompletionItems(completion: ManchesterCompletion, typed: stri
 	const keywords = completion.keywords
 		.filter(keyword => keyword.toLowerCase().startsWith(lowerTyped))
 		.map((keyword): ManchesterCompletionItem => ({ label: keyword, insert: keyword, keyword: true }));
-	const names = completion.expects.length > 0 ? terms.map((term): ManchesterCompletionItem => ({
-		label: term.label,
-		insert: term.manchesterName ?? `<${term.subject.value}>`,
-		uniqueInsert: term.manchesterUniqueName ?? `<${term.subject.value}>`,
-		iri: term.subject.value,
-		detail: term.subject.value,
-		iconName: term.iconName,
-		keyword: false
-	})) : [];
+	const names = completion.expects.length > 0 ? _getNameItems(terms) : [];
+	const typedNames = names.filter(item => item.insert === typed).length;
 
-	return [...keywords, ...names].filter(item => item.insert !== typed).slice(0, MAX_ITEMS);
+	return [...keywords, ...names]
+		.filter(item => item.insert !== typed || (!item.keyword && typedNames > 1))
+		.slice(0, MAX_ITEMS);
+}
+
+/**
+ * The items of the terms found, each term once, by its name in the Manchester syntax.
+ * @param terms The terms found, best first.
+ * @returns The items, in order.
+ */
+function _getNameItems(terms: readonly ResourceOptionData[]): ManchesterCompletionItem[] {
+	const seen = new Set<string>();
+	const items: ManchesterCompletionItem[] = [];
+
+	for (const term of terms) {
+		if (seen.has(term.subject.value)) {
+			continue;
+		}
+
+		seen.add(term.subject.value);
+		items.push({
+			label: term.label,
+			insert: term.manchesterName ?? `<${term.subject.value}>`,
+			uniqueInsert: term.manchesterUniqueName ?? `<${term.subject.value}>`,
+			iri: term.subject.value,
+			detail: term.subject.value,
+			iconName: term.iconName,
+			keyword: false
+		});
+	}
+
+	return items;
 }
