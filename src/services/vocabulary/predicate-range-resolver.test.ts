@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { OwlReasoner, RDF, RDFS, Store, XSD, _OWL, _RDFS, _SH, _XSD } from '@faubulous/mentor-rdf';
 import { PredicateRangeResolver } from './predicate-range-resolver';
-import { PropertyShapeIndex } from './property-shape-index';
+import { PropertySchemaService } from './property-schema-service';
 
 const V = 'http://example.org/vocabulary#';
 
@@ -11,7 +11,7 @@ const PREAMBLE = `@prefix v: <${V}> .\n@prefix owl: <${_OWL}> .\n@prefix rdfs: <
 
 /**
  * A resolver over a vocabulary with ranges of datatypes and classes, schema.org ranges, typed
- * properties without a range, and a shape of trees, spread over graphs.
+ * properties without a range, a shape of trees and a restriction of a subclass, spread over graphs.
  * @returns The resolver.
  */
 function createResolver(): PredicateRangeResolver {
@@ -28,6 +28,7 @@ function createResolver(): PredicateRangeResolver {
 		v:knows a owl:ObjectProperty .
 		v:height a owl:DatatypeProperty .
 		v:untyped rdfs:label "untyped" .
+		v:Seedling rdfs:subClassOf v:Tree , [ owl:onProperty v:grows ; owl:allValuesFrom v:Leaf ] .
 	`, 'http://example.org/vocabulary', true);
 	store.loadTurtle(`${PREAMBLE}
 		schema:startDate schema:rangeIncludes schema:Date , schema:DateTime .
@@ -40,12 +41,13 @@ function createResolver(): PredicateRangeResolver {
 		v:TreeShape a sh:NodeShape ;
 			sh:targetClass v:Tree ;
 			sh:property [ sh:path v:note ; sh:datatype xsd:integer ] ;
-			sh:property [ sh:path v:untyped ; sh:class v:Leaf ] .
+			sh:property [ sh:path v:untyped ; sh:class v:Leaf ] ;
+			sh:property [ sh:path v:stage ; sh:in ( "young" "old" ) ] .
 		v:Oak a sh:NodeShape , rdfs:Class ;
 			sh:property [ sh:path v:height ; sh:nodeKind sh:IRI ] .
 	`, 'http://example.org/shapes', true);
 
-	return new PredicateRangeResolver(store, new PropertyShapeIndex(store));
+	return new PredicateRangeResolver(store, new PropertySchemaService(store));
 }
 
 describe('PredicateRangeResolver', () => {
@@ -82,6 +84,15 @@ describe('PredicateRangeResolver', () => {
 		expect(resolver.resolve(`${V}note`, [`${V}Leaf`])).toEqual({ type: 'literal', datatype: XSD.string, source: 'range' });
 	});
 
+	it('follows the shapes of superclasses and the restrictions of the types, and sh:in by its members', () => {
+		const resolver = createResolver();
+
+		expect(resolver.resolve(`${V}note`, [`${V}Seedling`])).toEqual({ type: 'literal', datatype: XSD.integer, source: 'range' });
+		expect(resolver.resolve(`${V}grows`, [`${V}Seedling`])).toEqual({ type: 'resource', source: 'range' });
+		expect(resolver.getRangeClasses(`${V}grows`, [`${V}Seedling`])).toEqual([`${V}Leaf`]);
+		expect(resolver.resolve(`${V}stage`, [`${V}Tree`])).toEqual({ type: 'literal', source: 'range' });
+	});
+
 	it('falls back on the type of the property, and on the properties of RDF, RDFS and OWL known to take resources', () => {
 		const resolver = createResolver();
 
@@ -95,10 +106,10 @@ describe('PredicateRangeResolver', () => {
 	it('tells the classes the values of a predicate are instances of: those its shapes name, else the classes among its ranges', () => {
 		const resolver = createResolver();
 
-		expect(resolver.rangeClassesOf(`${V}hasLeaf`, [])).toEqual([`${V}Leaf`]);
-		expect(resolver.rangeClassesOf(`${V}untyped`, [`${V}Tree`])).toEqual([`${V}Leaf`]);
-		expect(resolver.rangeClassesOf(`${SCHEMA}author`, [])).toEqual([`${SCHEMA}Person`, `${SCHEMA}Organization`]);
-		expect(resolver.rangeClassesOf(`${V}planted`, [])).toEqual([]);
+		expect(resolver.getRangeClasses(`${V}hasLeaf`, [])).toEqual([`${V}Leaf`]);
+		expect(resolver.getRangeClasses(`${V}untyped`, [`${V}Tree`])).toEqual([`${V}Leaf`]);
+		expect(resolver.getRangeClasses(`${SCHEMA}author`, [])).toEqual([`${SCHEMA}Person`, `${SCHEMA}Organization`]);
+		expect(resolver.getRangeClasses(`${V}planted`, [])).toEqual([]);
 	});
 
 	describe('class expressions', () => {
@@ -121,7 +132,7 @@ describe('PredicateRangeResolver', () => {
 				v:classOrLeaf rdfs:range rdfs:Class , v:Leaf .
 			`, 'http://example.org/vocabulary', true);
 
-			return new PredicateRangeResolver(store, new PropertyShapeIndex(store));
+			return new PredicateRangeResolver(store, new PropertySchemaService(store));
 		}
 
 		it('takes class expressions where the ranges are classes of classes', () => {

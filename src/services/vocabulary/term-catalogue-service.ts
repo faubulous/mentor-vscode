@@ -192,7 +192,7 @@ export class TermCatalogueService {
 		}
 
 		if (targetType === 'resource' && statement.predicate) {
-			const rangeClasses = this._ranges.rangeClassesOf(statement.predicate, types);
+			const rangeClasses = this._ranges.getRangeClasses(statement.predicate, types);
 
 			return rangeClasses.length > 0 ? iri => this._fits.valueFit(iri, rangeClasses) : undefined;
 		}

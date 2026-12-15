@@ -83,6 +83,10 @@ export enum ServiceToken {
 	NotebookController = "NotebookController",
 	/** Tells the glyphs of IRIs from what the store says about them. */
 	StoreIconResolver = "StoreIconResolver",
+	/**
+	 * Tells what the schema expects of resources of given types: their predicates, counts and values.
+	 */
+	PropertySchemaService = "PropertySchemaService",
 	/** Tells what values a predicate takes for a resource, from its ranges and shapes. */
 	PredicateRangeResolver = "PredicateRangeResolver",
 	/** Searches the terms of the workspace, as the form editor's pickers and the completion of the text editor do. */
