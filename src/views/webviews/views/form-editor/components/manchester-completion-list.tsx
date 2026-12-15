@@ -47,7 +47,7 @@ export function ManchesterCompletionList({ id, items, active, onActivate, onPick
 		<ul id={id} ref={showInTopLayer} popover="manual" className="combobox-list manchester-completion-list" role="listbox" aria-label="Completions">
 			{items.map((item, index) => (
 				<li
-					key={`${item.keyword ? 'keyword' : 'name'}-${item.insert}`}
+					key={item.iri ?? `keyword-${item.insert}`}
 					id={`${id}-${index}`}
 					className={`combobox-option${item.keyword ? ' is-keyword' : ''}${index === active ? ' is-active' : ''}`}
 					role="option"

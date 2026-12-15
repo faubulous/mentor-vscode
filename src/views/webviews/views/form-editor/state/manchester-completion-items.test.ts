@@ -64,4 +64,18 @@ describe('getCompletionItems', () => {
 	it('offers no terms where no name fits, and nothing typed in full already', () => {
 		expect(getCompletionItems(completion([], ['some', 'only']), 'some', [pizza]).map(item => item.insert)).toEqual([]);
 	});
+
+	it('offers the terms a name typed in full stands for where it stands for several, so one can be picked', () => {
+		const rdfsClass = createTermOption('http://www.w3.org/2000/01/rdf-schema#Class', 'Class', { manchesterName: 'Class' });
+		const owlClass = createTermOption('http://www.w3.org/2002/07/owl#Class', 'Class', { manchesterName: 'Class' });
+
+		expect(getCompletionItems(completion(['class']), 'Class', [rdfsClass, owlClass, pizza]).map(item => item.iri)).toEqual([rdfsClass.subject.value, owlClass.subject.value, pizza.subject.value]);
+		expect(getCompletionItems(completion(['class']), 'Pizza', [rdfsClass, pizza]).map(item => item.iri)).toEqual([rdfsClass.subject.value]);
+	});
+
+	it('offers each term once, where the search finds it in several places', () => {
+		const items = getCompletionItems(completion(['class']), 'P', [pizza, { ...pizza, source: 'workspace' }, topping]);
+
+		expect(items.map(item => item.iri)).toEqual([pizza.subject.value, topping.subject.value]);
+	});
 });
