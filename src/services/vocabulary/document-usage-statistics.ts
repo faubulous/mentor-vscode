@@ -8,9 +8,10 @@ const NO_COUNTS: ReadonlyMap<string, number> = new Map();
 
 /**
  * How one document uses its terms: how many subjects have each type, which predicates the subjects
- * of a type use, and which values, value types, datatypes and languages each predicate has. It is
- * read in one pass over the statements of the document and does not read the store, so suggestions
- * can follow the conventions of the document without counting again on every keystroke.
+ * of some types use, and which values, value types, datatypes and languages each predicate has. It
+ * is read in one pass over the statements of the document and does not read the store, so
+ * suggestions can follow the conventions of the document without counting again on every
+ * keystroke; the counts of the predicates of a set of types are kept once asked for.
  */
 export class DocumentUsageStatistics {
 	/**
@@ -24,9 +25,20 @@ export class DocumentUsageStatistics {
 	private readonly _typeCounts = new Map<string, number>();
 
 	/**
-	 * The number of subjects of each type that use each predicate, by type.
+	 * The keys of the subjects of each type.
 	 */
-	private readonly _predicateCounts = new Map<string, Map<string, number>>();
+	private readonly _subjectsByType = new Map<string, string[]>();
+
+	/**
+	 * The predicates each subject uses, by the key of the subject.
+	 */
+	private readonly _subjectPredicates = new Map<string, ReadonlySet<string>>();
+
+	/**
+	 * The number of subjects that use each predicate, by the types and the subject left out they
+	 * were counted for.
+	 */
+	private readonly _predicateCounts = new Map<string, ReadonlyMap<string, number>>();
 
 	/**
 	 * The number of statements of each predicate with each IRI as their value, by predicate.
@@ -125,31 +137,41 @@ export class DocumentUsageStatistics {
 	}
 
 	/**
-	 * Get how many subjects have a type.
-	 * @param type The IRI of the type.
+	 * Get how many subjects have any of some types, each subject once.
+	 * @param types The IRIs of the types.
+	 * @param excludedSubject A subject left out, such as the one a form edits.
 	 * @returns The number of subjects.
 	 */
-	getSubjectCount(type: string): number {
-		return this._typeCounts.get(type) ?? 0;
+	getSubjectCount(types: readonly string[], excludedSubject?: Quad_Subject): number {
+		return this._getSubjectsOfTypes(types, excludedSubject).size;
 	}
 
 	/**
-	 * Get how many subjects of a type use a predicate.
-	 * @param type The IRI of the type.
-	 * @param predicate The IRI of the predicate.
-	 * @returns The number of subjects.
-	 */
-	getPredicateCount(type: string, predicate: string): number {
-		return this._predicateCounts.get(type)?.get(predicate) ?? 0;
-	}
-
-	/**
-	 * Get the predicates the subjects of a type use, with how many subjects use each.
-	 * @param type The IRI of the type.
+	 * Get the predicates the subjects of any of some types use, with how many subjects use each,
+	 * each subject once.
+	 * @param types The IRIs of the types.
+	 * @param excludedSubject A subject left out, such as the one a form edits, whose own statements
+	 * tell nothing about how the others are written.
 	 * @returns The number of subjects by the IRI of the predicate.
 	 */
-	getPredicateCounts(type: string): ReadonlyMap<string, number> {
-		return this._predicateCounts.get(type) ?? NO_COUNTS;
+	getPredicateCounts(types: readonly string[], excludedSubject?: Quad_Subject): ReadonlyMap<string, number> {
+		const key = [...[...types].sort(), excludedSubject ? _getResourceKey(excludedSubject) : ''].join('\n');
+		let counts = this._predicateCounts.get(key);
+
+		if (!counts) {
+			const counted = new Map<string, number>();
+
+			for (const subject of this._getSubjectsOfTypes(types, excludedSubject)) {
+				for (const predicate of this._subjectPredicates.get(subject) ?? []) {
+					_increment(counted, predicate);
+				}
+			}
+
+			counts = counted.size > 0 ? counted : NO_COUNTS;
+			this._predicateCounts.set(key, counts);
+		}
+
+		return counts;
 	}
 
 	/**
@@ -205,19 +227,34 @@ export class DocumentUsageStatistics {
 	}
 
 	/**
-	 * Count the subjects of each type and the predicates they use.
+	 * Get the subjects of any of some types.
+	 * @param types The IRIs of the types.
+	 * @param excludedSubject A subject left out.
+	 * @returns The keys of the subjects.
+	 */
+	private _getSubjectsOfTypes(types: readonly string[], excludedSubject: Quad_Subject | undefined): Set<string> {
+		const subjects = new Set(types.flatMap(type => this._subjectsByType.get(type) ?? []));
+
+		if (excludedSubject) {
+			subjects.delete(_getResourceKey(excludedSubject));
+		}
+
+		return subjects;
+	}
+
+	/**
+	 * Count the subjects of each type, and keep the subjects of each type and their predicates.
 	 * @param subjects The types and predicates of each subject.
 	 */
 	private _countSubjects(subjects: ReadonlyMap<string, { types: ReadonlySet<string>; predicates: ReadonlySet<string> }>): void {
-		for (const { types, predicates } of subjects.values()) {
+		for (const [key, { types, predicates }] of subjects) {
+			if (types.size > 0) {
+				this._subjectPredicates.set(key, predicates);
+			}
+
 			for (const type of types) {
-				const predicateCounts = _getOrCreate(this._predicateCounts, type, () => new Map());
-
 				_increment(this._typeCounts, type);
-
-				for (const predicate of predicates) {
-					_increment(predicateCounts, predicate);
-				}
+				_getOrCreate(this._subjectsByType, type, () => []).push(key);
 			}
 		}
 	}

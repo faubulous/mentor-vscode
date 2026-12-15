@@ -11,9 +11,10 @@ import { PropertySchemaService } from './property-schema-service';
 import { TermRelevance, TermRelevanceData, TermSearchStatement, TermSearchTargetType } from './term-search';
 
 /**
- * The domains every resource is in, which tell nothing about the resources a predicate is for.
+ * The classes every resource is in, which tell nothing about the resources a predicate is for, nor
+ * which resources are written alike.
  */
-const GENERAL_DOMAINS: ReadonlySet<string> = new Set([RDFS.Resource, OWL.Thing]);
+const GENERAL_CLASSES: ReadonlySet<string> = new Set([RDFS.Resource, OWL.Thing]);
 
 /**
  * Tells how relevant a candidate term of a search is, by its IRI.
@@ -26,7 +27,8 @@ export type TermRelevanceLookup = (iri: string) => TermRelevanceData;
  * any of them matches. It joins what the schema expects of the resource of the statement with how
  * the document uses its terms:
  * - a predicate is required or expected where the schema of the types of the resource names it,
- *   and used where other resources of the same type in the document have it;
+ *   and used where other resources of the document have it whose types are those types or their
+ *   subclasses, as an `owl:Class` is an `rdfs:Class`;
  * - a value is expected where it is a member of `sh:in` or an instance of a class the schema
  *   expects, and used where the document has it as a value of the same predicate;
  * - a class for the type of a resource is expected where it has a node shape, and used where the
@@ -50,6 +52,11 @@ export class TermRelevanceService {
 	 * The types of each resource, with their superclasses.
 	 */
 	private readonly _types = new Map<string, ReadonlySet<string>>();
+
+	/**
+	 * Each class with its superclasses.
+	 */
+	private readonly _superClasses = new Map<string, ReadonlySet<string>>();
 
 	/**
 	 * Create a service.
@@ -88,8 +95,8 @@ export class TermRelevanceService {
 
 	/**
 	 * Create the lookup of predicates for a resource: required, expected, or at their maximum, by the
-	 * schema of its types; used by the resources of the same types; else general, or other where
-	 * their domain is another class.
+	 * schema of its types; used by the other resources of the document of the same types or their
+	 * subclasses; else general, or other where their domain is another class.
 	 * @param subject The resource, whose values tell whether a predicate is required or at its maximum.
 	 * @param types The types of the resource.
 	 * @param usage How the document uses its terms.
@@ -98,9 +105,10 @@ export class TermRelevanceService {
 	 */
 	private _createPredicateLookup(subject: Quad_Subject | undefined, types: readonly string[], usage: DocumentUsageStatistics, context: IDocumentContext): TermRelevanceLookup {
 		const schema = this._schema.getSchema(types);
+		const counts = usage.getPredicateCounts(this._getDocumentSubclasses(types, usage), subject);
 
 		return iri => {
-			const usageCount = _getMaximum(types.map(type => usage.getPredicateCount(type, iri)));
+			const usageCount = counts.get(iri);
 			const expectation = schema.getExpectation(iri);
 
 			if (expectation) {
@@ -210,6 +218,23 @@ export class TermRelevanceService {
 	}
 
 	/**
+	 * Get the types of the document that are the given types or their subclasses, leaving out the
+	 * classes every resource is in.
+	 * @param types The IRIs of the types.
+	 * @param usage How the document uses its terms.
+	 * @returns The IRIs of the types of the document.
+	 */
+	private _getDocumentSubclasses(types: readonly string[], usage: DocumentUsageStatistics): string[] {
+		const specific = new Set(types.filter(type => !GENERAL_CLASSES.has(type)));
+
+		if (specific.size === 0) {
+			return [];
+		}
+
+		return Array.from(usage.getTypeCounts().keys()).filter(type => Array.from(this._getSuperClasses(type)).some(superClass => specific.has(superClass)));
+	}
+
+	/**
 	 * Count the values a resource has of a predicate in the statements of a document.
 	 * @param subject The resource.
 	 * @param predicate The IRI of the predicate.
@@ -234,6 +259,7 @@ export class TermRelevanceService {
 			this._version = this._store.version;
 			this._domains.clear();
 			this._types.clear();
+			this._superClasses.clear();
 		}
 	}
 
@@ -247,7 +273,7 @@ export class TermRelevanceService {
 		let domains = this._domains.get(predicate);
 
 		if (!domains) {
-			domains = getObjectIris(this._store, RdfDataFactory.namedNode(predicate), [RDFS.domain, ...getSchemaOrgIris(SchemaOrg.domainIncludes)]).filter(domain => !GENERAL_DOMAINS.has(domain));
+			domains = getObjectIris(this._store, RdfDataFactory.namedNode(predicate), [RDFS.domain, ...getSchemaOrgIris(SchemaOrg.domainIncludes)]).filter(domain => !GENERAL_CLASSES.has(domain));
 			this._domains.set(predicate, domains);
 		}
 
@@ -263,11 +289,27 @@ export class TermRelevanceService {
 		let types = this._types.get(iri);
 
 		if (!types) {
-			types = new Set(getObjectIris(this._store, RdfDataFactory.namedNode(iri), [RDF.type]).flatMap(type => Array.from(getClassWithSuperClasses(this._store, type))));
+			types = new Set(getObjectIris(this._store, RdfDataFactory.namedNode(iri), [RDF.type]).flatMap(type => Array.from(this._getSuperClasses(type))));
 			this._types.set(iri, types);
 		}
 
 		return types;
+	}
+
+	/**
+	 * Get a class with its superclasses, followed along `rdfs:subClassOf` in all graphs.
+	 * @param type The IRI of the class.
+	 * @returns The IRIs of the class and its superclasses.
+	 */
+	private _getSuperClasses(type: string): ReadonlySet<string> {
+		let classes = this._superClasses.get(type);
+
+		if (!classes) {
+			classes = getClassWithSuperClasses(this._store, type);
+			this._superClasses.set(type, classes);
+		}
+
+		return classes;
 	}
 }
 
@@ -283,15 +325,4 @@ function _getCountedRelevance(expected: boolean, usageCount: number | undefined)
 	}
 
 	return usageCount !== undefined ? { relevance: 'used', usageCount } : { relevance: 'general' };
-}
-
-/**
- * The greatest of counts, where any is above zero.
- * @param counts The counts.
- * @returns The greatest count, or `undefined` where none is above zero.
- */
-function _getMaximum(counts: readonly number[]): number | undefined {
-	const maximum = Math.max(0, ...counts);
-
-	return maximum > 0 ? maximum : undefined;
 }

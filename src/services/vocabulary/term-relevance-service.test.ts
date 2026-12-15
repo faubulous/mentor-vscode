@@ -19,7 +19,7 @@ const PREAMBLE = `@prefix ex: <${EX}> .\n@prefix owl: <${_OWL}> .\n@prefix rdf: 
  * @param statement The statement the terms are picked for; the draft as its resource by default.
  * @returns The lookup, or `undefined` where the statement tells nothing.
  */
-function createLookup(targetType: TermSearchTargetType, statement: TermSearchStatement = {}): TermRelevanceLookup | undefined {
+function createLookup(targetType: TermSearchTargetType, statement: TermSearchStatement = {}, subjectTypes = [`${EX}Concept`]): TermRelevanceLookup | undefined {
 	const store = new Store();
 
 	store.loadTurtle(`${PREAMBLE}
@@ -28,6 +28,7 @@ function createLookup(targetType: TermSearchTargetType, statement: TermSearchSta
 			sh:property [ sh:path ex:name ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:order 1 ] ;
 			sh:property [ sh:path ex:status ; sh:minCount 1 ; sh:in ( ex:Draft ex:Final ) ] ;
 			sh:property [ sh:path ex:broader ; sh:class ex:Concept ] .
+		ex:Concept rdfs:subClassOf ex:Term .
 		ex:size rdfs:domain ex:Shoe .
 		ex:Shoe a owl:Class .
 		ex:Final a ex:Status .
@@ -36,13 +37,13 @@ function createLookup(targetType: TermSearchTargetType, statement: TermSearchSta
 		ex:Animal a ex:Concept ; ex:name "Animal" ; ex:status ex:Final ; ex:note "Top" .
 		ex:Cat a ex:Concept ; ex:name "Cat" ; ex:status ex:Final ; ex:broader ex:Animal ; ex:note "Small" ; ex:code "C"^^xsd:token .
 		ex:Shelf a ex:Furniture ; ex:related ex:Animal .
-		ex:Draft1 a ex:Concept ; ex:name "Draft" .
+		ex:Draft1 a ex:Concept ; ex:name "Draft" ; ex:remark "Mine" .
 	`, DOCUMENT_GRAPH, true);
 
 	const schema = new PropertySchemaService(store);
 	const service = new TermRelevanceService(store, schema, new DocumentUsageService(store));
 
-	return service.createLookup(targetType, { subject: RdfDataFactory.namedNode(`${EX}Draft1`), ...statement }, { graphs: [DOCUMENT_GRAPH] } as never, [`${EX}Concept`]);
+	return service.createLookup(targetType, { subject: RdfDataFactory.namedNode(`${EX}Draft1`), ...statement }, { graphs: [DOCUMENT_GRAPH] } as never, subjectTypes);
 }
 
 describe('TermRelevanceService', () => {
@@ -52,7 +53,7 @@ describe('TermRelevanceService', () => {
 		});
 
 		it('ranks a predicate the resource has as many values of as allowed as general, and marks it', () => {
-			expect(createLookup('predicate')!(`${EX}name`)).toMatchObject({ relevance: 'general', atMaximum: true, cardinality: { min: 1, max: 1 }, order: 1, usageCount: 3 });
+			expect(createLookup('predicate')!(`${EX}name`)).toMatchObject({ relevance: 'general', atMaximum: true, cardinality: { min: 1, max: 1 }, order: 1, usageCount: 2 });
 		});
 
 		it('expects the other predicates of the shape, and counts those other resources of the type use', () => {
@@ -60,6 +61,14 @@ describe('TermRelevanceService', () => {
 
 			expect(lookup(`${EX}broader`)).toMatchObject({ relevance: 'expected', usageCount: 1 });
 			expect(lookup(`${EX}note`)).toEqual({ relevance: 'used', usageCount: 2 });
+		});
+
+		it('counts no predicate the resource only uses itself', () => {
+			expect(createLookup('predicate')!(`${EX}remark`)).toEqual({ relevance: 'general' });
+		});
+
+		it('counts the predicates of the resources whose types are subclasses of those of the resource', () => {
+			expect(createLookup('predicate', {}, [`${EX}Term`])!(`${EX}note`)).toEqual({ relevance: 'used', usageCount: 2 });
 		});
 
 		it('ranks a predicate of another domain as other, and one nothing tells about as general', () => {
