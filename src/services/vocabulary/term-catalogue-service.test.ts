@@ -9,11 +9,10 @@ import { IPrefixLookupService } from '@src/services/document/prefix-lookup-servi
 import { createResolvingDocumentContext } from '@src/utilities/mocks/factories';
 import { TermSearchTargetType } from './term-search';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
-import { PredicateRangeResolver } from './predicate-range-resolver';
 import { PropertySchemaService } from './property-schema-service';
 import { DocumentUsageService } from './document-usage-service';
 import { StoreIconResolver } from './store-icon-resolver';
-import { TermFitResolver } from './term-fit-resolver';
+import { TermRelevanceService } from './term-relevance-service';
 import { TermCatalogueService } from './term-catalogue-service';
 
 const EX = 'http://example.org/';
@@ -64,8 +63,9 @@ function createCatalogue(store = createStore(), whenIndexed = () => Promise.reso
 	const prefixLookup = { getPrefixForIri: (_document: string, namespace: string, fallback: string) => namespace === V ? 'v' : fallback } as IPrefixLookupService;
 
 	const schema = new PropertySchemaService(store);
+	const usage = new DocumentUsageService(store);
 
-	return new TermCatalogueService(new VocabularyRepository(store), prefixLookup, new StoreIconResolver(store), new PredicateRangeResolver(store, schema), new TermFitResolver(store, schema), new DocumentUsageService(store), whenIndexed);
+	return new TermCatalogueService(new VocabularyRepository(store), prefixLookup, new StoreIconResolver(store), new TermRelevanceService(store, schema, usage), schema, usage, whenIndexed);
 }
 
 /**
@@ -229,7 +229,7 @@ describe('TermCatalogueService', () => {
 		expect(length).toMatchObject({ subject: { value: `${V}Length` }, iconName: 'symbol-text' });
 	});
 
-	it('ranks the predicates whose domain the resource of the statement is in first, by the types the caller tells, and tells each its fit', async () => {
+	it('offers only the predicates the schema of the types the caller tells expects, and the others where none of those matches', async () => {
 		const store = createStore();
 
 		store.loadTurtle(`${PREAMBLE}
@@ -237,12 +237,13 @@ describe('TermCatalogueService', () => {
 			v:hasLeaf rdfs:domain ex:Plant .
 		`, 'http://example.org/domains', true);
 
-		const search = { targetType: 'predicate' as const, text: '', limit: 50, statement: { subject: RdfDataFactory.namedNode(`${EX}Elm`) } };
-		const options = await createCatalogue(store).search(search, createDocument(), [`${V}Tree`]);
-		const fits = Object.fromEntries(options.map(entry => [entry.subject.value, entry.fit]));
+		const catalogue = createCatalogue(store);
+		const search = async (text: string) => catalogue.search({ targetType: 'predicate', text, limit: 50, statement: { subject: RdfDataFactory.namedNode(`${EX}Elm`) } }, createDocument(), [`${V}Tree`]);
+		const relevanceOf = async (text: string) => Object.fromEntries((await search(text)).map(entry => [entry.subject.value, entry.relevance]));
 
-		expect(options[0].subject.value).toBe(`${V}height`);
-		expect(fits).toMatchObject({ [`${V}height`]: 'fits', [`${V}hasLeaf`]: 'other', [`${EX}grows`]: 'general' });
+		expect(await relevanceOf('')).toEqual({ [`${V}height`]: 'expected' });
+		expect(await relevanceOf('lea')).toEqual({ [`${V}hasLeaf`]: 'other' });
+		expect(await relevanceOf('gro')).toEqual({ [`${EX}grows`]: 'general' });
 	});
 
 	it('reads the types of the resource of the statement from the document where the caller tells none', async () => {
@@ -257,6 +258,23 @@ describe('TermCatalogueService', () => {
 
 		const search = { targetType: 'predicate' as const, text: 'hei', limit: 5, statement: { subject: RdfDataFactory.namedNode(`${EX}Elm`) } };
 
-		expect((await createCatalogue(store).search(search, createDocument()))[0]).toMatchObject({ subject: { value: `${V}height` }, fit: 'fits' });
+		expect((await createCatalogue(store).search(search, createDocument()))[0]).toMatchObject({ subject: { value: `${V}height` }, relevance: 'expected' });
+	});
+
+	it('tells the languages of a predicate: those its shape allows, then those the document uses with it, then the others of the document, then those of the workspace', async () => {
+		const store = createStore();
+
+		store.loadTurtle(`${PREAMBLE}
+			@prefix sh: <http://www.w3.org/ns/shacl#> .
+			v:TreeShape sh:targetClass v:Tree ; sh:property [ sh:path rdfs:label ; sh:languageIn ( "la" ) ] .
+			v:Oak rdfs:comment "Quercus"@fr .
+		`, 'http://example.org/shapes', true);
+		store.loadTurtle(`${PREAMBLE}
+			ex:Elm a v:Tree ; rdfs:label "Ulme"@de ; rdfs:comment "An elm"@en , "A tree"@en .
+		`, DOCUMENT_GRAPH, true);
+
+		const languages = await createCatalogue(store).getWorkspaceLanguages(createDocument(), { subject: RdfDataFactory.namedNode(`${EX}Elm`), predicate: `${_RDFS}label` });
+
+		expect(languages).toEqual(['la', 'de', 'en', 'fr']);
 	});
 });

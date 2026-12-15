@@ -1,4 +1,4 @@
-import { RDF, SH, Store } from '@faubulous/mentor-rdf';
+import { OWL, RDF, RDFS, SH, Store } from '@faubulous/mentor-rdf';
 import { Quad_Object, Quad_Subject } from '@rdfjs/types';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { getListTerms, getObjectIris, hasStatement, isSubjectTerm } from '@src/utilities/store-statements';
@@ -39,6 +39,11 @@ export class PropertyShapeIndex {
 	private readonly _shapes = new Map<string, readonly PropertyShapeData[]>();
 
 	/**
+	 * The classes that have a node shape, read once they are asked for.
+	 */
+	private _shapedClasses?: ReadonlySet<string>;
+
+	/**
 	 * Create an index.
 	 * @param _store The store.
 	 */
@@ -51,10 +56,7 @@ export class PropertyShapeIndex {
 	 * @returns The shapes.
 	 */
 	getShapes(typeIris: readonly string[]): readonly PropertyShapeData[] {
-		if (this._version !== this._store.version) {
-			this._version = this._store.version;
-			this._shapes.clear();
-		}
+		this._clearIfChanged();
 
 		const key = typeIris.join('\n');
 		let shapes = this._shapes.get(key);
@@ -71,6 +73,46 @@ export class PropertyShapeIndex {
 		}
 
 		return shapes;
+	}
+
+	/**
+	 * Get the classes that have a node shape: those a shape targets with `sh:targetClass`, and the
+	 * classes that are shapes themselves.
+	 * @returns The IRIs of the classes.
+	 */
+	getShapedClasses(): ReadonlySet<string> {
+		this._clearIfChanged();
+
+		if (!this._shapedClasses) {
+			const classes = new Set<string>();
+
+			for (const quad of this._store.matchAll(undefined, null, RdfDataFactory.namedNode(SH.targetClass), null)) {
+				if (quad.object.termType === 'NamedNode') {
+					classes.add(quad.object.value);
+				}
+			}
+
+			for (const quad of this._store.matchAll(undefined, null, RdfDataFactory.namedNode(RDF.type), RdfDataFactory.namedNode(SH.NodeShape))) {
+				if (quad.subject.termType === 'NamedNode' && [RDFS.Class, OWL.Class].some(type => hasStatement(this._store, quad.subject, RDF.type, RdfDataFactory.namedNode(type)))) {
+					classes.add(quad.subject.value);
+				}
+			}
+
+			this._shapedClasses = classes;
+		}
+
+		return this._shapedClasses;
+	}
+
+	/**
+	 * Forget what was read once the store changed.
+	 */
+	private _clearIfChanged(): void {
+		if (this._version !== this._store.version) {
+			this._version = this._store.version;
+			this._shapes.clear();
+			this._shapedClasses = undefined;
+		}
 	}
 
 	/**

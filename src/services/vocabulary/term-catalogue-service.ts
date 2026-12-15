@@ -5,11 +5,11 @@ import { ITokenizedDocumentContext } from '@src/services/document/document-conte
 import { IPrefixLookupService } from '@src/services/document/prefix-lookup-service.interface';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { getPrefixedName, isPlainLocalName, isValidPrefix } from '@src/utilities/prefixed-name';
-import { PredicateRangeResolver } from './predicate-range-resolver';
-import { ResourceOptionData, TermFit, TermSearch, TermSearchStatement, TermSearchTargetType, TermSource } from './term-search';
-import { TermFitResolver } from './term-fit-resolver';
+import { ResourceOptionData, TermRelevanceData, TermSearch, TermSearchStatement, TermSearchTargetType, TermSource } from './term-search';
+import { TermRelevanceService } from './term-relevance-service';
 import { DocumentUsageService } from './document-usage-service';
-import { TermRankingKeys, getRankingKeys, rankTerms } from '@src/utilities/term-ranking';
+import { PropertySchemaService } from './property-schema-service';
+import { TermRankingKeys, focusTerms, getRankingKeys, rankTerms } from '@src/utilities/term-ranking';
 import { StoreIconResolver } from './store-icon-resolver';
 
 /**
@@ -99,13 +99,14 @@ interface DocumentTerms {
 }
 
 /**
- * Answers the searches of the pickers of the form editor from the store: the predicates, classes,
- * resources and datatypes of the document, of the vocabularies it declares and of the rest of the
- * workspace, ranked in that order and then by how well they match, and the languages the workspace
- * tags its literals with. The terms of the store, and
- * their labels and prefixed names as the document sees them, are read once per version of it, so
- * a keystroke only matches and ranks them. A search waits until the workspace is indexed, so it
- * never answers from a store that is still being filled.
+ * Answers the searches of the pickers of the form editor and the completion of the text editor
+ * from the store: the predicates, classes, resources and datatypes of the document, of the
+ * vocabularies it declares and of the rest of the workspace, ranked by how relevant they are to
+ * the statement they are picked for, how often the document uses them there and how well they
+ * match, and only the relevant ones where any matches; and the languages literals are tagged
+ * with. The terms of the store, and their labels and prefixed names as the document sees them, are
+ * read once per version of it, so a keystroke only matches and ranks them. A search waits until
+ * the workspace is indexed, so it never answers from a store that is still being filled.
  */
 export class TermCatalogueService {
 	private _index?: TermIndex;
@@ -119,8 +120,8 @@ export class TermCatalogueService {
 	 * @param _vocabulary The vocabulary repository over the store.
 	 * @param _prefixLookup Tells the prefixes the workspace uses for namespaces the document does not declare.
 	 * @param _icons Tells the glyphs of terms.
-	 * @param _ranges Tells the classes the values of a predicate are instances of.
-	 * @param _fits Tells how terms fit the statement they are picked for.
+	 * @param _relevance Tells how relevant terms are to the statement they are picked for.
+	 * @param _schema Tells the languages the schema expects of the literals of a predicate.
 	 * @param _usage Tells how the document uses its terms.
 	 * @param _whenIndexed Resolves once the workspace is indexed.
 	 */
@@ -128,17 +129,16 @@ export class TermCatalogueService {
 		private readonly _vocabulary: VocabularyRepository,
 		private readonly _prefixLookup: IPrefixLookupService,
 		private readonly _icons: StoreIconResolver,
-		private readonly _ranges: PredicateRangeResolver,
-		private readonly _fits: TermFitResolver,
+		private readonly _relevance: TermRelevanceService,
+		private readonly _schema: PropertySchemaService,
 		private readonly _usage: DocumentUsageService,
 		private readonly _whenIndexed: () => Promise<void>
 	) { }
 
 	/**
-	 * Search the terms of a type for typed text, for a document, those that fit the statement they
-	 * are picked for first where the search tells the statement: a predicate by its domain and the
-	 * shapes of the types of the resource, a resource for a value by the classes the range of the
-	 * predicate names.
+	 * Search the terms of a type for typed text, for a document, the relevant ones to the statement
+	 * they are picked for first where the search tells the statement, by the schema of the types of
+	 * the resource and the usage of the document; where any relevant term matches, only those.
 	 * @param search The search.
 	 * @param context The document the terms are picked for.
 	 * @param subjectTypes The types of the resource of the statement, where the caller knows them
@@ -149,20 +149,21 @@ export class TermCatalogueService {
 		await this._whenIndexed();
 
 		const statement = search.statement;
-		const fitOf = statement ? this._fitOf(search.targetType, statement, subjectTypes ?? (statement.subject ? this._typesOf(statement.subject, context) : [])) : undefined;
+		const lookup = statement ? this._relevance.createLookup(search.targetType, statement, context, subjectTypes ?? this._getSubjectTypes(statement, context)) : undefined;
 		const documentTerms = this._getDocumentTerms(context);
 		const entries = Array.from(this._candidatesOf(search.targetType, documentTerms), iri => this._entryOf(iri, documentTerms));
-		const fits = new Map<string, TermFit | undefined>();
-		const fitOfEntry = (entry: TermEntry): TermFit | undefined => {
-			if (!fits.has(entry.iri)) {
-				fits.set(entry.iri, fitOf?.(entry.iri));
+		const relevances = new Map<string, TermRelevanceData | undefined>();
+		const relevanceOf = (entry: TermEntry): TermRelevanceData | undefined => {
+			if (!relevances.has(entry.iri)) {
+				relevances.set(entry.iri, lookup?.(entry.iri));
 			}
 
-			return fits.get(entry.iri);
+			return relevances.get(entry.iri);
 		};
-		const ranked = rankTerms(entries, search.text, entry => getRankingKeys(search.targetType, entry.iri, entry.label, entry.prefixedName, entry.source, fitOfEntry(entry)));
+		const ranked = rankTerms(entries, search.text, entry => getRankingKeys(search.targetType, entry, relevanceOf(entry)));
+		const focused = focusTerms(ranked, entry => relevanceOf(entry)?.relevance);
 
-		return ranked.slice(0, Math.max(0, search.limit)).map(entry => this._optionOf(entry, fitOfEntry(entry)));
+		return focused.slice(0, Math.max(0, search.limit)).map(entry => this._optionOf(entry, relevanceOf(entry)));
 	}
 
 	/**
@@ -181,40 +182,21 @@ export class TermCatalogueService {
 	}
 
 	/**
-	 * How the terms of a search fit the statement they are picked for: a predicate by its domain and
-	 * the shapes of the types of the resource; a resource for a value by the classes the range of
-	 * the predicate names.
-	 * @param targetType The type of terms searched.
-	 * @param statement The statement the terms are picked for.
-	 * @param types The types of the resource of the statement.
-	 * @returns Tells the fit of a term, or `undefined` where nothing tells how terms of the type fit.
-	 */
-	private _fitOf(targetType: TermSearchTargetType, statement: TermSearchStatement, types: readonly string[]): ((iri: string) => TermFit) | undefined {
-		if (targetType === 'predicate') {
-			return iri => this._fits.predicateFit(iri, types);
-		}
-
-		if (targetType === 'resource' && statement.predicate) {
-			const rangeClasses = this._ranges.getRangeClasses(statement.predicate, types);
-
-			return rangeClasses.length > 0 ? iri => this._fits.valueFit(iri, rangeClasses) : undefined;
-		}
-
-		return undefined;
-	}
-
-	/**
-	 * The types of a resource the store knows in the graphs of a document, inferred ones included
-	 * where the store has a reasoner.
-	 * @param subject The resource.
+	 * Get the types the store knows of the resource of a statement in the graphs of a document,
+	 * inferred ones included where the store has a reasoner.
+	 * @param statement The statement.
 	 * @param context The document.
-	 * @returns The type IRIs, each once.
+	 * @returns The type IRIs, each once; none where the statement names no resource.
 	 */
-	private _typesOf(subject: NonNullable<TermSearchStatement['subject']>, context: ITokenizedDocumentContext): string[] {
+	private _getSubjectTypes(statement: TermSearchStatement, context: ITokenizedDocumentContext): string[] {
+		if (!statement.subject) {
+			return [];
+		}
+
 		const store = this._vocabulary.store;
 		const types = new Set<string>();
 
-		for (const quad of store.matchAll(context.graphs, subject, rdf.type, null, store.reasoner ? true : false)) {
+		for (const quad of store.matchAll(context.graphs, statement.subject, rdf.type, null, store.reasoner ? true : false)) {
 			if (quad.object.termType === 'NamedNode') {
 				types.add(quad.object.value);
 			}
@@ -224,24 +206,37 @@ export class TermCatalogueService {
 	}
 
 	/**
-	 * The languages the literals of the workspace are tagged with, the most used first, which the
-	 * tag picker offers after those of the card. They are read once per version of the store, and
-	 * only once the workspace is indexed.
-	 * @returns The language tags, as the store holds them.
+	 * The languages a literal is tagged with, most likely first, which the tag picker offers after
+	 * those of the card. For a literal of a predicate in a document: those the schema allows with
+	 * `sh:languageIn`, then those the document tags literals of the predicate with, then those of
+	 * the other literals of the document, each by how often; then those of the workspace, the most
+	 * used first. The languages of the workspace are read once per version of the store, and only
+	 * once the workspace is indexed.
+	 * @param context The document the literal is in; none for the languages of the workspace only.
+	 * @param statement The statement of the literal, whose predicate and resource tell the schema.
+	 * @returns The language tags, as the store holds them, each once.
 	 */
-	async getWorkspaceLanguages(): Promise<readonly string[]> {
+	async getWorkspaceLanguages(context?: ITokenizedDocumentContext, statement?: TermSearchStatement): Promise<readonly string[]> {
 		await this._whenIndexed();
 
 		const version = this._vocabulary.store.version;
 
 		if (this._languages?.version !== version) {
 			const usage = this._vocabulary.getLanguageTagUsageStats(undefined);
-			const languages = Object.keys(usage).sort((a, b) => usage[b] - usage[a] || a.localeCompare(b));
 
-			this._languages = { version, languages };
+			this._languages = { version, languages: _sortByCount(new Map(Object.entries(usage))) };
 		}
 
-		return this._languages.languages;
+		if (!context) {
+			return this._languages.languages;
+		}
+
+		const usage = this._usage.getStatistics(context);
+		const predicate = statement?.predicate;
+		const allowed = predicate ? this._schema.getValueExpectation(predicate, this._getSubjectTypes(statement, context)).languages : [];
+		const ofPredicate = predicate ? _sortByCount(usage.getLanguageCounts(predicate)) : [];
+
+		return Array.from(new Set([...allowed, ...ofPredicate, ..._sortByCount(usage.getLanguageCounts()), ...this._languages.languages]));
 	}
 
 	/**
@@ -330,17 +325,17 @@ export class TermCatalogueService {
 	/**
 	 * The option of a term.
 	 * @param entry The entry of the term.
-	 * @param fit How the term fits the statement it is picked for, if anything tells.
+	 * @param relevance How relevant the term is to the statement it is picked for, if anything tells.
 	 * @returns The option.
 	 */
-	private _optionOf(entry: TermEntry, fit: TermFit | undefined): ResourceOptionData {
+	private _optionOf(entry: TermEntry, relevance: TermRelevanceData | undefined): ResourceOptionData {
 		return {
 			subject: RdfDataFactory.namedNode(entry.iri),
 			label: entry.label,
 			prefixedName: entry.prefixedName,
 			iconName: this._icons.resolve(entry.iri),
 			source: entry.source,
-			fit,
+			...relevance,
 			missingPrefix: entry.missingPrefix
 		};
 	}
@@ -408,4 +403,13 @@ export class TermCatalogueService {
 
 		return this._documentTerms;
 	}
+}
+
+/**
+ * The keys of counts, the most counted first, and alphabetically where counted as often.
+ * @param counts The counts.
+ * @returns The keys.
+ */
+function _sortByCount(counts: ReadonlyMap<string, number>): string[] {
+	return Array.from(counts.keys()).sort((a, b) => counts.get(b)! - counts.get(a)! || a.localeCompare(b));
 }

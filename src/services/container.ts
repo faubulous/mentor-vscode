@@ -49,7 +49,7 @@ import { DocumentUsageService } from './vocabulary/document-usage-service';
 import { StoreIconResolver } from './vocabulary/store-icon-resolver';
 import { ManchesterSyntaxService } from './vocabulary/manchester-syntax-service';
 import { TermCatalogueService } from './vocabulary/term-catalogue-service';
-import { TermFitResolver } from './vocabulary/term-fit-resolver';
+import { TermRelevanceService } from './vocabulary/term-relevance-service';
 import { ResourceCardService } from './resource/resource-card-service';
 import { ResourceTooltipService } from './resource/resource-tooltip-service';
 import { ResourceReferenceProvider } from '@src/providers/resource-reference-provider';
@@ -172,8 +172,8 @@ export function configureServiceContainer(context: vscode.ExtensionContext): voi
 	container.registerInstance(ServiceToken.SparqlPrefixDefinitionService, sparqlPrefixDefinitionService);
 
 	// The term search the form editor's pickers and the completion of the text editor share, with
-	// the schema, the usage of the document and the resolvers of glyphs, ranges and fits it ranks
-	// by, each read once per version of the store or of the graphs of the document.
+	// the glyphs, the schema and the usage of the document it ranks by, each read once per version
+	// of the store or of the graphs of the document.
 	const storeIconResolver = new StoreIconResolver(store);
 	container.registerInstance(ServiceToken.StoreIconResolver, storeIconResolver);
 
@@ -186,8 +186,8 @@ export function configureServiceContainer(context: vscode.ExtensionContext): voi
 	const documentUsageService = new DocumentUsageService(store);
 	container.registerInstance(ServiceToken.DocumentUsageService, documentUsageService);
 
-	const termFitResolver = new TermFitResolver(store, propertySchemaService);
-	const termCatalogueService = new TermCatalogueService(vocabularyRepository, prefixLookupService, storeIconResolver, predicateRangeResolver, termFitResolver, documentUsageService, () => workspaceIndexerService.waitForIndexed());
+	const termRelevanceService = new TermRelevanceService(store, propertySchemaService, documentUsageService);
+	const termCatalogueService = new TermCatalogueService(vocabularyRepository, prefixLookupService, storeIconResolver, termRelevanceService, propertySchemaService, documentUsageService, () => workspaceIndexerService.waitForIndexed());
 	container.registerInstance(ServiceToken.TermCatalogueService, termCatalogueService);
 
 	// What the cards of resources show besides their statements, as the form editor and the

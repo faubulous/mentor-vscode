@@ -10,7 +10,7 @@ import type { NamespaceData, ResourceListItemData } from '@src/services/resource
 
 // The terms the pickers search and the ranges of predicates are shared with the text editor's
 // completion; the form editor exchanges them as they are.
-export type { ResourceOptionData, TermFit, TermSearch, TermSearchStatement, TermSearchTargetType, TermSource } from '@src/services/vocabulary/term-search';
+export type { ResourceOptionData, TermCardinality, TermRelevance, TermRelevanceData, TermSearch, TermSearchStatement, TermSearchTargetType, TermSource } from '@src/services/vocabulary/term-search';
 export type { ClassExpressionKind, PredicateRangeData } from '@src/services/vocabulary/predicate-range';
 
 // The data of the resource cards is shared with the tooltips of the definition tree and the

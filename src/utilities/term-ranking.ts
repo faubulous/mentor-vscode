@@ -1,5 +1,5 @@
 import { getLocalPartAndQuery } from '@src/utilities/uri';
-import { ResourceOptionData, TermFit, TermSearchTargetType, TermSource } from '@src/services/vocabulary/term-search';
+import { ResourceOptionData, TermRelevance, TermRelevanceData, TermSearchTargetType, TermSource } from '@src/services/vocabulary/term-search';
 
 /**
  * What a term is matched and ranked by.
@@ -22,14 +22,24 @@ export interface TermRankingKeys {
 
 	/**
 	 * Where the term comes from; absent where the source does not rank it, as for predicates, which
-	 * their fit ranks instead.
+	 * their relevance ranks instead.
 	 */
 	source?: TermSource;
 
 	/**
-	 * How the term fits the statement it is picked for; absent where nothing tells.
+	 * How relevant the term is to the statement it is picked for; absent where nothing tells.
 	 */
-	fit?: TermFit;
+	relevance?: TermRelevance;
+
+	/**
+	 * How often the document uses the term in the same place.
+	 */
+	usageCount?: number;
+
+	/**
+	 * The position of a predicate among the others of its form, from `sh:order`.
+	 */
+	order?: number;
 }
 
 /**
@@ -54,10 +64,15 @@ interface TermMatch<T> {
 }
 
 /**
- * The rank of each fit: the terms that fit the statement first, then those nothing tells about,
- * then those that fit other statements.
+ * The rank of each relevance: the required and expected terms first, then those the document uses
+ * in the same place, then those nothing tells about, then those expected elsewhere.
  */
-const FIT_RANK: Record<TermFit, number> = { fits: 0, general: 1, other: 2 };
+const RELEVANCE_RANK: Record<TermRelevance, number> = { required: 0, expected: 1, used: 2, general: 3, other: 4 };
+
+/**
+ * The relevances a picker narrows its list to where any term of them matches.
+ */
+const FOCUSED_RELEVANCES: ReadonlySet<TermRelevance> = new Set(['required', 'expected', 'used']);
 
 /**
  * The rank of each source: the document first, then the vocabularies it declares, then the rest.
@@ -70,9 +85,11 @@ const SOURCE_RANK: Record<TermSource, number> = { document: 0, declared: 1, work
 const COLLATOR = new Intl.Collator();
 
 /**
- * The terms that match typed text, ranked: by how they fit the statement they are picked for, then
- * by source where it ranks them, then by how well they match, then by label and IRI. The host ranks the terms of a search by it, and a picker the terms of its last answer
- * while the next is on its way, so both agree on the terms shown and their order.
+ * The terms that match typed text, ranked: by how relevant they are to the statement they are
+ * picked for, then by how often the document uses them there, then by how well they match, then by
+ * `sh:order`, then by source where it ranks them, then by label and IRI. The host ranks the terms
+ * of a search by it, and a picker the terms of its last answer while the next is on its way, so
+ * both agree on the terms shown and their order.
  * @param terms The terms.
  * @param text The typed text; empty matches every term.
  * @param keysOf What a term is matched and ranked by.
@@ -95,29 +112,51 @@ export function rankTerms<T>(terms: Iterable<T>, text: string, keysOf: (term: T)
 }
 
 /**
- * The options of a search that match typed text, ranked as {@link rankTerms} ranks terms, as a
- * picker narrows its last answer by.
- * @param options The options.
- * @param text The typed text; empty matches every option.
- * @returns The matching options, best first.
+ * Narrow ranked terms to the relevant ones, those required, expected or used, where any of them is
+ * among the terms; else keep all, so typed text that matches no relevant term still finds the rest.
+ * @param ranked The terms, ranked by {@link rankTerms}, which puts the relevant ones first.
+ * @param relevanceOf How relevant a term is; `undefined` where nothing tells.
+ * @returns The relevant terms, or all terms where none is relevant.
  */
-export function rankTermOptions(options: Iterable<ResourceOptionData>, text: string, targetType: TermSearchTargetType): ResourceOptionData[] {
-	return rankTerms(options, text, option => getRankingKeys(targetType, option.subject.value, option.label, option.prefixedName, option.source, option.fit));
+export function focusTerms<T>(ranked: readonly T[], relevanceOf: (term: T) => TermRelevance | undefined): T[] {
+	const focused = ranked.filter(term => _isFocused(relevanceOf(term)));
+
+	return focused.length > 0 ? focused : [...ranked];
 }
 
 /**
- * What a term of a search is ranked by: predicates by their fit, then by how well they match and
- * alphabetically, as their domain tells what is relevant; other terms by their fit, then by source.
+ * The options of a search that match typed text, ranked as {@link rankTerms} ranks terms and
+ * narrowed as {@link focusTerms} narrows them, as a picker narrows its last answer by.
+ * @param options The options.
+ * @param text The typed text; empty matches every option.
  * @param targetType The type of terms searched.
- * @param iri The IRI of the term.
- * @param label The label of the term.
- * @param prefixedName The prefixed name of the term, if it has one.
- * @param source Where the term comes from.
- * @param fit How the term fits the statement it is picked for, if anything tells.
+ * @returns The matching options, best first.
+ */
+export function rankTermOptions(options: Iterable<ResourceOptionData>, text: string, targetType: TermSearchTargetType): ResourceOptionData[] {
+	const ranked = rankTerms(options, text, option => getRankingKeys(targetType, { iri: option.subject.value, label: option.label, prefixedName: option.prefixedName, source: option.source }, option));
+
+	return focusTerms(ranked, option => option.relevance);
+}
+
+/**
+ * What a term of a search is ranked by: predicates by their relevance and usage, then by how well
+ * they match, their order and alphabetically, as their schema tells what is relevant; other terms
+ * the same, with their source after how well they match.
+ * @param targetType The type of terms searched.
+ * @param term The IRI, label, prefixed name and source of the term.
+ * @param relevance How relevant the term is to the statement it is picked for, if anything tells.
  * @returns The keys.
  */
-export function getRankingKeys(targetType: TermSearchTargetType, iri: string, label: string, prefixedName: string | undefined, source: TermSource, fit: TermFit | undefined): TermRankingKeys {
-	return { iri, label, prefixedName, source: targetType === 'predicate' ? undefined : source, fit };
+export function getRankingKeys(targetType: TermSearchTargetType, term: { iri: string; label: string; prefixedName?: string; source: TermSource }, relevance: Partial<TermRelevanceData> | undefined): TermRankingKeys {
+	return {
+		iri: term.iri,
+		label: term.label,
+		prefixedName: term.prefixedName,
+		source: targetType === 'predicate' ? undefined : term.source,
+		relevance: relevance?.relevance,
+		usageCount: relevance?.usageCount,
+		order: relevance?.order
+	};
 }
 
 /**
@@ -181,17 +220,29 @@ function _qualityOfNames(needle: string, names: readonly (string | undefined)[])
 }
 
 /**
- * Order matches: by source, then by how well they match, then by label and IRI.
+ * Order matches: by relevance, then by usage, most used first, then by how well they match, then
+ * by order, then by source, then by label and IRI.
  * @param a A match.
  * @param b Another match.
  * @returns A negative number when `a` comes first, a positive one when `b` does.
  */
 function _compareMatches<T>(a: TermMatch<T>, b: TermMatch<T>): number {
-	return FIT_RANK[a.keys.fit ?? 'general'] - FIT_RANK[b.keys.fit ?? 'general']
-		|| _sourceRankOf(a.keys) - _sourceRankOf(b.keys)
+	return RELEVANCE_RANK[a.keys.relevance ?? 'general'] - RELEVANCE_RANK[b.keys.relevance ?? 'general']
+		|| (b.keys.usageCount ?? 0) - (a.keys.usageCount ?? 0)
 		|| a.quality - b.quality
+		|| (a.keys.order ?? Infinity) - (b.keys.order ?? Infinity)
+		|| _sourceRankOf(a.keys) - _sourceRankOf(b.keys)
 		|| COLLATOR.compare(a.keys.label, b.keys.label)
 		|| COLLATOR.compare(a.keys.iri, b.keys.iri);
+}
+
+/**
+ * Indicate whether a relevance is one a picker narrows its list to.
+ * @param relevance The relevance; `undefined` where nothing tells.
+ * @returns `true` for required, expected and used terms.
+ */
+function _isFocused(relevance: TermRelevance | undefined): boolean {
+	return relevance !== undefined && FOCUSED_RELEVANCES.has(relevance);
 }
 
 /**
