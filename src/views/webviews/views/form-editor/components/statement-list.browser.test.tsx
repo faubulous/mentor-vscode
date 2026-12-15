@@ -1192,6 +1192,31 @@ it('moves from the start of the text of the values to the predicate of its row b
 		expect(host.submitted.map(edit => edit.operations[0])).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.seeAlso, values: [{ kind: 'term', term: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}Plant`) }] }]);
 	});
 
+	it('frames the line of the caret again, with the kind of the values at its end, when the focus comes back to the values with the caret where it stood', async () => {
+		const termSearch = createTermSearchStub({}, [], { [RDFS.seeAlso]: { type: 'resource', source: 'propertyType' } });
+
+		await renderList(SAMPLE, [], RESOURCES, 1000, termSearch);
+		await userEvent.click(lastAddProperty());
+		await userEvent.keyboard('rdfs:seeAlso');
+		await expect.poll(() => document.activeElement).toBe(within(rows()[2]).getByLabelText('Predicate'));
+		await userEvent.keyboard('{Enter}');
+
+		const values = valuesOf(rows()[2]);
+
+		await expect.poll(() => document.activeElement).toBe(values);
+
+		// Going to another part of VS Code and back moves the focus, but not the caret.
+		values.blur();
+		values.focus();
+
+		const line = values.querySelector('.value-text-line')!;
+		const hint = rows()[2].querySelector('.is-value-text-annotation')!;
+
+		expect(line.classList.contains('is-current')).toBe(true);
+		expect(getComputedStyle(hint).visibility).toBe('visible');
+		expect(line.getBoundingClientRect().right - hint.getBoundingClientRect().right).toBeLessThan(10);
+	});
+
 	it('offers the predicates of the workspace in the row Add property opens, which takes a value once one is picked', async () => {
 		const skos = 'http://www.w3.org/2004/02/skos/core#';
 		const prefLabel = createTermOption(`${skos}prefLabel`, 'preferred label', { prefixedName: 'skos:prefLabel', source: 'workspace', missingPrefix: { prefix: 'skos', namespace: skos } });
