@@ -11,6 +11,7 @@ import { TermSearchTargetType } from './term-search';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { PredicateRangeResolver } from './predicate-range-resolver';
 import { PropertySchemaService } from './property-schema-service';
+import { DocumentUsageService } from './document-usage-service';
 import { StoreIconResolver } from './store-icon-resolver';
 import { TermFitResolver } from './term-fit-resolver';
 import { TermCatalogueService } from './term-catalogue-service';
@@ -64,7 +65,7 @@ function createCatalogue(store = createStore(), whenIndexed = () => Promise.reso
 
 	const schema = new PropertySchemaService(store);
 
-	return new TermCatalogueService(new VocabularyRepository(store), prefixLookup, new StoreIconResolver(store), new PredicateRangeResolver(store, schema), new TermFitResolver(store, schema), whenIndexed);
+	return new TermCatalogueService(new VocabularyRepository(store), prefixLookup, new StoreIconResolver(store), new PredicateRangeResolver(store, schema), new TermFitResolver(store, schema), new DocumentUsageService(store), whenIndexed);
 }
 
 /**

@@ -22,6 +22,7 @@ import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { IPrefixLookupService } from '@src/services/document/prefix-lookup-service.interface';
 import { PredicateRangeResolver } from '@src/services/vocabulary/predicate-range-resolver';
 import { PropertySchemaService } from '@src/services/vocabulary/property-schema-service';
+import { DocumentUsageService } from '@src/services/vocabulary/document-usage-service';
 import { StoreIconResolver } from '@src/services/vocabulary/store-icon-resolver';
 import { TermCatalogueService } from '@src/services/vocabulary/term-catalogue-service';
 import { TermFitResolver } from '@src/services/vocabulary/term-fit-resolver';
@@ -220,7 +221,7 @@ function registerCatalogueServices(store: Store): void {
 	container.registerInstance(ServiceToken.VocabularyRepository, vocabulary);
 	container.registerInstance(ServiceToken.StoreIconResolver, icons);
 	container.registerInstance(ServiceToken.PredicateRangeResolver, ranges);
-	container.registerInstance(ServiceToken.TermCatalogueService, new TermCatalogueService(vocabulary, prefixLookup, icons, ranges, new TermFitResolver(store, schema), () => Promise.resolve()));
+	container.registerInstance(ServiceToken.TermCatalogueService, new TermCatalogueService(vocabulary, prefixLookup, icons, ranges, new TermFitResolver(store, schema), new DocumentUsageService(store), () => Promise.resolve()));
 }
 
 describe('FormEditorSession', () => {

@@ -1,4 +1,4 @@
-import { RDF, RDFS, Uri, VocabularyRepository, rdf } from '@faubulous/mentor-rdf';
+import { RDFS, Uri, VocabularyRepository, rdf } from '@faubulous/mentor-rdf';
 import { RdfSyntax } from '@faubulous/mentor-rdf-parsers';
 import { TermSerializer } from '@faubulous/mentor-rdf-serializers';
 import { ITokenizedDocumentContext } from '@src/services/document/document-context.interface';
@@ -8,6 +8,7 @@ import { getPrefixedName, isPlainLocalName, isValidPrefix } from '@src/utilities
 import { PredicateRangeResolver } from './predicate-range-resolver';
 import { ResourceOptionData, TermFit, TermSearch, TermSearchStatement, TermSearchTargetType, TermSource } from './term-search';
 import { TermFitResolver } from './term-fit-resolver';
+import { DocumentUsageService } from './document-usage-service';
 import { TermRankingKeys, getRankingKeys, rankTerms } from '@src/utilities/term-ranking';
 import { StoreIconResolver } from './store-icon-resolver';
 
@@ -120,6 +121,7 @@ export class TermCatalogueService {
 	 * @param _icons Tells the glyphs of terms.
 	 * @param _ranges Tells the classes the values of a predicate are instances of.
 	 * @param _fits Tells how terms fit the statement they are picked for.
+	 * @param _usage Tells how the document uses its terms.
 	 * @param _whenIndexed Resolves once the workspace is indexed.
 	 */
 	constructor(
@@ -128,6 +130,7 @@ export class TermCatalogueService {
 		private readonly _icons: StoreIconResolver,
 		private readonly _ranges: PredicateRangeResolver,
 		private readonly _fits: TermFitResolver,
+		private readonly _usage: DocumentUsageService,
 		private readonly _whenIndexed: () => Promise<void>
 	) { }
 
@@ -391,24 +394,12 @@ export class TermCatalogueService {
 			return cached;
 		}
 
-		const subjects = new Set<string>();
-		const predicates = new Set<string>();
-		const types = new Set<string>();
-
-		for (const quad of this._vocabulary.store.matchAll(context.graphs, null, null, null, false)) {
-			if (quad.subject.termType === 'NamedNode') {
-				subjects.add(quad.subject.value);
-			}
-
-			if (quad.predicate.value === RDF.type && quad.object.termType === 'NamedNode') {
-				types.add(quad.object.value);
-			}
-
-			predicates.add(quad.predicate.value);
-		}
-
+		const usage = this._usage.getStatistics(context);
+		const subjects = usage.getSubjects();
+		const predicates = usage.getPredicates();
+		const types = Array.from(usage.getTypeCounts().keys());
 		const described = new Set([...subjects, ...predicates]);
-		const uses = { predicate: Array.from(predicates), class: Array.from(types), resource: Array.from(new Set([...subjects, ...types])) };
+		const uses = { predicate: predicates, class: types, resource: Array.from(new Set([...subjects, ...types])) };
 
 		// A query declares prefixes as Turtle does, though its terms are not written by a serializer.
 		const writesPrefixedNames = context.syntax === RdfSyntax.Sparql || TermSerializer.forSyntax(context.syntax).abbreviates;
