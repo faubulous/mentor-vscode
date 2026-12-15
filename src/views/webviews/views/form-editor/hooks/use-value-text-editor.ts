@@ -513,7 +513,15 @@ export function useValueTextEditor(entries: readonly ValueTextEntry[], kind: Cla
 			onInput: handleInput,
 			onKeyDown: handleKeyDown,
 			onFocus: () => {
+				const root = rootRef.current;
+
 				snapshotRef.current = typedRef.current;
+
+				// The focus may come back with the caret where it stood, as from another part of VS Code,
+				// which moves no selection that would frame the line of the caret again.
+				if (root) {
+					markCurrentLine(root, (getValueTextSelection(root) ?? selectionRef.current).focus);
+				}
 			},
 			onBlur: event => {
 				const root = rootRef.current;
