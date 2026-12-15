@@ -169,6 +169,14 @@ export class PropertySchemaService {
 	}
 
 	/**
+	 * Get the classes that have a node shape, whose resources a form expects predicates of.
+	 * @returns The IRIs of the classes.
+	 */
+	getShapedClasses(): ReadonlySet<string> {
+		return this._shapes.getShapedClasses();
+	}
+
+	/**
 	 * Get the ranges of a predicate: its `rdfs:range`, else its `schema:rangeIncludes`.
 	 * @param predicate The IRI of the predicate.
 	 * @returns The IRIs of the ranges.

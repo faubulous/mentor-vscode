@@ -25,7 +25,7 @@ import { PropertySchemaService } from '@src/services/vocabulary/property-schema-
 import { DocumentUsageService } from '@src/services/vocabulary/document-usage-service';
 import { StoreIconResolver } from '@src/services/vocabulary/store-icon-resolver';
 import { TermCatalogueService } from '@src/services/vocabulary/term-catalogue-service';
-import { TermFitResolver } from '@src/services/vocabulary/term-fit-resolver';
+import { TermRelevanceService } from '@src/services/vocabulary/term-relevance-service';
 import { registerResourceCardService } from '@src/utilities/mocks/resource-card-fixtures';
 
 const EX = 'http://example.org/';
@@ -217,11 +217,12 @@ function registerCatalogueServices(store: Store): void {
 	const icons = new StoreIconResolver(store);
 	const schema = new PropertySchemaService(store);
 	const ranges = new PredicateRangeResolver(store, schema);
+	const usage = new DocumentUsageService(store);
 
 	container.registerInstance(ServiceToken.VocabularyRepository, vocabulary);
 	container.registerInstance(ServiceToken.StoreIconResolver, icons);
 	container.registerInstance(ServiceToken.PredicateRangeResolver, ranges);
-	container.registerInstance(ServiceToken.TermCatalogueService, new TermCatalogueService(vocabulary, prefixLookup, icons, ranges, new TermFitResolver(store, schema), new DocumentUsageService(store), () => Promise.resolve()));
+	container.registerInstance(ServiceToken.TermCatalogueService, new TermCatalogueService(vocabulary, prefixLookup, icons, new TermRelevanceService(store, schema, usage), schema, usage, () => Promise.resolve()));
 }
 
 describe('FormEditorSession', () => {
