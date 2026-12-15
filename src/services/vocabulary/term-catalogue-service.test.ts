@@ -10,7 +10,7 @@ import { createResolvingDocumentContext } from '@src/utilities/mocks/factories';
 import { TermSearchTargetType } from './term-search';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { PredicateRangeResolver } from './predicate-range-resolver';
-import { PropertyShapeIndex } from './property-shape-index';
+import { PropertySchemaService } from './property-schema-service';
 import { StoreIconResolver } from './store-icon-resolver';
 import { TermFitResolver } from './term-fit-resolver';
 import { TermCatalogueService } from './term-catalogue-service';
@@ -62,9 +62,9 @@ function createStore(): Store {
 function createCatalogue(store = createStore(), whenIndexed = () => Promise.resolve()): TermCatalogueService {
 	const prefixLookup = { getPrefixForIri: (_document: string, namespace: string, fallback: string) => namespace === V ? 'v' : fallback } as IPrefixLookupService;
 
-	const shapes = new PropertyShapeIndex(store);
+	const schema = new PropertySchemaService(store);
 
-	return new TermCatalogueService(new VocabularyRepository(store), prefixLookup, new StoreIconResolver(store), new PredicateRangeResolver(store, shapes), new TermFitResolver(store, shapes), whenIndexed);
+	return new TermCatalogueService(new VocabularyRepository(store), prefixLookup, new StoreIconResolver(store), new PredicateRangeResolver(store, schema), new TermFitResolver(store, schema), whenIndexed);
 }
 
 /**

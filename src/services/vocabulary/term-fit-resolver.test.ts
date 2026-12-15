@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { OwlReasoner, RDFS, Store, _OWL, _RDFS, _SH, _XSD } from '@faubulous/mentor-rdf';
-import { PropertyShapeIndex } from './property-shape-index';
+import { PropertySchemaService } from './property-schema-service';
 import { TermFitResolver } from './term-fit-resolver';
 
 const V = 'http://example.org/vocabulary#';
@@ -35,7 +35,7 @@ function createResolver(): TermFitResolver {
 			sh:property [ sh:path v:planted ] .
 	`, 'http://example.org/shapes', true);
 
-	return new TermFitResolver(store, new PropertyShapeIndex(store));
+	return new TermFitResolver(store, new PropertySchemaService(store));
 }
 
 describe('TermFitResolver', () => {

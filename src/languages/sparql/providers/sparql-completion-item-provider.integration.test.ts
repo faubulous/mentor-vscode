@@ -26,7 +26,7 @@ import { ConfigurationScope } from '@src/utilities/config-scope';
 import { OwlReasoner, Store, VocabularyRepository } from '@faubulous/mentor-rdf';
 import { IPrefixLookupService } from '@src/services/document/prefix-lookup-service.interface';
 import { PredicateRangeResolver } from '@src/services/vocabulary/predicate-range-resolver';
-import { PropertyShapeIndex } from '@src/services/vocabulary/property-shape-index';
+import { PropertySchemaService } from '@src/services/vocabulary/property-schema-service';
 import { StoreIconResolver } from '@src/services/vocabulary/store-icon-resolver';
 import { TermCatalogueService } from '@src/services/vocabulary/term-catalogue-service';
 import { TermFitResolver } from '@src/services/vocabulary/term-fit-resolver';
@@ -152,8 +152,8 @@ const graphService: IGraphManagementService = {
  */
 function makeProvider(queryContext: SparqlDocument, store: Store) {
     const prefixLookup = { getPrefixForIri: (_document: string, namespace: string, fallback: string) => namespace === NEXUS ? 'nexus' : fallback } as unknown as IPrefixLookupService;
-    const shapes = new PropertyShapeIndex(store);
-    const catalogue = new TermCatalogueService(new VocabularyRepository(store), prefixLookup, new StoreIconResolver(store), new PredicateRangeResolver(store, shapes), new TermFitResolver(store, shapes), () => Promise.resolve());
+    const schema = new PropertySchemaService(store);
+    const catalogue = new TermCatalogueService(new VocabularyRepository(store), prefixLookup, new StoreIconResolver(store), new PredicateRangeResolver(store, schema), new TermFitResolver(store, schema), () => Promise.resolve());
     const contextService = { isLoading: () => false, waitUntilLoaded: async () => { }, getDocumentContext: () => queryContext };
     const declared: string[] = [];
     const prefixEdits = async (_document: vscode.TextDocument, prefix: string, namespace: string) => {

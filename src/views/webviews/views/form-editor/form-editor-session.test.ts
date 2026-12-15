@@ -21,7 +21,7 @@ import { BlankNode, NamedNode } from '@rdfjs/types';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { IPrefixLookupService } from '@src/services/document/prefix-lookup-service.interface';
 import { PredicateRangeResolver } from '@src/services/vocabulary/predicate-range-resolver';
-import { PropertyShapeIndex } from '@src/services/vocabulary/property-shape-index';
+import { PropertySchemaService } from '@src/services/vocabulary/property-schema-service';
 import { StoreIconResolver } from '@src/services/vocabulary/store-icon-resolver';
 import { TermCatalogueService } from '@src/services/vocabulary/term-catalogue-service';
 import { TermFitResolver } from '@src/services/vocabulary/term-fit-resolver';
@@ -214,13 +214,13 @@ function registerCatalogueServices(store: Store): void {
 	const vocabulary = new VocabularyRepository(store);
 	const prefixLookup = { getPrefixForIri: (_document: string, _namespace: string, fallback: string) => fallback } as unknown as IPrefixLookupService;
 	const icons = new StoreIconResolver(store);
-	const shapes = new PropertyShapeIndex(store);
-	const ranges = new PredicateRangeResolver(store, shapes);
+	const schema = new PropertySchemaService(store);
+	const ranges = new PredicateRangeResolver(store, schema);
 
 	container.registerInstance(ServiceToken.VocabularyRepository, vocabulary);
 	container.registerInstance(ServiceToken.StoreIconResolver, icons);
 	container.registerInstance(ServiceToken.PredicateRangeResolver, ranges);
-	container.registerInstance(ServiceToken.TermCatalogueService, new TermCatalogueService(vocabulary, prefixLookup, icons, ranges, new TermFitResolver(store, shapes), () => Promise.resolve()));
+	container.registerInstance(ServiceToken.TermCatalogueService, new TermCatalogueService(vocabulary, prefixLookup, icons, ranges, new TermFitResolver(store, schema), () => Promise.resolve()));
 }
 
 describe('FormEditorSession', () => {

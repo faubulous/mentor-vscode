@@ -3,7 +3,7 @@ import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { getSchemaOrgIris, SchemaOrg } from '@src/utilities/schema-org';
 import { getClassWithSuperClasses, getObjectIris } from '@src/utilities/store-statements';
 import { TermFit } from './term-search';
-import { PropertyShapeIndex } from './property-shape-index';
+import { PropertySchemaService } from './property-schema-service';
 
 /**
  * The domains every resource is in, which tell nothing about the resources a predicate is for.
@@ -12,10 +12,10 @@ const GENERAL_DOMAINS: ReadonlySet<string> = new Set([RDFS.Resource, OWL.Thing])
 
 /**
  * Tells how terms fit the statement they are picked for, from all graphs of the store, so the
- * pickers offer the relevant ones first: a predicate fits a resource where a property shape of
- * one of its types names it, or where its domain is one of the types or a superclass of one; a
- * value fits where it is an instance of a class the range of the predicate names, or of a
- * subclass. Memoized until the store changes.
+ * pickers offer the relevant ones first: a predicate fits a resource where the schema of its types
+ * expects it, by a property shape, a restriction or its domain; a value fits where it is an
+ * instance of a class the range of the predicate names, or of a subclass. Memoized until the store
+ * changes.
  */
 export class TermFitResolver {
 	/**
@@ -41,34 +41,28 @@ export class TermFitResolver {
 	/**
 	 * Create a resolver.
 	 * @param _store The store.
-	 * @param _shapes The property shapes of types, read from the store.
+	 * @param _schema The schema of the resources of the store.
 	 */
-	constructor(private readonly _store: Store, private readonly _shapes: PropertyShapeIndex) { }
+	constructor(private readonly _store: Store, private readonly _schema: PropertySchemaService) { }
 
 	/**
 	 * How a predicate fits a resource of the given types.
 	 * @param predicate The IRI of the predicate.
 	 * @param typeIris The types of the resource, asserted and inferred.
-	 * @returns `fits` where a shape of a type names it or its domain is a type of the resource,
+	 * @returns `fits` where the schema of the types expects it,
 	 * `general` where it has no domain but one every resource is in or the resource has no type,
 	 * `other` otherwise.
 	 */
 	predicateFit(predicate: string, typeIris: readonly string[]): TermFit {
 		this._clearIfChanged();
 
-		if (this._shapes.shapesOf(typeIris).some(shape => shape.path === predicate)) {
+		if (this._schema.getSchema(typeIris).getExpectation(predicate)) {
 			return 'fits';
 		}
 
 		const domains = this._domainsOf(predicate).filter(domain => !GENERAL_DOMAINS.has(domain));
 
-		if (domains.length === 0 || typeIris.length === 0) {
-			return 'general';
-		}
-
-		const types = this._closureOf(typeIris);
-
-		return domains.some(domain => types.has(domain)) ? 'fits' : 'other';
+		return domains.length === 0 || typeIris.length === 0 ? 'general' : 'other';
 	}
 
 	/**

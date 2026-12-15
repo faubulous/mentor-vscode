@@ -1,6 +1,11 @@
-import { RDF, RDFS, Store } from '@faubulous/mentor-rdf';
-import { Quad_Object, Quad_Subject } from '@rdfjs/types';
+import { RDF, RDFS, Store, _XSD } from '@faubulous/mentor-rdf';
+import { BlankNode, NamedNode, Quad_Object, Quad_Subject } from '@rdfjs/types';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
+
+/**
+ * The datatypes of RDF itself.
+ */
+const RDF_DATATYPES: ReadonlySet<string> = new Set([RDF.HTML, RDF.XMLLiteral, RDF.JSON, RDF.langString]);
 
 /**
  * Indicate whether the store holds a statement in any of its graphs.
@@ -74,4 +79,55 @@ export function getClassWithSuperClasses(store: Store, type: string): Set<string
 	}
 
 	return classes;
+}
+
+/**
+ * The items of an RDF list, followed along `rdf:first` and `rdf:rest` in all graphs of the store.
+ * A cycle ends the list.
+ * @param store The store.
+ * @param list The head of the list.
+ * @returns The items, in their order; none where the term is no list.
+ */
+export function getListTerms(store: Store, list: Quad_Object): Quad_Object[] {
+	const items: Quad_Object[] = [];
+	const visited = new Set<string>();
+	let node: Quad_Object | undefined = list;
+
+	while (node && isSubjectTerm(node) && node.value !== RDF.nil && !visited.has(node.value)) {
+		visited.add(node.value);
+
+		const [first] = store.matchAll(undefined, node, RdfDataFactory.namedNode(RDF.first), null);
+
+		if (!first) {
+			break;
+		}
+
+		items.push(first.object);
+
+		const [rest] = store.matchAll(undefined, node, RdfDataFactory.namedNode(RDF.rest), null);
+
+		node = rest?.object;
+	}
+
+	return items;
+}
+
+/**
+ * Indicate whether an IRI names a datatype: one of XSD or RDF, `rdfs:Literal`, or an instance of
+ * `rdfs:Datatype` in any graph of the store.
+ * @param store The store.
+ * @param iri The IRI.
+ * @returns `true` when it does.
+ */
+export function isDatatype(store: Store, iri: string): boolean {
+	return iri.startsWith(_XSD) || iri === RDFS.Literal || RDF_DATATYPES.has(iri) || isInstanceOf(store, iri, [RDFS.Datatype]);
+}
+
+/**
+ * Indicate whether a term can be the subject of statements.
+ * @param term The term.
+ * @returns `true` for IRIs and blank nodes.
+ */
+export function isSubjectTerm(term: Quad_Object): term is NamedNode | BlankNode {
+	return term.termType === 'NamedNode' || term.termType === 'BlankNode';
 }
