@@ -45,6 +45,7 @@ import { PredicateRangeResolver } from './vocabulary/predicate-range-resolver';
 import { PropertyShapeIndex } from './vocabulary/property-shape-index';
 import { PropertySchemaService } from './vocabulary/property-schema-service';
 import { ClassRestrictionService } from './vocabulary/class-restriction-service';
+import { DocumentUsageService } from './vocabulary/document-usage-service';
 import { StoreIconResolver } from './vocabulary/store-icon-resolver';
 import { ManchesterSyntaxService } from './vocabulary/manchester-syntax-service';
 import { TermCatalogueService } from './vocabulary/term-catalogue-service';
@@ -171,8 +172,8 @@ export function configureServiceContainer(context: vscode.ExtensionContext): voi
 	container.registerInstance(ServiceToken.SparqlPrefixDefinitionService, sparqlPrefixDefinitionService);
 
 	// The term search the form editor's pickers and the completion of the text editor share, with
-	// the schema and the resolvers of glyphs, ranges and fits it ranks by, each read once per
-	// version of the store.
+	// the schema, the usage of the document and the resolvers of glyphs, ranges and fits it ranks
+	// by, each read once per version of the store or of the graphs of the document.
 	const storeIconResolver = new StoreIconResolver(store);
 	container.registerInstance(ServiceToken.StoreIconResolver, storeIconResolver);
 
@@ -182,8 +183,11 @@ export function configureServiceContainer(context: vscode.ExtensionContext): voi
 	const predicateRangeResolver = new PredicateRangeResolver(store, propertySchemaService);
 	container.registerInstance(ServiceToken.PredicateRangeResolver, predicateRangeResolver);
 
+	const documentUsageService = new DocumentUsageService(store);
+	container.registerInstance(ServiceToken.DocumentUsageService, documentUsageService);
+
 	const termFitResolver = new TermFitResolver(store, propertySchemaService);
-	const termCatalogueService = new TermCatalogueService(vocabularyRepository, prefixLookupService, storeIconResolver, predicateRangeResolver, termFitResolver, () => workspaceIndexerService.waitForIndexed());
+	const termCatalogueService = new TermCatalogueService(vocabularyRepository, prefixLookupService, storeIconResolver, predicateRangeResolver, termFitResolver, documentUsageService, () => workspaceIndexerService.waitForIndexed());
 	container.registerInstance(ServiceToken.TermCatalogueService, termCatalogueService);
 
 	// What the cards of resources show besides their statements, as the form editor and the
