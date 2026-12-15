@@ -2429,7 +2429,9 @@ body {
 	margin: 0;
 }
 
-.statement-value:not(:has(> .value-text-editor:focus, > .literal-annotation-picker)) > .is-value-text-annotation {
+/* Without a framed line the annotation would have nothing to stand at, and stays hidden. */
+.statement-value:not(:has(> .value-text-editor:focus, > .literal-annotation-picker)) > .is-value-text-annotation,
+.statement-value:not(:has(> .value-text-editor > .value-text-line.is-current)) > .is-value-text-annotation {
 	visibility: hidden;
 }
 
