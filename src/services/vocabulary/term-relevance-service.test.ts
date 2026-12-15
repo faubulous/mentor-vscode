@@ -95,6 +95,10 @@ describe('TermRelevanceService', () => {
 			expect(createLookup('resource', { predicate: `${EX}related` })!(`${EX}Animal`)).toEqual({ relevance: 'used', usageCount: 1 });
 		});
 
+		it('counts no value only the resource itself has', () => {
+			expect(createLookup('resource', { subject: RdfDataFactory.namedNode(`${EX}Shelf`), predicate: `${EX}related` })!(`${EX}Animal`)).toEqual({ relevance: 'general' });
+		});
+
 		it('tells nothing of values without a predicate', () => {
 			expect(createLookup('resource', { predicate: undefined })).toBeUndefined();
 		});
@@ -104,15 +108,19 @@ describe('TermRelevanceService', () => {
 		it('expects the classes with a node shape for the type, and counts the types the document uses', () => {
 			const lookup = createLookup('class', { predicate: RDF.type })!;
 
-			expect(lookup(`${EX}Concept`)).toEqual({ relevance: 'expected', usageCount: 3 });
+			expect(lookup(`${EX}Concept`)).toEqual({ relevance: 'expected', usageCount: 2 });
 			expect(lookup(`${EX}Furniture`)).toEqual({ relevance: 'used', usageCount: 1 });
 			expect(lookup(`${EX}Shoe`)).toEqual({ relevance: 'general' });
+		});
+
+		it('counts no type only the resource itself has', () => {
+			expect(createLookup('class', { subject: RdfDataFactory.namedNode(`${EX}Shelf`), predicate: RDF.type })!(`${EX}Furniture`)).toEqual({ relevance: 'general' });
 		});
 	});
 
 	describe('datatypes', () => {
 		it('expects the datatypes of the shape, and counts those the document writes literals of the predicate with', () => {
-			expect(createLookup('datatype', { predicate: `${EX}name` })!(XSD.string)).toEqual({ relevance: 'expected', usageCount: 3 });
+			expect(createLookup('datatype', { predicate: `${EX}name` })!(XSD.string)).toEqual({ relevance: 'expected', usageCount: 2 });
 			expect(createLookup('datatype', { predicate: `${EX}code` })!(XSD.token)).toEqual({ relevance: 'used', usageCount: 1 });
 			expect(createLookup('datatype', { predicate: `${EX}code` })!(XSD.date)).toEqual({ relevance: 'general' });
 		});

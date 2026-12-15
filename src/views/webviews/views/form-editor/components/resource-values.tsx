@@ -408,7 +408,7 @@ export function ResourceValues(props: ResourceValuesProps): React.JSX.Element {
 
 	const place = _inputPlaceOf(insertion, count, ownLines, blocks);
 	// The type of the typed text, or the kind of the values, stands at the end of the text of the input, or at the end of the box where the input stands among the values and takes no more room than its text.
-	const kind = typing ? <NewValueTypeMarker {...newValueType} onDone={() => _focusAtEnd(fieldRef.current)} /> : showsKind && <span className="literal-field-annotation resource-values-type" aria-hidden="true">resource</span>;
+	const kind = typing ? <NewValueTypeMarker {...newValueType} statement={statement} onDone={() => _focusAtEnd(fieldRef.current)} /> : showsKind && <span className="literal-field-annotation resource-values-type" aria-hidden="true">resource</span>;
 	const kindAtEnd = place === 'inside';
 
 	const style = {

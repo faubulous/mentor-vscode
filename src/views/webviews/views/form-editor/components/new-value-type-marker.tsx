@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { TermSearchStatement } from '../form-editor-model';
 import { useLiteralAnnotationPicker } from '../hooks/use-literal-annotation-picker';
 import { LiteralAnnotationData } from './datatype-labels';
 import { LiteralAnnotationButton } from './literal-annotation-button';
@@ -21,6 +22,12 @@ export interface NewValueTypeMarkerProps {
 	languages: readonly string[];
 
 	/**
+	 * The statement of the value, whose predicate ranks the datatypes and languages its schema
+	 * expects and the document uses with it first.
+	 */
+	statement?: TermSearchStatement;
+
+	/**
 	 * Called with what the item picked gives the typed text.
 	 */
 	onPick: (selection: LiteralAnnotationPickerSelection) => void;
@@ -35,12 +42,12 @@ export interface NewValueTypeMarkerProps {
  * The type of value the input of a new value makes of the text it keeps, shown after its text:
  * `resource`. It opens the annotation picker with resource first, which keeps the text a resource,
  * while a datatype or a language makes a literal of it.
- * @param props The languages of the card and what to do with a pick.
+ * @param props The languages of the card, the statement and what to do with a pick.
  * @returns The marker.
  */
-export function NewValueTypeMarker({ languages, onPick, onDone }: NewValueTypeMarkerProps): React.JSX.Element {
+export function NewValueTypeMarker({ languages, statement, onPick, onDone }: NewValueTypeMarkerProps): React.JSX.Element {
 	const listId = useId();
-	const picker = useLiteralAnnotationPicker({ current: 'resource', languages, resourceItemPosition: 'first', onPick, onDone });
+	const picker = useLiteralAnnotationPicker({ current: 'resource', languages, resourceItemPosition: 'first', statement, onPick, onDone });
 
 	const toggle = (): void => {
 		if (picker.open) {

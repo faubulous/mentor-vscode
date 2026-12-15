@@ -22,9 +22,11 @@ export interface ITermSearchService {
 
 	/**
 	 * Tell the languages the workspace tags its literals with.
-	 * @returns The language tags, the most used first.
+	 * @param statement The statement of the literal, whose predicate ranks the languages the schema
+	 * allows and the document uses with it first.
+	 * @returns The language tags, the most likely first.
 	 */
-	getWorkspaceLanguages(): Promise<string[]>;
+	getWorkspaceLanguages(statement?: TermSearchStatement): Promise<string[]>;
 
 	/**
 	 * Tell what values a predicate takes for a resource, as the ranges and shapes of the workspace say.

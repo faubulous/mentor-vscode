@@ -81,6 +81,7 @@ export function LiteralValueField({ view, index, edited, markdown = false }: Lit
 			suggestion={suggested ? getSuggestedAnnotationData(RdfDataFactory.namedNode(suggested), prefixedNameOf) : undefined}
 			numeric={LiteralDatatypes.isNumeric(datatype)}
 			languages={services.languages}
+			statement={{ subject: editor.subject, predicate: editor.state.draft.predicate }}
 			markdown={isMarkdown}
 			offersResource={index < editor.state.draft.values.length}
 			onInput={text => {

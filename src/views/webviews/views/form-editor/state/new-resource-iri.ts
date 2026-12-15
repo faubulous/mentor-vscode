@@ -1,6 +1,7 @@
 import { NamedNode } from '@rdfjs/types';
 import { NamespaceData, ResourceListItemData } from '../form-editor-model';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
+import { getCommonNamespace } from '@src/utilities/uri';
 
 /**
  * The local name a new resource is given until it is named.
@@ -57,7 +58,9 @@ export function getNewDocumentResourceIri(namespaces: readonly NamespaceData[], 
  * @returns The namespace.
  */
 function _newNamespaceOf(namespaces: readonly NamespaceData[], resources: readonly ResourceListItemData[]): string {
-	return namespaces.find(candidate => candidate.prefix === '')?.iri ?? _commonNamespaceOf(resources) ?? FALLBACK_NAMESPACE;
+	const named = resources.flatMap(resource => resource.subject.termType === 'NamedNode' ? [resource.subject.value] : []);
+
+	return namespaces.find(candidate => candidate.prefix === '')?.iri ?? getCommonNamespace(named) ?? FALLBACK_NAMESPACE;
 }
 
 /**
@@ -77,40 +80,4 @@ function _freeIriOf(iri: string, resources: readonly ResourceListItemData[]): Na
 	}
 
 	return RdfDataFactory.namedNode(free);
-}
-
-/**
- * The namespace most of the named resources of a document are named in.
- * @param resources The resources.
- * @returns The namespace, or `undefined` where no resource is named.
- */
-function _commonNamespaceOf(resources: readonly ResourceListItemData[]): string | undefined {
-	const counts = new Map<string, number>();
-
-	for (const resource of resources) {
-		if (resource.subject.termType === 'NamedNode') {
-			const namespace = _namespaceOf(resource.subject.value);
-
-			counts.set(namespace, (counts.get(namespace) ?? 0) + 1);
-		}
-	}
-
-	let common: string | undefined;
-
-	for (const [namespace, count] of counts) {
-		if (common === undefined || count > counts.get(common)!) {
-			common = namespace;
-		}
-	}
-
-	return common;
-}
-
-/**
- * The namespace of an IRI: the IRI up to its last `#` or `/`.
- * @param iri The IRI.
- * @returns The namespace.
- */
-function _namespaceOf(iri: string): string {
-	return iri.slice(0, Math.max(iri.lastIndexOf('#'), iri.lastIndexOf('/')) + 1);
 }

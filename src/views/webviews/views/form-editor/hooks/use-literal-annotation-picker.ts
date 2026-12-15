@@ -1,5 +1,6 @@
 import { KeyboardEvent, useMemo, useState } from 'react';
 import { filterLiteralAnnotationPickerItems, getDatatypeItems, getLanguageItems, getLiteralAnnotationItemKey, ResourceItemPosition, LiteralAnnotationPickerSelection, LiteralAnnotationPickerItemData, LiteralAnnotationPickerTab } from '../components/literal-annotation-picker-items';
+import { TermSearchStatement } from '../form-editor-model';
 import { useFormEditorContext } from '../state/form-editor-context';
 import { LanguageFilter } from '../state/language-filter';
 import { LiteralAnnotation } from '../state/literal-annotation';
@@ -46,6 +47,12 @@ export interface LiteralAnnotationPickerOptions {
 	 * the datatypes the literal fields offer; absent where the tab does not offer it.
 	 */
 	resourceItemPosition?: ResourceItemPosition;
+
+	/**
+	 * The statement of the literal, whose predicate ranks the datatypes and languages its schema
+	 * expects and the document uses with it first.
+	 */
+	statement?: TermSearchStatement;
 
 	/**
 	 * Called with what the item picked gives the literal.
@@ -139,19 +146,20 @@ export interface LiteralAnnotationPickerControl {
  * where the literal has none, which the Language tab offers first, before the languages of the
  * card and of the workspace; typing into the filter narrows both tabs to the matches and
  * highlights the best one. The datatypes and languages of the workspace are asked for once the
- * picker opens, the datatypes as the filter is typed.
+ * picker opens, the datatypes as the filter is typed, those relevant to the statement of the
+ * literal first.
  * @param options The annotation of the literal, the languages of the card, and what to do with a pick.
  * @returns The picker.
  */
 export function useLiteralAnnotationPicker(options: LiteralAnnotationPickerOptions): LiteralAnnotationPickerControl {
-	const { current, languages, resourceItemPosition, onPick, onDone } = options;
+	const { current, languages, resourceItemPosition, statement, onPick, onDone } = options;
 	const { languageFilter = LanguageFilter.ALL } = useFormEditorContext();
 	const [openPicker, setOpenPicker] = useState<OpenPicker>();
 	const open = openPicker !== undefined;
 	const tab = openPicker?.tab ?? 'datatype';
 	const filter = openPicker?.filter ?? '';
-	const storeDatatypes = useTermOptions(open ? 'datatype' : undefined, filter, open);
-	const workspaceLanguages = useWorkspaceLanguages(open);
+	const storeDatatypes = useTermOptions(open ? 'datatype' : undefined, filter, open, statement);
+	const workspaceLanguages = useWorkspaceLanguages(open, statement);
 	const items = useMemo(() => {
 		const selected = languageFilter.language ? [languageFilter.language] : [];
 		const all = tab === 'datatype' ? getDatatypeItems(storeDatatypes, resourceItemPosition) : getLanguageItems([...selected, ...languages, ...workspaceLanguages]);

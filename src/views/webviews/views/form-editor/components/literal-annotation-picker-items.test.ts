@@ -26,6 +26,15 @@ describe('literal annotation picker items', () => {
 		expect(items[8].selection).toEqual({ type: 'literal', annotation: { datatype: `${GEO}wktLiteral` }, missingPrefix: { prefix: 'geo', namespace: GEO } });
 	});
 
+	it('offers the datatypes relevant to the statement first, with their marks, before the others and the resource item', () => {
+		const wktLiteral = createTermOption(`${GEO}wktLiteral`, 'wkt literal', { prefixedName: 'geo:wktLiteral', relevance: 'used', usageCount: 4 });
+		const date = createTermOption(XSD.date, 'date', { relevance: 'expected' });
+		const items = getDatatypeItems([wktLiteral, date, createTermOption(`${GEO}gmlLiteral`, 'gml literal', { prefixedName: 'geo:gmlLiteral', relevance: 'general' })], 'last');
+
+		expect(items.map(item => item.code)).toEqual(['geo:wktLiteral', 'date', 'string', 'boolean', 'integer', 'decimal', 'double', 'dateTime', 'anyURI', 'resource', 'geo:gmlLiteral']);
+		expect(items.slice(0, 2).map(item => [item.description, item.marks])).toEqual([['wkt literal', ['4×']], ['YYYY-MM-DD', []]]);
+	});
+
 	it('offers the languages in use first, each once in standard form, then the common languages', () => {
 		const items = getLanguageItems(['de-de', 'fr', 'DE-DE', 'en']);
 		const codes = items.map(item => item.code);

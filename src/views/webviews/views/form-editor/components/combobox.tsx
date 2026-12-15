@@ -1,6 +1,7 @@
 import { FormEvent, KeyboardEvent, MouseEvent, ReactNode, Ref, RefCallback, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { VscodeTextfield } from '@vscode-elements/elements';
+import { TermMarks } from '@src/utilities/term-marks';
 import { ResourceIcon } from './resource-icon';
 
 /**
@@ -31,6 +32,12 @@ export interface ComboboxOption<T> {
 	 * A remark shown after the label, such as what else picking the option does.
 	 */
 	hint?: string;
+
+	/**
+	 * The marks shown at the end of the option, which tell why it is offered where it stands, such
+	 * as `required` or how often the document uses it.
+	 */
+	marks?: readonly string[];
 
 	/**
 	 * What picking the option yields.
@@ -352,12 +359,30 @@ export function Combobox<T>(props: ComboboxProps<T>): React.JSX.Element {
 							{option.iconName && <ResourceIcon iconName={option.iconName} size={14} />}
 							<span className="combobox-option-label">{option.label}</span>
 							{option.detail && <span className="combobox-option-detail">{option.detail}</span>}
+							<OptionMarks marks={option.marks} />
 							{option.hint && <span className="combobox-option-hint">{option.hint}</span>}
 						</li>
 					))}
 				</ul>
 			)}
 			<span className="combobox-status" role="status" aria-live="polite">{shown ? matches[active]?.label : ''}</span>
+		</span>
+	);
+}
+
+/**
+ * The marks at the end of an option, muted as its IRI is, but for `required`, which stands out.
+ * @param props The marks, if any.
+ * @returns The marks, or nothing where there are none.
+ */
+export function OptionMarks({ marks }: { marks?: readonly string[] }): React.JSX.Element | null {
+	if (!marks || marks.length === 0) {
+		return null;
+	}
+
+	return (
+		<span className="combobox-option-marks">
+			{marks.map(mark => <span key={mark} className={`combobox-option-mark${mark === TermMarks.REQUIRED ? ' is-required' : ''}`}>{mark}</span>)}
 		</span>
 	);
 }

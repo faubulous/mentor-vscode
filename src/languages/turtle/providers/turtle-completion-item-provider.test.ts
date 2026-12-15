@@ -86,6 +86,13 @@ describe('TurtleCompletionItemProvider', () => {
 		expect(list!.items[1].insertText).toBe(`<${V}leaf>`);
 	});
 
+	it('shows the marks of how relevant a term is right after its name', async () => {
+		const { list } = await complete(`${PREAMBLE}ex:Oak ex:p ex:o ;\n\t|`, [option('label', { relevance: 'required', cardinality: { min: 1, max: 1 }, usageCount: 12 }), option('comment', { relevance: 'general' })]);
+
+		expect(list!.items[0].label).toEqual({ label: 'v:label', detail: ' required · 1..1 · 12×', description: 'label' });
+		expect(list!.items[1].label).toEqual({ label: 'v:comment', description: 'comment' });
+	});
+
 	it('searches by the whole word where the lexer reads its last letter as the keyword a', async () => {
 		const { list, searches } = await complete(`${PREAMBLE}ex:Oak ex:p ex:o ;\n\tla|`, [option('label')]);
 

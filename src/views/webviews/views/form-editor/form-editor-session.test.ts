@@ -349,6 +349,26 @@ describe('FormEditorSession', () => {
 		expect(postedOf(posted, 'WorkspaceLanguagesResponse')).toEqual([{ id: 'WorkspaceLanguagesResponse', requestId: 3, languages: ['de', 'fr'] }]);
 	});
 
+	it('answers a request for the languages of a statement with those the document uses with its predicate first', async () => {
+		const store = new Store();
+
+		store.loadTurtle(`<${EX}Tree> <${EX}label> "Arbre"@fr, "Baum"@de, "Ein Baum"@de .\n`, 'http://example.org/labels', false);
+		store.loadTurtle(`<${EX}A> <${EX}label> "A"@en .\n`, URI, false);
+		registerCatalogueServices(store);
+
+		const body = 'ex:A a ex:Class ; ex:label "A"@en .\n';
+		const context = createTurtleDocument(URI, RdfSyntax.Turtle);
+
+		context.graphs.push(URI);
+		context.parse(PREAMBLE + body);
+
+		const { posted, receive } = await createSession(body, context);
+
+		await receive({ id: 'WorkspaceLanguagesRequest', requestId: 4, statement: { subject: RdfDataFactory.namedNode(`${EX}B`), predicate: `${EX}label` } });
+
+		expect(postedOf(posted, 'WorkspaceLanguagesResponse')[0].languages.slice(0, 3)).toEqual(['en', 'de', 'fr']);
+	});
+
 	it('tells the webview when the document cannot be shown', async () => {
 		const { posted } = await createSession('ex:A a ex:Class .\n', createMockDocumentContext());
 

@@ -1,5 +1,5 @@
 import { OWL, RDF, RDFS, Store } from '@faubulous/mentor-rdf';
-import { Quad_Subject } from '@rdfjs/types';
+import { Quad_Object, Quad_Subject } from '@rdfjs/types';
 import { IDocumentContext } from '@src/services/document/document-context.interface';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { getSchemaOrgIris, SchemaOrg } from '@src/utilities/schema-org';
@@ -22,6 +22,11 @@ const GENERAL_CLASSES: ReadonlySet<string> = new Set([RDFS.Resource, OWL.Thing])
 export type TermRelevanceLookup = (iri: string) => TermRelevanceData;
 
 /**
+ * Tells how often the document uses a term in a place, by its IRI; `undefined` where it does not.
+ */
+type UsageCountLookup = (iri: string) => number | undefined;
+
+/**
  * Tells how relevant terms are to the statement they are picked for, so the pickers of the form
  * editor and the completion of the text editor offer the relevant ones first, and only those where
  * any of them matches. It joins what the schema expects of the resource of the statement with how
@@ -35,6 +40,8 @@ export type TermRelevanceLookup = (iri: string) => TermRelevanceData;
  *   document types resources with it;
  * - a datatype is expected where the schema names it for the predicate, and used where the
  *   document writes literals of the predicate with it.
+ * The statements of the resource itself are not counted as usage, so a term does not become used
+ * by the resource that is being edited.
  * What it reads from the store is memoized until the store changes.
  */
 export class TermRelevanceService {
@@ -85,11 +92,11 @@ export class TermRelevanceService {
 			case 'predicate':
 				return this._createPredicateLookup(statement.subject, subjectTypes, usage, context);
 			case 'class':
-				return this._createClassLookup(statement.predicate, subjectTypes, usage);
+				return this._createClassLookup(statement, subjectTypes, usage, context);
 			case 'resource':
-				return statement.predicate ? this._createValueLookup(statement.predicate, subjectTypes, usage) : undefined;
+				return statement.predicate ? this._createValueLookup({ ...statement, predicate: statement.predicate }, subjectTypes, usage, context) : undefined;
 			case 'datatype':
-				return statement.predicate ? this._createDatatypeLookup(statement.predicate, subjectTypes, usage) : undefined;
+				return statement.predicate ? this._createDatatypeLookup({ ...statement, predicate: statement.predicate }, subjectTypes, usage, context) : undefined;
 		}
 	}
 
@@ -156,38 +163,42 @@ export class TermRelevanceService {
 	 * for `rdf:type` or they have a node shape, used where the document types resources with them;
 	 * for a value of another predicate, expected where they are members of its `sh:in`, used where
 	 * the document has them as its values.
-	 * @param predicate The IRI of the predicate; `rdf:type` or none for the type of a resource.
+	 * @param statement The statement: its predicate is `rdf:type` or none for the type of a resource.
 	 * @param types The types of the resource.
 	 * @param usage How the document uses its terms.
+	 * @param context The document, whose statements of the resource are not counted.
 	 * @returns The lookup.
 	 */
-	private _createClassLookup(predicate: string | undefined, types: readonly string[], usage: DocumentUsageStatistics): TermRelevanceLookup {
-		const typed = predicate === undefined || predicate === RDF.type;
-		const values = this._schema.getValueExpectation(predicate ?? RDF.type, types);
+	private _createClassLookup(statement: TermSearchStatement, types: readonly string[], usage: DocumentUsageStatistics, context: IDocumentContext): TermRelevanceLookup {
+		const predicate = statement.predicate ?? RDF.type;
+		const typed = predicate === RDF.type;
+		const values = this._schema.getValueExpectation(predicate, types);
 		const expected = new Set(values.members.map(member => member.value));
-		const counts = typed ? usage.getTypeCounts() : usage.getValueCounts(predicate);
+		const counts = this._countWithoutSubject(typed ? usage.getTypeCounts() : usage.getValueCounts(predicate), statement.subject, predicate, context, _getIri);
 		const shaped = typed ? this._schema.getShapedClasses() : new Set<string>();
 
-		return iri => _getCountedRelevance(expected.has(iri) || shaped.has(iri), counts.get(iri));
+		return iri => _getCountedRelevance(expected.has(iri) || shaped.has(iri), counts(iri));
 	}
 
 	/**
 	 * Create the lookup of resources as values of a predicate: expected where they are members of
 	 * its `sh:in` or instances of a class the schema expects, used where the document has them as
 	 * its values; other where the expected classes are known and they are of none, else general.
-	 * @param predicate The IRI of the predicate.
+	 * @param statement The statement, with the IRI of its predicate.
 	 * @param types The types of the resource.
 	 * @param usage How the document uses its terms.
+	 * @param context The document, whose statements of the resource are not counted.
 	 * @returns The lookup.
 	 */
-	private _createValueLookup(predicate: string, types: readonly string[], usage: DocumentUsageStatistics): TermRelevanceLookup {
+	private _createValueLookup(statement: TermSearchStatement & { predicate: string }, types: readonly string[], usage: DocumentUsageStatistics, context: IDocumentContext): TermRelevanceLookup {
+		const { subject, predicate } = statement;
 		const values = this._schema.getValueExpectation(predicate, types);
 		const classes = values.classes.length > 0 ? values.classes : this._schema.getRangeExpectation(predicate).classes;
 		const members = new Set(values.members.map(member => member.value));
-		const counts = usage.getValueCounts(predicate);
+		const counts = this._countWithoutSubject(usage.getValueCounts(predicate), subject, predicate, context, _getIri);
 
 		return iri => {
-			const usageCount = counts.get(iri);
+			const usageCount = counts(iri);
 			const valueTypes = classes.length > 0 ? this._getTypes(iri) : undefined;
 
 			if (members.has(iri) || (valueTypes && classes.some(type => valueTypes.has(type)))) {
@@ -205,16 +216,49 @@ export class TermRelevanceService {
 	/**
 	 * Create the lookup of datatypes of the literals of a predicate: expected where the schema names
 	 * them, used where the document writes literals of the predicate with them.
-	 * @param predicate The IRI of the predicate.
+	 * @param statement The statement, with the IRI of its predicate.
 	 * @param types The types of the resource.
 	 * @param usage How the document uses its terms.
+	 * @param context The document, whose statements of the resource are not counted.
 	 * @returns The lookup.
 	 */
-	private _createDatatypeLookup(predicate: string, types: readonly string[], usage: DocumentUsageStatistics): TermRelevanceLookup {
+	private _createDatatypeLookup(statement: TermSearchStatement & { predicate: string }, types: readonly string[], usage: DocumentUsageStatistics, context: IDocumentContext): TermRelevanceLookup {
+		const { subject, predicate } = statement;
 		const expected = new Set(this._schema.getValueExpectation(predicate, types).datatypes);
-		const counts = usage.getDatatypeCounts(predicate);
+		const counts = this._countWithoutSubject(usage.getDatatypeCounts(predicate), subject, predicate, context, _getDatatype);
 
-		return iri => _getCountedRelevance(expected.has(iri), counts.get(iri));
+		return iri => _getCountedRelevance(expected.has(iri), counts(iri));
+	}
+
+	/**
+	 * Tell how often the other resources of a document use terms as values of a predicate: the
+	 * counts of the document, less those of the statements of the resource itself.
+	 * @param counts How often the document uses each term, by its IRI.
+	 * @param subject The resource, if the statement names one.
+	 * @param predicate The IRI of the predicate.
+	 * @param context The document.
+	 * @param keyOf The IRI a value is counted by, such as the datatype of a literal; `undefined` for a
+	 * value that is not counted.
+	 * @returns The lookup of the counts.
+	 */
+	private _countWithoutSubject(counts: ReadonlyMap<string, number>, subject: Quad_Subject | undefined, predicate: string, context: IDocumentContext, keyOf: (value: Quad_Object) => string | undefined): UsageCountLookup {
+		const own = new Map<string, number>();
+
+		if (subject) {
+			for (const quad of this._store.matchAll(context.graphs, subject, RdfDataFactory.namedNode(predicate), null, false)) {
+				const key = keyOf(quad.object);
+
+				if (key !== undefined) {
+					own.set(key, (own.get(key) ?? 0) + 1);
+				}
+			}
+		}
+
+		return iri => {
+			const count = (counts.get(iri) ?? 0) - (own.get(iri) ?? 0);
+
+			return count > 0 ? count : undefined;
+		};
 	}
 
 	/**
@@ -325,4 +369,22 @@ function _getCountedRelevance(expected: boolean, usageCount: number | undefined)
 	}
 
 	return usageCount !== undefined ? { relevance: 'used', usageCount } : { relevance: 'general' };
+}
+
+/**
+ * Get the IRI of a value, as values are counted by.
+ * @param value The value.
+ * @returns The IRI, or `undefined` for a blank node or a literal.
+ */
+function _getIri(value: Quad_Object): string | undefined {
+	return value.termType === 'NamedNode' ? value.value : undefined;
+}
+
+/**
+ * Get the datatype of a value, as literals are counted by.
+ * @param value The value.
+ * @returns The IRI of the datatype, or `undefined` for a value that is no literal.
+ */
+function _getDatatype(value: Quad_Object): string | undefined {
+	return value.termType === 'Literal' ? value.datatype.value : undefined;
 }

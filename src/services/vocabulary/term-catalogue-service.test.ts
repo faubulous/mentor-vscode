@@ -229,7 +229,7 @@ describe('TermCatalogueService', () => {
 		expect(length).toMatchObject({ subject: { value: `${V}Length` }, iconName: 'symbol-text' });
 	});
 
-	it('offers only the predicates the schema of the types the caller tells expects, and the others where none of those matches', async () => {
+	it('offers only the predicates the schema of the types the caller tells expects and those of the document\'s own namespace, and the others where none of those matches', async () => {
 		const store = createStore();
 
 		store.loadTurtle(`${PREAMBLE}
@@ -241,9 +241,36 @@ describe('TermCatalogueService', () => {
 		const search = async (text: string) => catalogue.search({ targetType: 'predicate', text, limit: 50, statement: { subject: RdfDataFactory.namedNode(`${EX}Elm`) } }, createDocument(), [`${V}Tree`]);
 		const relevanceOf = async (text: string) => Object.fromEntries((await search(text)).map(entry => [entry.subject.value, entry.relevance]));
 
-		expect(await relevanceOf('')).toEqual({ [`${V}height`]: 'expected' });
+		expect(await relevanceOf('')).toEqual({ [`${V}height`]: 'expected', [`${EX}grows`]: 'general' });
 		expect(await relevanceOf('lea')).toEqual({ [`${V}hasLeaf`]: 'other' });
 		expect(await relevanceOf('gro')).toEqual({ [`${EX}grows`]: 'general' });
+	});
+
+	it('offers the resources of the document\'s own namespace first, though the range of the predicate expects those of another vocabulary', async () => {
+		const store = createStore();
+
+		store.loadTurtle(`${PREAMBLE}
+			v:related rdfs:range v:Concept .
+			v:Probe a v:Concept .
+			v:Prong a v:Concept .
+		`, 'http://example.org/concepts', true);
+		store.loadTurtle(`${PREAMBLE}
+			ex:Process a owl:Class .
+		`, DOCUMENT_GRAPH, true);
+
+		const found = await createCatalogue(store).search({ targetType: 'resource', text: 'pro', limit: 50, statement: { subject: RdfDataFactory.namedNode(`${EX}Plant`), predicate: `${V}related` } }, createDocument());
+
+		expect(found.map(option => [option.subject.value, option.relevance, option.ownNamespace])).toEqual([
+			[`${EX}Process`, 'other', true],
+			[`${V}Probe`, 'expected', undefined],
+			[`${V}Prong`, 'expected', undefined]
+		]);
+	});
+
+	it('takes the namespace of the empty prefix as the document\'s own', async () => {
+		const found = await createCatalogue().search({ targetType: 'class', text: '', limit: 50 }, createDocument({ '': V, ex: EX }));
+
+		expect(found.filter(option => option.ownNamespace).map(option => option.subject.value)).toEqual([`${V}Tree`]);
 	});
 
 	it('reads the types of the resource of the statement from the document where the caller tells none', async () => {

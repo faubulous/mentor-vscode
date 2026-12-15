@@ -1,16 +1,26 @@
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
-import { PredicateRangeData, ResourceOptionData, TermSearchTargetType } from '@src/views/webviews/views/form-editor/form-editor-model';
+import { PredicateRangeData, ResourceOptionData, TermSearchStatement, TermSearchTargetType } from '@src/views/webviews/views/form-editor/form-editor-model';
 import { ITermSearchService } from '@src/views/webviews/views/form-editor/services/term-search-service.interface';
 import { rankTermOptions } from '@src/utilities/term-ranking';
 
 /**
- * A term search over fixed terms, which records the texts searched.
+ * A term search over fixed terms, which records the texts searched and the statements told.
  */
 export interface TermSearchStub extends ITermSearchService {
 	/**
 	 * The texts searched, in order.
 	 */
 	searched: string[];
+
+	/**
+	 * The statements the searches were told, in order, `undefined` where a search told none.
+	 */
+	searchStatements: (TermSearchStatement | undefined)[];
+
+	/**
+	 * The statements the requests for languages were told, in order.
+	 */
+	languageStatements: (TermSearchStatement | undefined)[];
 }
 
 /**
@@ -25,8 +35,9 @@ export function createTermOption(iri: string, label: string, overrides: Partial<
 }
 
 /**
- * Make a term search that answers with the given terms of each type that match the text, ranked as
- * the host ranks them, with the given languages of the workspace and the given ranges of predicates.
+ * Make a term search that answers with the given terms of each type that match the text, ranked
+ * and narrowed to the relevant ones as the host does by the relevance the terms are given, with the
+ * given languages of the workspace and the given ranges of predicates.
  * @param terms The terms of each type.
  * @param languages The languages of the workspace, the most used first.
  * @param ranges What values each predicate takes, by its IRI.
@@ -34,15 +45,24 @@ export function createTermOption(iri: string, label: string, overrides: Partial<
  */
 export function createTermSearchStub(terms: Partial<Record<TermSearchTargetType, readonly ResourceOptionData[]>>, languages: readonly string[] = [], ranges: Readonly<Record<string, PredicateRangeData>> = {}): TermSearchStub {
 	const searched: string[] = [];
+	const searchStatements: (TermSearchStatement | undefined)[] = [];
+	const languageStatements: (TermSearchStatement | undefined)[] = [];
 
 	return {
 		searched,
-		search: async (targetType, text, limit) => {
+		searchStatements,
+		languageStatements,
+		search: async (targetType, text, limit, statement) => {
 			searched.push(text);
+			searchStatements.push(statement);
 
 			return rankTermOptions(terms[targetType] ?? [], text, targetType).slice(0, limit);
 		},
-		getWorkspaceLanguages: async () => [...languages],
+		getWorkspaceLanguages: async statement => {
+			languageStatements.push(statement);
+
+			return [...languages];
+		},
 		getPredicateRange: async (_subject, predicate) => ranges[predicate]
 	};
 }

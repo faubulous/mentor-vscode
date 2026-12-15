@@ -3,6 +3,7 @@ import { IToken, RdfToken } from "@faubulous/mentor-rdf-parsers";
 import { IDocumentContextService } from '@src/services/document';
 import { TermCatalogueService } from '@src/services/vocabulary/term-catalogue-service';
 import { ResourceOptionData, TERM_SEARCH_LIMIT, TermSearchTargetType } from '@src/services/vocabulary/term-search';
+import { TermMarks } from '@src/utilities/term-marks';
 import { getTokenIndexAfterPosition, getTokenIndexAtPosition, getTokenPosition } from "@src/utilities";
 import { getTermSearchTarget } from '@src/utilities/term-search-target';
 import { resolvePrefixDefinitionService } from '@src/languages/resolve-prefix-definition-service';
@@ -161,8 +162,9 @@ export class TurtleCompletionItemProvider extends TurtleFeatureProvider implemen
 	}
 
 	/**
-	 * The completion item of a term: its prefixed name, else its IRI, with its label beside it and
-	 * its description in the details, ranked as the catalogue ranked it.
+	 * The completion item of a term: its prefixed name, else its IRI, with the marks of how relevant
+	 * it is right after it and its label beside it, its description in the details, ranked as the
+	 * catalogue ranked it.
 	 * @param document The document.
 	 * @param context The context of the document.
 	 * @param option The term.
@@ -173,7 +175,14 @@ export class TurtleCompletionItemProvider extends TurtleFeatureProvider implemen
 	 */
 	private async _itemOf(document: vscode.TextDocument, context: TurtleDocument, option: ResourceOptionData, rank: number, typed: TypedName, targetType: TermSearchTargetType): Promise<vscode.CompletionItem> {
 		const name = option.prefixedName ?? `<${option.subject.value}>`;
-		const item = new vscode.CompletionItem({ label: name, description: option.label !== name ? option.label : undefined }, _completionItemKindOf(targetType, option.iconName));
+		const marks = TermMarks.getMarks(option);
+		const label: vscode.CompletionItemLabel = {
+			label: name,
+			// The detail follows the name without a space of its own.
+			detail: marks.length > 0 ? ` ${marks.join(' · ')}` : undefined,
+			description: option.label !== name ? option.label : undefined
+		};
+		const item = new vscode.CompletionItem(label, _completionItemKindOf(targetType, option.iconName));
 
 		item.insertText = name;
 		item.range = typed.range;

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ResourceOptionData, TermSearchStatement, TermSearchTargetType } from '../form-editor-model';
 import { useTermOptions } from '../hooks/use-term-options';
+import { TermMarks } from '@src/utilities/term-marks';
 import { Combobox, ComboboxOption, ComboboxProps } from './combobox';
 
 /**
@@ -63,8 +64,8 @@ function _optionsOf(terms: readonly ResourceOptionData[], exclude: ReadonlySet<s
 
 /**
  * The option of a term, as every picker shows one: by its label, with its glyph before it, its
- * IRI after it and the prefix picking it declares. Its prefixed name is matched but not shown, as
- * the IRI says the same.
+ * IRI after it, the marks of how relevant it is and the prefix picking it declares. Its prefixed
+ * name is matched but not shown, as the IRI says the same.
  * @param term The term.
  * @param value What picking the option yields.
  * @returns The option.
@@ -75,6 +76,7 @@ export function getTermOption<T>(term: ResourceOptionData, value: T): ComboboxOp
 		detail: term.subject.value,
 		iconName: term.iconName,
 		hint: term.missingPrefix ? `adds ${term.missingPrefix.prefix}:` : undefined,
+		marks: TermMarks.getMarks(term),
 		value
 	};
 }

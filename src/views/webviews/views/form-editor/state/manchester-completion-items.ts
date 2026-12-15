@@ -1,5 +1,6 @@
 import type { ManchesterCompletion, ManchesterEntityKind } from '@faubulous/mentor-rdf-parsers';
 import { ResourceOptionData, TermSearchTargetType } from '../form-editor-model';
+import { TermMarks } from '@src/utilities/term-marks';
 import { getValueTextValueAt } from './value-text';
 
 /**
@@ -53,6 +54,11 @@ export interface ManchesterCompletionItem {
 	 * The glyph shown before the label, such as that of the kind of a term.
 	 */
 	iconName?: string;
+
+	/**
+	 * The marks shown at the end of the item, which tell why a term is offered where it stands.
+	 */
+	marks?: readonly string[];
 
 	/**
 	 * Whether the item is a keyword.
@@ -141,6 +147,7 @@ function _getNameItems(terms: readonly ResourceOptionData[]): ManchesterCompleti
 			iri: term.subject.value,
 			detail: term.subject.value,
 			iconName: term.iconName,
+			marks: TermMarks.getMarks(term),
 			keyword: false
 		});
 	}
