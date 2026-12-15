@@ -261,6 +261,27 @@ describe('TermCatalogueService', () => {
 		expect((await createCatalogue(store).search(search, createDocument()))[0]).toMatchObject({ subject: { value: `${V}height` }, relevance: 'expected' });
 	});
 
+	it('offers the predicates the resources of subclasses of the type use, and not those only the resource itself has', async () => {
+		const store = createStore();
+
+		store.loadTurtle(`${PREAMBLE}
+			@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+			owl:Class rdfs:subClassOf rdfs:Class .
+			skos:prefLabel a owl:AnnotationProperty .
+		`, 'http://example.org/owl', true);
+		store.loadTurtle(`${PREAMBLE}
+			@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+			ex:History a owl:Class ; rdfs:label "history" .
+			ex:Process a owl:Class ; rdfs:label "process" .
+			ex:NewResource a rdfs:Class ; skos:prefLabel "Test" .
+		`, DOCUMENT_GRAPH, true);
+
+		const search = { targetType: 'predicate' as const, text: 'label', limit: 50, statement: { subject: RdfDataFactory.namedNode(`${EX}NewResource`) } };
+		const options = await createCatalogue(store).search(search, createDocument(), [_RDFS + 'Class']);
+
+		expect(options.map(option => [option.subject.value, option.relevance, option.usageCount])).toEqual([[`${_RDFS}label`, 'used', 2]]);
+	});
+
 	it('tells the languages of a predicate: those its shape allows, then those the document uses with it, then the others of the document, then those of the workspace', async () => {
 		const store = createStore();
 

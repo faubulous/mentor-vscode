@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { RDF, Store, XSD, _RDF, _SKOS, _XSD } from '@faubulous/mentor-rdf';
+import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { DocumentUsageService } from './document-usage-service';
 import { DocumentUsageStatistics } from './document-usage-statistics';
 
@@ -45,17 +46,28 @@ describe('DocumentUsageService', () => {
 		const statistics = getStatistics();
 
 		expect(Object.fromEntries(statistics.getTypeCounts())).toEqual({ [`${_SKOS}ConceptScheme`]: 1, [`${_SKOS}Concept`]: 4 });
-		expect(statistics.getSubjectCount(`${_SKOS}Concept`)).toBe(4);
-		expect(statistics.getSubjectCount(`${_SKOS}Collection`)).toBe(0);
+		expect(statistics.getSubjectCount([`${_SKOS}Concept`])).toBe(4);
+		expect(statistics.getSubjectCount([`${_SKOS}Concept`, `${_SKOS}ConceptScheme`])).toBe(5);
+		expect(statistics.getSubjectCount([`${_SKOS}Collection`])).toBe(0);
 	});
 
-	it('counts how many subjects of a type use a predicate, each subject once', () => {
+	it('counts how many subjects of some types use a predicate, each subject once', () => {
 		const statistics = getStatistics();
+		const concepts = statistics.getPredicateCounts([`${_SKOS}Concept`]);
 
-		expect(statistics.getPredicateCount(`${_SKOS}Concept`, `${_SKOS}prefLabel`)).toBe(4);
-		expect(statistics.getPredicateCount(`${_SKOS}Concept`, `${_SKOS}inScheme`)).toBe(3);
-		expect(statistics.getPredicateCount(`${_SKOS}Concept`, `${_SKOS}definition`)).toBe(1);
-		expect(statistics.getPredicateCounts(`${_SKOS}ConceptScheme`).get(`${_SKOS}prefLabel`)).toBe(1);
+		expect(concepts.get(`${_SKOS}prefLabel`)).toBe(4);
+		expect(concepts.get(`${_SKOS}inScheme`)).toBe(3);
+		expect(concepts.get(`${_SKOS}definition`)).toBe(1);
+		expect(statistics.getPredicateCounts([`${_SKOS}Concept`, `${_SKOS}ConceptScheme`]).get(`${_SKOS}prefLabel`)).toBe(5);
+	});
+
+	it('leaves out a subject from the counts, as the one a form edits', () => {
+		const statistics = getStatistics();
+		const cat = RdfDataFactory.namedNode(`${EX}Cat`);
+
+		expect(statistics.getPredicateCounts([`${_SKOS}Concept`], cat).get(`${_SKOS}definition`)).toBeUndefined();
+		expect(statistics.getPredicateCounts([`${_SKOS}Concept`], cat).get(`${_SKOS}prefLabel`)).toBe(3);
+		expect(statistics.getSubjectCount([`${_SKOS}Concept`], cat)).toBe(3);
 	});
 
 	it('counts the IRI values of a predicate, and the types the document gives its values', () => {
