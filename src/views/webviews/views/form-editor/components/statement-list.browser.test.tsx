@@ -805,6 +805,23 @@ it('places the caret by a click and selects a word by a double click, nothing mo
 		]]);
 	});
 
+	it('offers the datatypes relevant to the statement of a literal first, with their marks, and asks for its languages', async () => {
+		const geo = 'http://www.opengis.net/ont/geosparql#';
+		const wktLiteral = createTermOption(`${geo}wktLiteral`, 'wkt literal', { prefixedName: 'geo:wktLiteral', source: 'workspace', relevance: 'used', usageCount: 3 });
+		const termSearch = createTermSearchStub({ datatype: [wktLiteral, createTermOption(XSD.integer, 'integer', { source: 'workspace' })] }, ['fr']);
+		const cardBody = withAnchors(createTestCardBody([createProperty('ex:location', [{ term: RdfDataFactory.literal('POINT(1 2)'), editable: true }])]));
+		const statement = { subject: TEST_SUBJECT, predicate: `${EXAMPLE_NAMESPACE}location` };
+
+		await renderList(cardBody, [], RESOURCES, 1000, termSearch);
+		await userEvent.click(within(rows()[0]).getByLabelText('Value 1'));
+		await pressFreshAnnotation(within(rows()[0]).getByRole('button', { name: 'Datatype string, change' }));
+		await expect.poll(() => codesOf(rows()[0]).slice(0, 2)).toEqual(['geo:wktLiteral', 'string']);
+
+		expect(rows()[0].querySelector('.literal-annotation-picker-item .combobox-option-marks')?.textContent).toBe('3×');
+		expect(termSearch.searchStatements[termSearch.searchStatements.length - 1]).toEqual(statement);
+		expect(termSearch.languageStatements).toEqual([statement]);
+	});
+
 	it('moves between the rows by ↑ and ↓ without Ctrl, through the lines of a text first, the caret at the end of the field it goes to', async () => {
 		await renderList(withAnchors(createTestCardBody([
 			createProperty('rdfs:label', [createLiteralView('First')]),
@@ -1215,6 +1232,25 @@ it('moves from the start of the text of the values to the predicate of its row b
 		expect(line.classList.contains('is-current')).toBe(true);
 		expect(getComputedStyle(hint).visibility).toBe('visible');
 		expect(line.getBoundingClientRect().right - hint.getBoundingClientRect().right).toBeLessThan(10);
+	});
+
+	it('offers only the relevant predicates in the row Add property opens, required first and marked, and the others where none matches', async () => {
+		const required = createTermOption(`${EXAMPLE_NAMESPACE}name`, 'name', { prefixedName: 'ex:name', relevance: 'required', cardinality: { min: 1, max: 1 } });
+		const used = createTermOption(`${EXAMPLE_NAMESPACE}note`, 'note', { prefixedName: 'ex:note', relevance: 'used', usageCount: 4 });
+		const general = createTermOption(`${EXAMPLE_NAMESPACE}comment`, 'comment', { prefixedName: 'ex:comment', relevance: 'general' });
+		const termSearch = createTermSearchStub({ predicate: [general, used, required] });
+
+		await renderList(SAMPLE, [], RESOURCES, 1000, termSearch);
+		await userEvent.click(lastAddProperty());
+		await runCommand('insertBelow');
+
+		const row = rows()[2];
+		const shownOptions = (): string[] => Array.from(row.querySelectorAll('.combobox-option')).map(option => `${option.querySelector('.combobox-option-label')?.textContent} ${option.querySelector('.combobox-option-marks')?.textContent ?? ''}`.trim());
+
+		await expect.poll(shownOptions).toEqual(['name required1..1', 'note 4×']);
+
+		await userEvent.keyboard('comm');
+		await expect.poll(shownOptions).toEqual(['comment']);
 	});
 
 	it('offers the predicates of the workspace in the row Add property opens, which takes a value once one is picked', async () => {

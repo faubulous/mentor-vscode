@@ -73,6 +73,12 @@ describe('getCompletionItems', () => {
 		expect(getCompletionItems(completion(['class']), 'Pizza', [rdfsClass, pizza]).map(item => item.iri)).toEqual([rdfsClass.subject.value]);
 	});
 
+	it('marks the terms by how relevant they are, and no keyword', () => {
+		const items = getCompletionItems(completion(['class'], ['some']), 's', [{ ...pizza, relevance: 'used', usageCount: 5 }]);
+
+		expect(items.map(item => [item.label, item.marks])).toEqual([['some', undefined], ['Pizza', ['5×']]]);
+	});
+
 	it('offers each term once, where the search finds it in several places', () => {
 		const items = getCompletionItems(completion(['class']), 'P', [pizza, { ...pizza, source: 'workspace' }, topping]);
 

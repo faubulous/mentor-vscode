@@ -76,6 +76,7 @@ export function ValueTextEditor({ entries, kind, edited, namesOf, starts, inferr
 		current: 'resource',
 		languages: edited.services.languages,
 		resourceItemPosition: 'first',
+		statement: { subject: edited.editor.subject, predicate: edited.state.draft.predicate },
 		onPick: selection => _turnIntoLiteral(editing, selection),
 		onDone: editing.focusAtCaret
 	});

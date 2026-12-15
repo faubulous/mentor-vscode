@@ -12,7 +12,7 @@ import type { ClassExpressionKind } from '@src/services/vocabulary/predicate-ran
 import type { PastedProperty } from '@src/services/editing/statement-text-serializer';
 import type { ExecuteCommandMessage } from '../../webview-messaging';
 import type { BlankNode, NamedNode } from '@rdfjs/types';
-import type { DocumentPosition, DocumentSnapshot, PredicateRangeData, ResourceCardBodyData, ResourceCardHeaderData, ResourceOptionData, ResourceSource, TermSearch } from './form-editor-model';
+import type { DocumentPosition, DocumentSnapshot, PredicateRangeData, ResourceCardBodyData, ResourceCardHeaderData, ResourceOptionData, ResourceSource, TermSearch, TermSearchStatement } from './form-editor-model';
 import type { DefinitionModifier, FormEditorCommand, FormEditorKeybindings } from './form-editor-command';
 import type { LanguageChoice } from './state/language-choice';
 
@@ -156,9 +156,10 @@ export type FormEditorWebviewMessage =
 	| ({ id: 'TermSearch'; requestId: number } & TermSearch)
 	/**
 	 * Ask for the languages the workspace tags its literals with; the host answers with a
-	 * `WorkspaceLanguagesResponse` of the same `requestId`.
+	 * `WorkspaceLanguagesResponse` of the same `requestId`. A `statement` asks for the languages of
+	 * a literal of its predicate, which the schema allows and the document uses with it first.
 	 */
-	| { id: 'WorkspaceLanguagesRequest'; requestId: number }
+	| { id: 'WorkspaceLanguagesRequest'; requestId: number; statement?: TermSearchStatement }
 	/**
 	 * Ask what values a predicate takes for a resource, as a row for a new statement does once its
 	 * predicate is picked; the host answers with a `PredicateRangeResponse` of the same `requestId`.

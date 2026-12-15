@@ -37,6 +37,17 @@ describe('rankTermOptions', () => {
 		expect(labelsOf(ranked)).toEqual(['age', 'height', 'comment', 'label', 'zone']);
 	});
 
+	it('ranks the terms of the document\'s own namespace right after the required ones, by relevance among themselves', () => {
+		const options = [
+			option('expected', 'workspace', { relevance: 'expected' }),
+			option('ownOther', 'document', { relevance: 'other', ownNamespace: true }),
+			option('required', 'workspace', { relevance: 'required' }),
+			option('ownUsed', 'document', { relevance: 'used', ownNamespace: true })
+		];
+
+		expect(labelsOf(rankTermOptions(options, '', 'resource'))).toEqual(['required', 'ownUsed', 'ownOther', 'expected']);
+	});
+
 	it('ranks the terms the document uses most first within a relevance, then by how well they match', () => {
 		const options = [
 			option('treeLabel', 'workspace', { relevance: 'used', usageCount: 3 }),
@@ -71,10 +82,17 @@ describe('rankTermOptions', () => {
 
 describe('focusTerms', () => {
 	it('keeps the required, expected and used terms where there are any, else all terms', () => {
-		const relevanceOf = (term: string) => ({ a: 'required', b: 'expected', c: 'used', d: 'general', e: 'other' } as const)[term as 'a'];
+		const relevanceOf = (term: string) => ({ relevance: ({ a: 'required', b: 'expected', c: 'used', d: 'general', e: 'other' } as const)[term as 'a'] });
 
 		expect(focusTerms(['a', 'b', 'c', 'd', 'e'], relevanceOf)).toEqual(['a', 'b', 'c']);
 		expect(focusTerms(['d', 'e'], relevanceOf)).toEqual(['d', 'e']);
 		expect(focusTerms(['x'], () => undefined)).toEqual(['x']);
+	});
+
+	it('keeps the terms of the document\'s own namespace too, which alone narrow nothing', () => {
+		const relevanceOf = (term: string) => ({ a: { relevance: 'expected' }, b: { relevance: 'other', ownNamespace: true }, c: { relevance: 'general' }, d: { ownNamespace: true } } as const)[term as 'a'];
+
+		expect(focusTerms(['a', 'b', 'c'], relevanceOf)).toEqual(['a', 'b']);
+		expect(focusTerms(['c', 'd'], relevanceOf)).toEqual(['c', 'd']);
 	});
 });

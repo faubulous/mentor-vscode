@@ -3,7 +3,8 @@ import { LanguageTags } from '@src/utilities/language-tags';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { getLocalPartAndQuery } from '@src/utilities/uri';
 import { ResourceOptionData } from '../form-editor-model';
-import { narrowByMatch } from '@src/utilities/term-ranking';
+import { isFocusedTerm, narrowByMatch } from '@src/utilities/term-ranking';
+import { TermMarks } from '@src/utilities/term-marks';
 import { LiteralAnnotation } from '../state/literal-annotation';
 import { PrefixProposal } from '../state/prefix-proposal';
 import { getDatatypeFormat, getDatatypeName } from './datatype-labels';
@@ -74,6 +75,12 @@ export interface LiteralAnnotationPickerItemData {
 	 * What picking the item gives the literal.
 	 */
 	selection: LiteralAnnotationPickerSelection;
+
+	/**
+	 * The marks shown at the end of the item, which tell why a datatype is offered first, such as
+	 * how often the document uses it with the predicate.
+	 */
+	marks?: readonly string[];
 }
 
 /**
@@ -102,39 +109,30 @@ const OFFERED_DATATYPES: readonly string[] = [XSD.string, XSD.boolean, XSD.integ
 const LANGUAGE_DATATYPES: ReadonlySet<string> = new Set([RDF.langString, `${_RDF}dirLangString`]);
 
 /**
- * The datatypes the annotation picker offers: those the literal fields offer themselves, string first, then the
- * other datatypes of the workspace, as the host ranked them. Where a value may be a resource, the
+ * The datatypes the annotation picker offers: first those relevant to the statement of the
+ * literal, which its schema expects or the document uses with its predicate, as the host ranked
+ * them; then the others the literal fields offer themselves, string first; then the other
+ * datatypes of the workspace, as the host ranked them. Where a value may be a resource, the
  * resource item stands first or after the datatypes of the literal fields.
- * @param storeDatatypes The datatypes of the workspace.
+ * @param storeDatatypes The datatypes of the workspace, with their relevance to the statement.
  * @param resourceItemPosition The position of the resource item, if it is offered.
  * @returns The items.
  */
 export function getDatatypeItems(storeDatatypes: readonly ResourceOptionData[], resourceItemPosition?: ResourceItemPosition): LiteralAnnotationPickerItemData[] {
-	const known: LiteralAnnotationPickerItemData[] = OFFERED_DATATYPES.map(iri => {
-		const code = getDatatypeName(RdfDataFactory.namedNode(iri), () => undefined);
-
-		return { key: _datatypeKeyOf(iri), code, description: getDatatypeFormat(iri) ?? '', names: [code], selection: { type: 'literal', annotation: iri === XSD.string ? {} : { datatype: iri } } };
-	});
-
-	const others = storeDatatypes
-		.filter(option => !OFFERED_DATATYPES.includes(option.subject.value) && !LANGUAGE_DATATYPES.has(option.subject.value))
-		.map(option => {
-			const code = getDatatypeName(option.subject, () => option.prefixedName);
-
-			return {
-				key: _datatypeKeyOf(option.subject.value),
-				code,
-				description: option.missingPrefix ? `${option.label} · adds ${option.missingPrefix.prefix}:` : option.label,
-				names: [code, option.label, getLocalPartAndQuery(option.subject.value)],
-				selection: { type: 'literal', annotation: { datatype: option.subject.value }, missingPrefix: option.missingPrefix }
-			} satisfies LiteralAnnotationPickerItemData;
-		});
+	const offered = storeDatatypes.filter(option => !LANGUAGE_DATATYPES.has(option.subject.value));
+	const relevant = offered.filter(option => isFocusedTerm(option));
+	const relevantIris = new Set(relevant.map(option => option.subject.value));
+	const first = relevant.map(option => _getDatatypeItem(option.subject.value, option));
+	const known = OFFERED_DATATYPES.filter(iri => !relevantIris.has(iri)).map(iri => _getDatatypeItem(iri));
+	const others = offered
+		.filter(option => !relevantIris.has(option.subject.value) && !OFFERED_DATATYPES.includes(option.subject.value))
+		.map(option => _getDatatypeItem(option.subject.value, option));
 
 	if (resourceItemPosition === 'first') {
-		return [RESOURCE_ITEM, ...known, ...others];
+		return [RESOURCE_ITEM, ...first, ...known, ...others];
 	}
 
-	return resourceItemPosition === 'last' ? [...known, RESOURCE_ITEM, ...others] : [...known, ...others];
+	return resourceItemPosition === 'last' ? [...first, ...known, RESOURCE_ITEM, ...others] : [...first, ...known, ...others];
 }
 
 /**
@@ -196,6 +194,34 @@ export function getLiteralAnnotationItemKey(annotation: LiteralAnnotation | 'res
 	}
 
 	return annotation.language ? _languageKeyOf(annotation.language) : _datatypeKeyOf(annotation.datatype ?? XSD.string);
+}
+
+/**
+ * The item of a datatype: one the literal fields offer by its name and format, string as the
+ * plain string; another by its prefixed name and label, with the prefix picking it declares.
+ * @param iri The IRI of the datatype.
+ * @param option The datatype as the host found it, if it did.
+ * @returns The item, with the marks of how relevant the datatype is.
+ */
+function _getDatatypeItem(iri: string, option?: ResourceOptionData): LiteralAnnotationPickerItemData {
+	const marks = option ? TermMarks.getMarks(option) : [];
+
+	if (OFFERED_DATATYPES.includes(iri) || !option) {
+		const code = getDatatypeName(RdfDataFactory.namedNode(iri), () => option?.prefixedName);
+
+		return { key: _datatypeKeyOf(iri), code, description: getDatatypeFormat(iri) ?? option?.label ?? '', names: [code], selection: { type: 'literal', annotation: iri === XSD.string ? {} : { datatype: iri } }, marks };
+	}
+
+	const code = getDatatypeName(option.subject, () => option.prefixedName);
+
+	return {
+		key: _datatypeKeyOf(iri),
+		code,
+		description: option.missingPrefix ? `${option.label} · adds ${option.missingPrefix.prefix}:` : option.label,
+		names: [code, option.label, getLocalPartAndQuery(iri)],
+		selection: { type: 'literal', annotation: { datatype: iri }, missingPrefix: option.missingPrefix },
+		marks
+	};
 }
 
 /**

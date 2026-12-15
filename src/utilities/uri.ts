@@ -55,6 +55,40 @@ export function getLocalPartAndQuery(iri: string): string {
 }
 
 /**
+ * Get the namespace of an IRI: the IRI up to its last `#` or `/`.
+ * @param iri An IRI string.
+ * @returns The namespace, or an empty string for an IRI with neither.
+ */
+export function getNamespace(iri: string): string {
+	return iri.slice(0, Math.max(iri.lastIndexOf('#'), iri.lastIndexOf('/')) + 1);
+}
+
+/**
+ * Get the namespace most of the given IRIs are in, as that of the terms a document defines.
+ * @param iris The IRIs.
+ * @returns The namespace, the first met of those counted as often; `undefined` where no IRI is given.
+ */
+export function getCommonNamespace(iris: Iterable<string>): string | undefined {
+	const counts = new Map<string, number>();
+
+	for (const iri of iris) {
+		const namespace = getNamespace(iri);
+
+		counts.set(namespace, (counts.get(namespace) ?? 0) + 1);
+	}
+
+	let common: string | undefined;
+
+	for (const [namespace, count] of counts) {
+		if (common === undefined || count > counts.get(common)!) {
+			common = namespace;
+		}
+	}
+
+	return common;
+}
+
+/**
  * The characters that may precede the local part of an IRI in its written form: the
  * colon of a prefixed name or of an XML entity-free qualified name, the namespace
  * separators `/` and `#`, the semicolon of an XML entity reference (`&ns;local`) and

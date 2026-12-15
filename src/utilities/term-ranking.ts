@@ -40,6 +40,11 @@ export interface TermRankingKeys {
 	 * The position of a predicate among the others of its form, from `sh:order`.
 	 */
 	order?: number;
+
+	/**
+	 * Whether the term is in the namespace of the document's own terms.
+	 */
+	ownNamespace?: boolean;
 }
 
 /**
@@ -85,8 +90,9 @@ const SOURCE_RANK: Record<TermSource, number> = { document: 0, declared: 1, work
 const COLLATOR = new Intl.Collator();
 
 /**
- * The terms that match typed text, ranked: by how relevant they are to the statement they are
- * picked for, then by how often the document uses them there, then by how well they match, then by
+ * The terms that match typed text, ranked: the required ones first, then those in the namespace
+ * of the document's own terms, then the others; within each, by how relevant they are to the
+ * statement they are picked for, then by how often the document uses them there, then by how well they match, then by
  * `sh:order`, then by source where it ranks them, then by label and IRI. The host ranks the terms
  * of a search by it, and a picker the terms of its last answer while the next is on its way, so
  * both agree on the terms shown and their order.
@@ -112,16 +118,38 @@ export function rankTerms<T>(terms: Iterable<T>, text: string, keysOf: (term: T)
 }
 
 /**
- * Narrow ranked terms to the relevant ones, those required, expected or used, where any of them is
- * among the terms; else keep all, so typed text that matches no relevant term still finds the rest.
+ * Narrow ranked terms where any of them is required, expected or used: to those, and to the terms
+ * in the namespace of the document's own terms, which are never narrowed away; else keep all, so
+ * typed text that matches no relevant term still finds the rest.
  * @param ranked The terms, ranked by {@link rankTerms}, which puts the relevant ones first.
  * @param relevanceOf How relevant a term is; `undefined` where nothing tells.
- * @returns The relevant terms, or all terms where none is relevant.
+ * @returns The relevant terms with the document's own, or all terms where none is relevant.
  */
-export function focusTerms<T>(ranked: readonly T[], relevanceOf: (term: T) => TermRelevance | undefined): T[] {
-	const focused = ranked.filter(term => _isFocused(relevanceOf(term)));
+export function focusTerms<T>(ranked: readonly T[], relevanceOf: (term: T) => Partial<TermRelevanceData> | undefined): T[] {
+	if (!ranked.some(term => _isRelevant(relevanceOf(term)?.relevance))) {
+		return [...ranked];
+	}
 
-	return focused.length > 0 ? focused : [...ranked];
+	return ranked.filter(term => isFocusedTerm(relevanceOf(term)));
+}
+
+/**
+ * Indicate whether a term is one a picker narrows its list to.
+ * @param relevance How relevant the term is; `undefined` where nothing tells.
+ * @returns `true` for required, expected and used terms, and those in the namespace of the
+ * document's own terms.
+ */
+export function isFocusedTerm(relevance: Partial<TermRelevanceData> | undefined): boolean {
+	return relevance?.ownNamespace === true || _isRelevant(relevance?.relevance);
+}
+
+/**
+ * Indicate whether a relevance narrows the list of a picker: required, expected or used.
+ * @param relevance The relevance; `undefined` where nothing tells.
+ * @returns `true` where it does.
+ */
+function _isRelevant(relevance: TermRelevance | undefined): boolean {
+	return relevance !== undefined && FOCUSED_RELEVANCES.has(relevance);
 }
 
 /**
@@ -135,7 +163,7 @@ export function focusTerms<T>(ranked: readonly T[], relevanceOf: (term: T) => Te
 export function rankTermOptions(options: Iterable<ResourceOptionData>, text: string, targetType: TermSearchTargetType): ResourceOptionData[] {
 	const ranked = rankTerms(options, text, option => getRankingKeys(targetType, { iri: option.subject.value, label: option.label, prefixedName: option.prefixedName, source: option.source }, option));
 
-	return focusTerms(ranked, option => option.relevance);
+	return focusTerms(ranked, option => option);
 }
 
 /**
@@ -155,7 +183,8 @@ export function getRankingKeys(targetType: TermSearchTargetType, term: { iri: st
 		source: targetType === 'predicate' ? undefined : term.source,
 		relevance: relevance?.relevance,
 		usageCount: relevance?.usageCount,
-		order: relevance?.order
+		order: relevance?.order,
+		ownNamespace: relevance?.ownNamespace
 	};
 }
 
@@ -220,14 +249,16 @@ function _qualityOfNames(needle: string, names: readonly (string | undefined)[])
 }
 
 /**
- * Order matches: by relevance, then by usage, most used first, then by how well they match, then
- * by order, then by source, then by label and IRI.
+ * Order matches: the required ones, then those in the namespace of the document's own terms, then
+ * the others; within each by relevance, then by usage, most used first, then by how well they
+ * match, then by order, then by source, then by label and IRI.
  * @param a A match.
  * @param b Another match.
  * @returns A negative number when `a` comes first, a positive one when `b` does.
  */
 function _compareMatches<T>(a: TermMatch<T>, b: TermMatch<T>): number {
-	return RELEVANCE_RANK[a.keys.relevance ?? 'general'] - RELEVANCE_RANK[b.keys.relevance ?? 'general']
+	return _groupRankOf(a.keys) - _groupRankOf(b.keys)
+		|| RELEVANCE_RANK[a.keys.relevance ?? 'general'] - RELEVANCE_RANK[b.keys.relevance ?? 'general']
 		|| (b.keys.usageCount ?? 0) - (a.keys.usageCount ?? 0)
 		|| a.quality - b.quality
 		|| (a.keys.order ?? Infinity) - (b.keys.order ?? Infinity)
@@ -237,12 +268,17 @@ function _compareMatches<T>(a: TermMatch<T>, b: TermMatch<T>): number {
 }
 
 /**
- * Indicate whether a relevance is one a picker narrows its list to.
- * @param relevance The relevance; `undefined` where nothing tells.
- * @returns `true` for required, expected and used terms.
+ * The rank of the group of a term: the required terms first, then those in the namespace of the
+ * document's own terms, then the others.
+ * @param keys What the term is ranked by.
+ * @returns The rank.
  */
-function _isFocused(relevance: TermRelevance | undefined): boolean {
-	return relevance !== undefined && FOCUSED_RELEVANCES.has(relevance);
+function _groupRankOf(keys: TermRankingKeys): number {
+	if (keys.relevance === 'required') {
+		return 0;
+	}
+
+	return keys.ownNamespace ? 1 : 2;
 }
 
 /**

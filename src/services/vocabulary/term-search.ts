@@ -76,6 +76,13 @@ export interface TermRelevanceData {
 	 * The position of a predicate among the others of its form, from `sh:order`.
 	 */
 	order?: number;
+
+	/**
+	 * Whether the term is in the namespace of the document's own terms: that of its empty prefix,
+	 * else the one most of its resources are named in. Such terms are offered right after the
+	 * required ones, and never narrowed away.
+	 */
+	ownNamespace?: boolean;
 }
 
 /**

@@ -1,6 +1,6 @@
 import { MouseEvent, useEffect, useRef } from 'react';
 import { LiteralAnnotationPickerControl } from '../hooks/use-literal-annotation-picker';
-import { showInTopLayer } from './combobox';
+import { OptionMarks, showInTopLayer } from './combobox';
 import { LiteralAnnotationPickerTab } from './literal-annotation-picker-items';
 
 /**
@@ -112,6 +112,7 @@ export function LiteralAnnotationPicker({ picker, listId }: LiteralAnnotationPic
 					>
 						<span className="literal-annotation-picker-code">{item.code}</span>
 						<span className="literal-annotation-picker-description">{item.description}</span>
+						<OptionMarks marks={item.marks} />
 					</div>
 				))}
 				{items.length === 0 && <div className="literal-annotation-picker-empty">No matching {noun}</div>}

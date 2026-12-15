@@ -3175,7 +3175,26 @@ body {
 	font-size: 11px;
 }
 
-.combobox-option.is-active :is(.combobox-option-detail, .combobox-option-hint) {
+/* The marks of why an option is offered stand at its end, muted as its IRI is; required stands out. */
+.combobox-option-marks {
+	display: flex;
+	flex: none;
+	gap: 6px;
+	margin-left: auto;
+	color: var(--vscode-descriptionForeground);
+	font-size: 11px;
+}
+
+.combobox-option-marks + .combobox-option-hint {
+	margin-left: 0;
+}
+
+.combobox-option-mark.is-required {
+	color: var(--vscode-foreground);
+	font-weight: 600;
+}
+
+.combobox-option.is-active :is(.combobox-option-detail, .combobox-option-hint, .combobox-option-marks, .combobox-option-mark.is-required) {
 	color: inherit;
 }
 

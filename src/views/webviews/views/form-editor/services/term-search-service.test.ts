@@ -38,6 +38,15 @@ describe('TermSearchService', () => {
 		expect(await search).toEqual([]);
 	});
 
+	it('asks for the languages of the literal of a statement', () => {
+		const { service, posted } = createService();
+		const statement = { subject: RdfDataFactory.namedNode('http://example.org/A'), predicate: 'http://example.org/label' };
+
+		void service.getWorkspaceLanguages(statement);
+
+		expect(posted[0]).toEqual({ id: 'WorkspaceLanguagesRequest', requestId: 1, statement });
+	});
+
 	it('sends each search with an identifier of its own and answers it by that identifier', async () => {
 		const { service, posted } = createService();
 		const first = service.search('predicate', 'la', 10);

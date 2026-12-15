@@ -5,6 +5,7 @@ import { ITokenizedDocumentContext } from '@src/services/document/document-conte
 import { IPrefixLookupService } from '@src/services/document/prefix-lookup-service.interface';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { getPrefixedName, isPlainLocalName, isValidPrefix } from '@src/utilities/prefixed-name';
+import { getCommonNamespace, getNamespace } from '@src/utilities/uri';
 import { ResourceOptionData, TermRelevanceData, TermSearch, TermSearchStatement, TermSearchTargetType, TermSource } from './term-search';
 import { TermRelevanceService } from './term-relevance-service';
 import { DocumentUsageService } from './document-usage-service';
@@ -88,6 +89,12 @@ interface DocumentTerms {
 	uses: Partial<Record<TermSearchTargetType, readonly string[]>>;
 
 	/**
+	 * The namespace of the document's own terms: that of its empty prefix, else the one most of the
+	 * resources it describes are named in, as new resources are; none for a document without either.
+	 */
+	ownNamespace?: string;
+
+	/**
 	 * The entry of each term searched so far.
 	 */
 	entries: Map<string, TermEntry>;
@@ -102,8 +109,9 @@ interface DocumentTerms {
  * Answers the searches of the pickers of the form editor and the completion of the text editor
  * from the store: the predicates, classes, resources and datatypes of the document, of the
  * vocabularies it declares and of the rest of the workspace, ranked by how relevant they are to
- * the statement they are picked for, how often the document uses them there and how well they
- * match, and only the relevant ones where any matches; and the languages literals are tagged
+ * the statement they are picked for, the document's own terms right after the required ones, how
+ * often the document uses them there and how well they match, and only the relevant ones and its
+ * own where any matches; and the languages literals are tagged
  * with. The terms of the store, and their labels and prefixed names as the document sees them, are
  * read once per version of it, so a keystroke only matches and ranks them. A search waits until
  * the workspace is indexed, so it never answers from a store that is still being filled.
@@ -152,16 +160,16 @@ export class TermCatalogueService {
 		const lookup = statement ? this._relevance.createLookup(search.targetType, statement, context, subjectTypes ?? this._getSubjectTypes(statement, context)) : undefined;
 		const documentTerms = this._getDocumentTerms(context);
 		const entries = Array.from(this._candidatesOf(search.targetType, documentTerms), iri => this._entryOf(iri, documentTerms));
-		const relevances = new Map<string, TermRelevanceData | undefined>();
-		const relevanceOf = (entry: TermEntry): TermRelevanceData | undefined => {
+		const relevances = new Map<string, Partial<TermRelevanceData> | undefined>();
+		const relevanceOf = (entry: TermEntry): Partial<TermRelevanceData> | undefined => {
 			if (!relevances.has(entry.iri)) {
-				relevances.set(entry.iri, lookup?.(entry.iri));
+				relevances.set(entry.iri, _withOwnNamespace(lookup?.(entry.iri), entry.iri, documentTerms.ownNamespace));
 			}
 
 			return relevances.get(entry.iri);
 		};
 		const ranked = rankTerms(entries, search.text, entry => getRankingKeys(search.targetType, entry, relevanceOf(entry)));
-		const focused = focusTerms(ranked, entry => relevanceOf(entry)?.relevance);
+		const focused = focusTerms(ranked, relevanceOf);
 
 		return focused.slice(0, Math.max(0, search.limit)).map(entry => this._optionOf(entry, relevanceOf(entry)));
 	}
@@ -328,7 +336,7 @@ export class TermCatalogueService {
 	 * @param relevance How relevant the term is to the statement it is picked for, if anything tells.
 	 * @returns The option.
 	 */
-	private _optionOf(entry: TermEntry, relevance: TermRelevanceData | undefined): ResourceOptionData {
+	private _optionOf(entry: TermEntry, relevance: Partial<TermRelevanceData> | undefined): ResourceOptionData {
 		return {
 			subject: RdfDataFactory.namedNode(entry.iri),
 			label: entry.label,
@@ -395,14 +403,26 @@ export class TermCatalogueService {
 		const types = Array.from(usage.getTypeCounts().keys());
 		const described = new Set([...subjects, ...predicates]);
 		const uses = { predicate: predicates, class: types, resource: Array.from(new Set([...subjects, ...types])) };
+		const ownNamespace = context.namespaces[''] ?? getCommonNamespace(subjects.filter(subject => !subject.startsWith('_:')));
 
 		// A query declares prefixes as Turtle does, though its terms are not written by a serializer.
 		const writesPrefixedNames = context.syntax === RdfSyntax.Sparql || TermSerializer.forSyntax(context.syntax).abbreviates;
 
-		this._documentTerms = { version, context, namespacesKey, writesPrefixedNames, described, uses, entries: new Map(), proposals: new Map() };
+		this._documentTerms = { version, context, namespacesKey, writesPrefixedNames, described, uses, ownNamespace, entries: new Map(), proposals: new Map() };
 
 		return this._documentTerms;
 	}
+}
+
+/**
+ * Tell how relevant a term is, with whether it is in the namespace of the document's own terms.
+ * @param relevance How relevant the term is to the statement, if a statement is told.
+ * @param iri The IRI of the term.
+ * @param ownNamespace The namespace of the document's own terms, if it has one.
+ * @returns The relevance; `undefined` where nothing tells.
+ */
+function _withOwnNamespace(relevance: TermRelevanceData | undefined, iri: string, ownNamespace: string | undefined): Partial<TermRelevanceData> | undefined {
+	return ownNamespace !== undefined && getNamespace(iri) === ownNamespace ? { ...relevance, ownNamespace: true } : relevance;
 }
 
 /**

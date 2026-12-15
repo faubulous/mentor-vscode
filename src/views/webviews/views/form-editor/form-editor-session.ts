@@ -595,7 +595,7 @@ export class FormEditorSession implements vscode.Disposable {
 				await this._answerTermSearch(message);
 				break;
 			case 'WorkspaceLanguagesRequest':
-				await this._answerWorkspaceLanguages(message.requestId);
+				await this._answerWorkspaceLanguages(message);
 				break;
 			case 'PredicateRangeRequest':
 				this._answerPredicateRange(message);
@@ -1198,15 +1198,16 @@ export class FormEditorSession implements vscode.Disposable {
 	}
 
 	/**
-	 * Answer a request for the languages the workspace tags its literals with. Without a store, the
-	 * answer offers none.
-	 * @param requestId The request.
+	 * Answer a request for the languages the workspace tags its literals with, those the schema
+	 * allows and the document uses with the predicate of the statement first, where the request
+	 * tells one. Without a store, the answer offers none.
+	 * @param request The request.
 	 */
-	private async _answerWorkspaceLanguages(requestId: number): Promise<void> {
+	private async _answerWorkspaceLanguages(request: Extract<FormEditorWebviewMessage, { id: 'WorkspaceLanguagesRequest' }>): Promise<void> {
 		const catalogue = _resolveIfRegistered<TermCatalogueService>(ServiceToken.TermCatalogueService);
-		const languages = catalogue ? await catalogue.getWorkspaceLanguages() : [];
+		const languages = catalogue ? await catalogue.getWorkspaceLanguages(this._getTokenizedContext(), request.statement) : [];
 
-		this._postMessage({ id: 'WorkspaceLanguagesResponse', requestId, languages: [...languages] });
+		this._postMessage({ id: 'WorkspaceLanguagesResponse', requestId: request.requestId, languages: [...languages] });
 	}
 
 	/**

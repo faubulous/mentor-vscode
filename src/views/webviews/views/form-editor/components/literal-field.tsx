@@ -4,6 +4,7 @@ import { useFormEditorCommand } from '../hooks/use-form-editor-command';
 import { AutoSizeTextarea } from './auto-size-textarea';
 import { useFormEditorContext, useKeyLabels } from '../state/form-editor-context';
 import { useLiteralAnnotationPicker } from '../hooks/use-literal-annotation-picker';
+import { TermSearchStatement } from '../form-editor-model';
 import { LiteralAnnotation } from '../state/literal-annotation';
 import { LiteralAnnotationData } from './datatype-labels';
 import { LiteralAnnotationButton } from './literal-annotation-button';
@@ -68,6 +69,12 @@ export interface LiteralFieldProps {
 	 * The languages of the card, which the annotation picker offers first.
 	 */
 	languages: readonly string[];
+
+	/**
+	 * The statement of the literal, whose predicate ranks the datatypes and languages its schema
+	 * expects and the document uses with it first.
+	 */
+	statement?: TermSearchStatement;
 
 	/**
 	 * Whether the text of the value is Markdown, rendered at rest and edited as formatted text.
@@ -135,7 +142,7 @@ export interface LiteralFieldProps {
  */
 export function LiteralField(props: LiteralFieldProps): React.JSX.Element {
 	const keyLabels = useKeyLabels();
-	const { index, text, annotation, current, placeholder, problem, suggestion, numeric, languages, markdown = false, offersResource, onInput, onFinish, onLeave, onRemove, onAnnotationPick, onAcceptSuggestion } = props;
+	const { index, text, annotation, current, placeholder, problem, suggestion, numeric, languages, statement, markdown = false, offersResource, onInput, onFinish, onLeave, onRemove, onAnnotationPick, onAcceptSuggestion } = props;
 	const { filterText } = useFormEditorContext();
 	const [focused, setFocused] = useState(false);
 	const fieldRef = useRef<HTMLSpanElement>(null);
@@ -151,7 +158,7 @@ export function LiteralField(props: LiteralFieldProps): React.JSX.Element {
 	const problemId = useId();
 	const listId = useId();
 	const menu = useLiteralMenu(fieldRef, inputRef, !markdown, props.menuActions ?? {}, onInput);
-	const picker = useLiteralAnnotationPicker({ current, languages, resourceItemPosition: offersResource ? 'last' : undefined, onPick: onAnnotationPick, onDone: focusText });
+	const picker = useLiteralAnnotationPicker({ current, languages, resourceItemPosition: offersResource ? 'last' : undefined, statement, onPick: onAnnotationPick, onDone: focusText });
 	const suggested = focused && !picker.open ? suggestion : undefined;
 	// A language tag shows at rest, a datatype only with the focus or a text that does not fit it; a
 	// plain string shows string once it has text, so focusing an empty value shows the placeholder only.

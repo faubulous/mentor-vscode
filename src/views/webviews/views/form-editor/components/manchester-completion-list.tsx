@@ -1,6 +1,6 @@
 import { KeyboardEvent, MouseEvent } from 'react';
 import { ManchesterCompletionItem } from '../state/manchester-completion-items';
-import { showInTopLayer } from './combobox';
+import { OptionMarks, showInTopLayer } from './combobox';
 import { ResourceIcon } from './resource-icon';
 
 /**
@@ -38,7 +38,7 @@ export interface ManchesterCompletionListProps {
 /**
  * The keywords and names that may be written at the caret of a text of class expressions, as a
  * list of options under the text, which looks as the list of a picker does. Keywords are shown as
- * they are written, names by their labels with their glyphs and IRIs.
+ * they are written, names by their labels with their glyphs, IRIs and marks.
  * @param props The items and what picking them does.
  * @returns The list.
  */
@@ -60,6 +60,7 @@ export function ManchesterCompletionList({ id, items, active, onActivate, onPick
 					{item.iconName && <ResourceIcon iconName={item.iconName} size={14} />}
 					<span className="combobox-option-label">{item.label}</span>
 					{item.detail && <span className="combobox-option-detail">{item.detail}</span>}
+					<OptionMarks marks={item.marks} />
 				</li>
 			))}
 		</ul>
