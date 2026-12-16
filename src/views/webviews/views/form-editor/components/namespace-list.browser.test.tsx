@@ -7,6 +7,7 @@ import { runCommand } from '@src/utilities/mocks/webview-test-utils';
 import { IEditingController } from '../state/editing-controller.interface';
 import { EditWriter } from '../state/edit-writer';
 import { NamespaceList } from './namespace-list';
+import { CreatedResources } from '../state/created-resources';
 
 const NAMESPACES = [
 	{ prefix: 'skos', iri: 'http://www.w3.org/2004/02/skos/core#' },
@@ -43,7 +44,8 @@ function createController(): RecordingController {
 		},
 		flush: vi.fn(),
 		addResourceDraft: () => () => undefined,
-		isResourceDraft: () => false
+		isResourceDraft: () => false,
+		createdResources: new CreatedResources()
 	};
 
 	return controller;

@@ -10,16 +10,19 @@ const EX = 'http://example.org/';
 
 const DOCUMENT_GRAPH = 'http://example.org/document';
 
+/**
+ * The resource being edited.
+ */
+const DRAFT = RdfDataFactory.namedNode(`${EX}Draft1`);
+
 const PREAMBLE = `@prefix ex: <${EX}> .\n@prefix owl: <${_OWL}> .\n@prefix rdf: <${_RDF}> .\n@prefix rdfs: <${_RDFS}> .\n@prefix sh: <${_SH}> .\n@prefix xsd: <${_XSD}> .\n`;
 
 /**
- * The lookup of a search over a store with a shape of concepts, a domain of another class, and a
- * document of concepts with a draft that has a name and no status yet.
- * @param targetType The type of terms searched.
- * @param statement The statement the terms are picked for; the draft as its resource by default.
- * @returns The lookup, or `undefined` where the statement tells nothing.
+ * The service over a store with a shape of concepts, a domain of another class, and a document of
+ * concepts with a draft that has a name and no status yet.
+ * @returns The service.
  */
-function createLookup(targetType: TermSearchTargetType, statement: TermSearchStatement = {}, subjectTypes = [`${EX}Concept`]): TermRelevanceLookup | undefined {
+function createService(): TermRelevanceService {
 	const store = new Store();
 
 	store.loadTurtle(`${PREAMBLE}
@@ -41,9 +44,19 @@ function createLookup(targetType: TermSearchTargetType, statement: TermSearchSta
 	`, DOCUMENT_GRAPH, true);
 
 	const schema = new PropertySchemaService(store);
-	const service = new TermRelevanceService(store, schema, new DocumentUsageService(store));
 
-	return service.createLookup(targetType, { subject: RdfDataFactory.namedNode(`${EX}Draft1`), ...statement }, { graphs: [DOCUMENT_GRAPH] } as never, subjectTypes);
+	return new TermRelevanceService(store, schema, new DocumentUsageService(store));
+}
+
+/**
+ * The lookup of a search over the store of {@link createService}.
+ * @param targetType The type of terms searched.
+ * @param statement The statement the terms are picked for; the draft as its resource by default.
+ * @param subjectTypes The types of the resource of the statement.
+ * @returns The lookup, or `undefined` where the statement tells nothing.
+ */
+function createLookup(targetType: TermSearchTargetType, statement: TermSearchStatement = {}, subjectTypes = [`${EX}Concept`]): TermRelevanceLookup | undefined {
+	return createService().createLookup(targetType, { subject: DRAFT, ...statement }, { graphs: [DOCUMENT_GRAPH] } as never, subjectTypes);
 }
 
 describe('TermRelevanceService', () => {
@@ -123,6 +136,18 @@ describe('TermRelevanceService', () => {
 			expect(createLookup('datatype', { predicate: `${EX}name` })!(XSD.string)).toEqual({ relevance: 'expected', usageCount: 2 });
 			expect(createLookup('datatype', { predicate: `${EX}code` })!(XSD.token)).toEqual({ relevance: 'used', usageCount: 1 });
 			expect(createLookup('datatype', { predicate: `${EX}code` })!(XSD.date)).toEqual({ relevance: 'general' });
+		});
+	});
+
+	describe('predicate shares', () => {
+		it('tells the share of the other resources of the types that have each predicate, without those of the resource', () => {
+			const shares = createService().getPredicateShares(DRAFT, [`${EX}Term`], { graphs: [DOCUMENT_GRAPH] } as never);
+
+			expect(Object.fromEntries(shares)).toEqual({ [`${_RDF}type`]: 1, [`${EX}name`]: 1, [`${EX}status`]: 1, [`${EX}note`]: 1, [`${EX}broader`]: 0.5, [`${EX}code`]: 0.5 });
+		});
+
+		it('tells no shares where the document has no other resource of the types', () => {
+			expect(createService().getPredicateShares(DRAFT, [`${EX}Shoe`], { graphs: [DOCUMENT_GRAPH] } as never).size).toBe(0);
 		});
 	});
 });

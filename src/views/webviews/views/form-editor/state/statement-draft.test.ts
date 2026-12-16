@@ -217,4 +217,15 @@ describe('StatementDraft', () => {
 
 		expect(draft.withNodesSent(true).rebasedOnto(written).values).toEqual(written.values);
 	});
+
+	it('finds the blank nodes it started with a type among those the document writes once sent, but not copies of written ones', () => {
+		const node: TermData = { term: RdfDataFactory.blankNode('b0'), editable: true, anchor: 140 };
+		const copied: TermData = { term: RdfDataFactory.blankNode('b1'), editable: true, anchor: 160 };
+		const started: TermData = { term: RdfDataFactory.blankNode('b2'), editable: true, anchor: 180 };
+		const draft = new StatementDraft(RDFS.label, [{ kind: 'written', view: node }]).withValueCopied(0).withNodeAppended().withNodeType(2, RdfDataFactory.namedNode(`${EX}Leaf`));
+		const written = new StatementDraft(RDFS.label, [{ kind: 'written', view: node }, { kind: 'written', view: copied }, { kind: 'written', view: started }]);
+
+		expect(draft.getWrittenTypedNodes(written)).toEqual([]);
+		expect(draft.withNodesSent(true).getWrittenTypedNodes(written)).toEqual([started.term]);
+	});
 });

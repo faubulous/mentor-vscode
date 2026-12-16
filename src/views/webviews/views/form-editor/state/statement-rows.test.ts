@@ -3,10 +3,11 @@ import { createEditingControllerStub } from '@src/utilities/mocks/editing-host-f
 import { OWL, RDF, RDFS, SKOS } from '@faubulous/mentor-rdf';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { TEST_NAMESPACES, TEST_SUBJECT, createIriView, createLiteralView, createProperty, createSampleCardBody, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
-import { PredicateData } from '../form-editor-model';
+import { PlaceholderRowData, PredicateData } from '../form-editor-model';
 import { TypedTermReader } from '../services/statement/typed-term-reader';
 import { StatementRowEntry, StatementRows, StatementRowsData } from './statement-rows';
 import { StatementRowEditor } from './statement-row-editor';
+import { IEditingController } from './editing-controller.interface';
 
 const reader = new TypedTermReader(TEST_NAMESPACES);
 const SAMPLE = withAnchors(createSampleCardBody()).predicates;
@@ -37,6 +38,47 @@ function createRows(): StatementRows {
  */
 function createBoxRows(): StatementRows {
 	return new StatementRows(createEditingControllerStub(), { leadingRow: { predicates: [RDF.type], predicateText: 'a' } });
+}
+
+/**
+ * The placeholder rows the card of a created resource offers: a required comment, the label, which
+ * the sample has, and a link.
+ */
+const COMMENT_ROW: PlaceholderRowData = { predicate: RDFS.comment, label: 'comment', required: true, hint: 'Text (en)' };
+const LABEL_ROW: PlaceholderRowData = { predicate: RDFS.label, label: 'label', required: false };
+const SEE_ALSO_ROW: PlaceholderRowData = { predicate: RDFS.seeAlso, label: 'see also', required: false };
+
+/**
+ * Make the rows of the card of a resource the form created.
+ * @returns The rows and the controller that knows the resource as created.
+ */
+function createPlaceholderRows(): { rows: StatementRows; editing: IEditingController } {
+	const editing = createEditingControllerStub();
+
+	editing.createdResources.add(TEST_SUBJECT);
+
+	return { rows: new StatementRows(editing), editing };
+}
+
+/**
+ * Make the data of a card that offers placeholder rows.
+ * @param properties The properties of the resource.
+ * @param placeholderRows The placeholder rows the card offers.
+ * @param version The document version.
+ * @returns The data.
+ */
+function placeholderDataOf(properties: readonly PredicateData[], placeholderRows: readonly PlaceholderRowData[] = [COMMENT_ROW, LABEL_ROW, SEE_ALSO_ROW], version = 1): StatementRowsData {
+	return { ...dataOf(properties, version), placeholderRows };
+}
+
+/**
+ * Name the rows of a card: a placeholder row by its label, a property by its predicate, and a row
+ * for a new statement as new.
+ * @param entries The rows.
+ * @returns The names.
+ */
+function namesOf(entries: readonly StatementRowEntry[]): string[] {
+	return entries.map(entry => entry.placeholder?.label ?? entry.property?.predicate.prefixedName ?? 'new');
 }
 
 describe('StatementRows', () => {
@@ -233,4 +275,95 @@ describe('StatementRows', () => {
 		expect(unlabelled.map(entry => entry.isLeading === true)).toEqual([true, false]);
 		expect(unlabelled[0].editor?.state.stored.predicate).toBe(SKOS.prefLabel);
 	});
+
+	describe('placeholder rows', () => {
+		it('offers those of predicates the resource does not have after the rows of its properties, before a row for a new statement', () => {
+			const { rows } = createPlaceholderRows();
+
+			rows.reconcile(placeholderDataOf(SAMPLE));
+
+			const added = rows.addRow();
+			const entries = rows.reconcile(placeholderDataOf(SAMPLE));
+
+			expect(namesOf(entries)).toEqual(['rdf:type', 'rdfs:label', 'rdfs:subClassOf', 'comment', 'see also', 'new']);
+			expect(entries[5].editor).toBe(added);
+			expect(entries[3].editor).toMatchObject({ isNew: true, state: { stored: { predicate: RDFS.comment } } });
+		});
+
+		it('writes nothing for a placeholder row left empty, and keeps it with the same editor', () => {
+			const { rows } = createPlaceholderRows();
+			const editor = rows.reconcile(placeholderDataOf(SAMPLE))[3].editor!;
+
+			editor.leave();
+			editor.revert();
+
+			expect(editor.wantsToWrite).toBe(false);
+			expect(rows.reconcile(placeholderDataOf(SAMPLE))[3].editor).toBe(editor);
+		});
+
+		it('writes the value typed into a placeholder row, which then holds the property that arrives', () => {
+			const { rows } = createPlaceholderRows();
+			const editor = rows.reconcile(placeholderDataOf(SAMPLE))[3].editor!;
+
+			editor.startLiteral('A tree');
+			editor.leave();
+
+			expect(editor.takeEdit()).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.comment, values: [{ kind: 'term', term: RdfDataFactory.literal('A tree') }] }]);
+
+			editor.settle({ ok: true, version: 2 });
+
+			const comment = withAnchors(createTestCardBody([createProperty('rdfs:comment', [createLiteralView('A tree')])])).predicates[0];
+			const entries = rows.reconcile(placeholderDataOf([...SAMPLE, comment], [COMMENT_ROW, SEE_ALSO_ROW], 2));
+
+			expect(namesOf(entries)).toEqual(['rdf:type', 'rdfs:label', 'rdfs:subClassOf', 'rdfs:comment', 'see also']);
+			expect(entries[3].editor).toBe(editor);
+		});
+
+		it('dismisses a placeholder row for the card, which does not offer it again', () => {
+			const { rows, editing } = createPlaceholderRows();
+			const editor = rows.reconcile(placeholderDataOf(SAMPLE))[3].editor!;
+
+			rows.dismiss(editor);
+
+			expect(namesOf(rows.reconcile(placeholderDataOf(SAMPLE)))).toEqual(['rdf:type', 'rdfs:label', 'rdfs:subClassOf', 'see also']);
+			expect(editing.createdResources.isDismissed(TEST_SUBJECT, RDFS.comment)).toBe(true);
+		});
+
+		it('drops a placeholder row no longer offered, unless something typed into it is not written yet', () => {
+			const { rows } = createPlaceholderRows();
+			const entries = rows.reconcile(placeholderDataOf(SAMPLE));
+
+			entries[4].editor!.inputPending('ex:Oak');
+
+			const after = rows.reconcile(placeholderDataOf(SAMPLE, [], 2));
+
+			expect(namesOf(after)).toEqual(['rdf:type', 'rdfs:label', 'rdfs:subClassOf', 'see also']);
+			expect(after[3].editor).toBe(entries[4].editor);
+		});
+
+		it('keeps a placeholder row in its slot once its value is written, and writes the statement of an earlier slot before it', () => {
+			const { rows } = createPlaceholderRows();
+			const offered = rows.reconcile(placeholderDataOf(SAMPLE));
+			const seeAlso = offered[4].editor!;
+
+			seeAlso.startLiteral('A tree');
+			seeAlso.leave();
+			seeAlso.takeEdit();
+			seeAlso.settle({ ok: true, version: 2 });
+
+			const link = withAnchors(createTestCardBody([createProperty('rdfs:seeAlso', [createIriView('ex:Oak')])])).predicates[0];
+			const entries = rows.reconcile(placeholderDataOf([...SAMPLE, link], [COMMENT_ROW], 2));
+
+			expect(namesOf(entries)).toEqual(['rdf:type', 'rdfs:label', 'rdfs:subClassOf', 'comment', 'rdfs:seeAlso']);
+			expect(entries[4].editor).toBe(seeAlso);
+
+			const comment = entries[3].editor!;
+
+			comment.startLiteral('A tree');
+			comment.leave();
+
+			expect(comment.takeEdit()).toEqual([expect.objectContaining({ predicate: RDFS.comment, position: { target: RDFS.seeAlso, placement: 'before' } })]);
+		});
+	});
 });
+

@@ -2,7 +2,7 @@ import { FocusEvent, Fragment, KeyboardEvent, MouseEvent, ReactNode, useEffect, 
 import type { BlankNode, NamedNode } from '@rdfjs/types';
 import { RDF } from '@faubulous/mentor-rdf/ontologies';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
-import { ClassExpressionKind, ManchesterExpressionData, NamespaceData, PredicateData, TermData } from '../form-editor-model';
+import { ClassExpressionKind, ManchesterExpressionData, NamespaceData, PlaceholderRowData, PredicateData, TermData } from '../form-editor-model';
 import { MenuControl } from '../hooks/use-menu';
 import { useRowMenu } from '../hooks/use-row-menu';
 import { getContextMenuGroups } from '../state/context-menu-commands';
@@ -16,7 +16,7 @@ import { usePredicateRange } from '../hooks/use-predicate-range';
 import { useRowEditorState } from '../hooks/use-row-editor-state';
 import { StatementServices } from '../hooks/use-statement-services';
 import { LanguageFilter } from '../state/language-filter';
-import { getDefaultValueType } from '../state/new-value-type';
+import { getDefaultValueType, getPlaceholderValueType } from '../state/new-value-type';
 import { RowValue } from '../state/row-value';
 import { useFormEditorContext, useKeyLabels } from '../state/form-editor-context';
 import { CommentDraft, CommentScope } from '../state/comment-scope';
@@ -30,6 +30,7 @@ import { getLiteralAnnotation, getPrefixedNameIn, PrefixedNameOf } from './datat
 import { EditedRow } from './edited-row';
 import { RowActions } from './row-actions';
 import { Menu } from './menu';
+import { TermMarks } from '@src/utilities/term-marks';
 import { focusRowField, focusRowNeighbour } from './row-focus';
 import { PredicateField } from './predicate-field';
 import { PredicateAnnotations } from './predicate-annotations';
@@ -132,6 +133,17 @@ export interface StatementRowProps extends StatementRowContext {
 	onInsertCancelled?: () => void;
 
 	/**
+	 * The placeholder row the row is, whose predicate is given and shown faint, with a hint of its
+	 * value in its empty field and the mark of a required property.
+	 */
+	placeholder?: PlaceholderRowData;
+
+	/**
+	 * Dismiss the placeholder row, as Escape in it does while nothing is typed, and its remove button.
+	 */
+	onDismiss?: () => void;
+
+	/**
 	 * The header the row is, where it leads its card.
 	 */
 	header?: RowHeader;
@@ -189,7 +201,7 @@ interface ShownValue {
  * @param props The statement, its editor and where the row stands.
  * @returns The row.
  */
-export function StatementRow({ property, editor, inferredValues = [], services, autoFocus = false, commentRequest, onTypeComment, onInsert, onInsertCancelled, header, titled = false, reorder, ...context }: StatementRowProps): React.JSX.Element {
+export function StatementRow({ property, editor, inferredValues = [], services, autoFocus = false, commentRequest, onTypeComment, onInsert, onInsertCancelled, placeholder, onDismiss, header, titled = false, reorder, ...context }: StatementRowProps): React.JSX.Element {
 	const keyLabels = useKeyLabels();
 	const state = useRowEditorState(editor);
 	const rowRef = useRef<HTMLDivElement>(null);
@@ -198,17 +210,18 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 	const [valueFocus, setValueFocus] = useState<{ index: number; caret?: number }>();
 	const [newValueFocus, setNewValueFocus] = useState(false);
 	const range = usePredicateRange(editor?.subject, state?.draft.predicate, property);
-	const defaultType = getDefaultValueType(header !== undefined, state?.draft.values ?? [], range);
+	const { languageFilter = LanguageFilter.ALL, namespaces, markdownPredicates = [], classExpressions, editing } = useFormEditorContext();
+	// A placeholder row starts its value as it tells, with the language the form shows where it may.
+	const defaultType = (placeholder && getPlaceholderValueType(placeholder, languageFilter.language)) ?? getDefaultValueType(header !== undefined, state?.draft.values ?? [], range);
 	const edited: EditedRow | undefined = editor && state && services
 		? { editor, state, services, defaultType, focusNewValue: () => _focusNewValueField(rowRef.current), focusValue: (index, caret) => setValueFocus({ index, caret }) }
 		: undefined;
-	const { languageFilter = LanguageFilter.ALL, namespaces, markdownPredicates = [], classExpressions, editing } = useFormEditorContext();
 	const values = _shownValues(state?.draft.values ?? property?.values.map(view => ({ kind: 'written' as const, view })) ?? [], services, languageFilter);
 	const literals = [...values.filter(entry => _kindOf(entry.view) === 'literal'), ..._missingLanguageField(edited, languageFilter)];
 	const resources = values.filter(entry => _kindOf(entry.view) === 'resource');
 	const wholes = values.filter(entry => _kindOf(entry.view) === 'whole');
 	const inferred = _shownValues(inferredValues.map(view => ({ kind: 'written' as const, view })), services, languageFilter);
-	const predicateView = edited ? _editedPredicateView(edited.editor, edited.state, edited.services) : property?.predicate;
+	const predicateView = edited ? _editedPredicateView(edited.editor, edited.state, edited.services, placeholder?.label) : property?.predicate;
 	const label = predicateView ? getTermLabel(predicateView) : state?.predicateText ?? '';
 	const error = state ? getRowErrorMessage(state) : undefined;
 	// A row of class expressions shows each of its blank nodes it can write as the text of its expression; any other row reads names only.
@@ -264,6 +277,17 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 		}
 	}, [newValueFocus]);
 
+	// A placeholder row leaves the focus with the row after it as it goes.
+	const dismissPlaceholder = onDismiss
+		? (): void => {
+			if (rowRef.current?.contains(document.activeElement)) {
+				focusRowNeighbour(rowRef.current);
+			}
+
+			onDismiss();
+		}
+		: undefined;
+
 	const handleKeyDown = (event: KeyboardEvent<HTMLElement>): void => {
 		// A predicate that only reads takes the focus, but no key.
 		if (!_isOwnEvent(event) || (event.target instanceof Element && event.target.matches(READ_ONLY_PREDICATE_SELECTOR))) {
@@ -275,6 +299,9 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 			event.preventDefault();
 			event.stopPropagation();
 			onTypeComment();
+		} else if (event.key === 'Escape' && onDismiss && !editor?.state.dirty) {
+			event.preventDefault();
+			dismissPlaceholder?.();
 		} else if (event.key === 'Escape') {
 			event.preventDefault();
 			_revert(editor, onInsertCancelled);
@@ -297,7 +324,7 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 		}
 		: undefined;
 
-	const renameProperty = edited && !header && (written || edited.editor.isNew) ? (): void => void (rowRef.current && focusRowField(rowRef.current, 'predicate')) : undefined;
+	const renameProperty = edited && !header && !placeholder && (written || edited.editor.isNew) ? (): void => void (rowRef.current && focusRowField(rowRef.current, 'predicate')) : undefined;
 	const askComment = editor && !editor.isNew && !header ? (): void => setDraftComment('property') : undefined;
 	const rowActions: RowActions = {
 		onInsert,
@@ -355,7 +382,7 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 	return (
 		<div
 			ref={rowRef}
-			className={`statement-line is-${rowKind}-row${edited ? ' is-editable' : ''}${editor?.isNew && !header ? ' is-draft' : ''}${header ? ' is-types-row' : ''}${titled ? ' is-card-label' : ''}${reorder?.dragged ? ' is-dragged' : ''}${reorder?.dropPlacement ? ` is-drop-${reorder.dropPlacement}` : ''}${propertyComment ? ' has-comment' : ''}`}
+			className={`statement-line is-${rowKind}-row${edited ? ' is-editable' : ''}${editor?.isNew && !header ? ' is-draft' : ''}${placeholder ? ' is-placeholder' : ''}${header ? ' is-types-row' : ''}${titled ? ' is-card-label' : ''}${reorder?.dragged ? ' is-dragged' : ''}${reorder?.dropPlacement ? ` is-drop-${reorder.dropPlacement}` : ''}${propertyComment ? ' has-comment' : ''}`}
 			role="group"
 			hidden={editor?.isRemoved}
 			aria-label={header ? 'Type' : editor?.isNew ? 'New statement' : label}
@@ -383,6 +410,7 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 						{...getStatusLineAttributes(predicateView?.term)}
 					>
 						{edited && (renameProperty || onlyInferred) ? <PredicateField editor={edited.editor} state={edited.state} label={label} autoFocus={autoFocus} onPredicateTaken={() => setNewValueFocus(true)} inferred={onlyInferred} /> : _predicateText(label, onlyInferred)}
+						{placeholder?.required && <span className="statement-predicate-mark is-required">{TermMarks.REQUIRED}</span>}
 						{cardWholes.length > 0 && <span className="statement-predicate-count">{cardWholes.length}</span>}
 						<PredicateAnnotations
 							annotations={_annotationsOf(literals, edited, namespaces)}
@@ -392,11 +420,12 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 				)}
 				<span className="statement-values">
 					{literals.map(entry => <StatementValueCell key={entry.index} {...entry} edited={edited} comment={_commentOf(entry.value, entry.view, entry.index, scope)} scope={scope} markdown={markdown} {...context} />)}
-					{edited ? _valueTextEditor(edited, textValues, { kind: expressionKind, header: header !== undefined, scope, describesDraft: _isResourceDraft(editing, edited.editor.subject), inferred: followingInferred }) : _valueText(textValues, namespaces, scope, followingInferred)}
+					{edited ? _valueTextEditor(edited, textValues, { kind: expressionKind, header: header !== undefined, scope, describesDraft: _isResourceDraft(editing, edited.editor.subject), inferred: followingInferred, hint: placeholder?.hint }) : _valueText(textValues, namespaces, scope, followingInferred)}
 					{cardWholes.map(renderWhole)}
 					{inferred.length > 0 && _inferredValuesOf(inferred, { context, scope, markdown, namespaces, edited: edited !== undefined, resources: followingInferred.length === 0 })}
 				</span>
 				{removeProperty && <RowRemoveButton onRemove={removeProperty} />}
+				{dismissPlaceholder && <RowRemoveButton onRemove={dismissPlaceholder} label="Dismiss property" />}
 				{error && <RowError message={error} onDismiss={state?.rejection ? () => editor?.dismissRejection() : undefined} />}
 			</div>
 			</NestedCardsCollapseContext.Provider>
@@ -688,6 +717,11 @@ interface ValueTextEditorOptions {
 	 * Whether the row is of a resource not yet written, whose types are written as IRIs only.
 	 */
 	describesDraft: boolean;
+
+	/**
+	 * What the value is expected to be, shown in the empty field of a placeholder row.
+	 */
+	hint?: string;
 }
 
 /**
@@ -704,7 +738,7 @@ interface ValueTextEditorOptions {
  * @returns The editor.
  */
 function _valueTextEditor(edited: EditedRow, entries: readonly ShownValue[], options: ValueTextEditorOptions): React.JSX.Element {
-	const { kind, header, scope, describesDraft, inferred } = options;
+	const { kind, header, scope, describesDraft, inferred, hint } = options;
 	const { editor } = edited;
 	const onIntent = entries.length === 0 && edited.state.draft.values.length > 0;
 	const starts = {
@@ -716,7 +750,7 @@ function _valueTextEditor(edited: EditedRow, entries: readonly ShownValue[], opt
 	return (
 		<span className={classes.join(' ')}>
 			{_textCommentsOf(entries, scope)}
-			<ValueTextEditor entries={entries} kind={kind} edited={edited} namesOf={header ? 'class' : 'resource'} starts={starts} inferred={inferred} />
+			<ValueTextEditor entries={entries} kind={kind} edited={edited} namesOf={header ? 'class' : 'resource'} starts={starts} inferred={inferred} placeholder={hint} />
 		</span>
 	);
 }
@@ -1006,16 +1040,17 @@ function _kindOf(view: TermData): 'literal' | 'resource' | 'whole' {
  * @param editor Edits the row, and keeps the label of a picked predicate.
  * @param state The state of the row.
  * @param services Gives the predicate its label.
+ * @param givenLabel The label a placeholder row gives its predicate, where it is one.
  * @returns The view, or `undefined` while the row names no predicate.
  */
-function _editedPredicateView(editor: StatementRowEditor, state: StatementRowState, services: StatementServices): TermData | undefined {
+function _editedPredicateView(editor: StatementRowEditor, state: StatementRowState, services: StatementServices, givenLabel: string | undefined): TermData | undefined {
 	if (!state.draft.predicate) {
 		return undefined;
 	}
 
 	const view = services.resolver.viewOf(RdfDataFactory.namedNode(state.draft.predicate));
 
-	return view.label ? view : { ...view, label: editor.labelOfPicked(state.draft.predicate) };
+	return view.label ? view : { ...view, label: editor.labelOfPicked(state.draft.predicate) ?? givenLabel };
 }
 
 /**

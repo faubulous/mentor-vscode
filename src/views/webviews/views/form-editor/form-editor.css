@@ -1729,6 +1729,22 @@ body {
 	display: none;
 }
 
+/* The predicate of a placeholder row is fainter than those the resource has, as nothing is written for it yet. */
+.statement-line.is-placeholder > .statement-cells > .statement-predicate {
+	opacity: 0.7;
+}
+
+/* The mark of a required property follows the label of its placeholder row, as it does in the lists of options. */
+.statement-predicate-mark {
+	margin-left: 6px;
+	font-size: 11px;
+}
+
+.statement-predicate-mark.is-required {
+	color: var(--vscode-foreground);
+	font-weight: 600;
+}
+
 .statement-predicate-annotation {
 	margin: 0 6px 0 0;
 	padding: 0;
@@ -2581,6 +2597,22 @@ body {
 	position: absolute;
 	inset-inline-start: 0;
 	color: var(--form-muted);
+	pointer-events: none;
+}
+
+/*
+ * The empty editor of a row whose text starts a literal of a language or a datatype shows its tag at
+ * its end, where the annotation of the values stands once the editor has the focus.
+ */
+.value-text-editor.is-empty[data-annotation]:not(:focus)::after {
+	content: attr(data-annotation);
+	position: absolute;
+	top: calc((var(--line-box) - 16px) / 2);
+	right: calc((var(--line-box) - 16px) / 2);
+	padding: 0 4px;
+	color: var(--form-muted);
+	font-size: 11px;
+	line-height: 16px;
 	pointer-events: none;
 }
 

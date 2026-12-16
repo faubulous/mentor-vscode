@@ -73,6 +73,17 @@ describe('TermSearchService', () => {
 		expect(await range).toEqual({ type: 'literal', datatype: 'http://www.w3.org/2001/XMLSchema#dateTime', source: 'range' });
 	});
 
+	it('asks for the placeholder rows of a resource and answers by the identifier of the request', async () => {
+		const { service, posted } = createService();
+		const subject = RdfDataFactory.namedNode('http://example.org/Account');
+		const rows = service.getPlaceholderRows(subject);
+		const row = { predicate: 'http://example.org/name', label: 'name', required: true, hint: 'Text' };
+
+		expect(posted).toEqual([{ id: 'PlaceholderRowsRequest', requestId: 1, subject }]);
+		expect(service.accept({ id: 'PlaceholderRowsResponse', requestId: 1, rows: [row] })).toBe(true);
+		expect(await rows).toEqual([row]);
+	});
+
 	it('leaves the other messages of the host to others', () => {
 		const { service } = createService();
 

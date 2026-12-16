@@ -139,29 +139,33 @@ export class DocumentUsageStatistics {
 	/**
 	 * Get how many subjects have any of some types, each subject once.
 	 * @param types The IRIs of the types.
-	 * @param excludedSubject A subject left out, such as the one a form edits.
+	 * @param comparedSubject The subject the others are compared with, such as the one a form edits:
+	 * it is left out, and only subjects of its kind are counted, named resources for a named one and
+	 * blank nodes for a blank node, as the class expressions of an ontology are written otherwise
+	 * than its named classes.
 	 * @returns The number of subjects.
 	 */
-	getSubjectCount(types: readonly string[], excludedSubject?: Quad_Subject): number {
-		return this._getSubjectsOfTypes(types, excludedSubject).size;
+	getSubjectCount(types: readonly string[], comparedSubject?: Quad_Subject): number {
+		return this._getSubjectsOfTypes(types, comparedSubject).size;
 	}
 
 	/**
 	 * Get the predicates the subjects of any of some types use, with how many subjects use each,
 	 * each subject once.
 	 * @param types The IRIs of the types.
-	 * @param excludedSubject A subject left out, such as the one a form edits, whose own statements
-	 * tell nothing about how the others are written.
+	 * @param comparedSubject The subject the others are compared with, such as the one a form edits:
+	 * it is left out, as its own statements tell nothing about how the others are written, and only
+	 * subjects of its kind are counted, as {@link getSubjectCount} counts them.
 	 * @returns The number of subjects by the IRI of the predicate.
 	 */
-	getPredicateCounts(types: readonly string[], excludedSubject?: Quad_Subject): ReadonlyMap<string, number> {
-		const key = [...[...types].sort(), excludedSubject ? _getResourceKey(excludedSubject) : ''].join('\n');
+	getPredicateCounts(types: readonly string[], comparedSubject?: Quad_Subject): ReadonlyMap<string, number> {
+		const key = [...[...types].sort(), comparedSubject ? _getResourceKey(comparedSubject) : ''].join('\n');
 		let counts = this._predicateCounts.get(key);
 
 		if (!counts) {
 			const counted = new Map<string, number>();
 
-			for (const subject of this._getSubjectsOfTypes(types, excludedSubject)) {
+			for (const subject of this._getSubjectsOfTypes(types, comparedSubject)) {
 				for (const predicate of this._subjectPredicates.get(subject) ?? []) {
 					_increment(counted, predicate);
 				}
@@ -229,14 +233,25 @@ export class DocumentUsageStatistics {
 	/**
 	 * Get the subjects of any of some types.
 	 * @param types The IRIs of the types.
-	 * @param excludedSubject A subject left out.
+	 * @param comparedSubject The subject the others are compared with: left out, and only subjects
+	 * of its kind are kept.
 	 * @returns The keys of the subjects.
 	 */
-	private _getSubjectsOfTypes(types: readonly string[], excludedSubject: Quad_Subject | undefined): Set<string> {
+	private _getSubjectsOfTypes(types: readonly string[], comparedSubject: Quad_Subject | undefined): Set<string> {
 		const subjects = new Set(types.flatMap(type => this._subjectsByType.get(type) ?? []));
 
-		if (excludedSubject) {
-			subjects.delete(_getResourceKey(excludedSubject));
+		if (!comparedSubject) {
+			return subjects;
+		}
+
+		const blank = comparedSubject.termType === 'BlankNode';
+
+		subjects.delete(_getResourceKey(comparedSubject));
+
+		for (const subject of subjects) {
+			if (_isBlankNodeKey(subject) !== blank) {
+				subjects.delete(subject);
+			}
 		}
 
 		return subjects;

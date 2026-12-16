@@ -42,7 +42,8 @@ async function renderOptions(initial: { text: string; active: boolean }) {
 	const termSearch: ITermSearchService = {
 		search: (_kind, text) => new Promise(answer => searches.push({ text, answer })),
 		getWorkspaceLanguages: async () => [],
-		getPredicateRange: async () => undefined
+		getPredicateRange: async () => undefined,
+		getPlaceholderRows: async () => []
 	};
 	const hook = renderHook(({ text, active }) => useTermOptions('predicate', text, active), {
 		initialProps: initial,

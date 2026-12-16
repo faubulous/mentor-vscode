@@ -84,7 +84,8 @@ function dataOf(property: PredicateData | undefined, overrides: Partial<Statemen
  */
 function createEditor(property: PredicateData | 'new' = LABEL, owner: Partial<StatementRowOwner> = {}, data: Partial<StatementRowData> = {}) {
 	const requested: EditWriter[] = [];
-	const editor = new StatementRowEditor(1, createEditingControllerStub(writer => requested.push(writer)), {
+	const editing = createEditingControllerStub(writer => requested.push(writer));
+	const editor = new StatementRowEditor(1, editing, {
 		rowOf: () => undefined,
 		submitted: () => undefined,
 		merged: () => undefined,
@@ -92,7 +93,7 @@ function createEditor(property: PredicateData | 'new' = LABEL, owner: Partial<St
 		...owner
 	}, dataOf(property === 'new' ? undefined : property, data));
 
-	return { editor, requested };
+	return { editor, requested, editing };
 }
 
 describe('StatementRowEditor', () => {
@@ -210,6 +211,23 @@ describe('StatementRowEditor', () => {
 		editor.settle({ ok: false, problem: { kind: 'valueMoved' }, version: 1 });
 
 		expect(editor.state.draft.values[1]).toMatchObject({ node: { sent: false } });
+	});
+
+	it('takes a blank node it started with a type, once the document writes it, as a resource the form created', () => {
+		const { editor, editing } = createEditor();
+		const node = RdfDataFactory.blankNode('b0');
+
+		editor.addNode();
+		editor.setNodeType(1, RdfDataFactory.namedNode(`${EX}Leaf`));
+		editor.leave();
+		editor.takeEdit();
+		editor.settle({ ok: true, version: 2 });
+
+		expect(editing.createdResources.has(node)).toBe(false);
+
+		editor.deliver(dataOf({ ...LABEL, values: [...LABEL.values, { term: node, editable: true, anchor: 600 }] }, { version: 2 }));
+
+		expect(editing.createdResources.has(node)).toBe(true);
 	});
 
 	it('waits for the version an applied edit produced, then carries what was typed meanwhile over to it', () => {

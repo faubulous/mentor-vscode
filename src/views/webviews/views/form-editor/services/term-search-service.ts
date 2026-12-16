@@ -1,6 +1,6 @@
 import { FormEditorMessages, FormEditorWebviewMessage } from '../form-editor-messages';
 import { BlankNode, NamedNode } from '@rdfjs/types';
-import { PredicateRangeData, ResourceOptionData, TermSearchStatement, TermSearchTargetType } from '../form-editor-model';
+import { PlaceholderRowData, PredicateRangeData, ResourceOptionData, TermSearchStatement, TermSearchTargetType } from '../form-editor-model';
 import { HostRequestChannel } from './host-request-channel';
 import { ITermSearchService } from './term-search-service.interface';
 
@@ -31,6 +31,10 @@ export class TermSearchService implements ITermSearchService {
 		return this._channel.request<PredicateRangeData | undefined>(requestId => ({ id: 'PredicateRangeRequest', requestId, subject, predicate }));
 	}
 
+	getPlaceholderRows(subject: NamedNode | BlankNode): Promise<PlaceholderRowData[]> {
+		return this._channel.request<PlaceholderRowData[]>(requestId => ({ id: 'PlaceholderRowsRequest', requestId, subject }));
+	}
+
 	/**
 	 * Take in a message from the host.
 	 * @param message The message.
@@ -46,6 +50,9 @@ export class TermSearchService implements ITermSearchService {
 				return true;
 			case 'PredicateRangeResponse':
 				this._channel.answer(message.requestId, message.range);
+				return true;
+			case 'PlaceholderRowsResponse':
+				this._channel.answer(message.requestId, message.rows);
 				return true;
 			default:
 				return false;

@@ -1,11 +1,15 @@
+import { Literal } from '@rdfjs/types';
 import { useId } from 'react';
 import { ClassExpressionKind, ManchesterExpressionData, TermSearchTargetType } from '../form-editor-model';
 import { FormEditorCommand } from '../form-editor-command';
 import { useFormEditorCommand } from '../hooks/use-form-editor-command';
 import { useLiteralAnnotationPicker } from '../hooks/use-literal-annotation-picker';
 import { ValueStarts, ValueTextEditing, ValueTextEntry, useValueTextEditor } from '../hooks/use-value-text-editor';
-import { useKeyLabels } from '../state/form-editor-context';
-import { LiteralAnnotationData } from './datatype-labels';
+import { useFormEditorContext, useKeyLabels } from '../state/form-editor-context';
+import { DefaultValueType, getDefaultAnnotation } from '../state/new-value-type';
+import { LiteralAnnotation } from '../state/literal-annotation';
+import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
+import { getLiteralAnnotationData, getPrefixedNameIn, LiteralAnnotationData } from './datatype-labels';
 import { EditedRow } from './edited-row';
 import { LiteralAnnotationButton } from './literal-annotation-button';
 import { LiteralAnnotationPicker } from './literal-annotation-picker';
@@ -55,6 +59,11 @@ export interface ValueTextEditorProps {
 	 * and cannot be edited; on a line of their own where the values stand on lines of their own.
 	 */
 	inferred?: readonly ManchesterExpressionData[];
+
+	/**
+	 * The text the empty editor shows, such as what the value of a placeholder row is expected to be.
+	 */
+	placeholder?: string;
 }
 
 /**
@@ -66,18 +75,22 @@ export interface ValueTextEditorProps {
  * @param props The values and the row.
  * @returns The editor.
  */
-export function ValueTextEditor({ entries, kind, edited, namesOf, starts, inferred = [] }: ValueTextEditorProps): React.JSX.Element {
+export function ValueTextEditor({ entries, kind, edited, namesOf, starts, inferred = [], placeholder }: ValueTextEditorProps): React.JSX.Element {
 	const editing = useValueTextEditor(entries, kind, edited, namesOf, starts, inferred);
 	const listId = useId();
 	const pickerListId = useId();
 	const keyLabels = useKeyLabels();
+	const { namespaces } = useFormEditorContext();
 	const { completions, handlers } = editing;
+	// Text typed into the empty editor of a row of literals of a language or datatype starts such a literal.
+	const startsAnnotated = entries.length === 0 && editing.empty && starts?.onStartText ? _startedAnnotationOf(edited.defaultType) : undefined;
+	const startedAnnotation = startsAnnotated ? getLiteralAnnotationData(_annotatedLiteral(startsAnnotated), getPrefixedNameIn(namespaces)) : undefined;
 	const picker = useLiteralAnnotationPicker({
-		current: 'resource',
+		current: startsAnnotated ?? 'resource',
 		languages: edited.services.languages,
 		resourceItemPosition: 'first',
 		statement: { subject: edited.editor.subject, predicate: edited.state.draft.predicate },
-		onPick: selection => _turnIntoLiteral(editing, selection),
+		onPick: selection => startsAnnotated ? _startLiteral(edited, selection) : _turnIntoLiteral(editing, selection),
 		onDone: editing.focusAtCaret
 	});
 
@@ -111,7 +124,8 @@ export function ValueTextEditor({ entries, kind, edited, namesOf, starts, inferr
 				aria-expanded={listed}
 				aria-controls={listed ? listId : undefined}
 				aria-activedescendant={listed ? `${listId}-${completions.active}` : undefined}
-				data-placeholder={editing.readOnly ? 'Pick a property first' : undefined}
+				data-placeholder={editing.readOnly ? 'Pick a property first' : placeholder}
+				data-annotation={startedAnnotation?.text}
 				spellCheck={false}
 				onInput={event => !(event.nativeEvent as InputEvent).isComposing && handlers.onInput()}
 				onCompositionEnd={handlers.onInput}
@@ -124,10 +138,43 @@ export function ValueTextEditor({ entries, kind, edited, namesOf, starts, inferr
 			/>
 			{inferred.length > 0 && !editing.inferredFollow && <ValueText className="is-inferred" links={false} values={inferred} />}
 			{listed && <ManchesterCompletionList id={listId} items={completions.items} active={completions.active} onActivate={completions.setActive} onPick={editing.pick} />}
-			{editing.turnsIntoLiteral && <LiteralAnnotationButton annotation={RESOURCE_ANNOTATION} variant="is-value-text-annotation" shortcut={keyLabels.of('openAnnotationPicker')} onAct={picker.toggle} />}
+			{editing.turnsIntoLiteral && <LiteralAnnotationButton annotation={startedAnnotation ?? RESOURCE_ANNOTATION} variant="is-value-text-annotation" shortcut={keyLabels.of('openAnnotationPicker')} onAct={picker.toggle} />}
 			{picker.open && <LiteralAnnotationPicker picker={picker} listId={pickerListId} />}
 		</>
 	);
+}
+
+/**
+ * The annotation text typed for a new value is written with, where it is a literal of a language
+ * or of a datatype other than plain text.
+ * @param defaultType The type a new value starts as.
+ * @returns The annotation, or `undefined` for a resource or plain text.
+ */
+function _startedAnnotationOf(defaultType: DefaultValueType): LiteralAnnotation | undefined {
+	const annotation = defaultType.type === 'literal' ? getDefaultAnnotation(defaultType) : {};
+
+	return annotation.language || annotation.datatype ? annotation : undefined;
+}
+
+/**
+ * An empty literal of an annotation, which names the annotation as a literal field does.
+ * @param annotation The annotation, of a language or a datatype.
+ * @returns The literal.
+ */
+function _annotatedLiteral(annotation: LiteralAnnotation): Literal {
+	return RdfDataFactory.literal('', annotation.language ?? (annotation.datatype ? RdfDataFactory.namedNode(annotation.datatype) : undefined));
+}
+
+/**
+ * Start an empty literal with the language or datatype picked for the empty editor, which takes the
+ * focus; picking resource leaves the editor as it is.
+ * @param edited The row.
+ * @param selection What the item picked gives the value.
+ */
+function _startLiteral(edited: EditedRow, selection: LiteralAnnotationPickerSelection): void {
+	if (selection.type === 'literal') {
+		edited.focusValue(edited.editor.startLiteral('', selection.annotation, selection.missingPrefix));
+	}
 }
 
 /**

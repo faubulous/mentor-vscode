@@ -2,6 +2,7 @@ import { EditOperation } from '@src/services/editing/edit-operation';
 import { EditOutcome, IEditingHostService } from '@src/views/webviews/views/form-editor/services/editing-host-service.interface';
 import { EditWriter } from '@src/views/webviews/views/form-editor/state/edit-writer';
 import { IEditingController } from '@src/views/webviews/views/form-editor/state/editing-controller.interface';
+import { CreatedResources } from '@src/views/webviews/views/form-editor/state/created-resources';
 
 /**
  * An edit handed to the host stub.
@@ -70,6 +71,7 @@ export function createEditingControllerStub(requestWrite: (writer: EditWriter) =
 		requestWrite,
 		flush: () => undefined,
 		addResourceDraft: () => () => undefined,
-		isResourceDraft: () => false
+		isResourceDraft: () => false,
+		createdResources: new CreatedResources()
 	};
 }

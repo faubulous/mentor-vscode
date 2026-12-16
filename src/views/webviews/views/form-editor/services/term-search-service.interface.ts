@@ -1,5 +1,5 @@
 import { BlankNode, NamedNode } from '@rdfjs/types';
-import { PredicateRangeData, ResourceOptionData, TermSearchStatement, TermSearchTargetType } from '../form-editor-model';
+import { PlaceholderRowData, PredicateRangeData, ResourceOptionData, TermSearchStatement, TermSearchTargetType } from '../form-editor-model';
 
 /**
  * Searches the terms the pickers of the form editor offer, and tells the languages they offer and
@@ -35,4 +35,11 @@ export interface ITermSearchService {
 	 * @returns The range, or `undefined` where nothing tells it.
 	 */
 	getPredicateRange(subject: NamedNode | BlankNode, predicate: string): Promise<PredicateRangeData | undefined>;
+
+	/**
+	 * Tell which properties the card of a resource created in the form offers as placeholder rows.
+	 * @param subject The resource.
+	 * @returns The rows, in the order they are shown.
+	 */
+	getPlaceholderRows(subject: NamedNode | BlankNode): Promise<PlaceholderRowData[]>;
 }

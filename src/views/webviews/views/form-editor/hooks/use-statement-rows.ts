@@ -1,7 +1,7 @@
 import { BlankNode, NamedNode } from '@rdfjs/types';
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { getTermLabel } from '@src/services/resource/term-labels';
-import { PredicateData, ResourceCardBodyData } from '../form-editor-model';
+import { PlaceholderRowData, PredicateData, ResourceCardBodyData } from '../form-editor-model';
 import { IEditingController } from '../state/editing-controller.interface';
 import { StatementRowEditor } from '../state/statement-row-editor';
 import { PropertyPosition } from '../state/property-position';
@@ -47,6 +47,11 @@ export interface StatementRowsOptions {
 	 * Reads what is typed and names the terms; absent where the card only reads.
 	 */
 	services?: StatementServices;
+
+	/**
+	 * The placeholder rows the card offers, as the card of a resource the form created does.
+	 */
+	placeholderRows?: readonly PlaceholderRowData[];
 }
 
 /**
@@ -63,17 +68,23 @@ export interface StatementRowsResult {
 	 * find the open one; absent where the card only reads.
 	 */
 	addRow?: (position?: PropertyPosition) => StatementRowEditor | undefined;
+
+	/**
+	 * Dismiss a placeholder row; absent where the card only reads.
+	 */
+	dismiss?: (row: StatementRowEditor) => void;
 }
 
 /**
  * The rows of a card: where the card can be written, the rows of {@link StatementRows}, which
- * keep their editors across renders and are written through the editing controller; otherwise a
+ * keep their editors across renders and are written through the editing controller, with the
+ * placeholder rows the card offers after the rows of its properties; otherwise a
  * row per property that only reads. Writes that waited for the data of the card go out once it
  * rendered.
  * @param options What the rows are made from.
  * @returns The rows in the order they are shown, and the means to open a row for a new statement.
  */
-export function useStatementRows({ cardBody, card, leadingRow, version, stale, editing, services }: StatementRowsOptions): StatementRowsResult {
+export function useStatementRows({ cardBody, card, leadingRow, version, stale, editing, services, placeholderRows }: StatementRowsOptions): StatementRowsResult {
 	const edited = services !== undefined;
 	const leadingKey = leadingRow ? [leadingRow.predicateText, ...leadingRow.predicates].join(' ') : '';
 
@@ -92,16 +103,17 @@ export function useStatementRows({ cardBody, card, leadingRow, version, stale, e
 			return cardBody.predicates.map((property, index) => ({ key: `read-${index}`, property }));
 		}
 
-		return rows.reconcile({ subject: cardBody.subject, card, properties: cardBody.predicates, version, stale, reader: services.reader, predicateTextOf: property => _predicateText(property, services) });
+		return rows.reconcile({ subject: cardBody.subject, card, properties: cardBody.predicates, version, stale, reader: services.reader, predicateTextOf: property => _predicateText(property, services), placeholderRows });
 		// The revision tells that rows opened or went outside of a render.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [rows, cardBody, card, version, stale, services, revision]);
+	}, [rows, cardBody, card, version, stale, services, revision, placeholderRows]);
 
 	const addRow = useMemo(() => rows ? (position?: PropertyPosition) => rows.addRow(position) : undefined, [rows]);
+	const dismiss = useMemo(() => rows ? (row: StatementRowEditor) => rows.dismiss(row) : undefined, [rows]);
 
 	useEffect(() => editing?.flush());
 
-	return { entries, addRow };
+	return { entries, addRow, dismiss };
 }
 
 /**

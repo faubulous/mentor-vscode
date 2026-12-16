@@ -1,5 +1,5 @@
 import { BlankNode, NamedNode } from '@rdfjs/types';
-import { PredicateData, TermData } from '../form-editor-model';
+import { PlaceholderRowData, PredicateData, TermData } from '../form-editor-model';
 import { splitInferredValues } from '@src/services/resource/inferred-statements';
 import { TypedTermReader } from '../services/statement/typed-term-reader';
 import { IEditingController } from './editing-controller.interface';
@@ -46,6 +46,12 @@ export interface StatementRowEntry {
 	 * resource does.
 	 */
 	isLeading?: boolean;
+
+	/**
+	 * The placeholder row the row is, for a property resources of the types of a new resource
+	 * commonly have: its predicate is given, and nothing is written until a value is typed.
+	 */
+	placeholder?: PlaceholderRowData;
 }
 
 /**
@@ -87,6 +93,12 @@ export interface StatementRowsData {
 	 * Tells how the predicate of a property is written in its field.
 	 */
 	predicateTextOf: (property: PredicateData) => string;
+
+	/**
+	 * The placeholder rows the card offers, as the card of a resource the form created does; the
+	 * rows of predicates the resource has and those dismissed are not shown.
+	 */
+	placeholderRows?: readonly PlaceholderRowData[];
 }
 
 /**
@@ -141,6 +153,8 @@ export class StatementRows implements StatementRowOwner {
 
 	private readonly _positions = new Map<StatementRowEditor, PropertyPosition>();
 
+	private readonly _placeholders = new Map<StatementRowEditor, PlaceholderRowData>();
+
 	/**
 	 * Create the rows of a card.
 	 * @param _editing Writes the rows.
@@ -172,7 +186,9 @@ export class StatementRows implements StatementRowOwner {
 	 * goes to the row that claims its predicate, else to the row that holds it, else to a new row.
 	 * A row whose property went goes too, and rows for new statements stay. A row edits the values
 	 * its property asserts only; those inferred it shows besides, and a property with nothing but
-	 * inferred values is a row of no values that asserted ones can be added to.
+	 * inferred values is a row of no values that asserted ones can be added to. The placeholder rows
+	 * follow the rows of the properties, each in its slot, which the row keeps once its value is
+	 * written; the rows for new statements end the rows.
 	 * @param data The data of the card.
 	 * @returns The rows in the order they are shown.
 	 */
@@ -228,7 +244,12 @@ export class StatementRows implements StatementRowOwner {
 
 		this._editors = this._editors.filter(editor => !unmatched.has(editor) || editor.isNew);
 
-		for (const editor of this._editors.filter(current => current.isNew && current !== this._leadingPlaceholder)) {
+		const slots = this._getSlots(data);
+		const slotted = _inSlots(entries, this._placeholderEntries(data, slots), slots);
+
+		entries.splice(0, entries.length, ...slotted);
+
+		for (const editor of this._editors.filter(current => current.isNew && current !== this._leadingPlaceholder && !this._placeholders.has(current))) {
 			const position = this._positions.get(editor);
 
 			editor.deliver({ ...data, property: undefined, predicateText: editor.state.predicateText, position });
@@ -257,6 +278,7 @@ export class StatementRows implements StatementRowOwner {
 	merged(row: StatementRowEditor): void {
 		this._editors = this._editors.filter(editor => editor !== row);
 		this._positions.delete(row);
+		this._placeholders.delete(row);
 
 		if (row === this._leadingPlaceholder) {
 			this._leadingPlaceholder = undefined;
@@ -266,7 +288,21 @@ export class StatementRows implements StatementRowOwner {
 	}
 
 	abandoned(row: StatementRowEditor): void {
-		if (row !== this._leadingPlaceholder) {
+		if (row !== this._leadingPlaceholder && !this._placeholders.has(row)) {
+			this.merged(row);
+		}
+	}
+
+	/**
+	 * Dismiss a placeholder row, as Escape in it or its remove button does: the card does not offer
+	 * it again while it offers placeholder rows.
+	 * @param row The row.
+	 */
+	dismiss(row: StatementRowEditor): void {
+		const placeholder = this._placeholders.get(row);
+
+		if (placeholder) {
+			this._editing.createdResources.dismiss(row.subject, placeholder.predicate);
 			this.merged(row);
 		}
 	}
@@ -280,7 +316,7 @@ export class StatementRows implements StatementRowOwner {
 	 * @returns The row, or `undefined` before the card rendered its rows.
 	 */
 	addRow(position?: PropertyPosition): StatementRowEditor | undefined {
-		const open = this._editors.find(editor => editor.isOpen && editor !== this._leadingPlaceholder);
+		const open = this._editors.find(editor => editor.isOpen && editor !== this._leadingPlaceholder && !this._placeholders.has(editor));
 
 		if (!this._data || (open && !open.isBlank)) {
 			return open;
@@ -338,6 +374,66 @@ export class StatementRows implements StatementRowOwner {
 	}
 
 	/**
+	 * The placeholder rows, kept across renders: a row for each placeholder the card offers whose
+	 * predicate the resource does not have and that was not dismissed, and a row no longer offered
+	 * while something typed into it is not written yet. A row whose value was written becomes the
+	 * row of its property. A row writes its statement where its slot stands among the written ones.
+	 * @param data The data of the card.
+	 * @param slots The predicates of the slots of the placeholder rows, in order.
+	 * @returns The rows, in the order they are offered.
+	 */
+	private _placeholderEntries(data: StatementRowsData, slots: readonly string[]): StatementRowEntry[] {
+		const shown = new Set(data.properties.map(property => property.predicate.term.value));
+		const rows = (data.placeholderRows ?? []).filter(row => !shown.has(row.predicate) && !this._editing.createdResources.isDismissed(data.subject, row.predicate));
+		const offered = new Set(rows.map(row => row.predicate));
+
+		for (const [editor, row] of this._placeholders) {
+			if (!editor.isNew) {
+				// The row wrote its value and shows its property now.
+				this._placeholders.delete(editor);
+			} else if (offered.has(row.predicate)) {
+				continue;
+			} else if (editor.state.dirty || editor.busy) {
+				rows.push(row);
+			} else {
+				this._placeholders.delete(editor);
+				this._editors = this._editors.filter(candidate => candidate !== editor);
+			}
+		}
+
+		const editors = new Map(Array.from(this._placeholders, ([editor, row]) => [row.predicate, editor]));
+		const written = new Set(data.properties.filter(property => property.values.some(value => !value.inferred)).map(property => property.predicate.term.value));
+
+		return rows.map(row => {
+			const rowData: StatementRowData = { ...data, property: undefined, predicateText: row.label, predicate: row.predicate, position: _slotPositionOf(row.predicate, slots, written) };
+			const editor = editors.get(row.predicate) ?? this._create(rowData);
+
+			this._placeholders.set(editor, row);
+			editor.deliver(rowData);
+
+			return { key: `row-${editor.id}`, editor, placeholder: row };
+		});
+	}
+
+	/**
+	 * Get the slots of the placeholder rows of the card, giving those it offers now for predicates
+	 * the resource does not have yet their slots.
+	 * @param data The data of the card.
+	 * @returns The predicates of the slots, in order; none for a resource the form did not create.
+	 */
+	private _getSlots(data: StatementRowsData): readonly string[] {
+		const created = this._editing.createdResources;
+
+		if (data.placeholderRows) {
+			const shown = new Set(data.properties.map(property => property.predicate.term.value));
+
+			created.addSlots(data.subject, data.placeholderRows.map(row => row.predicate).filter(predicate => !shown.has(predicate)));
+		}
+
+		return created.getSlots(data.subject);
+	}
+
+	/**
 	 * Find the row a property of a predicate goes to: the row that claims the predicate, else the
 	 * row that holds it, which it still does while it waits for the property it claims.
 	 * @param predicate The IRI of the predicate.
@@ -374,6 +470,63 @@ export class StatementRows implements StatementRowOwner {
 			listener();
 		}
 	}
+}
+
+/**
+ * Order the rows of a card with the slots of its placeholder rows: the rows of the properties not
+ * in a slot first, in document order; then a row per slot, the row of the property where its value
+ * is written, else its placeholder row; then the placeholder rows without a slot.
+ * @param entries The rows of the properties, in document order.
+ * @param placeholders The placeholder rows.
+ * @param slots The predicates of the slots, in order.
+ * @returns The rows.
+ */
+function _inSlots(entries: readonly StatementRowEntry[], placeholders: readonly StatementRowEntry[], slots: readonly string[]): StatementRowEntry[] {
+	const slotted = new Set(slots);
+	const bySlot = new Map<string, StatementRowEntry>();
+
+	for (const entry of [...entries, ...placeholders]) {
+		const predicate = entry.placeholder?.predicate ?? entry.property?.predicate.term.value;
+
+		if (predicate !== undefined && slotted.has(predicate) && !bySlot.has(predicate)) {
+			bySlot.set(predicate, entry);
+		}
+	}
+
+	const placed = new Set(bySlot.values());
+
+	return [
+		...entries.filter(entry => !placed.has(entry)),
+		...slots.flatMap(predicate => bySlot.get(predicate) ?? []),
+		...placeholders.filter(entry => !slotted.has(entry.placeholder!.predicate))
+	];
+}
+
+/**
+ * Where the statement of a placeholder row is written, so the document holds the statements of the
+ * slots in their order: before the next slot whose statement is written, else after the last one
+ * before it, else after the other statements.
+ * @param predicate The IRI of the predicate of the row.
+ * @param slots The predicates of the slots, in order.
+ * @param written The predicates whose statements the document writes.
+ * @returns The position, or `undefined` after the other statements.
+ */
+function _slotPositionOf(predicate: string, slots: readonly string[], written: ReadonlySet<string>): PropertyPosition | undefined {
+	const index = slots.indexOf(predicate);
+
+	if (index < 0) {
+		return undefined;
+	}
+
+	const next = slots.slice(index + 1).find(slot => written.has(slot));
+
+	if (next) {
+		return { target: next, placement: 'before' };
+	}
+
+	const previous = slots.slice(0, index).reverse().find(slot => written.has(slot));
+
+	return previous ? { target: previous, placement: 'after' } : undefined;
 }
 
 /**

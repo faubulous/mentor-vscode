@@ -20,7 +20,7 @@ import { NestedResourcePlaceholder } from './nested-resource-placeholder';
 import { StatementList } from './statement-list';
 import { CommentField } from './comment-field';
 import { getCommentTarget } from '../state/comment-editor';
-import { useKeyLabels } from '../state/form-editor-context';
+import { useFormEditorContext, useKeyLabels } from '../state/form-editor-context';
 
 /**
  * The nesting depth beyond which blank nodes stop being rendered in place as cards, so that a
@@ -84,7 +84,8 @@ const EXPANDER_SELECTOR = ':scope > .nested-card-title-bar > .nested-card-chevro
 /**
  * A blank node among the values that refer to it, as a nested card: a shaded box led by a title bar
  * built as that of a card of the list, the type of the node as the icon of its kind, the id of the
- * node and the expander at its end. Collapsed, the card is its title bar; open, the comment written
+ * node and the expander at its end. It appears collapsed, except for a blank node the form created,
+ * whose card opens on its placeholder rows. Collapsed, the card is its title bar; open, the comment written
  * at the head of the node follows the title bar, edited in place, and then the rows of the node,
  * the row of its types first. A click on the title bar opens or closes the card and puts the focus
  * on its expander, so the keyboard can take over from there. Beyond the nesting limit it is a
@@ -99,7 +100,8 @@ export function NestedResourceCard({ nested, dataService, depth, visited, action
 	const { cardBody, stale } = useResourceCardBody(dataService, nested.term);
 	const menu = useMenu();
 	const cardRef = useRef<HTMLDivElement>(null);
-	const collapse = useNestedCollapse(true);
+	const { editing } = useFormEditorContext();
+	const collapse = useNestedCollapse(true, editing?.createdResources.has(nested.term) === true);
 	const scope = useNestedCollapseScope();
 	const runFoldCommand = useNestedCardKeys(cardRef, collapse);
 	const cardHeader = dataService.getCardHeader?.(nested.term);
@@ -125,6 +127,13 @@ export function NestedResourceCard({ nested, dataService, depth, visited, action
 
 		return actions !== undefined && _runNodeCommand(command, target, actions);
 	});
+
+	// A blank node the form created offers its placeholder rows until its card is collapsed.
+	useEffect(() => {
+		if (collapse.value) {
+			editing?.createdResources.forget(nested.term);
+		}
+	}, [collapse.value, editing, nested.term]);
 
 	// The node is asked for when nothing is known of it, and again after the document changed.
 	useEffect(() => {

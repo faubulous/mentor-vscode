@@ -5,6 +5,8 @@ import { createPortal } from 'react-dom';
 import { ResourceCardBodyData } from '../form-editor-model';
 import { useRowReorder } from '../hooks/use-row-reorder';
 import { useStatementRows } from '../hooks/use-statement-rows';
+import { usePlaceholderRows } from '../hooks/use-placeholder-rows';
+import { usePlaceholderFocus } from '../hooks/use-placeholder-focus';
 import { useFormEditorCommand } from '../hooks/use-form-editor-command';
 import { FormEditorCommand } from '../form-editor-command';
 import { useStatementServices } from '../hooks/use-statement-services';
@@ -78,7 +80,10 @@ const TYPE_ROW: LeadingRow = { predicates: [RDF.type], predicateText: 'a' };
  * only read, and the property actions row ends the card. It and the menu and the keys of a row
  * insert a row for a new statement, at the end or above or below the row, with the focus in its
  * predicate; the row closes again when it is left with nothing typed, and Escape gives it up and
- * returns the focus to where it was asked for. The row of the label a card of the list is titled
+ * returns the focus to where it was asked for. The card of a resource the form created offers the
+ * properties resources of its types commonly have as placeholder rows after its other rows, until
+ * the card is collapsed, and the focus goes on from its type to the row of its label; Escape in an
+ * empty one and its remove button dismiss it. The row of the label a card of the list is titled
  * by shows it in the size of a title. The types of the resource lead the rows as the row of
  * `type`, asking to choose one while there is none, in a nested card as in a card of the list; an
  * expanded card of the list draws that row in its title bar, where it takes part in the moves of
@@ -95,14 +100,18 @@ export function StatementList({ cardBody, stale = false, dataService, depth, vis
 	const nested = depth > 0;
 	const services = useStatementServices(cardBody, editable);
 	const draft = useResourceCardDraft();
-	const { entries, addRow: rowAdder } = useStatementRows({
+	// The card of a resource the form created offers the properties resources of its types commonly have.
+	const created = editable && !draft && editing.createdResources.has(cardBody.subject);
+	const placeholderRows = usePlaceholderRows(cardBody.subject, dataService.version, created);
+	const { entries, addRow: rowAdder, dismiss } = useStatementRows({
 		cardBody,
 		card: visited[0] ?? cardBody.subject,
 		leadingRow: TYPE_ROW,
 		version: dataService.version,
 		stale,
 		editing: editable ? editing : undefined,
-		services
+		services,
+		placeholderRows
 	});
 	const [focusedRowId, setFocusedRowId] = useState<number>();
 	const leadingEntry = _leadingEntryOf(entries, TYPE_ROW);
@@ -123,6 +132,8 @@ export function StatementList({ cardBody, stale = false, dataService, depth, vis
 	const slot = useTypeRowSlot();
 	const typeRowSlot = nested ? undefined : slot;
 	const typeRowSlotRef = useMemo(() => ({ current: typeRowSlot ?? null }), [typeRowSlot]);
+
+	usePlaceholderFocus(listRef, entries, labelPredicates);
 
 	const insertProperty = (position: PropertyPosition | undefined, text = ''): void => {
 		const editor = addRow?.(position);
@@ -196,6 +207,8 @@ export function StatementList({ cardBody, stale = false, dataService, depth, vis
 			onTypeComment={entry?.editor?.isNew && !rowHeader ? () => askCommentBelow(entry) : undefined}
 			onInsert={addRow && !entry?.editor?.isNew ? placement => insertBeside(entry === leadingEntry ? undefined : entry, placement) : undefined}
 			onInsertCancelled={cancelInsert}
+			placeholder={entry?.placeholder}
+			onDismiss={entry?.placeholder && entry.editor && dismiss ? () => dismiss(entry.editor!) : undefined}
 			property={entry?.property}
 			editor={entry?.editor}
 			inferredValues={entry?.inferredValues}

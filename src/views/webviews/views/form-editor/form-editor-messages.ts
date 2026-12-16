@@ -12,7 +12,7 @@ import type { ClassExpressionKind } from '@src/services/vocabulary/predicate-ran
 import type { PastedProperty } from '@src/services/editing/statement-text-serializer';
 import type { ExecuteCommandMessage } from '../../webview-messaging';
 import type { BlankNode, NamedNode } from '@rdfjs/types';
-import type { DocumentPosition, DocumentSnapshot, PredicateRangeData, ResourceCardBodyData, ResourceCardHeaderData, ResourceOptionData, ResourceSource, TermSearch, TermSearchStatement } from './form-editor-model';
+import type { DocumentPosition, DocumentSnapshot, PlaceholderRowData, PredicateRangeData, ResourceCardBodyData, ResourceCardHeaderData, ResourceOptionData, ResourceSource, TermSearch, TermSearchStatement } from './form-editor-model';
 import type { DefinitionModifier, FormEditorCommand, FormEditorKeybindings } from './form-editor-command';
 import type { LanguageChoice } from './state/language-choice';
 
@@ -70,6 +70,11 @@ export type FormEditorHostMessage =
 	 * predicate takes for the resource, where the store tells it.
 	 */
 	| { id: 'PredicateRangeResponse'; requestId: number; range?: PredicateRangeData }
+	/**
+	 * The answer to a {@link FormEditorWebviewMessage} `PlaceholderRowsRequest`: the properties the
+	 * card of the new resource offers as placeholder rows.
+	 */
+	| { id: 'PlaceholderRowsResponse'; requestId: number; rows: PlaceholderRowData[] }
 	/**
 	 * The answer to a {@link FormEditorWebviewMessage} `ReadPastedValues`: the values the text
 	 * states, or none where it is no object list.
@@ -165,6 +170,11 @@ export type FormEditorWebviewMessage =
 	 * predicate is picked; the host answers with a `PredicateRangeResponse` of the same `requestId`.
 	 */
 	| { id: 'PredicateRangeRequest'; requestId: number; subject: NamedNode | BlankNode; predicate: string }
+	/**
+	 * Ask which properties the card of a resource created in the form offers as placeholder rows;
+	 * the host answers with a `PlaceholderRowsResponse` of the same `requestId`.
+	 */
+	| { id: 'PlaceholderRowsRequest'; requestId: number; subject: NamedNode | BlankNode }
 	/**
 	 * Put values on the clipboard, as Copy and Cut in a box of values do: the values the document
 	 * writes, by their anchors in `version`, as they are written, and new values as the document
