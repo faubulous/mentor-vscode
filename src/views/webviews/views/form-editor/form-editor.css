@@ -489,16 +489,6 @@ body {
 	font-size: inherit;
 }
 
-.document-header::after {
-	content: '';
-	position: absolute;
-	left: -100vw;
-	right: -100vw;
-	bottom: 0;
-	border-top: 1px solid var(--header-line);
-	pointer-events: none;
-}
-
 /*
  * The title row scrolls with the page, as the context bar takes over its title once it is gone. The
  * title starts on the text edge of the header, the icon of the type a little before it; without a
@@ -3904,7 +3894,8 @@ body {
  */
 .comment-block {
 	box-sizing: border-box;
-	padding: 8px 12px 8px var(--form-text-edge);
+	padding: 8px 0;
+	margin: 0 -7px;
 }
 
 /* The comment spans the width of the content, but for the room its ⋮ button takes at its end. */

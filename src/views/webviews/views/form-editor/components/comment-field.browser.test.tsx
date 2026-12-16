@@ -13,8 +13,8 @@ import { CommentBlock } from './comment-block';
 const ANCHOR = { kind: 'resource' as const, subject: TEST_SUBJECT, run: 0 };
 
 /**
- * Render a comment between the cards, in a form that writes it through a controller over a
- * recording host, with a button after it to take the focus to.
+ * Render a comment between the cards, in the content column of a form that writes it through a
+ * controller over a recording host, with a button after it to take the focus to.
  * @param lines The lines of the comment.
  * @param paneWidth The width of the pane of the form.
  * @returns The recording host.
@@ -28,8 +28,10 @@ function renderComment(lines: string[], paneWidth = 900) {
 		<div className="form-editor" style={{ height: 'auto', overflow: 'visible', paddingTop: 80 }}>
 			<div className="form-editor-scroll" style={{ width: paneWidth }}>
 				<FormEditorContext.Provider value={context}>
-					<div className="form-block">
-						<CommentBlock block={block} version={1} />
+					<div className="form-editor-content">
+						<div className="form-block">
+							<CommentBlock block={block} version={1} />
+						</div>
 					</div>
 				</FormEditorContext.Provider>
 			</div>
@@ -234,17 +236,17 @@ describe('CommentField, edited as formatted text', () => {
 		expect(comment.querySelector('p')!.getBoundingClientRect().left).toBe(left);
 	});
 
-	it('starts its text on the text edge the cards share, as the title of the header does, in a wide pane and a narrow one', async () => {
+	it('starts its text just before the column of the cards, at the same place in a wide pane and a narrow one', async () => {
 		const textEdge = () => restingComment().querySelector('p')!.getBoundingClientRect().left - document.querySelector('.form-block')!.getBoundingClientRect().left;
 
 		renderComment(['the text']);
 
-		expect(textEdge()).toBe(38);
+		expect(textEdge()).toBe(-7);
 
 		cleanup();
 		renderComment(['the text'], 500);
 
-		expect(textEdge()).toBe(38);
+		expect(textEdge()).toBe(-7);
 	});
 });
 
