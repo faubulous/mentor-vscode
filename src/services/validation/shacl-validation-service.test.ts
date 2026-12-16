@@ -18,12 +18,12 @@ vi.mock('shacl-engine', () => ({ Validator: ValidatorMock }));
 
 import { ShaclValidationService } from '@src/services/validation/shacl-validation-service';
 import { ShaclSettingsSyncService } from '@src/services/validation/shacl-settings-sync-service';
-import { ShaclValidationSettings } from '@src/services/validation/shacl-validation-configuration';
+import { AuthoringProfiles, ShaclValidationSettings } from '@src/services/validation/shacl-validation-configuration';
 import { WorkspaceUri } from '@src/providers/workspace-uri';
 
 /**
  * Constructs the service with minimal mocks and a configuration double whose
- * `inspect().workspaceValue` returns the given settings and whose `update` calls
+ * `inspect().workspaceValue` returns the profiles of the given settings and whose `update` calls
  * are recorded.
  */
 function createService(settings: ShaclValidationSettings, globals?: ShaclValidationSettings, hasGraph: (uri: string) => boolean = () => false) {
@@ -31,7 +31,7 @@ function createService(settings: ShaclValidationSettings, globals?: ShaclValidat
 
 	(vscode.workspace as any).getConfiguration = vi.fn(() => ({
 		get: (_key: string, defaultValue?: any) => settings ?? defaultValue,
-		inspect: (_key: string) => ({ globalValue: globals, workspaceValue: settings }),
+		inspect: (_key: string) => ({ globalValue: globals?.profiles, workspaceValue: settings?.profiles }),
 		update: async (key: string, value: any, target: number) => { updates.push({ key, value, target }); },
 	}));
 
@@ -328,8 +328,8 @@ describe('ShaclValidationService.validateProfile', () => {
 function createBatchService(sizes: Record<string, number>, maxGraphSize?: number) {
 	(vscode.workspace as any).getConfiguration = vi.fn(() => ({
 		get: (key: string, defaultValue?: any) => key === 'maxGraphSize' ? (maxGraphSize ?? defaultValue) : defaultValue,
-		inspect: (key: string) => key === 'validation'
-			? { globalValue: undefined, workspaceValue: { profiles: { all: { shapes: ['s:1'], includeFiles: ['**/*'] } } } }
+		inspect: (key: string) => key === 'profiles'
+			? { globalValue: undefined, workspaceValue: { all: { shapes: ['s:1'], includeFiles: ['**/*'] } } }
 			: {},
 		update: async () => { },
 	}));
@@ -688,10 +688,10 @@ describe('ShaclSettingsSyncService.migrateShaclSettings', () => {
 		expect(updates).toHaveLength(1);
 		expect(updates[0].target).toBe(vscode.ConfigurationTarget.Workspace);
 
-		const migrated = updates[0].value as ShaclValidationSettings;
+		const migrated = updates[0].value as AuthoringProfiles;
 
-		expect(migrated.profiles?.['core'].shapes).toEqual(['workspace:///renamed/shapes.ttl']);
-		expect(migrated.profiles?.['core'].includeFiles).toEqual(['renamed/*.ttl', 'renamed/data.ttl', '**/*.ttl']);
+		expect(migrated['core'].shapes).toEqual(['workspace:///renamed/shapes.ttl']);
+		expect(migrated['core'].includeFiles).toEqual(['renamed/*.ttl', 'renamed/data.ttl', '**/*.ttl']);
 	});
 
 	it('ignores renames of files outside the workspace', async () => {
@@ -833,7 +833,7 @@ describe('ShaclSettingsSyncService.handleFileDeletes', () => {
 		await service.settingsSync.handleFileDeletes([vscode.Uri.parse('file:///w/data.ttl')]);
 
 		expect(updates).toHaveLength(1);
-		expect(updates[0].value.profiles['core'].includeFiles).toEqual(['other.ttl']);
+		expect(updates[0].value['core'].includeFiles).toEqual(['other.ttl']);
 		expect(updates[0].target).toBe(vscode.ConfigurationTarget.Workspace);
 	});
 
@@ -847,7 +847,7 @@ describe('ShaclSettingsSyncService.handleFileDeletes', () => {
 		await service.settingsSync.handleFileDeletes([vscode.Uri.parse('file:///w/data.ttl')]);
 
 		expect(updates).toHaveLength(1);
-		expect(updates[0].value.profiles['doc'].includeFiles).toBeUndefined();
+		expect(updates[0].value['doc'].includeFiles).toBeUndefined();
 	});
 
 	it('prunes fragment-qualified entries when the notebook is deleted', async () => {
@@ -860,7 +860,7 @@ describe('ShaclSettingsSyncService.handleFileDeletes', () => {
 		await service.settingsSync.handleFileDeletes([vscode.Uri.parse('file:///w/nb.mnb')]);
 
 		expect(updates).toHaveLength(1);
-		expect(updates[0].value.profiles['cell'].includeFiles).toBeUndefined();
+		expect(updates[0].value['cell'].includeFiles).toBeUndefined();
 	});
 
 	it('prunes folder-scoped patterns and exclusions but keeps root-anchored ones', async () => {
@@ -873,8 +873,8 @@ describe('ShaclSettingsSyncService.handleFileDeletes', () => {
 		await service.settingsSync.handleFileDeletes([vscode.Uri.parse('file:///w/ontologies')]);
 
 		expect(updates).toHaveLength(1);
-		expect(updates[0].value.profiles['core'].includeFiles).toEqual(['**/*.ttl']);
-		expect(updates[0].value.profiles['core'].excludeFiles).toBeUndefined();
+		expect(updates[0].value['core'].includeFiles).toEqual(['**/*.ttl']);
+		expect(updates[0].value['core'].excludeFiles).toBeUndefined();
 	});
 
 	it('warns without pruning when a deleted file is referenced as a shape', async () => {
@@ -973,8 +973,8 @@ describe('ShaclValidationService missing shape graph reporting', () => {
 	function createServiceWithShapeGraphs(hasShapeSource: (uri: string) => boolean) {
 		(vscode.workspace as any).getConfiguration = vi.fn(() => ({
 			get: (_key: string, defaultValue?: any) => defaultValue,
-			inspect: (key: string) => key === 'validation'
-				? { globalValue: undefined, workspaceValue: { profiles: { all: { shapes: ['user:///shapes/empty.ttl'], includeFiles: ['**/*'] } } } }
+			inspect: (key: string) => key === 'profiles'
+				? { globalValue: undefined, workspaceValue: { all: { shapes: ['user:///shapes/empty.ttl'], includeFiles: ['**/*'] } } }
 				: {},
 			update: async () => { },
 		}));

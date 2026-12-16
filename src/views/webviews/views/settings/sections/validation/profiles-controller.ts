@@ -3,7 +3,7 @@ import { container } from 'tsyringe';
 import { Store } from '@faubulous/mentor-rdf';
 import { ServiceToken } from '@src/services/tokens';
 import { ShaclValidationService } from '@src/services/validation/shacl-validation-service';
-import { isValidPathKey, matchesPathKey, matchesProfilePaths, toDocumentPatternKey, toPathEntries, ShaclDocumentLocation } from '@src/services/validation/shacl-validation-configuration';
+import { AUTHORING_PROFILES_SETTING, isValidPathKey, matchesPathKey, matchesProfilePaths, toDocumentPatternKey, toPathEntries, ShaclDocumentLocation } from '@src/services/validation/shacl-validation-configuration';
 import { IWorkspaceFileService, SettingsFileStore } from '@src/services/core';
 import { IDocumentContextService } from '@src/services/document';
 import { WorkspaceUri } from '@src/providers/workspace-uri';
@@ -212,7 +212,7 @@ export class ValidationProfilesSectionController implements SettingsSectionContr
 				const { profileId, name, scope } = message;
 
 				await confirmSettingsItemDeletion(this._post, {
-					message: `Are you sure you want to delete the validation profile "${name}"?`,
+					message: `Are you sure you want to delete the authoring profile "${name}"?`,
 					deletedMessage: { section: SECTION_ID, id: 'ValidationProfileDeleted', profileId, scope },
 				});
 
@@ -241,7 +241,7 @@ export class ValidationProfilesSectionController implements SettingsSectionContr
 	 * validation profile. The webview posts the check after closing the profile
 	 * editor or committing a profile deletion — either of which may leave a shape
 	 * unreferenced — so this first waits (bounded by a timeout) for any in-flight
-	 * `mentor.shacl.validation` write to land before computing the orphans.
+	 * `mentor.authoring.profiles` write to land before computing the orphans.
 	 */
 	private async _promptDeleteOrphanedShapes(): Promise<void> {
 		await new Promise<void>(resolve => {
@@ -251,7 +251,7 @@ export class ValidationProfilesSectionController implements SettingsSectionContr
 			}, 1500);
 
 			const disposable = vscode.workspace.onDidChangeConfiguration(e => {
-				if (e.affectsConfiguration('mentor.shacl.validation')) {
+				if (e.affectsConfiguration(AUTHORING_PROFILES_SETTING)) {
 					clearTimeout(timer);
 					disposable.dispose();
 					resolve();
@@ -269,7 +269,7 @@ export class ValidationProfilesSectionController implements SettingsSectionContr
 		const fileList = orphaned.join(', ');
 		const action = await vscode.window.showWarningMessage(
 			`The user shape file${orphaned.length === 1 ? '' : 's'} ${fileList} ${orphaned.length === 1 ? 'is' : 'are'} `
-			+ 'no longer referenced by any validation profile in this workspace or your user settings. Delete? '
+			+ 'no longer referenced by any authoring profile in this workspace or your user settings. Delete? '
 			+ 'Profiles in other workspaces may still reference them.',
 			'Delete',
 			'Keep'

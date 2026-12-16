@@ -5,9 +5,11 @@ import { useStylesheet, useScopedWebviewMessaging } from '@src/views/webviews/ho
 import { ConfigurationScope, scopeToKey } from '@src/utilities/config-scope';
 import {
 	generateProfileId,
+	AUTHORING_PROFILES_KEY,
+	AUTHORING_PROFILES_SECTION,
+	type AuthoringProfiles,
 	type ShaclBrokenReferences,
 	type ShaclValidationProfile,
-	type ShaclValidationSettings,
 } from '@src/services/validation/shacl-validation-configuration';
 import { SettingsSectionProps } from '../../settings-section-props';
 import { SettingsWorkspaceContext } from '../../components/setting-context';
@@ -23,11 +25,11 @@ import stylesheet from './validation.css';
 
 export const validationProfilesSection = {
 	id: 'validation.profiles',
-	label: 'Profiles',
+	label: 'Authoring Profiles',
 	component: ValidationProfilesSection,
 	defaultScope: 'workspace',
 	keys: [
-		'shacl.validation',
+		`${AUTHORING_PROFILES_SECTION}.${AUTHORING_PROFILES_KEY}`,
 	],
 	// User shape files are stored under this key (as `shapes/…` paths in the
 	// generic user file map); the section manages them through the profile editor
@@ -37,30 +39,30 @@ export const validationProfilesSection = {
 	],
 } as const satisfies SettingsSectionDescriptor;
 
-const VALIDATION_KEY = 'shacl.validation';
+const PROFILES_KEY = validationProfilesSection.keys[0];
 
 /**
- * Reads a per-scope SHACL validation settings object from the section state.
+ * Reads a per-scope authoring profile map from the section state.
  */
-function readSettings(value: unknown): ShaclValidationSettings {
-	return (value && typeof value === 'object' ? value : {}) as ShaclValidationSettings;
+function readProfiles(value: unknown): AuthoringProfiles {
+	return (value && typeof value === 'object' ? value : {}) as AuthoringProfiles;
 }
 
 /**
- * Whether a settings object holds no profiles.
+ * Whether a profile map holds no profiles.
  */
-function isEmptySettings(value: ShaclValidationSettings): boolean {
-	return !value.profiles || Object.keys(value.profiles).length === 0;
+function isEmptyProfiles(value: AuthoringProfiles): boolean {
+	return Object.keys(value).length === 0;
 }
 
 /**
  * Projects a single scope's settings object into profile views tagged with that scope.
  */
 function toProfileViews(
-	settings: ShaclValidationSettings,
+	profiles: AuthoringProfiles,
 	scope: ConfigurationScope
 ): ValidationProfileView[] {
-	return Object.entries(settings.profiles ?? {}).map(([id, profile]) => ({
+	return Object.entries(profiles).map(([id, profile]) => ({
 		id,
 		name: profile?.name ?? '',
 		shapes: [...(profile?.shapes ?? [])],
@@ -189,13 +191,13 @@ function ValidationProfilesSection({ settings, setScope }: SettingsSectionProps)
 	// user scope (portable profiles referencing only built-in graphs and user
 	// shapes, synced via Settings Sync). The shared hook owns the
 	// read/diff/write mechanics (clearing a scope that ends up empty).
-	const { userValue, workspaceValue, userRef, workspaceRef, commit } = useScopedSettingValue<ShaclValidationSettings>({
+	const { userValue, workspaceValue, userRef, workspaceRef, commit } = useScopedSettingValue<AuthoringProfiles>({
 		source: MENTOR_SETTINGS_SOURCE,
-		key: VALIDATION_KEY,
+		key: PROFILES_KEY,
 		settings,
 		setScope,
-		read: readSettings,
-		isEmpty: isEmptySettings,
+		read: readProfiles,
+		isEmpty: isEmptyProfiles,
 	});
 
 	const profiles = useMemo(() => {
@@ -279,8 +281,8 @@ function ValidationProfilesSection({ settings, setScope }: SettingsSectionProps)
 				// Nothing references profiles, so no other entry needs rewriting.
 				const { profileId, scope } = message;
 
-				const userProfiles = { ...(userRef.current.profiles ?? {}) };
-				const workspaceProfiles = { ...(workspaceRef.current.profiles ?? {}) };
+				const userProfiles = { ...userRef.current };
+				const workspaceProfiles = { ...workspaceRef.current };
 
 				if (scope === 'user') {
 					delete userProfiles[profileId];
@@ -288,10 +290,7 @@ function ValidationProfilesSection({ settings, setScope }: SettingsSectionProps)
 					delete workspaceProfiles[profileId];
 				}
 
-				commit(
-					Object.keys(userProfiles).length > 0 ? { ...userRef.current, profiles: userProfiles } : {},
-					Object.keys(workspaceProfiles).length > 0 ? { ...workspaceRef.current, profiles: workspaceProfiles } : {}
-				);
+				commit(userProfiles, workspaceProfiles);
 
 				setEditing(prev => (prev?.id === profileId && scopeToKey(prev.scope) === scope) ? undefined : prev);
 				setEditorDirty(false);
@@ -324,8 +323,8 @@ function ValidationProfilesSection({ settings, setScope }: SettingsSectionProps)
 	}, [messaging]);
 
 	// Refresh the health report whenever the settings value changes.
-	const validationUserValue = settings[VALIDATION_KEY]?.userValue;
-	const validationWorkspaceValue = settings[VALIDATION_KEY]?.workspaceValue;
+	const validationUserValue = settings[PROFILES_KEY]?.userValue;
+	const validationWorkspaceValue = settings[PROFILES_KEY]?.workspaceValue;
 
 	useEffect(() => {
 		messaging?.postMessage({ id: 'GetValidationHealth' });
@@ -503,14 +502,11 @@ function ValidationProfilesSection({ settings, setScope }: SettingsSectionProps)
 			originalId,
 			originalScope,
 			next,
-			userProfiles: userRef.current.profiles ?? {},
-			workspaceProfiles: workspaceRef.current.profiles ?? {},
+			userProfiles: userRef.current,
+			workspaceProfiles: workspaceRef.current,
 		});
 
-		commit(
-			Object.keys(result.user).length > 0 ? { ...userRef.current, profiles: result.user } : {},
-			Object.keys(result.workspace).length > 0 ? { ...workspaceRef.current, profiles: result.workspace } : {}
-		);
+		commit(result.user, result.workspace);
 
 		closeEditor();
 	};
@@ -563,6 +559,7 @@ function ValidationProfilesSection({ settings, setScope }: SettingsSectionProps)
 				title={validationProfilesSection.label}
 				variant="title"
 				description={'Named sets of SHACL shape files, each applied to the workspace paths it defines. '
+					+ 'The shapes say how matching documents are validated and authored. '
 					+ 'The shapes of all profiles matching a document are combined. '
 					+ 'Without a profile, no documents are validated.'}
 			/>

@@ -58,11 +58,32 @@ export interface ShaclValidationProfile {
 }
 
 /**
- * The `mentor.shacl.validation` settings value: named, self-contained
- * validation profiles.
+ * The configuration section of the authoring profiles setting.
+ */
+export const AUTHORING_PROFILES_SECTION = 'authoring';
+
+/**
+ * The key of the authoring profiles setting within its section.
+ */
+export const AUTHORING_PROFILES_KEY = 'profiles';
+
+/**
+ * The full name of the authoring profiles setting, for configuration change events.
+ */
+export const AUTHORING_PROFILES_SETTING = `mentor.${AUTHORING_PROFILES_SECTION}.${AUTHORING_PROFILES_KEY}`;
+
+/**
+ * The stored value of `mentor.authoring.profiles`: the authoring profiles keyed
+ * by their stable id.
+ */
+export type AuthoringProfiles = Record<string, ShaclValidationProfile>;
+
+/**
+ * The authoring profiles of one scope, or merged across scopes, as the profile
+ * matching functions take them.
  */
 export interface ShaclValidationSettings {
-	profiles?: Record<string, ShaclValidationProfile>;
+	profiles?: AuthoringProfiles;
 }
 
 /**

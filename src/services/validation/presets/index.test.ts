@@ -28,7 +28,7 @@ describe('loadPresetShapeGraphs', () => {
 		const manifest = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../../package.json'), 'utf8'));
 		const settings = manifest.contributes.configuration
 			.flatMap((section: any) => Object.entries(section.properties ?? {}))
-			.find(([key]: [string, any]) => key === 'mentor.shacl.validation');
+			.find(([key]: [string, any]) => key === 'mentor.authoring.profiles');
 
 		expect(settings).toBeDefined();
 		expect(settings![1].default).toEqual({});

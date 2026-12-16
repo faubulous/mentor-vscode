@@ -1,20 +1,47 @@
 import { ScopeKey } from '@src/utilities/config-scope';
 import { getConfig, toConfigurationTarget } from '@src/utilities/vscode/config';
-import { ShaclValidationProfile, ShaclValidationSettings } from './shacl-validation-configuration';
+import {
+	AUTHORING_PROFILES_KEY,
+	AUTHORING_PROFILES_SECTION,
+	AuthoringProfiles,
+	ShaclValidationProfile,
+	ShaclValidationSettings,
+} from './shacl-validation-configuration';
 
 /**
- * The single owner of reading, merging and mutating the per-scope
- * `mentor.shacl.validation` settings object on the extension host. Profiles can
+ * The single owner of reading, merging and mutating the per-scope authoring
+ * profiles (`mentor.authoring.profiles`) on the extension host. Profiles can
  * live in either the user or the workspace scope, with the workspace definition
  * shadowing a user definition of the same id in the merged runtime view —
  * mirroring how SPARQL stores and connections are resolved.
+ *
+ * The setting stores the bare profile map; this service exposes it as a
+ * {@link ShaclValidationSettings} object (`{ profiles }`), which the profile
+ * matching functions work on.
  */
 export class ShaclProfileSettingsService {
 	/**
-	 * Inspects the raw per-scope values of the `mentor.shacl.validation` key.
+	 * Inspects the raw per-scope values of the authoring profiles setting and
+	 * wraps each one as a settings object.
 	 */
-	private _inspect() {
-		return getConfig('shacl').inspect<ShaclValidationSettings>('validation');
+	private _inspect(): { globalValue?: ShaclValidationSettings; workspaceValue?: ShaclValidationSettings } | undefined {
+		const info = getConfig(AUTHORING_PROFILES_SECTION).inspect<AuthoringProfiles>(AUTHORING_PROFILES_KEY);
+
+		if (!info) {
+			return undefined;
+		}
+
+		return {
+			globalValue: this._toSettings(info.globalValue),
+			workspaceValue: this._toSettings(info.workspaceValue),
+		};
+	}
+
+	/**
+	 * Wraps a stored profile map as a settings object; undefined stays undefined.
+	 */
+	private _toSettings(profiles: AuthoringProfiles | undefined): ShaclValidationSettings | undefined {
+		return profiles === undefined ? undefined : { profiles };
 	}
 
 	/**
@@ -38,7 +65,7 @@ export class ShaclProfileSettingsService {
 		const info = this._inspect();
 
 		if (!info) {
-			return getConfig('shacl').get<ShaclValidationSettings>('validation', {});
+			return { profiles: getConfig(AUTHORING_PROFILES_SECTION).get<AuthoringProfiles>(AUTHORING_PROFILES_KEY, {}) };
 		}
 
 		const scopes = [info.globalValue, info.workspaceValue];
@@ -82,10 +109,13 @@ export class ShaclProfileSettingsService {
 	}
 
 	/**
-	 * Persists a settings object at the given scope.
+	 * Persists a settings object at the given scope. A scope left without
+	 * profiles is cleared.
 	 */
 	async writeSettings(scope: ScopeKey, settings: ShaclValidationSettings): Promise<void> {
-		await getConfig('shacl').update('validation', settings, toConfigurationTarget(scope));
+		const profiles = settings.profiles && Object.keys(settings.profiles).length > 0 ? settings.profiles : undefined;
+
+		await getConfig(AUTHORING_PROFILES_SECTION).update(AUTHORING_PROFILES_KEY, profiles, toConfigurationTarget(scope));
 	}
 
 	/**

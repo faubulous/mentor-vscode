@@ -14,7 +14,7 @@ import {
 import { ShaclProfileSettingsService } from './shacl-profile-settings-service';
 
 /**
- * Keeps the `mentor.shacl.validation` settings in sync with the workspace:
+ * Keeps the `mentor.authoring.profiles` settings in sync with the workspace:
  * follows file/folder renames and deletions in the profiles' shape references
  * and include/exclude entries, and runs the startup health check for broken
  * references.
@@ -77,7 +77,7 @@ export class ShaclSettingsSyncService {
 		}
 
 		const action = await vscode.window.showWarningMessage(
-			`Some SHACL validation profiles reference missing shape graphs. Affected profiles: ${brokenProfiles.join(', ')}`,
+			`Some authoring profiles reference missing shape graphs. Affected profiles: ${brokenProfiles.join(', ')}`,
 			'Manage Profiles'
 		);
 
@@ -89,7 +89,7 @@ export class ShaclSettingsSyncService {
 	/**
 	 * Migrates SHACL validation settings for renamed/moved files or folders.
 	 *
-	 * Shape entries in `mentor.shacl.validation` are canonical
+	 * Shape entries in `mentor.authoring.profiles` are canonical
 	 * `workspace:///...` URIs while include/exclude entries are bare
 	 * workspace-relative paths, so each rename carries both forms. Only renames
 	 * for files whose old URI can be resolved to a workspace-relative URI are
@@ -233,7 +233,7 @@ export class ShaclSettingsSyncService {
 		}
 
 		const action = await vscode.window.showWarningMessage(
-			`Deleted files are still referenced as shape graphs by SHACL validation profiles. Affected profiles: ${affectedProfiles.join(', ')}`,
+			`Deleted files are still referenced as shape graphs by authoring profiles. Affected profiles: ${affectedProfiles.join(', ')}`,
 			'Manage Profiles'
 		);
 

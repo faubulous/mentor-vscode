@@ -17,7 +17,7 @@ The developer friendly IDE for RDF knowledge graphs.
   - Describe IRIs and prefixed names against the connection of the current document.
 - **Syntax Highlighting & Validation**
   - N-Triples / N-Quads / N3 / Turtle / TriG / RDF-XML, SPARQL and Datalog.
-  - SHACL validation profiles with built-in presets for basic ontology and taxonomy hygiene.
+  - Authoring profiles that apply SHACL shapes to workspace folders, with built-in presets for basic ontology and taxonomy hygiene.
   - Validate a single document, a profile or the entire workspace, on startup or on change.
   - SHACL reports and validation logs, extensible with custom user shapes.
 - **Editing**

@@ -422,7 +422,7 @@ describe('ValidationProfilesSectionController', () => {
 			const warn = vi.spyOn(vscode.window, 'showWarningMessage').mockResolvedValue(undefined);
 
 			const pending = controller.handleMessage({ section: 'validation.profiles', id: 'CheckOrphanedShapes' } as any);
-			// No mentor.shacl.validation change fires (a pure create/abandon), so the
+			// No mentor.authoring.profiles change fires (a pure create/abandon), so the
 			// prompt waits out the settle timeout before reading the orphans.
 			await vi.advanceTimersByTimeAsync(1500);
 			await pending;

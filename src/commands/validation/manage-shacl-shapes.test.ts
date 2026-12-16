@@ -42,7 +42,9 @@ import { ServiceToken } from '@src/services/tokens';
 const DOCUMENT_KEY = 'models/example.ttl';
 const RDF_EXTENSIONS = ['.ttl', '.n3', '.nt', '.nq', '.trig', '.rdf'];
 
-/** The per-scope settings values returned by the config double's inspect(). */
+/**
+ * The per-scope profile maps returned by the config double's inspect().
+ */
 let workspaceValue: any;
 let globalValue: any;
 
@@ -51,8 +53,8 @@ let globalValue: any;
  * settings values; the merged view unions the profiles (workspace wins).
  */
 function useSettings(workspace: any, user?: any) {
-	workspaceValue = workspace;
-	globalValue = user;
+	workspaceValue = workspace?.profiles;
+	globalValue = user?.profiles;
 	mockValidationService.getValidationSettings.mockReturnValue({
 		profiles: { ...(user?.profiles ?? {}), ...(workspace?.profiles ?? {}) },
 	});
@@ -139,14 +141,12 @@ describe('manageShaclShapes', () => {
 
 		expect(mockConfigUpdate).toHaveBeenCalledTimes(1);
 		expect(mockConfigUpdate).toHaveBeenCalledWith(
-			'validation',
+			'profiles',
 			{
-				profiles: {
-					'models-example-ttl': {
-						name: DOCUMENT_KEY,
-						shapes: ['workspace:///shapes/default.ttl'],
-						includeFiles: [DOCUMENT_KEY],
-					},
+				'models-example-ttl': {
+					name: DOCUMENT_KEY,
+					shapes: ['workspace:///shapes/default.ttl'],
+					includeFiles: [DOCUMENT_KEY],
 				},
 			},
 			vscode.ConfigurationTarget.Workspace
@@ -216,14 +216,12 @@ describe('manageShaclShapes', () => {
 		await manageShaclShapes.handler();
 
 		expect(mockConfigUpdate).toHaveBeenCalledWith(
-			'validation',
+			'profiles',
 			{
-				profiles: {
-					'models-example-ttl': {
-						name: DOCUMENT_KEY,
-						shapes: ['workspace:///shapes/default.ttl'],
-						includeFiles: [DOCUMENT_KEY],
-					},
+				'models-example-ttl': {
+					name: DOCUMENT_KEY,
+					shapes: ['workspace:///shapes/default.ttl'],
+					includeFiles: [DOCUMENT_KEY],
 				},
 			},
 			vscode.ConfigurationTarget.Workspace
@@ -261,8 +259,8 @@ describe('manageShaclShapes', () => {
 
 		const persisted = (mockConfigUpdate as Mock).mock.calls[0][1];
 
-		expect(persisted.profiles).not.toHaveProperty('models-example-ttl');
-		expect(persisted.profiles).toHaveProperty('core');
+		expect(persisted).not.toHaveProperty('models-example-ttl');
+		expect(persisted).toHaveProperty('core');
 	});
 
 	it('adds the document path to a newly checked profile', async () => {
@@ -273,7 +271,7 @@ describe('manageShaclShapes', () => {
 		});
 
 		const quickPick = createQuickPickMock((qp, handlers) => {
-			expect(qp.title).toBe('SHACL Validation Profiles');
+			expect(qp.title).toBe('Authoring Profiles');
 			expect(qp.items.map((item: any) => item.label)).toEqual(['Core']);
 			expect(qp.selectedItems).toEqual([]);
 
@@ -286,14 +284,12 @@ describe('manageShaclShapes', () => {
 		await manageShaclShapes.handler();
 
 		expect(mockConfigUpdate).toHaveBeenCalledWith(
-			'validation',
+			'profiles',
 			{
-				profiles: {
-					'core': {
-						name: 'Core',
-						shapes: ['workspace:///shapes/core.ttl'],
-						includeFiles: ['other/*', DOCUMENT_KEY],
-					},
+				'core': {
+					name: 'Core',
+					shapes: ['workspace:///shapes/core.ttl'],
+					includeFiles: ['other/*', DOCUMENT_KEY],
 				},
 			},
 			vscode.ConfigurationTarget.Workspace
@@ -321,14 +317,12 @@ describe('manageShaclShapes', () => {
 		await manageShaclShapes.handler();
 
 		expect(mockConfigUpdate).toHaveBeenCalledWith(
-			'validation',
+			'profiles',
 			{
-				profiles: {
-					'personal': {
-						name: 'Personal',
-						shapes: ['workspace:///shapes/personal.ttl'],
-						includeFiles: ['other/*', DOCUMENT_KEY],
-					},
+				'personal': {
+					name: 'Personal',
+					shapes: ['workspace:///shapes/personal.ttl'],
+					includeFiles: ['other/*', DOCUMENT_KEY],
 				},
 			},
 			vscode.ConfigurationTarget.Global
@@ -364,14 +358,12 @@ describe('manageShaclShapes', () => {
 		await manageShaclShapes.handler();
 
 		expect(mockConfigUpdate).toHaveBeenCalledWith(
-			'validation',
+			'profiles',
 			{
-				profiles: {
-					'core': {
-						name: 'Core',
-						shapes: ['workspace:///shapes/core.ttl'],
-						includeFiles: ['other/*'],
-					},
+				'core': {
+					name: 'Core',
+					shapes: ['workspace:///shapes/core.ttl'],
+					includeFiles: ['other/*'],
 				},
 			},
 			vscode.ConfigurationTarget.Workspace
@@ -411,8 +403,8 @@ describe('manageShaclShapes', () => {
 
 		const persisted = (mockConfigUpdate as Mock).mock.calls[0][1];
 
-		expect(persisted.profiles).not.toHaveProperty('models-example-ttl');
-		expect(persisted.profiles).toHaveProperty('core');
+		expect(persisted).not.toHaveProperty('models-example-ttl');
+		expect(persisted).toHaveProperty('core');
 		expect(vscode.window.showInformationMessage).not.toHaveBeenCalled();
 	});
 
@@ -439,15 +431,13 @@ describe('manageShaclShapes', () => {
 		await manageShaclShapes.handler();
 
 		expect(mockConfigUpdate).toHaveBeenCalledWith(
-			'validation',
+			'profiles',
 			{
-				profiles: {
-					'core': {
-						name: 'Core',
-						shapes: ['workspace:///shapes/core.ttl'],
-						includeFiles: ['**/*'],
-						excludeFiles: [DOCUMENT_KEY],
-					},
+				'core': {
+					name: 'Core',
+					shapes: ['workspace:///shapes/core.ttl'],
+					includeFiles: ['**/*'],
+					excludeFiles: [DOCUMENT_KEY],
 				},
 			},
 			vscode.ConfigurationTarget.Workspace
@@ -486,14 +476,12 @@ describe('manageShaclShapes', () => {
 		await manageShaclShapes.handler();
 
 		expect(mockConfigUpdate).toHaveBeenCalledWith(
-			'validation',
+			'profiles',
 			{
-				profiles: {
-					'core': {
-						name: 'Core',
-						shapes: ['workspace:///shapes/core.ttl'],
-						includeFiles: ['**/*'],
-					},
+				'core': {
+					name: 'Core',
+					shapes: ['workspace:///shapes/core.ttl'],
+					includeFiles: ['**/*'],
 				},
 			},
 			vscode.ConfigurationTarget.Workspace
@@ -550,7 +538,7 @@ describe('manageShaclShapes', () => {
 		expect(mockConfigUpdate).not.toHaveBeenCalled();
 	});
 
-	it('opens the validation profiles settings when the manage-profiles button is triggered', async () => {
+	it('opens the authoring profiles settings when the manage-profiles button is triggered', async () => {
 		useSettings({
 			profiles: { 'core': { shapes: [], includeFiles: ['other/*'] } },
 		});
@@ -578,7 +566,7 @@ describe('manageShaclShapes', () => {
 		(vscode.window as any).createQuickPick = vi.fn(() => createQuickPickMock((qp, handlers) => {
 			seenTitles.push(qp.title);
 
-			if (qp.title === 'SHACL Validation Profiles' && seenTitles.length === 1) {
+			if (qp.title === 'Authoring Profiles' && seenTitles.length === 1) {
 				// First picker: switch to individual file selection.
 				handlers.triggerButton?.(qp.buttons[0]);
 			} else if (qp.title === 'SHACL Shape Files') {
@@ -593,7 +581,7 @@ describe('manageShaclShapes', () => {
 
 		await manageShaclShapes.handler();
 
-		expect(seenTitles).toEqual(['SHACL Validation Profiles', 'SHACL Shape Files', 'SHACL Validation Profiles']);
+		expect(seenTitles).toEqual(['Authoring Profiles', 'SHACL Shape Files', 'Authoring Profiles']);
 		expect(mockConfigUpdate).not.toHaveBeenCalled();
 	});
 
