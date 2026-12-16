@@ -78,8 +78,8 @@ export const VALIDATION_PRESETS: ValidationPreset[] = [
 	{
 		id: 'taxonomy',
 		name: 'Basic Taxonomy',
-		description: 'Concepts and schemes must have a preferred label and a definition. Every concept must belong to a scheme.',
-		version: '1.0.0',
+		description: 'Concepts and schemes must have a preferred label and a definition. Every concept must belong to a scheme. The IRIs of concepts and schemes are their preferred label in PascalCase.',
+		version: '1.1.0',
 		shapes: [TAXONOMY_SHAPES_URI],
 	},
 ];

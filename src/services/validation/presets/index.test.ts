@@ -73,4 +73,19 @@ describe('loadPresetShapeGraphs', () => {
 		expect(problems).toEqual([]);
 		expect(shapes.shapes.map(shape => shape.localPart.source).sort()).toEqual(['{rdfs:label|camel}', '{rdfs:label|pascal}']);
 	});
+
+	it('names concepts and concept schemes by their preferred label in the taxonomy preset, without problems', () => {
+		const store = new Store();
+		const source = getPresetShapeSource('taxonomy')!;
+
+		loadPresetShapeGraphs(store);
+
+		const prefixes = getPrefixDefinitions(ParserFactory.getLexer(RdfSyntax.Turtle).tokenize(source).tokens);
+		const { shapes, problems } = IriShapeReader.read(store.matchAll(TAXONOMY_SHAPES_URI, null, null, null, false), prefixes);
+
+		expect(problems).toEqual([]);
+		expect(shapes.shapes.map(shape => [shape.localPart.source, [...shape.targetClasses].sort()])).toEqual([
+			['{skos:prefLabel|pascal}', ['http://www.w3.org/2004/02/skos/core#Concept', 'http://www.w3.org/2004/02/skos/core#ConceptScheme']]
+		]);
+	});
 });
