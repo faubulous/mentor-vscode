@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
-import { chooseMenuItem, renderWebview } from '@src/utilities/mocks/webview-test-utils';
+import { chooseContextMenuItem, renderWebview } from '@src/utilities/mocks/webview-test-utils';
 import { createResourceListItem, createTypePills } from '@src/utilities/mocks/resource-list-item-fixtures';
 import { ResourceListItemData } from '../form-editor-model';
 import { FormEditorContext, FormEditorContextValue } from '../state/form-editor-context';
@@ -33,14 +33,14 @@ function renderTitleBar(listItem: ResourceListItemData = TREE, context: Partial<
 }
 
 /**
- * The title bar with a menu of its own, as the card gives it one.
+ * The title bar with a menu of its own, which a right-click opens, as the card gives it one.
  * @param props The title bar but its menu and the actions of the card.
  * @returns The title bar.
  */
 function TitleBar(props: Omit<ResourceCardTitleBarProps, 'menu' | 'actions'>): React.JSX.Element {
 	const menu = useMenu();
 
-	return <ResourceCardTitleBar {...props} actions={{}} menu={menu} />;
+	return <article onContextMenu={menu.openOnContextMenu}><ResourceCardTitleBar {...props} actions={{}} menu={menu} /></article>;
 }
 
 /**
@@ -53,27 +53,27 @@ function TitleBar(props: Omit<ResourceCardTitleBarProps, 'menu' | 'actions'>): R
 function NestedTitleBar({ onExpandNested, onCollapseNested }: { onExpandNested: () => void; onCollapseNested: () => void }): React.JSX.Element {
 	const menu = useMenu();
 
-	return <ResourceCardTitleBar cardHeader={TREE} expanded onToggle={() => undefined} labelled actions={{ expandAll: onExpandNested, collapseAll: onCollapseNested }} menu={menu} />;
+	return <article onContextMenu={menu.openOnContextMenu}><ResourceCardTitleBar cardHeader={TREE} expanded onToggle={() => undefined} labelled actions={{ expandAll: onExpandNested, collapseAll: onCollapseNested }} menu={menu} /></article>;
 }
 
 /**
- * Choose an item of the ⋯ menu.
+ * Choose an item of the menu of the card, which a right-click on the title bar opens.
  * @param container The element the title bar is rendered in.
  * @param item The name of the item.
  */
 async function pick(container: HTMLElement, item: string): Promise<void> {
-	await chooseMenuItem(container.querySelector<HTMLElement>('.resource-card-menu > .icon-button')!, item);
+	await chooseContextMenuItem(container.querySelector<HTMLElement>('.resource-card-title-bar')!, item);
 }
 
 /**
- * The items of the ⋯ menu by group, each by its name, its key after it and `(disabled)` where it
+ * The items of the menu of the card by group, each by its name, its key after it and `(disabled)` where it
  * cannot be chosen; the menu is opened to read them and closed again.
  * @param container The element the title bar is rendered in.
  * @returns The groups of items.
  */
 async function itemsOf(container: HTMLElement): Promise<string[][]> {
 	await act(async () => {
-		fireEvent.click(container.querySelector<HTMLElement>('.resource-card-menu > .icon-button')!);
+		fireEvent.contextMenu(container.querySelector<HTMLElement>('.resource-card-title-bar')!);
 	});
 
 	const menu = document.querySelector<HTMLElement>('.form-menu')!;
@@ -91,7 +91,7 @@ async function itemsOf(container: HTMLElement): Promise<string[][]> {
 }
 
 describe('ResourceCardTitleBar', () => {
-	it('toggles the card from the chevron and shows the usage count', async () => {
+	it('toggles the card from the expander and shows the usage count', async () => {
 		const { onToggle } = renderTitleBar();
 
 		await userEvent.click(screen.getByRole('button', { name: 'Collapse' }));
@@ -104,7 +104,8 @@ describe('ResourceCardTitleBar', () => {
 		const { container } = renderTitleBar(TREE, {}, false);
 		const bar = container.querySelector<HTMLElement>('.resource-card-title-bar')!;
 
-		expect(Array.from(bar.children).map(child => child.className.split(' ')[0])).toEqual(['icon-button', 'type-icon', 'resource-card-label', 'resource-card-title-end', 'resource-card-tools']);
+		expect(Array.from(bar.children).map(child => child.className.split(' ')[0])).toEqual(['type-icon', 'resource-card-label', 'resource-card-title-end', 'icon-button']);
+		expect(bar.querySelector('.card-expander vscode-icon')?.getAttribute('name')).toBe('chevron-down');
 		expect(bar.querySelector('.resource-card-label')?.textContent).toBe(TREE.label);
 		expect(within(bar).getByRole('img', { name: 'Tree, Plant' }).classList.contains('type-icon')).toBe(true);
 		expect(bar.querySelector('.type-icon-label')).toBeNull();
@@ -118,57 +119,53 @@ describe('ResourceCardTitleBar', () => {
 		expect(container.querySelector('.type-icon')?.getAttribute('aria-label')).toBe('Tree');
 	});
 
-	it('names an expanded card by its IRI as its prefixed name, followed by the label it shows while stuck, and shows no IRI while collapsed', () => {
+	it('holds the place of the row of the types after the icon of an expanded card, and names a collapsed card by its label, without an IRI', () => {
 		const { container } = renderTitleBar(TREE, { readOnly: true });
 		const bar = container.querySelector<HTMLElement>('.resource-card-title-bar')!;
 
-		expect(bar.querySelector('.type-icon + .resource-card-iri')?.textContent).toBe(TREE.prefixedName);
-		expect(bar.querySelector('.resource-card-iri + .resource-card-label')?.textContent).toBe(TREE.label);
-		expect(bar.querySelector('.resource-card-iri')?.getAttribute('title')).toBe(TREE.subject.value);
+		expect(bar.querySelector('.type-icon + .resource-card-type-slot')).not.toBeNull();
+		expect(bar.querySelector('.resource-card-iri')).toBeNull();
+		expect(bar.querySelector('.resource-card-label')).toBeNull();
 
 		cleanup();
 
 		const collapsed = renderTitleBar(TREE, {}, false).container;
 
+		expect(collapsed.querySelector('.resource-card-type-slot')).toBeNull();
 		expect(collapsed.querySelector('.resource-card-iri')).toBeNull();
+		expect(collapsed.querySelector('.type-icon + .resource-card-label')?.textContent).toBe(TREE.label);
 	});
 
-	it('shows no label after the IRI of an expanded card the document gives none', () => {
-		const { container } = renderTitleBar({ ...TREE, hasLabel: false }, { readOnly: true });
-		const bar = container.querySelector<HTMLElement>('.resource-card-title-bar')!;
-
-		expect(bar.querySelector('.type-icon + .resource-card-iri')?.textContent).toBe(TREE.prefixedName);
-		expect(bar.querySelector('.resource-card-label')).toBeNull();
-	});
-
-	it('names a blank node without a label by its statements, muted, collapsed and expanded', () => {
+	it('names a collapsed blank node without a label by its statements, muted, and an expanded one by the row of its types', () => {
 		const node = { ...TREE, subject: RdfDataFactory.blankNode('b1'), label: '', hasLabel: false, prefixedName: undefined, summary: [{ predicate: 'unionOf', values: ['process', 'process boundary'] }, { predicate: 'type', values: ['Class'] }] };
+		const { container } = renderTitleBar(node, {}, false);
+		const summary = container.querySelector<HTMLElement>('.resource-card-title-bar > .resource-card-summary')!;
 
-		for (const expanded of [false, true]) {
-			const { container } = renderTitleBar(node, {}, expanded);
-			const summary = container.querySelector<HTMLElement>('.resource-card-title-bar > .resource-card-summary')!;
+		expect(Array.from(summary.children, statement => statement.textContent)).toEqual(['unionOf process, process boundary', 'type Class']);
+		expect(summary.querySelector('.resource-card-summary-predicate')?.textContent).toBe('unionOf');
+		expect(container.querySelector('.resource-card-label')).toBeNull();
 
-			expect(Array.from(summary.children, statement => statement.textContent)).toEqual(['unionOf process, process boundary', 'type Class']);
-			expect(summary.querySelector('.resource-card-summary-predicate')?.textContent).toBe('unionOf');
-			expect(container.querySelector('.resource-card-label')).toBeNull();
+		cleanup();
 
-			cleanup();
-		}
+		const expanded = renderTitleBar(node, {}, true).container;
+
+		expect(expanded.querySelector('.resource-card-summary')).toBeNull();
+		expect(expanded.querySelector('.type-icon + .resource-card-type-slot')).not.toBeNull();
 	});
 
-	it('expands a collapsed card on a click anywhere on its header but its buttons', async () => {
+	it('expands a collapsed card on a click anywhere on its header, and puts the focus on its expander', async () => {
 		const { container, onToggle } = renderTitleBar(TREE, {}, false);
 
 		await userEvent.click(container.querySelector<HTMLElement>('.resource-card-label')!);
-		await userEvent.click(screen.getByRole('button', { name: 'More actions' }));
 
 		expect(onToggle).toHaveBeenCalledTimes(1);
+		expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Expand' }));
 	});
 
-	it('reveals the resource in a text editor and removes it from the ⋯ menu', async () => {
+	it('reveals the resource in a text editor and removes it from the menu of the card, which has no button of its own', async () => {
 		const { container, onRevealInTextEditor, onRemoveResource } = renderTitleBar();
 
-		expect(screen.getByRole('button', { name: 'More actions' })).toBeTruthy();
+		expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
 
 		await pick(container, 'Reveal in Editor');
 		await pick(container, 'Remove');
@@ -177,12 +174,30 @@ describe('ResourceCardTitleBar', () => {
 		expect(onRemoveResource).toHaveBeenCalledWith(TREE.subject);
 	});
 
-	it('puts the usage count before the menu at the end of the title bar', () => {
+	it('puts the usage count before the expander at the end of the title bar, the expander pointing up', () => {
 		const { container } = renderTitleBar();
 		const bar = container.querySelector('.resource-card-title-bar')!;
 
-		expect(Array.from(bar.children).map(child => child.className.split(' ')[0])).toEqual(['icon-button', 'type-icon', 'resource-card-iri', 'resource-card-label', 'resource-card-title-end', 'resource-card-tools']);
+		expect(Array.from(bar.children).map(child => child.className.split(' ')[0])).toEqual(['type-icon', 'resource-card-type-slot', 'resource-card-title-end', 'icon-button']);
+		expect(bar.querySelector('.card-expander vscode-icon')?.getAttribute('name')).toBe('chevron-up');
 		expect(bar.querySelector('.resource-card-title-end > .card-usage')?.textContent).toBe('2 usages');
+	});
+
+	it('shows the usages of the resource by a click on its usage count, which does not toggle the card, and only reads where nothing shows them', async () => {
+		const onShowUsages = vi.fn();
+		const { container, onToggle } = renderTitleBar(TREE, { onShowUsages });
+
+		await userEvent.click(within(container).getByRole('button', { name: 'Show 2 usages' }));
+
+		expect(onShowUsages).toHaveBeenCalledWith(TREE.position);
+		expect(onToggle).not.toHaveBeenCalled();
+
+		cleanup();
+
+		const readOnly = renderTitleBar(TREE).container;
+
+		expect(within(readOnly).queryByRole('button', { name: 'Show 2 usages' })).toBeNull();
+		expect(readOnly.querySelector('.card-usage')?.textContent).toBe('2 usages');
 	});
 
 	it('offers to expand and collapse all the nested cards in the menu, where the card has any', async () => {
@@ -238,7 +253,7 @@ describe('ResourceCardTitleBar', () => {
 		expect(onToggle).toHaveBeenCalledTimes(1);
 	});
 
-	it('copies the IRI of the resource from the ⋯ menu', async () => {
+	it('copies the IRI of the resource from the menu of the card', async () => {
 		const writeText = vi.fn().mockResolvedValue(undefined);
 
 		vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });

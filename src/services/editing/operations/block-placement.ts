@@ -1,4 +1,4 @@
-import { BlankNode, NamedNode } from '@rdfjs/types';
+import { BlankNode, NamedNode, Quad_Graph } from '@rdfjs/types';
 import { TextEditSpec, getParagraphPrefixAtEnd, insertParagraphBefore } from '@src/utilities/text-edits';
 import { splitCommentRuns } from '@src/utilities/tokens';
 import { CommentAttribution } from '@src/services/resource/comment-attribution';
@@ -40,6 +40,25 @@ export class BlockPlacement {
 		const runs = splitCommentRuns(attribution.resourceComments(before));
 
 		return runs[run ?? 0]?.[0].startOffset ?? first.subjectToken.startOffset;
+	}
+
+	/**
+	 * The graph a block written above a resource states its statements in: that of the first
+	 * statement of the resource, which the block is written next to, as inside the block of a named
+	 * graph of a TriG document.
+	 * @param before The resource the block goes before.
+	 * @returns The graph.
+	 * @throws {EditRejectionError} If the resource is not described.
+	 */
+	graphBefore(before: NamedNode | BlankNode): Quad_Graph {
+		const { model } = this._context;
+		const first = new CommentAttribution(model.quadContexts, model.tokens).firstStatementOf(before);
+
+		if (!first) {
+			throw new EditRejectionError({ kind: 'resourceGone' });
+		}
+
+		return first.graph;
 	}
 
 	/**

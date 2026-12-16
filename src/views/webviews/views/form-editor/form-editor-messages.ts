@@ -12,8 +12,8 @@ import type { ClassExpressionKind } from '@src/services/vocabulary/predicate-ran
 import type { PastedProperty } from '@src/services/editing/statement-text-serializer';
 import type { ExecuteCommandMessage } from '../../webview-messaging';
 import type { BlankNode, NamedNode } from '@rdfjs/types';
-import type { DocumentPosition, DocumentSnapshot, PredicateRangeData, ResourceCardBodyData, ResourceCardHeaderData, ResourceOptionData, ResourceSource, TermSearch } from './form-editor-model';
-import type { FormEditorCommand, FormEditorKeybindings } from './form-editor-command';
+import type { DocumentPosition, DocumentSnapshot, PredicateRangeData, ResourceCardBodyData, ResourceCardHeaderData, ResourceOptionData, ResourceSource, TermSearch, TermSearchStatement } from './form-editor-model';
+import type { DefinitionModifier, FormEditorCommand, FormEditorKeybindings } from './form-editor-command';
 import type { LanguageChoice } from './state/language-choice';
 
 /**
@@ -82,10 +82,12 @@ export type FormEditorHostMessage =
 	 */
 	| ({ id: 'ClassExpressionsRead'; requestId: number } & ClassExpressionTextRead)
 	/**
-	 * The keys that run the commands of the form editor, as the user may have bound them anew;
-	 * sent when the webview is ready and whenever the user changes their keybindings.
+	 * The keys that run the commands of the form editor, as the user may have bound them anew, and
+	 * the modifier a click on a name goes to its definition with, as `editor.multiCursorModifier`
+	 * leaves it to Ctrl (⌘ on macOS) or moves it to Alt; sent when the webview is ready and whenever
+	 * the user changes their keybindings or that setting.
 	 */
-	| { id: 'Keybindings'; keybindings: FormEditorKeybindings }
+	| { id: 'Keybindings'; keybindings: FormEditorKeybindings; definitionModifier: DefinitionModifier }
 	/**
 	 * The answer to a {@link FormEditorWebviewMessage} `ReadPastedProperties`: the properties the
 	 * text states of the first resource it describes, or none where it is no Turtle.
@@ -123,6 +125,11 @@ export type FormEditorWebviewMessage =
 	 */
 	| { id: 'RevealInTextEditor'; position: DocumentPosition }
 	/**
+	 * Show the usages of the resource written at a position of the document in the references view,
+	 * from a text editor beside the form.
+	 */
+	| { id: 'ShowUsages'; position: DocumentPosition }
+	/**
 	 * Show an offset of the document of `version` in a text editor beside the form, as an anchor of
 	 * a term gives it, or the end of the document where no offset is given.
 	 */
@@ -149,9 +156,10 @@ export type FormEditorWebviewMessage =
 	| ({ id: 'TermSearch'; requestId: number } & TermSearch)
 	/**
 	 * Ask for the languages the workspace tags its literals with; the host answers with a
-	 * `WorkspaceLanguagesResponse` of the same `requestId`.
+	 * `WorkspaceLanguagesResponse` of the same `requestId`. A `statement` asks for the languages of
+	 * a literal of its predicate, which the schema allows and the document uses with it first.
 	 */
-	| { id: 'WorkspaceLanguagesRequest'; requestId: number }
+	| { id: 'WorkspaceLanguagesRequest'; requestId: number; statement?: TermSearchStatement }
 	/**
 	 * Ask what values a predicate takes for a resource, as a row for a new statement does once its
 	 * predicate is picked; the host answers with a `PredicateRangeResponse` of the same `requestId`.
@@ -169,12 +177,13 @@ export type FormEditorWebviewMessage =
 	 */
 	| { id: 'ReadPastedValues'; requestId: number; text: string }
 	/**
-	 * Read the text of a class expression or data range of a row, typed in the Manchester syntax,
+	 * Read the text of the values of a row, separated by commas and typed in the Manchester syntax,
 	 * by the names of the document; the host answers with a `ClassExpressionsRead` of the same
-	 * `requestId`. `caret` asks what may be written there; `anchor` names the written value the
-	 * text edits, which an unchanged expression refers to.
+	 * `requestId`. `kind` tells whether the row takes class expressions or data ranges, and is left
+	 * out for a row of resources that takes names only. `caret` asks what may be written there;
+	 * `anchors` name the written values the text edits, which an unchanged value refers to.
 	 */
-	| { id: 'ReadClassExpressions'; requestId: number; subject: NamedNode | BlankNode; predicate: string; kind: ClassExpressionKind; text: string; caret?: number; anchor?: number }
+	| { id: 'ReadClassExpressions'; requestId: number; subject: NamedNode | BlankNode; predicate: string; kind?: ClassExpressionKind; text: string; caret?: number; anchors?: number[]; names?: Record<string, string> }
 	/**
 	 * Put a resource on the clipboard as Turtle, its blocks as the document writes them, as Copy
 	 * on a card does; Cut removes the resource from the document then, without asking.

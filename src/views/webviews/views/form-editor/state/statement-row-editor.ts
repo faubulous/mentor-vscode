@@ -99,6 +99,8 @@ export class StatementRowEditor implements EditWriter {
 
 	private _retired = false;
 
+	private _removed = false;
+
 	private _unfitting?: { draft: StatementDraft; indexes: ReadonlySet<number> };
 
 	private _pickedPredicate?: PickedPredicate;
@@ -157,6 +159,14 @@ export class StatementRowEditor implements EditWriter {
 	 */
 	get isOpen(): boolean {
 		return this.isNew && !this._submitted;
+	}
+
+	/**
+	 * Whether the property of the row is being removed: its removal was asked for and not refused,
+	 * so the row is gone before the edit is written.
+	 */
+	get isRemoved(): boolean {
+		return this._removed && this._state.draft.values.length === 0 && this._state.rejection === undefined;
 	}
 
 	/**
@@ -248,6 +258,11 @@ export class StatementRowEditor implements EditWriter {
 		}
 
 		const keep = this._state.dirty || this._sending || this._awaitedVersion !== undefined || this.wantsToWrite;
+
+		// A property that comes back once nothing is pending, as an undo brings it, is shown again.
+		if (!keep) {
+			this._removed = false;
+		}
 
 		this._state = keep
 			? this._state.rebasedOnto(stored, data.predicateText)
@@ -569,6 +584,20 @@ export class StatementRowEditor implements EditWriter {
 	}
 
 	/**
+	 * Replace the values the text of the values of the row shows with those read from it, and write
+	 * the row.
+	 * @param targets The values the text showed.
+	 * @param values The values read, in order.
+	 * @param expressions The text of each value read, in the order of the values.
+	 */
+	replaceTextValues(targets: readonly RowValue[], values: readonly StatementValue[], expressions: readonly ManchesterExpressionData[]): void {
+		const written = [...this._state.draft.values, ...this._state.stored.values];
+
+		this._update(this._state.withDraft(this._state.draft.withTextValuesReplaced(targets, values, expressions, written)));
+		this._requestValues();
+	}
+
+	/**
 	 * Some of the values as the clipboard takes them, as copying a selection of values does.
 	 * @param indexes The indexes of the values, in order.
 	 * @returns The values.
@@ -668,6 +697,7 @@ export class StatementRowEditor implements EditWriter {
 	 * Remove the property with all its values and write that, as the remove button of a row does.
 	 */
 	removeProperty(): void {
+		this._removed = true;
 		this._update(this._state.withDraft(new StatementDraft(this._state.draft.predicate, [])));
 		this._requestValues();
 	}
@@ -690,6 +720,18 @@ export class StatementRowEditor implements EditWriter {
 	confirm(): void {
 		if (this.unfittingLiterals.size === 0) {
 			this._requestValues();
+		}
+	}
+
+	/**
+	 * Write the values as typing rests, as {@link confirm} does, unless a literal was emptied: that
+	 * goes only as the row is left, so that clearing a text to type it anew writes nothing.
+	 */
+	confirmTyped(): void {
+		const draft = this._state.draft;
+
+		if (draft.withoutEmptiedLiterals() === draft) {
+			this.confirm();
 		}
 	}
 

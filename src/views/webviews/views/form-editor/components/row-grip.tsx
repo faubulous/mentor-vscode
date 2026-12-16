@@ -10,6 +10,11 @@ export interface RowGripProps {
 	label: string;
 
 	/**
+	 * The size of the icon of the grip, the size of the icons of values unless given.
+	 */
+	iconSize?: number;
+
+	/**
 	 * Move the item one place up; absent where none is above it.
 	 */
 	onMoveUp?: () => void;
@@ -38,7 +43,7 @@ export interface RowGripProps {
  * @param props The item and how it moves.
  * @returns The grip.
  */
-export function RowGrip({ label, onMoveUp, onMoveDown, onDragStart, onDragEnd }: RowGripProps): React.JSX.Element {
+export function RowGrip({ label, iconSize = 14, onMoveUp, onMoveDown, onDragStart, onDragEnd }: RowGripProps): React.JSX.Element {
 	const handleKeyDown = (event: KeyboardEvent<HTMLElement>): void => {
 		const move = event.key === 'ArrowUp' ? onMoveUp : event.key === 'ArrowDown' ? onMoveDown : undefined;
 
@@ -63,7 +68,7 @@ export function RowGrip({ label, onMoveUp, onMoveDown, onDragStart, onDragEnd }:
 			onDragEnd={onDragEnd}
 			onKeyDown={handleKeyDown}
 		>
-			<vscode-icon name="gripper" size={14}></vscode-icon>
+			<vscode-icon name="gripper" size={iconSize}></vscode-icon>
 		</button>
 	);
 }

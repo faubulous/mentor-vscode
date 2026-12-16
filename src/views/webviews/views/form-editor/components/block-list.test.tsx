@@ -8,7 +8,8 @@ import { createEditingHostStub } from '@src/utilities/mocks/editing-host-fixture
 import { EditingController } from '../state/editing-controller';
 import { FormBlock } from '../state/form-block';
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
-import { chooseContextMenuItem, chooseMenuItem, pressKeys, renderWebview, runCommand, typeInto } from '@src/utilities/mocks/webview-test-utils';
+import { applyValueText, chooseContextMenuItem, chooseMenuItem, enterValueText, renderWebview, runCommand, typeValueText } from '@src/utilities/mocks/webview-test-utils';
+import { ClassExpressionServiceStub } from '@src/utilities/mocks/class-expression-service-stub';
 import { EXAMPLE_NAMESPACE, createLiteralView, createProperty, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { createResourceListItem } from '@src/utilities/mocks/resource-list-item-fixtures';
@@ -119,8 +120,9 @@ describe('BlockList', () => {
 			const editing = new EditingController(host);
 			const dataService = createResourceDataServiceStub();
 			const scrollElement = createScrollElement(2000);
+			const classExpressions = new ClassExpressionServiceStub();
 			const ui = (resources: typeof RESOURCES) => (
-				<FormEditorContext.Provider value={{ readOnly: false, editing, namespaces: [{ prefix: 'ex', iri: EXAMPLE_NAMESPACE }], resources, languageTags: {} }}>
+				<FormEditorContext.Provider value={{ readOnly: false, editing, namespaces: [{ prefix: 'ex', iri: EXAMPLE_NAMESPACE }], resources, languageTags: {}, classExpressions }}>
 					<BlockList blocks={buildFormBlocks(resources, [['The end']], filtering)} dataService={dataService} scrollElement={scrollElement} cardStates={ResourceCardStates.NONE} filtering={filtering} onToggle={() => undefined} />
 				</FormEditorContext.Provider>
 			);
@@ -159,16 +161,16 @@ describe('BlockList', () => {
 		}
 
 		/**
-		 * Choose an item of the ⋮ menu of the card of a block.
+		 * Choose an item of the menu of the card of a block, which a right-click on its title bar opens.
 		 * @param id The identifier of the block.
 		 * @param item The name of the item.
 		 */
 		async function chooseCardItem(id: string, item: string): Promise<void> {
-			await chooseMenuItem(document.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(id)}"] .resource-card-menu > .icon-button`)!, item);
+			await chooseContextMenuItem(document.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(id)}"] .resource-card-title-bar`)!, item);
 		}
 
 		/**
-		 * Insert a block beside the card of a block from its ⋮ menu, which opens the insert menu of the
+		 * Insert a block beside the card of a block from its menu, which opens the insert menu of the
 		 * insertion point on that side of the card.
 		 * @param id The identifier of the block.
 		 * @param placement The side of the card.
@@ -182,13 +184,13 @@ describe('BlockList', () => {
 		}
 
 		/**
-		 * The items of the ⋮ menu of the card of a block; the menu is opened to read them and closed
+		 * The items of the menu of the card of a block; the menu is opened to read them and closed
 		 * again.
 		 * @param id The identifier of the block.
 		 * @returns The names of the items.
 		 */
 		async function cardItems(id: string): Promise<string[]> {
-			await act(async () => fireEvent.click(document.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(id)}"] .resource-card-menu > .icon-button`)!));
+			await act(async () => fireEvent.contextMenu(document.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(id)}"] .resource-card-title-bar`)!));
 
 			const menu = document.querySelector<HTMLElement>('.form-menu')!;
 			const names = within(menu).getAllByRole('menuitem', { hidden: true }).map(item => item.querySelector('.form-menu-label')!.textContent!);
@@ -270,7 +272,7 @@ describe('BlockList', () => {
 
 			expect(screen.getByRole('article', { name: 'New resource' }).closest('[data-block-id]')?.getAttribute('data-index')).toBe('1');
 
-			await act(async () => fireEvent.keyDown(within(screen.getByRole('article', { name: 'New resource' })).getByLabelText('New value'), { key: 'Escape' }));
+			await act(async () => fireEvent.keyDown(within(screen.getByRole('article', { name: 'New resource' })).getByLabelText('Values'), { key: 'Escape' }));
 			await insertBesideCard(blocks[1].id, 'Below', 'Insert Resource');
 
 			expect(screen.getByRole('article', { name: 'New resource' }).closest('[data-block-id]')?.getAttribute('data-index')).toBe('2');
@@ -282,13 +284,12 @@ describe('BlockList', () => {
 			await insertBesideCard(blocks[2].id, 'Above', 'Insert Resource');
 
 			const card = screen.getByRole('article', { name: 'New resource' });
-			const input = within(card).getByLabelText('New value');
+			const editor = within(card).getByLabelText('Values');
 
 			expect(card.querySelector('.resource-card-iri-text')?.textContent).toBe(`${EXAMPLE_NAMESPACE}NewResource`);
 			expect(host.submitted).toEqual([]);
 
-			typeInto(input, 'ex:Plant');
-			await pressKeys(input, 'Enter');
+			await enterValueText(editor, 'ex:Plant');
 
 			expect(host.submitted[0].operations).toEqual([{ op: 'addResource', subject: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}NewResource`), types: [RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}Plant`)], before: RESOURCES[1].subject, run: 0 }]);
 
@@ -302,6 +303,27 @@ describe('BlockList', () => {
 			expect(screen.queryByRole('article', { name: 'New resource' })).toBeNull();
 			expect(document.querySelector(`[data-resource-id="${CSS.escape(`${EXAMPLE_NAMESPACE}NewResource`)}"]`)).toBe(card);
 			expect(card.className).toBe('resource-card is-expanded');
+		});
+
+		it.each(['blur', 'insertPropertyAfterField'] as const)('writes the type of a new resource where the focus leaves its card, keeping the card (%s)', async leave => {
+			const { host, blocks } = await renderEditable();
+
+			await insertBesideCard(blocks[2].id, 'Above', 'Insert Resource');
+
+			const card = screen.getByRole('article', { name: 'New resource' });
+			const editor = within(card).getByLabelText('Values');
+
+			await typeValueText(editor, 'ex:Plant');
+
+			// Alt+Enter adds a property to the card, and the focus leaves the type row for it.
+			if (leave === 'insertPropertyAfterField') {
+				await runCommand(leave, editor);
+			}
+
+			await applyValueText(editor);
+
+			expect(host.submitted[0]?.operations).toEqual([{ op: 'addResource', subject: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}NewResource`), types: [RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}Plant`)], before: RESOURCES[1].subject, run: 0 }]);
+			expect(screen.getByRole('article', { name: 'New resource' })).toBe(card);
 		});
 
 		it('opens the insert menu of the insertion point below a card by Insert Below in its title bar, and of the one above by Insert Above', async () => {
@@ -347,12 +369,11 @@ describe('BlockList', () => {
 
 			await insertAt('between comment and Thing0', 'Insert Resource');
 
-			const input = within(screen.getByRole('article', { name: 'New resource' })).getByLabelText('New value');
+			const editor = within(screen.getByRole('article', { name: 'New resource' })).getByLabelText('Values');
 
-			expect((input as HTMLInputElement).value).toBe('');
+			expect(editor.textContent).toBe('');
 
-			typeInto(input, 'ex:Plant');
-			await pressKeys(input, 'Enter');
+			await enterValueText(editor, 'ex:Plant');
 
 			expect(host.submitted[0].operations).toEqual([{ op: 'addResource', subject: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}NewResource`), types: [RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}Plant`)], before: RESOURCES[0].subject, run: 1 }]);
 		});
@@ -365,10 +386,7 @@ describe('BlockList', () => {
 			await act(async () => host.settle({ ok: true, version: 1 }));
 			await insertAt('before comment', 'Insert Resource');
 
-			const input = within(screen.getByRole('article', { name: 'New resource' })).getByLabelText('New value');
-
-			typeInto(input, 'ex:Plant');
-			await pressKeys(input, 'Enter');
+			await enterValueText(within(screen.getByRole('article', { name: 'New resource' })).getByLabelText('Values'), 'ex:Plant');
 
 			expect(host.submitted.map(edit => edit.operations[0])).toEqual([
 				{ op: 'addComment', before: { subject: RESOURCES[0].subject, run: 0 }, lines: ['Before all'] },
@@ -380,7 +398,7 @@ describe('BlockList', () => {
 			const { host, blocks } = await renderEditable();
 
 			await insertBesideCard(blocks[2].id, 'Below', 'Insert Resource');
-			await act(async () => fireEvent.blur(within(screen.getByRole('article', { name: 'New resource' })).getByLabelText('New value')));
+			await applyValueText(within(screen.getByRole('article', { name: 'New resource' })).getByLabelText('Values'));
 
 			expect(screen.queryByRole('article', { name: 'New resource' })).toBeNull();
 			expect(host.submitted).toEqual([]);
@@ -400,7 +418,7 @@ describe('BlockList', () => {
 			expect(document.activeElement).toBe(chevronOf(blocks[1].id));
 		});
 
-		it('walks Ctrl+↑ and Ctrl+↓ from the fields of a card to its chevron and on over the insertion point to the cards around it, where Ctrl+← collapses a card and Ctrl+→ expands it, then goes on to its type', async () => {
+		it('walks Ctrl+↑ and Ctrl+↓ from the fields of a card to its chevron and on over the insertion point to the cards around it, where Ctrl+← collapses a card and Ctrl+→ expands it, then goes on to the values of its type', async () => {
 			const resources = RESOURCES.slice(0, 2);
 			const blocks = buildFormBlocks(resources, [], false);
 			const cardBodies = resources.map(resource => withAnchors({ ...createTestCardBody([createProperty('rdfs:label', [createLiteralView(resource.label)])]), subject: resource.subject }));
@@ -449,7 +467,7 @@ describe('BlockList', () => {
 			await walk('focusPreviousRow', gap);
 			await walk('focusPreviousRow', () => chevronOf(first));
 
-			// Expanded again, the chevron keeps the focus; the next Ctrl+→ goes on to the type of the card, then up to the chevron and down again.
+			// Expanded again, the chevron keeps the focus; the next Ctrl+→ goes on to the values of the type of the card in its title bar, then up to the chevron and down again.
 			await runCommand('focusNextCell');
 
 			expect(cardOf(first).classList.contains('is-expanded')).toBe(true);
@@ -457,7 +475,7 @@ describe('BlockList', () => {
 
 			await runCommand('focusNextCell');
 
-			await vi.waitFor(() => expect(document.activeElement?.textContent).toBe('type'));
+			await vi.waitFor(() => expect(document.activeElement?.closest('.resource-card-title-bar .is-types-row .value-text-editor')).toBe(document.activeElement));
 
 			const type = document.activeElement;
 

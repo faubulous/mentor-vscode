@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { toJsonId, getIriFromNodeId, getLocalPartAndQuery, getLocalPartOffset, toDisplayPath, getFileName, getPath, getFolderPath, shortenPathStart, getLocalPartFromLabel } from '@src/utilities/uri';
+import { toJsonId, getIriFromNodeId, getLocalPartAndQuery, getNamespace, getCommonNamespace, getLocalPartOffset, toDisplayPath, getFileName, getPath, getFolderPath, shortenPathStart, getLocalPartFromLabel } from '@src/utilities/uri';
 
 describe('toJsonId', () => {
 	it('converts http URI to dot-separated identifier', () => {
@@ -74,6 +74,22 @@ describe('getLocalPartAndQuery', () => {
 	it('returns the full IRI when split on / yields an empty last element', () => {
 		// split('/').pop() returns '' which is falsy, so the || iri branch fires
 		expect(getLocalPartAndQuery('http://example.org/ontology/')).toBe('http://example.org/ontology/');
+	});
+});
+
+describe('getNamespace', () => {
+	it('cuts an IRI after its last hash or slash', () => {
+		expect(getNamespace('http://example.org/ns#Thing')).toBe('http://example.org/ns#');
+		expect(getNamespace('http://purl.obolibrary.org/obo/BFO_0000015')).toBe('http://purl.obolibrary.org/obo/');
+		expect(getNamespace('urn:x')).toBe('');
+	});
+});
+
+describe('getCommonNamespace', () => {
+	it('gives the namespace most IRIs are in, the first met where several are as common', () => {
+		expect(getCommonNamespace(['http://a.org/1', 'http://b.org/1', 'http://b.org/2'])).toBe('http://b.org/');
+		expect(getCommonNamespace(['http://a.org/1', 'http://b.org/1', 'http://b.org/2', 'http://a.org/2'])).toBe('http://a.org/');
+		expect(getCommonNamespace([])).toBeUndefined();
 	});
 });
 

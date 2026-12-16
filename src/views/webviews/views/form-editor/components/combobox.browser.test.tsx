@@ -7,7 +7,7 @@ import { narrowByMatch } from '@src/utilities/term-ranking';
 import { Combobox, ComboboxOption } from './combobox';
 
 const OPTIONS: ComboboxOption<string>[] = [
-	{ label: 'Tree', detail: 'http://example.org/Tree', value: 'ex:Tree' },
+	{ label: 'Tree', detail: 'http://example.org/Tree', marks: ['required', '1..1'], value: 'ex:Tree' },
 	{ label: 'Apple tree', detail: 'http://example.org/AppleTree', value: 'ex:AppleTree' },
 	{ label: 'Plant', detail: 'http://example.org/Plant', value: 'ex:Plant' }
 ];
@@ -56,6 +56,22 @@ describe('Combobox', () => {
 
 		expect(onPick).toHaveBeenCalledWith('ex:Tree');
 		expect(shown(container)).toEqual([]);
+	});
+
+	it('shows the marks of an option at its end, required standing out', async () => {
+		const { container } = await renderCombobox();
+
+		await userEvent.keyboard('tree');
+
+		const option = container.querySelector('.combobox-option')!;
+		const marks = Array.from(option.querySelectorAll('.combobox-option-mark'));
+		const optionBox = option.getBoundingClientRect();
+		const marksBox = option.querySelector('.combobox-option-marks')!.getBoundingClientRect();
+
+		expect(marks.map(mark => mark.textContent)).toEqual(['required', '1..1']);
+		expect(Number(getComputedStyle(marks[0]).fontWeight)).toBeGreaterThan(Number(getComputedStyle(marks[1]).fontWeight));
+		expect(optionBox.right - marksBox.right).toBeLessThan(10);
+		expect(container.querySelectorAll('.combobox-option')[1].querySelector('.combobox-option-marks')).toBeNull();
 	});
 
 	it('moves the highlight with the arrows', async () => {

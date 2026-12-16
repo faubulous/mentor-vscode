@@ -21,10 +21,11 @@ import { BlankNode, NamedNode } from '@rdfjs/types';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { IPrefixLookupService } from '@src/services/document/prefix-lookup-service.interface';
 import { PredicateRangeResolver } from '@src/services/vocabulary/predicate-range-resolver';
-import { PropertyShapeIndex } from '@src/services/vocabulary/property-shape-index';
+import { PropertySchemaService } from '@src/services/vocabulary/property-schema-service';
+import { DocumentUsageService } from '@src/services/vocabulary/document-usage-service';
 import { StoreIconResolver } from '@src/services/vocabulary/store-icon-resolver';
 import { TermCatalogueService } from '@src/services/vocabulary/term-catalogue-service';
-import { TermFitResolver } from '@src/services/vocabulary/term-fit-resolver';
+import { TermRelevanceService } from '@src/services/vocabulary/term-relevance-service';
 import { registerResourceCardService } from '@src/utilities/mocks/resource-card-fixtures';
 
 const EX = 'http://example.org/';
@@ -214,13 +215,14 @@ function registerCatalogueServices(store: Store): void {
 	const vocabulary = new VocabularyRepository(store);
 	const prefixLookup = { getPrefixForIri: (_document: string, _namespace: string, fallback: string) => fallback } as unknown as IPrefixLookupService;
 	const icons = new StoreIconResolver(store);
-	const shapes = new PropertyShapeIndex(store);
-	const ranges = new PredicateRangeResolver(store, shapes);
+	const schema = new PropertySchemaService(store);
+	const ranges = new PredicateRangeResolver(store, schema);
+	const usage = new DocumentUsageService(store);
 
 	container.registerInstance(ServiceToken.VocabularyRepository, vocabulary);
 	container.registerInstance(ServiceToken.StoreIconResolver, icons);
 	container.registerInstance(ServiceToken.PredicateRangeResolver, ranges);
-	container.registerInstance(ServiceToken.TermCatalogueService, new TermCatalogueService(vocabulary, prefixLookup, icons, ranges, new TermFitResolver(store, shapes), () => Promise.resolve()));
+	container.registerInstance(ServiceToken.TermCatalogueService, new TermCatalogueService(vocabulary, prefixLookup, icons, new TermRelevanceService(store, schema, usage), schema, usage, () => Promise.resolve()));
 }
 
 describe('FormEditorSession', () => {
@@ -345,6 +347,26 @@ describe('FormEditorSession', () => {
 		await receive({ id: 'WorkspaceLanguagesRequest', requestId: 3 });
 
 		expect(postedOf(posted, 'WorkspaceLanguagesResponse')).toEqual([{ id: 'WorkspaceLanguagesResponse', requestId: 3, languages: ['de', 'fr'] }]);
+	});
+
+	it('answers a request for the languages of a statement with those the document uses with its predicate first', async () => {
+		const store = new Store();
+
+		store.loadTurtle(`<${EX}Tree> <${EX}label> "Arbre"@fr, "Baum"@de, "Ein Baum"@de .\n`, 'http://example.org/labels', false);
+		store.loadTurtle(`<${EX}A> <${EX}label> "A"@en .\n`, URI, false);
+		registerCatalogueServices(store);
+
+		const body = 'ex:A a ex:Class ; ex:label "A"@en .\n';
+		const context = createTurtleDocument(URI, RdfSyntax.Turtle);
+
+		context.graphs.push(URI);
+		context.parse(PREAMBLE + body);
+
+		const { posted, receive } = await createSession(body, context);
+
+		await receive({ id: 'WorkspaceLanguagesRequest', requestId: 4, statement: { subject: RdfDataFactory.namedNode(`${EX}B`), predicate: `${EX}label` } });
+
+		expect(postedOf(posted, 'WorkspaceLanguagesResponse')[0].languages.slice(0, 3)).toEqual(['en', 'de', 'fr']);
 	});
 
 	it('tells the webview when the document cannot be shown', async () => {

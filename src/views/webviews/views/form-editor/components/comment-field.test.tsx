@@ -192,25 +192,27 @@ describe('CommentField', () => {
 		expect(host.submitted[0].operations).toEqual([{ op: 'setComment', at: { kind: 'end', subject: TEST_SUBJECT }, lines: ['the very end'] }]);
 	});
 
-	it('puts a pill with a comment on a line of its own under the comment, and writes the comment of that value', async () => {
+	it('puts the comment of a resource above the text of the values of its row, and writes the comment of that value', async () => {
 		const cardBody = withAnchors(createTestCardBody([createProperty('rdfs:seeAlso', [createIriView('ex:A', 'A'), { ...createIriView('ex:B', 'B'), comments: ['about B'] }])]));
 		const { host } = renderList(cardBody);
-		const line = document.querySelector('.resource-value-line')!;
-		const field = within(line as HTMLElement).getByRole('group', { name: 'Comment on the value' });
+		const field = screen.getByRole('group', { name: 'Comment on the value' });
+		const editor = within(field.closest<HTMLElement>('.statement-line')!).getByLabelText('Values');
 
-		expect(line.querySelector('.resource-value')?.textContent).toBe('B');
+		expect(editor.textContent).toBe('A, B');
+		expect(field.compareDocumentPosition(editor) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
 		await write(field, 'about B, edited');
 
 		expect(host.submitted[0].operations).toEqual([{ op: 'setComment', at: { kind: 'value', subject: TEST_SUBJECT, predicate: RDFS.seeAlso, anchor: cardBody.predicates[0].values[1].anchor }, lines: ['about B, edited'] }]);
 	});
 
-	it('writes the comment at the head of a nested node in the caption of its card', async () => {
+	it('writes the comment at the head of a nested node in the caption of its open card', async () => {
 		const node = RdfDataFactory.blankNode('b1');
 		const nested: ResourceCardBodyData = { subject: node, leadingComments: ['the node'], predicates: [createProperty('rdfs:comment', [createLiteralView('inside')])] };
 		const cardBody = withAnchors(createTestCardBody([createProperty('ex:has', [{ term: node, editable: true, nested: { term: node, propertyCount: 1 } }])]));
 		const { host } = renderList(cardBody, [nested]);
 
+		await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Expand' })));
 		await write(screen.getByRole('group', { name: 'Comment on the node' }), 'the node, edited');
 
 		expect(host.submitted[0].operations).toEqual([{ op: 'setComment', at: { kind: 'node', subject: node }, lines: ['the node, edited'] }]);

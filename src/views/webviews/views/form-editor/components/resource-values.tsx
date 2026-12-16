@@ -9,7 +9,7 @@ import { Menu } from './menu';
 import { VALUE_BOX_FOCUS_EVENT } from './focus-stops';
 import { NewValueTypeMarker } from './new-value-type-marker';
 import { LiteralAnnotationPickerSelection } from './literal-annotation-picker-items';
-import { focusRowField, getRowsOf, putCaretAtEnd } from './row-focus';
+import { focusRowField, getRowsOf } from './row-focus';
 import { TermPicker } from './term-picker';
 import { ResourceValue } from './resource-value';
 import { useKeyLabels } from '../state/form-editor-context';
@@ -408,7 +408,7 @@ export function ResourceValues(props: ResourceValuesProps): React.JSX.Element {
 
 	const place = _inputPlaceOf(insertion, count, ownLines, blocks);
 	// The type of the typed text, or the kind of the values, stands at the end of the text of the input, or at the end of the box where the input stands among the values and takes no more room than its text.
-	const kind = typing ? <NewValueTypeMarker {...newValueType} onDone={() => _focusAtEnd(fieldRef.current)} /> : showsKind && <span className="literal-field-annotation resource-values-type" aria-hidden="true">resource</span>;
+	const kind = typing ? <NewValueTypeMarker {...newValueType} statement={statement} onDone={() => _focusAtEnd(fieldRef.current)} /> : showsKind && <span className="literal-field-annotation resource-values-type" aria-hidden="true">resource</span>;
 	const kindAtEnd = place === 'inside';
 
 	const style = {
@@ -811,21 +811,11 @@ function _stopGapsOf(blocks: readonly ReactNode[], count: number): number[] {
 }
 
 /**
- * Move the focus into a block, as Enter on it does: into the text of a class expression, the caret
- * at its end, into the first field of the rows of its nested card, or onto the chevron of a
- * collapsed one.
+ * Move the focus into a block, as Enter on it does: into the first field of the rows of its nested
+ * card, or onto the chevron of a collapsed one.
  * @param block The element of the block.
  */
 function _enterBlock(block: HTMLElement | null): void {
-	const expression = block?.querySelector<HTMLElement>(':scope > .manchester-field > .manchester-input');
-
-	if (expression) {
-		expression.focus();
-		putCaretAtEnd(expression);
-
-		return;
-	}
-
 	const list = block?.querySelector<HTMLElement>('.statement-list');
 
 	if (list && getRowsOf(list).some(row => focusRowField(row, 'value'))) {

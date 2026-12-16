@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { NamedNode } from '@rdfjs/types';
 import { vi } from 'vitest';
 import { act, render } from '@testing-library/react';
+import { ClassExpressionServiceStub } from '@src/utilities/mocks/class-expression-service-stub';
 import { createEditingHostStub, EditingHostStub } from '@src/utilities/mocks/editing-host-fixtures';
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
 import { createResourceListItem, createTypePills } from '@src/utilities/mocks/resource-list-item-fixtures';
@@ -168,6 +169,7 @@ export function renderDocumentView(options: DocumentViewOptions = {}): DocumentV
 	const onHideInferred = vi.fn();
 	const onRevealInTextEditor = vi.fn();
 	const namespaces = [{ prefix: 'owl', iri: OWL_NAMESPACE }, { prefix: 'dcterms', iri: DC_NAMESPACE }];
+	const classExpressions = new ClassExpressionServiceStub({}, {}, { owl: OWL_NAMESPACE, dcterms: DC_NAMESPACE });
 	let describe: (resource: ResourceCardHeaderData) => void = () => undefined;
 
 	/**
@@ -202,7 +204,7 @@ export function renderDocumentView(options: DocumentViewOptions = {}): DocumentV
 
 		return (
 			<div className="form-editor" style={{ width, height: 'auto', overflow: 'visible' }}>
-				<FormEditorContext.Provider value={{ readOnly, editing: readOnly ? undefined : editing, namespaces, languageTags: languages?.languageTags ?? {}, resources: [ACCOUNT], oneLine, onRenameResource: vi.fn(), onRevealInTextEditor, labelPredicates: [RdfDataFactory.namedNode('http://www.w3.org/2000/01/rdf-schema#label')], markdownPredicates: [RdfDataFactory.namedNode(`${DC_NAMESPACE}description`)] }}>
+				<FormEditorContext.Provider value={{ readOnly, editing: readOnly ? undefined : editing, namespaces, languageTags: languages?.languageTags ?? {}, resources: [ACCOUNT], classExpressions, oneLine, onRenameResource: vi.fn(), onRevealInTextEditor, labelPredicates: [RdfDataFactory.namedNode('http://www.w3.org/2000/01/rdf-schema#label')], markdownPredicates: [RdfDataFactory.namedNode(`${DC_NAMESPACE}description`)] }}>
 					<div ref={setScroller} className="form-editor-scroll" style={{ overflow: 'visible' }}>
 						{options.runningHead && (
 							<ContextBar visible>

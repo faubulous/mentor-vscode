@@ -1,3 +1,4 @@
+import { getTypeRowSlotOf } from '../state/type-row-slot-context';
 import { RowColumn, getRowColumnOf, putCaretAtEnd } from './row-focus';
 
 /**
@@ -40,13 +41,13 @@ export const VALUE_BOX_FOCUS_EVENT = 'value-box-focus';
 /**
  * The fields that are stops, with the column each belongs to, tried in this order: rendered and
  * edited comments and the Add property row; predicates and those that only read among them; the
- * literals, the text of class expressions and the chevron of a collapsed nested card, which stands
- * among the values.
+ * literals, the text of the resources and expressions, and the chevron of a collapsed nested card,
+ * which stands among the values.
  */
 const FIELD_STOPS: ReadonlyArray<readonly [string, FocusStopColumn]> = [
 	['.comment-body[tabindex="0"], .add-property-row .input-field', 'both'],
 	['.statement-predicate > .combobox > .input-field, .statement-predicate[tabindex], .statement-predicate-text[tabindex]', 'predicate'],
-	['.literal-field-input, .manchester-input, .nested-card-chevron[tabindex="0"]', 'value']
+	['.literal-field-input, .value-text-editor, .nested-card-chevron[tabindex="0"]', 'value']
 ];
 
 /**
@@ -67,13 +68,19 @@ const SKIPPED_SELECTOR = '[hidden], .is-on-intent';
 const COLUMN_ATTRIBUTE = 'data-focus-column';
 
 /**
- * The stops of the focus in a card, in the order they are read: nested cards in the gaps of the
- * boxes that hold them, hidden parts left out.
+ * The stops of the focus in a card, in the order they are read: the row of the types first where
+ * the title bar of the card holds it, nested cards in the gaps of the boxes that hold them, hidden
+ * parts left out.
  * @param root The list of the card.
  * @returns The stops, with the gaps of the boxes that are no stops.
  */
 export function collectFocusStops(root: Element): FocusStop[] {
 	const stops: FocusStop[] = [];
+	const typeRowSlot = getTypeRowSlotOf(root);
+
+	if (typeRowSlot) {
+		_collectInto(typeRowSlot, stops);
+	}
 
 	_collectInto(root, stops);
 

@@ -1,9 +1,8 @@
 import { BlankNode, NamedNode } from '@rdfjs/types';
 import { RDF } from '@faubulous/mentor-rdf/ontologies';
-import { ReactNode, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ResourceCardBodyData } from '../form-editor-model';
-import { NestedCollapse } from '../hooks/use-nested-collapse';
-import { useNestedCardKeys } from '../hooks/use-nested-card-keys';
 import { useRowReorder } from '../hooks/use-row-reorder';
 import { useStatementRows } from '../hooks/use-statement-rows';
 import { useFormEditorCommand } from '../hooks/use-form-editor-command';
@@ -13,10 +12,10 @@ import { useDraftTypeRow } from '../hooks/use-draft-type-row';
 import { IResourceDataService } from '../services/resource-data-service.interface';
 import { useFormEditorContext } from '../state/form-editor-context';
 import { LeadingRow, StatementRowEntry } from '../state/statement-rows';
-import { DragHandle } from '../state/drag-handle';
 import { PropertyPosition } from '../state/property-position';
 import { getCommentTarget } from '../state/comment-editor';
 import { useResourceCardDraft } from '../state/resource-card-draft-context';
+import { useTypeRowSlot } from '../state/type-row-slot-context';
 import { CommentField } from './comment-field';
 import { CommentLine } from './comment-line';
 import { AddPropertyRow } from './add-property-row';
@@ -24,7 +23,7 @@ import { useAddPropertyActions } from '../hooks/use-add-property-actions';
 import { leaveNestedCard, moveFocusAcrossRow, moveFocusInReadingOrder } from './focus-stops';
 import { getAddPropertyFieldOf } from './row-focus';
 import { RowHeader, StatementRow } from './statement-row';
-import { getLabelPredicateOf, getTermLabel } from '@src/services/resource/term-labels';
+import { getLabelPredicateOf } from '@src/services/resource/term-labels';
 
 /**
  * Properties of the {@link StatementList} component.
@@ -54,29 +53,18 @@ export interface StatementListProps {
 	 * The resources that hold the list, which guard against cycles.
 	 */
 	visited: readonly (NamedNode | BlankNode)[];
-
-	/**
-	 * The comment written at the head of a blank node, which the header of its nested card shows.
-	 */
-	caption?: ReactNode;
-
-	/**
-	 * Whether the nested card of a blank node shows only its header, and what toggles it, which the
-	 * card keeps; absent for a card of the list, which the list folds.
-	 */
-	collapse?: NestedCollapse;
-
-	/**
-	 * What drags the blank node of a nested card among the values of its row, by the header of the
-	 * card; absent where it does not move so.
-	 */
-	headerDrag?: DragHandle;
 }
 
 /**
- * The folding of a card of the list, which its statements leave to the card.
+ * The row of the types leads the rows of every card, on every level.
  */
-const NOT_FOLDED: NestedCollapse = { value: false, toggle: () => undefined };
+const TYPES_HEADER: RowHeader = { kind: 'types' };
+
+/**
+ * The row of the types in the title bar of an expanded card of the list, whose predicate takes no
+ * input there.
+ */
+const TITLE_BAR_TYPES_HEADER: RowHeader = { kind: 'types', inTitleBar: true };
 
 /**
  * The type leads the rows of every card, written `a` while the resource has none.
@@ -92,16 +80,16 @@ const TYPE_ROW: LeadingRow = { predicates: [RDF.type], predicateText: 'a' };
  * predicate; the row closes again when it is left with nothing typed, and Escape gives it up and
  * returns the focus to where it was asked for. The row of the label a card of the list is titled
  * by shows it in the size of a title. The types of the resource lead the rows as the row of
- * `type`, asking to choose one while there is none; in the nested card of a blank node that row is
- * its header, with a chevron that collapses the card to the header, which then names the other
- * properties, and the comments of the node. The context menu of a row inserts, moves and removes
+ * `type`, asking to choose one while there is none, in a nested card as in a card of the list; an
+ * expanded card of the list draws that row in its title bar, where it takes part in the moves of
+ * the focus as the first row. The list is drawn only while its card is open. The context menu of a row inserts, moves and removes
  * its property, and its grip moves it among the other rows. The menu of the card collapses and
  * expands the nested cards all at once. Ctrl+↑ and Ctrl+↓ move the focus between the rows, in the
  * same column, and past the last row to the property actions row.
  * @param props The resource and where the list stands.
  * @returns The rows.
  */
-export function StatementList({ cardBody, stale = false, dataService, depth, visited, caption, collapse, headerDrag }: StatementListProps): React.JSX.Element {
+export function StatementList({ cardBody, stale = false, dataService, depth, visited }: StatementListProps): React.JSX.Element {
 	const { editing, readOnly, labelPredicates = [] } = useFormEditorContext();
 	const editable = !readOnly && editing !== undefined;
 	const nested = depth > 0;
@@ -117,17 +105,12 @@ export function StatementList({ cardBody, stale = false, dataService, depth, vis
 		services
 	});
 	const [focusedRowId, setFocusedRowId] = useState<number>();
-	const collapsed = collapse ?? NOT_FOLDED;
 	const leadingEntry = _leadingEntryOf(entries, TYPE_ROW);
 	// A draft takes no other property until its type describes it.
 	const addRow = draft ? undefined : rowAdder;
 
 	useDraftTypeRow(draft, leadingEntry?.editor);
 	const rows = entries.filter(entry => entry !== leadingEntry);
-	// A collapsed nested card names its properties as the document writes them.
-	const header: RowHeader = nested
-		? { kind: 'type', collapsed: collapsed.value, summary: _summaryOf(rows), caption, onToggle: collapsed.toggle, drag: headerDrag }
-		: { kind: 'types' };
 	// The label a card is titled by is shown in the size of a title; a nested card titles no row.
 	const titlePredicate = nested ? undefined : getLabelPredicateOf(cardBody.predicates, labelPredicates);
 	const listRef = useRef<HTMLDivElement>(null);
@@ -135,8 +118,11 @@ export function StatementList({ cardBody, stale = false, dataService, depth, vis
 	const [commentRequest, setCommentRequest] = useState<{ key: string; count: number }>();
 	const [endCommentAsked, setEndCommentAsked] = useState(false);
 	const insertOrigin = useRef<HTMLElement | null>(null);
-	const runNestedCardCommand = useNestedCardKeys(listRef, collapsed);
 	const addPropertyActions = useAddPropertyActions(cardBody, dataService.version);
+	// The title bar of a card of the list holds the row of the types, which waits for it to be drawn.
+	const slot = useTypeRowSlot();
+	const typeRowSlot = nested ? undefined : slot;
+	const typeRowSlotRef = useMemo(() => ({ current: typeRowSlot ?? null }), [typeRowSlot]);
 
 	const insertProperty = (position: PropertyPosition | undefined, text = ''): void => {
 		const editor = addRow?.(position);
@@ -190,15 +176,18 @@ export function StatementList({ cardBody, stale = false, dataService, depth, vis
 		insertProperty(_positionAt(rows, placement === 'above' && index >= 0 ? index : index + 1));
 	};
 
-	useFormEditorCommand(listRef, (command: FormEditorCommand, target: Element): boolean => {
+	const runCommand = (command: FormEditorCommand, target: Element): boolean => {
 		const list = listRef.current;
 
 		if (!list) {
 			return false;
 		}
 
-		return (nested && runNestedCardCommand(command, target)) || (depth === 0 && _runFocusCommand(command, target, list)) || _runListCommand(command, target, list, addRow ? () => insertProperty(undefined) : undefined);
-	});
+		return (depth === 0 && _runFocusCommand(command, target, list)) || _runListCommand(command, target, list, addRow ? () => insertProperty(undefined) : undefined);
+	};
+
+	useFormEditorCommand(listRef, runCommand);
+	useFormEditorCommand(typeRowSlotRef, runCommand);
 
 	const rowOf = (entry: StatementRowEntry | undefined, rowHeader?: RowHeader): React.JSX.Element => (
 		<StatementRow
@@ -222,10 +211,11 @@ export function StatementList({ cardBody, stale = false, dataService, depth, vis
 	);
 
 	return (
-		<div ref={listRef} className={`statement-list${editable ? ' is-editable' : ''}${collapsed.value ? ' is-collapsed' : ''}`} {...listDrop}>
-			{rowOf(leadingEntry, header)}
-			{!collapsed.value && rows.map(entry => rowOf(entry))}
-			{!collapsed.value && (cardBody.endComments || endCommentAsked) && (
+		<div ref={listRef} className={`statement-list${editable ? ' is-editable' : ''}`} {...listDrop}>
+			{typeRowSlot === undefined && rowOf(leadingEntry, TYPES_HEADER)}
+			{typeRowSlot && createPortal(rowOf(leadingEntry, TITLE_BAR_TYPES_HEADER), typeRowSlot)}
+			{rows.map(entry => rowOf(entry))}
+			{(cardBody.endComments || endCommentAsked) && (
 				<CommentLine className="statement-end-comment">
 					<CommentField
 						className="statement-comment"
@@ -240,7 +230,7 @@ export function StatementList({ cardBody, stale = false, dataService, depth, vis
 					/>
 				</CommentLine>
 			)}
-			{!collapsed.value && addRow && <AddPropertyRow onAddProperty={text => insertProperty(undefined, text)} onTypeComment={() => setEndCommentAsked(true)} actions={addPropertyActions} />}
+			{addRow && <AddPropertyRow onAddProperty={text => insertProperty(undefined, text)} onTypeComment={() => setEndCommentAsked(true)} actions={addPropertyActions} />}
 		</div>
 	);
 }
@@ -349,11 +339,3 @@ function _leadingEntryOf(entries: readonly StatementRowEntry[], leadingRow: Lead
 	return predicate ? entries.find(entry => predicateOf(entry) === predicate) : undefined;
 }
 
-/**
- * Name the properties a collapsed nested card leaves out.
- * @param rows The rows of the card other than its type.
- * @returns Their predicates, by their labels.
- */
-function _summaryOf(rows: readonly StatementRowEntry[]): string {
-	return rows.flatMap(entry => entry.property ? [getTermLabel(entry.property.predicate)] : []).join(', ');
-}

@@ -24,14 +24,19 @@ export interface ClassExpressionReadTarget {
 	predicate: string;
 
 	/**
-	 * Whether the row takes class expressions or data ranges.
+	 * Whether the row takes class expressions or data ranges; none for a row of names only.
 	 */
-	kind: ClassExpressionKind;
+	kind?: ClassExpressionKind;
 
 	/**
-	 * The anchor of the written value the text edits; none for a new value.
+	 * The anchors of the written values the text edits; none for new values only.
 	 */
-	anchor?: number;
+	anchors?: number[];
+
+	/**
+	 * The IRI each name the text was shown or inserted with stands for, by name.
+	 */
+	names?: Record<string, string>;
 }
 
 /**

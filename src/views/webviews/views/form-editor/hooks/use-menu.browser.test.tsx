@@ -46,7 +46,7 @@ async function renderCard(): Promise<{ card: HTMLElement; nested: HTMLElement }>
 	const nested = card.querySelector<HTMLElement>('.resource-card.is-nested')!;
 
 	await userEvent.click(within(nested).getByRole('button', { name: 'Expand' }));
-	await expect.poll(() => nested.querySelectorAll('.statement-line:not(.is-card-header)').length).toBe(3);
+	await expect.poll(() => nested.querySelectorAll('.statement-line:not(.is-types-row)').length).toBe(3);
 
 	return { card, nested };
 }
@@ -68,12 +68,21 @@ async function clickOn(target: HTMLElement, options: { button?: 'left' | 'right'
 }
 
 /**
- * Click the ⋮ button of a card, pointing at its title bar first, as only that shows the button.
+ * The expander of a card, which the menu of the card opens under by its key.
+ * @param card The card.
+ * @returns The expander.
+ */
+function expanderOf(card: HTMLElement): HTMLElement {
+	return card.querySelector<HTMLElement>(':scope > .resource-card-title-bar > .card-expander')!;
+}
+
+/**
+ * Open the menu of a card by its key, Shift+F10, which VS Code hands over as a command, leaving the
+ * focus where it is.
  * @param card The card.
  */
-async function clickMenuButtonOf(card: HTMLElement): Promise<void> {
-	await userEvent.hover(card.querySelector<HTMLElement>('.resource-card-title-bar')!);
-	await clickOn(card.querySelector<HTMLElement>('.resource-card-menu .icon-button')!);
+async function openCardMenu(card: HTMLElement): Promise<void> {
+	await runCommand('openMenu', expanderOf(card));
 }
 
 /**
@@ -153,11 +162,12 @@ function _gutterOf(row: HTMLElement): HTMLElement {
 }
 
 describe('useMenu, in a browser', () => {
-	it('opens the menu of a ⋮ button under the button, over everything laid out after it', async () => {
+	it('opens the menu of a card by its key under its expander, over everything laid out after it, as the card has no button for it', async () => {
 		const { card } = await renderCard();
-		const button = card.querySelector<HTMLElement>('.resource-card-menu .icon-button')!;
 
-		await clickMenuButtonOf(card);
+		expect(card.querySelector('[aria-label="More actions"]')).toBeNull();
+
+		await openCardMenu(card);
 		await expect.poll(() => openMenus().length).toBe(1);
 
 		const cover = coverPage();
@@ -165,7 +175,7 @@ describe('useMenu, in a browser', () => {
 		try {
 			const menu = openMenus()[0];
 			const box = menu.getBoundingClientRect();
-			const anchor = button.closest('.resource-card-menu')!.getBoundingClientRect();
+			const anchor = expanderOf(card).getBoundingClientRect();
 
 			expect(Math.abs(box.top - anchor.bottom)).toBeLessThanOrEqual(1);
 			expect(Math.abs(box.right - anchor.right)).toBeLessThanOrEqual(1);
@@ -177,8 +187,8 @@ describe('useMenu, in a browser', () => {
 
 	it.each([
 		['the title bar of the card', (card: HTMLElement) => card.querySelector<HTMLElement>('.resource-card-title-bar')!, 'middle'],
-		['the type label in the header of the nested card', (_card: HTMLElement, nested: HTMLElement) => nested.querySelector<HTMLElement>('.statement-line.is-card-header > .statement-cells > .statement-predicate')!, 'middle'],
-		['the gutter of the nested card', (_card: HTMLElement, nested: HTMLElement) => nested, 'left']
+		['the title bar of the nested card', (_card: HTMLElement, nested: HTMLElement) => nested.querySelector<HTMLElement>('.nested-card-title-bar')!, 'middle'],
+		['the room of the nested card before its rows', (_card: HTMLElement, nested: HTMLElement) => nested, 'left']
 	] as const)('opens the menu at the pointer on a right-click on %s', async (_name, targetOf, column) => {
 		const { card, nested } = await renderCard();
 		const target = targetOf(card, nested);
@@ -194,7 +204,6 @@ describe('useMenu, in a browser', () => {
 		}
 	});
 
-	// The gutter of a row of an open nested card is the gutter of the card, which closes it, so a right-click there opens the menu of the card.
 	it('opens the menu of a row of the card at the pointer on a right-click wherever the row has no text field', async () => {
 		const { card } = await renderCard();
 		const row = _ownRowsOf(card).slice(-1)[0];
@@ -217,20 +226,20 @@ describe('useMenu, in a browser', () => {
 		document.querySelector<HTMLElement>('.form-block')!.style.width = `${width - 20}px`;
 		await new Promise(resolve => requestAnimationFrame(resolve));
 
-		// The room of the box at its right edge, beside the header, is no text field.
+		// The room of the box at its right edge, beside the title bar, is no text field.
 		const { pointer, menu } = await rightClick(nested, nested.getBoundingClientRect().width - 3, 8);
 
 		expect(menu.right).toBeLessThanOrEqual(width);
 		expect(Math.abs(menu.right - pointer.x)).toBeLessThanOrEqual(1);
 	});
 
-	it('keeps one menu open: a right-click elsewhere closes the menu its ⋮ button opened', async () => {
+	it('keeps one menu open: a right-click elsewhere closes the menu its key opened', async () => {
 		const { card, nested } = await renderCard();
 
-		await clickMenuButtonOf(card);
+		await openCardMenu(card);
 		await expect.poll(openMenuNames).toEqual(['Actions for the resource']);
 
-		await clickOn(nested.querySelector<HTMLElement>('.statement-line.is-card-header')!, { button: 'right', position: { x: 60, y: 8 } });
+		await clickOn(nested.querySelector<HTMLElement>('.nested-card-title-bar')!, { button: 'right', position: { x: 60, y: 8 } });
 
 		await expect.poll(openMenuNames).toEqual(['Actions for the node']);
 	});
@@ -238,7 +247,7 @@ describe('useMenu, in a browser', () => {
 	it('opens the menu of a literal on a right-click in its text, which closes the menu open before', async () => {
 		const { card, nested } = await renderCard();
 
-		await clickMenuButtonOf(card);
+		await openCardMenu(card);
 		await expect.poll(() => openMenus().length).toBe(1);
 
 		await clickOn(within(_ownRowsOf(nested)[1]).getByLabelText('Value 1'), { button: 'right' });
@@ -246,20 +255,17 @@ describe('useMenu, in a browser', () => {
 		await expect.poll(openMenuNames).toEqual(['Actions for Value 1']);
 	});
 
-	it('opens a menu from its ⋮ button at once after a right-click closed it, and closes it by the same button', async () => {
+	it('opens the menu of a card by its key at once after a right-click closed it', async () => {
 		const { card, nested } = await renderCard();
 
-		await clickMenuButtonOf(card);
+		await openCardMenu(card);
 		await expect.poll(openMenuNames).toEqual(['Actions for the resource']);
 
-		await clickOn(nested.querySelector<HTMLElement>('.statement-line.is-card-header')!, { button: 'right', position: { x: 60, y: 8 } });
+		await clickOn(nested.querySelector<HTMLElement>('.nested-card-title-bar')!, { button: 'right', position: { x: 60, y: 8 } });
 		await expect.poll(openMenuNames).toEqual(['Actions for the node']);
 
-		await clickMenuButtonOf(card);
+		await openCardMenu(card);
 		await expect.poll(openMenuNames).toEqual(['Actions for the resource']);
-
-		await clickMenuButtonOf(card);
-		await expect.poll(openMenuNames).toEqual([]);
 	});
 
 	it('puts the focus on the first item that can be chosen, moves it round those with the arrows, Home and End, and returns it on Escape', async () => {
@@ -268,7 +274,7 @@ describe('useMenu, in a browser', () => {
 
 		// The sticky title bar lies over the label row in this layout, so the field is focused directly.
 		await act(async () => field.focus());
-		await clickMenuButtonOf(card);
+		await openCardMenu(card);
 		await expect.poll(focusedItem).toBe('Collapse');
 
 		await userEvent.keyboard('{ArrowUp}');
@@ -291,7 +297,7 @@ describe('useMenu, in a browser', () => {
 
 	it('offers only the items that can be chosen, closes on Tab and acts on a click, which returns the focus first', async () => {
 		const { nested } = await renderCard();
-		const row = _ownRowsOf(nested).filter(candidate => !candidate.classList.contains('is-card-header'))[0];
+		const row = _ownRowsOf(nested).filter(candidate => !candidate.classList.contains('is-types-row'))[0];
 		const field = within(row).getByLabelText('Value 1');
 
 		await userEvent.click(field);

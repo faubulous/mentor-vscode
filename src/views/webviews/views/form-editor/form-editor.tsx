@@ -23,8 +23,10 @@ import { useDocumentHeaderDraft } from './hooks/use-document-header-draft';
 import { useFocusedBlock } from './hooks/use-focused-block';
 import { useFocusReport } from './hooks/use-focus-report';
 import { runFormEditorCommand } from './hooks/use-form-editor-command';
+import { DefinitionModifier } from './form-editor-command';
 import { useFormBlocks } from './hooks/use-form-blocks';
 import { useKeyboardMode } from './hooks/use-keyboard-mode';
+import { useDefinitionModifier } from './hooks/use-definition-modifier';
 import { useLanguagePicker } from './hooks/use-language-picker';
 import { useScrolledPast } from './hooks/use-scrolled-past';
 import { useUndoRouting } from './hooks/use-undo-routing';
@@ -81,6 +83,7 @@ function FormEditor(): React.JSX.Element {
 	const [filterText, setFilterText] = useState('');
 	const [typeFilter, setTypeFilter] = useState<TypeFilter>();
 	const [keyLabels, setKeyLabels] = useState(KeyLabels.DEFAULT);
+	const [definitionModifier, setDefinitionModifier] = useState<DefinitionModifier>('ctrlCmd');
 	const [findOpen, setFindOpen] = useState(false);
 	const [findFocusRequest, setFindFocusRequest] = useState(0);
 	const [matchIndex, setMatchIndex] = useState<number>();
@@ -114,6 +117,7 @@ function FormEditor(): React.JSX.Element {
 	const routeUndo = useUndoRouting(scrollElement);
 
 	useKeyboardMode(rootElement);
+	useDefinitionModifier(rootElement, definitionModifier);
 
 	const onMessage = useCallback((message: FormEditorMessages) => {
 		// The answers to the requests of the pickers, fields and boxes are the services', whatever they are.
@@ -158,6 +162,7 @@ function FormEditor(): React.JSX.Element {
 				break;
 			case 'Keybindings':
 				setKeyLabels(new KeyLabels(message.keybindings));
+				setDefinitionModifier(message.definitionModifier);
 				break;
 			default:
 				break;
@@ -328,6 +333,7 @@ function FormEditor(): React.JSX.Element {
 	const handleRevealProblem = useCallback((problem: DocumentProblem) => handleRevealInTextEditor(problem.line, problem.character), [handleRevealInTextEditor]);
 	const handleRevealPosition = useCallback((position: DocumentPosition) => handleRevealInTextEditor(position.line, position.character), [handleRevealInTextEditor]);
 	const handleRevealOffset = useCallback((version: number, offset?: number) => post({ id: 'RevealOffset', version, offset }), [post]);
+	const handleShowUsages = useCallback((position: DocumentPosition) => post({ id: 'ShowUsages', position }), [post]);
 	const handlePasteResources = useCallback((position: NewResourcePosition) => post({ id: 'PasteResources', position }), [post]);
 
 	// A new text or token narrows the list anew, and the steps start over.
@@ -419,14 +425,16 @@ function FormEditor(): React.JSX.Element {
 		onRevealResource: handleRevealResource,
 		onOpenExternal: handleOpenExternal,
 		onGoToDefinition: handleGoToDefinition,
+		definitionModifier,
 		onRenameResource: handleRenameResource,
 		onRevealInTextEditor: handleRevealPosition,
+		onShowUsages: handleShowUsages,
 		onRevealOffset: handleRevealOffset,
 		onPasteResources: editable ? handlePasteResources : undefined,
 		revealedResource: revealed,
 		filterText,
 		keyLabels
-	}), [snapshot, keyLabels, editable, controller, termSearch, clipboard, classExpressions, languageFilter, inferredHidden, oneLine, handleRevealResource, handleOpenExternal, handleGoToDefinition, handleRenameResource, handleRevealPosition, handleRevealOffset, handlePasteResources, handleRemoveResource, revealed, filterText]);
+	}), [snapshot, keyLabels, definitionModifier, editable, controller, termSearch, clipboard, classExpressions, languageFilter, inferredHidden, oneLine, handleRevealResource, handleOpenExternal, handleGoToDefinition, handleRenameResource, handleRevealPosition, handleShowUsages, handleRevealOffset, handlePasteResources, handleRemoveResource, revealed, filterText]);
 
 	if (!snapshot) {
 		return (

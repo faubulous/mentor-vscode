@@ -26,7 +26,7 @@ export interface KeyboardShortcutModifiers {
 /**
  * Whether the webview runs on macOS, where the shortcuts of VS Code take Cmd for Ctrl.
  */
-const IS_MAC = typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform);
+export const IS_MAC = typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform);
 
 /**
  * How a menu shows the keys whose name is not their character, by the name a keybinding of VS Code

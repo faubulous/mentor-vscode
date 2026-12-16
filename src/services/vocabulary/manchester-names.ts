@@ -4,6 +4,7 @@ import { ManchesterClassExpressionSerializer } from '@faubulous/mentor-rdf-seria
 import { IDocumentContext } from '@src/services/document/document-context.interface';
 import { getIriFromPrefixedName, getPrefixedName } from '@src/utilities/prefixed-name';
 import { isInstanceOf } from '@src/utilities/store-statements';
+import { ManchesterLabelQuoting } from './manchester-label-quoting';
 
 /**
  * The types that make an entity of each kind, checked in this order, so a class that is also
@@ -51,6 +52,12 @@ export class ManchesterNames implements ManchesterEntityResolver {
 	private readonly _kinds = new Map<string, ManchesterEntityKind | undefined>();
 
 	/**
+	 * Quotes the labels of several words of a shown text, built once it is asked for, with the
+	 * number of labels it was built for, as asking for names may read more.
+	 */
+	private _quoting?: { quoting: ManchesterLabelQuoting; labels: number };
+
+	/**
 	 * Read the labels of the terms of the workspace and the IRIs a document uses.
 	 * @param _context The document, which tells the labels and prefixes.
 	 * @param _store The store, which tells the kinds of entities.
@@ -89,6 +96,57 @@ export class ManchesterNames implements ManchesterEntityResolver {
 		}
 
 		return prefixedName ?? `<${iri}>`;
+	}
+
+	/**
+	 * The name an entity is shown by where the text tells which entity each of its names stands
+	 * for: its label, quoted where it is not one simple name, even where it names other entities
+	 * too; else its name as {@link nameOf} writes it.
+	 * @param iri The IRI of the entity.
+	 * @returns The name.
+	 */
+	labelNameOf(iri: string): string {
+		const label = this._index(iri);
+		const prefixedName = getPrefixedName(this._context.namespaces, iri);
+
+		return label && label !== prefixedName ? this._serializer.quoteName(label) : this.nameOf(iri);
+	}
+
+	/**
+	 * Quotes the labels of several words that a text shows without quotes, as the form editor shows
+	 * them, before the text is read.
+	 * @returns The quoting.
+	 */
+	get labelQuoting(): ManchesterLabelQuoting {
+		if (this._quoting?.labels !== this._iris.size) {
+			this._quoting = { quoting: new ManchesterLabelQuoting(this._iris.keys()), labels: this._iris.size };
+		}
+
+		return this._quoting.quoting;
+	}
+
+	/**
+	 * A resolver of the same names that tells no kinds, so any name stands where a class is
+	 * expected, as in a row of resources that takes no class expressions.
+	 * @returns The resolver.
+	 */
+	withoutKinds(): ManchesterEntityResolver {
+		return { resolve: name => this.resolve(name), kindOf: () => undefined };
+	}
+
+	/**
+	 * A resolver of the same names that first resolves the names a text tells the entities of, as
+	 * the form editor tells those it showed or inserted, so a label that names several entities
+	 * reads as the one it was shown for.
+	 * @param bound The IRI each name of the text stands for, by name.
+	 * @param kinds Whether the resolver tells the kinds of entities.
+	 * @returns The resolver.
+	 */
+	withBoundNames(bound: Readonly<Record<string, string>>, kinds: boolean): ManchesterEntityResolver {
+		return {
+			resolve: name => Object.prototype.hasOwnProperty.call(bound, name.text) ? { iri: bound[name.text] } : this.resolve(name),
+			kindOf: iri => kinds ? this.kindOf(iri) : undefined
+		};
 	}
 
 	/**

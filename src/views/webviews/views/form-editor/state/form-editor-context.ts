@@ -8,6 +8,7 @@ import { IEditingController } from './editing-controller.interface';
 import { KeyLabels } from './key-labels';
 import { LanguageFilter } from './language-filter';
 import { NewResourcePosition } from './resource-draft';
+import { DefinitionModifier } from '../form-editor-command';
 
 /**
  * Everything the resource components need that is not part of the data itself. Held in a context
@@ -112,6 +113,11 @@ export interface FormEditorContextValue {
 	onGoToDefinition?: (iri: string) => void;
 
 	/**
+	 * The modifier a click on a name in the text of values goes to its definition with.
+	 */
+	definitionModifier?: DefinitionModifier;
+
+	/**
 	 * Rename a resource as F2 does: give it another IRI in its namespace, wherever the workspace
 	 * writes it.
 	 * @param resource The resource.
@@ -123,6 +129,13 @@ export interface FormEditorContextValue {
 	 * Show a position of the document in a text editor beside the form.
 	 */
 	onRevealInTextEditor?: (position: DocumentPosition) => void;
+
+	/**
+	 * Show the usages of the resource written at a position of the document, as the usage count
+	 * over a definition in the text editor does: from a text editor beside the form, in the
+	 * references view.
+	 */
+	onShowUsages?: (position: DocumentPosition) => void;
 
 	/**
 	 * Show an offset of the document in a text editor beside the form, as the anchor of a term

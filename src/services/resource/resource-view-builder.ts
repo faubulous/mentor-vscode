@@ -237,25 +237,34 @@ export class ResourceViewBuilder {
 	}
 
 	/**
-	 * Add to the values of a property whose predicate takes class expressions or data ranges how the
-	 * Manchester syntax writes them, where it can.
+	 * Add to the values of a property how the text of its values writes them: the resources by
+	 * their names, and where the predicate takes class expressions or data ranges, each blank node
+	 * by its expression in the Manchester syntax, where it can.
 	 * @param property The property, with its range.
-	 * @returns The property with the expressions of its values.
+	 * @returns The property with the names and expressions of its values.
 	 */
 	private _withClassExpressions(property: PredicateData): PredicateData {
 		const kind = property.range?.classExpression;
+		const { writeNames, writeClassExpression } = this._options;
+		const resources = property.values.flatMap(value => value.term.termType === 'NamedNode' ? [value.term.value] : []);
+		const names = writeNames && resources.length > 0 ? writeNames(resources, this._context) : [];
+		let resourceIndex = 0;
 
-		if (!kind || !this._options.writeClassExpression) {
-			return property;
-		}
+		return {
+			...property,
+			values: property.values.map(value => {
+				if (value.term.termType === 'NamedNode') {
+					return writeNames ? { ...value, manchester: names[resourceIndex++] } : value;
+				}
 
-		return { ...property, values: property.values.map(value => this._withClassExpression(value, kind)) };
+				return kind && writeClassExpression ? this._withClassExpression(value, kind) : value;
+			})
+		};
 	}
 
 	/**
-	 * Add to a value how the Manchester syntax writes it: an IRI by its name, and a blank node where
-	 * it is a well-formed expression written inline, of nodes held nowhere else and without comments,
-	 * as the text would hide them.
+	 * Add to a blank node how the Manchester syntax writes it, where it is a well-formed expression
+	 * written inline, of nodes held nowhere else and without comments, as the text would hide them.
 	 * @param value The value.
 	 * @param kind Whether it is a class expression or a data range.
 	 * @returns The value with its expression, or as it is where it has none.

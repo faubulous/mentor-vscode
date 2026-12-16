@@ -1,6 +1,6 @@
-import { MouseEvent } from 'react';
+import { KeyboardEvent, MouseEvent } from 'react';
 import { ManchesterCompletionItem } from '../state/manchester-completion-items';
-import { showInTopLayer } from './combobox';
+import { OptionMarks, showInTopLayer } from './combobox';
 import { ResourceIcon } from './resource-icon';
 
 /**
@@ -38,7 +38,7 @@ export interface ManchesterCompletionListProps {
 /**
  * The keywords and names that may be written at the caret of a text of class expressions, as a
  * list of options under the text, which looks as the list of a picker does. Keywords are shown as
- * they are written, names by their labels with their glyphs and IRIs.
+ * they are written, names by their labels with their glyphs, IRIs and marks.
  * @param props The items and what picking them does.
  * @returns The list.
  */
@@ -47,7 +47,7 @@ export function ManchesterCompletionList({ id, items, active, onActivate, onPick
 		<ul id={id} ref={showInTopLayer} popover="manual" className="combobox-list manchester-completion-list" role="listbox" aria-label="Completions">
 			{items.map((item, index) => (
 				<li
-					key={`${item.keyword ? 'keyword' : 'name'}-${item.insert}`}
+					key={item.iri ?? `keyword-${item.insert}`}
 					id={`${id}-${index}`}
 					className={`combobox-option${item.keyword ? ' is-keyword' : ''}${index === active ? ' is-active' : ''}`}
 					role="option"
@@ -60,8 +60,49 @@ export function ManchesterCompletionList({ id, items, active, onActivate, onPick
 					{item.iconName && <ResourceIcon iconName={item.iconName} size={14} />}
 					<span className="combobox-option-label">{item.label}</span>
 					{item.detail && <span className="combobox-option-detail">{item.detail}</span>}
+					<OptionMarks marks={item.marks} />
 				</li>
 			))}
 		</ul>
 	);
+}
+
+/**
+ * Handle a key the open list of completions takes: the arrows move among the items, Enter and Tab
+ * pick the item the arrows stand on and Escape closes the list.
+ * @param event The key event.
+ * @param items The items.
+ * @param active The index of the item the arrows stand on.
+ * @param setActive Moves the arrows to an item.
+ * @param pick Picks an item.
+ * @param close Closes the list.
+ * @returns Whether the list took the key.
+ */
+export function handleCompletionListKey(event: KeyboardEvent<HTMLElement>, items: readonly ManchesterCompletionItem[], active: number, setActive: (index: number) => void, pick: (item: ManchesterCompletionItem) => void, close: () => void): boolean {
+	if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) {
+		return false;
+	}
+
+	switch (event.key) {
+		case 'ArrowDown':
+			setActive((active + 1) % items.length);
+			break;
+		case 'ArrowUp':
+			setActive((active - 1 + items.length) % items.length);
+			break;
+		case 'Enter':
+		case 'Tab':
+			pick(items[active] ?? items[0]);
+			break;
+		case 'Escape':
+			close();
+			break;
+		default:
+			return false;
+	}
+
+	event.preventDefault();
+	event.stopPropagation();
+
+	return true;
 }

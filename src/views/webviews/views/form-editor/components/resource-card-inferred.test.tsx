@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { act, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { RDFS } from '@faubulous/mentor-rdf';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { createEditingHostStub } from '@src/utilities/mocks/editing-host-fixtures';
-import { pressKeys, renderWebview } from '@src/utilities/mocks/webview-test-utils';
+import { renderWebview } from '@src/utilities/mocks/webview-test-utils';
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
 import { createResourceListItem, createTypePills } from '@src/utilities/mocks/resource-list-item-fixtures';
 import { TEST_NAMESPACES, TEST_SUBJECT, createIriView, createProperty, createSampleCardBody, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
@@ -15,6 +15,7 @@ import { ResourceCard } from './resource-card';
 import { MenuControl } from '../hooks/use-menu';
 import { ResourceCardTitleBar } from './resource-card-title-bar';
 import { CompactResourceCard } from './compact-resource-card';
+import { getValueTextOf } from './value-text-editable';
 
 const NAMESPACES = Object.entries(TEST_NAMESPACES).map(([prefix, iri]) => ({ prefix, iri }));
 
@@ -91,42 +92,34 @@ function titleTypes(): HTMLElement {
 }
 
 describe('ResourceCard, with the statements the reasoner infers', () => {
-	it('shows an inferred value in italics after the asserted values of its row, and a property only inferred', () => {
+	it('shows an inferred value in italics after the asserted values of its row, on their line, and a property only inferred', () => {
 		renderCard();
 
-		const pills = Array.from(titleTypes().querySelectorAll('.resource-value'));
+		const texts = Array.from(titleTypes().querySelectorAll('.value-text'));
+		const inferred = titleTypes().querySelector('.value-text-inferred');
 
-		expect(pills.map(pill => [pill.textContent, pill.classList.contains('is-inferred')])).toEqual([['Class', false], ['Named individual', true]]);
-		expect(rowOf('rdfs:seeAlso').querySelector('.resource-value.is-inferred')?.textContent).toBe('Oak');
+		expect(texts.map(text => text.textContent)).toEqual(['Class, Named individual']);
+		expect(inferred?.textContent).toBe(', Named individual');
+		expect(inferred?.classList.contains('is-inferred')).toBe(true);
+		expect(rowOf('rdfs:seeAlso').querySelector('.value-text.is-inferred')?.textContent).toBe('Oak');
 	});
 
-	it('edits the asserted values of a row next to an inferred one, which only reads, and adds asserted values to a property only inferred', async () => {
+	it('edits the asserted values of a row as its text, the inferred ones after it only reading, and adds asserted values to a property only inferred', async () => {
 		const editing = new EditingController(createEditingHostStub());
 
 		renderCard({ readOnly: false, editing, resources: [] });
 
 		const types = titleTypes();
-		const inferred = within(types).getByText('Named individual').closest('.resource-value')!;
-
-		const field = within(types).getByLabelText('New value');
+		const editor = within(types).getByLabelText('Values');
+		const inferred = within(types).getByText('Named individual').closest('.value-text-inferred')!;
 
 		expect(types.classList.contains('is-editable')).toBe(true);
-		expect(inferred.classList.contains('is-inferred')).toBe(true);
-		expect(inferred.closest('.resource-values')).toBe(types.querySelector('.resource-values'));
-
-		// The caret and the selection take the inferred pill as they take the asserted one, but only the asserted one is removed.
-		await act(async () => field.focus());
-		await pressKeys(field, { key: 'Home', shiftKey: true });
-
-		expect(within(types).getByText('Class').closest('.is-selected')).not.toBeNull();
-		expect(inferred.closest('.is-selected')).not.toBeNull();
-
-		await pressKeys(field, { key: 'Backspace' });
-
-		expect(within(types).queryByText('Class')).toBeNull();
-		expect(within(types).getByText('Named individual')).toBeTruthy();
+		expect(getValueTextOf(editor)).toBe('Class');
+		// The inferred values follow the text on its line, but are no part of it and cannot be edited.
+		expect(editor.contains(inferred)).toBe(true);
+		expect(inferred.getAttribute('contenteditable')).toBe('false');
 		expect(rowOf('rdfs:seeAlso').classList.contains('is-editable')).toBe(true);
-		expect(within(rowOf('rdfs:seeAlso')).getByLabelText('New value')).toBeTruthy();
+		expect(within(rowOf('rdfs:seeAlso')).getByLabelText('Values')).toBeTruthy();
 		// Its predicate is a field that only reads, as it has no statement to rename; it cannot be
 		// dragged, and it has no × to remove it.
 		expect(within(rowOf('rdfs:seeAlso')).getByLabelText('Predicate').getAttribute('aria-readonly')).toBe('true');
@@ -134,7 +127,7 @@ describe('ResourceCard, with the statements the reasoner infers', () => {
 		expect(rowOf('rdfs:seeAlso').querySelector('.row-remove')).toBeNull();
 	});
 
-	it('shows the inferred type of an untyped nested node as a pill that is no link, as those edited are not', () => {
+	it('shows the inferred type of an untyped nested node as a text without links, as the names edited are none', async () => {
 		const editing = new EditingController(createEditingHostStub());
 		const node = RdfDataFactory.blankNode('n0');
 		const nodeBody: ResourceCardBodyData = { subject: node, predicates: [createProperty('rdf:type', [inferredView('owl:Class', 'Class')]), ...withAnchors(createTestCardBody([createProperty('rdfs:label', [{ term: RdfDataFactory.literal('Node'), editable: true }])])).predicates] };
@@ -147,10 +140,12 @@ describe('ResourceCard, with the statements the reasoner infers', () => {
 			</FormEditorContext.Provider>
 		);
 
-		const pill = screen.getByText('Class').closest('.resource-value')!;
+		await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Expand' })));
 
-		expect(pill.classList.contains('is-inferred')).toBe(true);
-		expect(pill.getAttribute('role')).toBeNull();
+		const text = screen.getByText('Class').closest('.value-text')!;
+
+		expect(text.classList.contains('is-inferred')).toBe(true);
+		expect(text.classList.contains('has-links')).toBe(false);
 	});
 
 	it('leaves the inferred values and the properties only inferred out where the view hides them', () => {

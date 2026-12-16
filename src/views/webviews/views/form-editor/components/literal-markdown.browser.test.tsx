@@ -165,21 +165,21 @@ describe('Literals of a property that takes Markdown, in a browser', () => {
 		await editorText();
 		await userEvent.keyboard('{Control>}{End}{/Control}!{Control>}{Enter}{/Control}');
 
-		expect(document.activeElement).toBe(within(rowOf('rdfs:comment')).getByLabelText('New value'));
+		expect(document.activeElement).toBe(within(rowOf('rdfs:comment')).getByLabelText('Values'));
 		expect(host.submitted[0].operations[0]).toEqual({ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.comment, values: [{ kind: 'term', term: RdfDataFactory.literal('A **tall** plant!', 'en') }] });
 
 		await userEvent.click(commentText());
 		await editorText();
 		await userEvent.keyboard('{Escape}');
 
-		expect(document.activeElement).toBe(within(rowOf('rdfs:comment')).getByLabelText('New value'));
+		expect(document.activeElement).toBe(within(rowOf('rdfs:comment')).getByLabelText('Values'));
 
 		await userEvent.click(commentText());
 		await editorText();
 		await userEvent.keyboard('{Control>}a{/Control}{Backspace}{Backspace}');
 
 		expect(within(rowOf('rdfs:comment')).queryByLabelText('Value 1')).toBeNull();
-		expect(document.activeElement).toBe(within(rowOf('rdfs:comment')).getByLabelText('New value'));
+		expect(document.activeElement).toBe(within(rowOf('rdfs:comment')).getByLabelText('Values'));
 	});
 
 	it('takes the focus from the keyboard as a field of the values, opening the editor with the caret at the end', async () => {

@@ -43,10 +43,13 @@ import { SettingsMigrationService } from './core/settings-migration-service';
 import { DocumentQueryTemplateMigration, IndexExcludeFilesMigration, LegacyTemplateFormatMigration } from './core/migrations/';
 import { PredicateRangeResolver } from './vocabulary/predicate-range-resolver';
 import { PropertyShapeIndex } from './vocabulary/property-shape-index';
+import { PropertySchemaService } from './vocabulary/property-schema-service';
+import { ClassRestrictionService } from './vocabulary/class-restriction-service';
+import { DocumentUsageService } from './vocabulary/document-usage-service';
 import { StoreIconResolver } from './vocabulary/store-icon-resolver';
 import { ManchesterSyntaxService } from './vocabulary/manchester-syntax-service';
 import { TermCatalogueService } from './vocabulary/term-catalogue-service';
-import { TermFitResolver } from './vocabulary/term-fit-resolver';
+import { TermRelevanceService } from './vocabulary/term-relevance-service';
 import { ResourceCardService } from './resource/resource-card-service';
 import { ResourceTooltipService } from './resource/resource-tooltip-service';
 import { ResourceReferenceProvider } from '@src/providers/resource-reference-provider';
@@ -169,16 +172,22 @@ export function configureServiceContainer(context: vscode.ExtensionContext): voi
 	container.registerInstance(ServiceToken.SparqlPrefixDefinitionService, sparqlPrefixDefinitionService);
 
 	// The term search the form editor's pickers and the completion of the text editor share, with
-	// the resolvers of glyphs, ranges and fits it ranks by, each read once per version of the store.
+	// the glyphs, the schema and the usage of the document it ranks by, each read once per version
+	// of the store or of the graphs of the document.
 	const storeIconResolver = new StoreIconResolver(store);
 	container.registerInstance(ServiceToken.StoreIconResolver, storeIconResolver);
 
-	const propertyShapeIndex = new PropertyShapeIndex(store);
-	const predicateRangeResolver = new PredicateRangeResolver(store, propertyShapeIndex);
+	const propertySchemaService = new PropertySchemaService(store, new PropertyShapeIndex(store), new ClassRestrictionService(store));
+	container.registerInstance(ServiceToken.PropertySchemaService, propertySchemaService);
+
+	const predicateRangeResolver = new PredicateRangeResolver(store, propertySchemaService);
 	container.registerInstance(ServiceToken.PredicateRangeResolver, predicateRangeResolver);
 
-	const termFitResolver = new TermFitResolver(store, propertyShapeIndex);
-	const termCatalogueService = new TermCatalogueService(vocabularyRepository, prefixLookupService, storeIconResolver, predicateRangeResolver, termFitResolver, () => workspaceIndexerService.waitForIndexed());
+	const documentUsageService = new DocumentUsageService(store);
+	container.registerInstance(ServiceToken.DocumentUsageService, documentUsageService);
+
+	const termRelevanceService = new TermRelevanceService(store, propertySchemaService, documentUsageService);
+	const termCatalogueService = new TermCatalogueService(vocabularyRepository, prefixLookupService, storeIconResolver, termRelevanceService, propertySchemaService, documentUsageService, () => workspaceIndexerService.waitForIndexed());
 	container.registerInstance(ServiceToken.TermCatalogueService, termCatalogueService);
 
 	// What the cards of resources show besides their statements, as the form editor and the

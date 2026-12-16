@@ -1,3 +1,5 @@
+import { getTypeRowSlotOf } from '../state/type-row-slot-context';
+
 /**
  * The column of a row the focus is in: the field of the predicate, or the values.
  */
@@ -8,7 +10,7 @@ export type RowColumn = 'predicate' | 'value';
  * the text of a literal or of class expressions, the input of a list and the input of a new value,
  * before a rendered comment above a value.
  */
-const VALUE_FIELD_SELECTORS = ['.literal-field-input, .manchester-input, .list-value-field .input-field, .is-adder .input-field', '.comment-body[tabindex="0"]'];
+const VALUE_FIELD_SELECTORS = ['.literal-field-input, .value-text-editor, .list-value-field .input-field, .is-adder .input-field', '.comment-body[tabindex="0"]'];
 
 /**
  * The rows of a list of statements, leaving out those of the lists nested in it.
@@ -69,11 +71,11 @@ export function focusRowField(row: HTMLElement, column: RowColumn): boolean {
 
 /**
  * Put the caret at the end of the text of a field: a text area, the input a VS Code text field
- * wraps, or the text of class expressions; any other field is left as it is.
+ * wraps, or the text of the values of a row; any other field is left as it is.
  * @param field The field.
  */
 export function putCaretAtEnd(field: HTMLElement): void {
-	if (field.matches('.manchester-input')) {
+	if (field.matches('.value-text-editor')) {
 		field.ownerDocument.getSelection()?.selectAllChildren(field);
 		field.ownerDocument.getSelection()?.collapseToEnd();
 
@@ -142,7 +144,10 @@ export function focusCardStart(card: HTMLElement): boolean {
 		return false;
 	}
 
-	if (!getRowsOf(list).some(row => focusRowField(row, 'value'))) {
+	const typeRowSlot = getTypeRowSlotOf(list);
+	const rows = [...(typeRowSlot ? getRowsOf(typeRowSlot) : []), ...getRowsOf(list)];
+
+	if (!rows.some(row => focusRowField(row, 'value'))) {
 		getAddPropertyFieldOf(list)?.focus();
 	}
 

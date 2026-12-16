@@ -190,12 +190,13 @@ describe('ResourceViewBuilder predicate ranges', () => {
 
 describe('ResourceViewBuilder class expressions', () => {
 	/**
-	 * Options that give `rdfs:subClassOf` the range of class expressions and write them by the
-	 * prefixed names of the tests.
+	 * Options that give `rdfs:subClassOf` the range of class expressions and write them and the
+	 * names of resources by the prefixed names of the tests.
 	 */
 	const OPTIONS: ResourceIndexOptions = {
 		resolvePredicateRange: predicate => predicate === RDFS.subClassOf ? { type: 'resource', source: 'range', classExpression: 'class' } : undefined,
-		writeClassExpression: (term, statementsOf, kind) => new ManchesterClassExpressionSerializer({ prefixes: NAMESPACES }).serialize(term, statementsOf, kind)
+		writeClassExpression: (term, statementsOf, kind) => new ManchesterClassExpressionSerializer({ prefixes: NAMESPACES }).serialize(term, statementsOf, kind),
+		writeNames: iris => iris.map(iri => new ManchesterClassExpressionSerializer({ prefixes: NAMESPACES }).serialize(RdfDataFactory.namedNode(iri), () => [], 'class')!)
 	};
 
 	/**
@@ -212,8 +213,12 @@ describe('ResourceViewBuilder class expressions', () => {
 			.toEqual(['ex:Food', 'ex:hasTopping some (ex:Cheese or ex:Tomato)']);
 	});
 
-	it('writes no expression for the values of a predicate that takes none', () => {
-		expect(expressionsOf('ex:Pizza rdfs:seeAlso ex:Food .\n')).toEqual([undefined]);
+	it('writes the names of the resources of a predicate that takes no expressions, and no expression for its blank nodes', () => {
+		expect(expressionsOf('ex:Pizza rdfs:seeAlso ex:Food , [ owl:onProperty ex:hasTopping ; owl:someValuesFrom ex:Cheese ] .\n')).toEqual(['ex:Food', undefined]);
+	});
+
+	it('writes the name of a resource that has comments, which stand above the text of the values', () => {
+		expect(expressionsOf('ex:Pizza rdfs:subClassOf\n    # Food first.\n    ex:Food .\n')).toEqual(['ex:Food']);
 	});
 
 	it('writes no expression for a node with comments, as the text would hide them', () => {

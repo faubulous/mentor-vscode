@@ -1,8 +1,16 @@
-import { Virtualizer, measureElement, useVirtualizer } from '@tanstack/react-virtual';
+import { Range, Virtualizer, defaultRangeExtractor, measureElement, useVirtualizer } from '@tanstack/react-virtual';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { BlockSizeClass, BlockSizeStats, SizedBlock } from '../state/block-size-stats';
 import { FormBlock } from '../state/form-block';
 import { ResourceCardStates } from '../state/resource-card-states';
+
+/**
+ * How far past the viewport the rows are drawn ahead of a scroll, in heights of the viewport. The
+ * compositor scrolls on its own and shows a drawn frame only a few frames later, by which time a
+ * fast scroll has moved on by more than the viewport: rows drawn only around the viewport would
+ * leave it blank.
+ */
+const SCROLL_AHEAD_VIEWPORTS = 2;
 
 /**
  * One row of the virtualized block list.
@@ -30,6 +38,26 @@ interface BlockListItem {
 }
 
 /**
+ * The part of the list the rows of the window cover, and the height its rows typically have.
+ */
+export interface DrawnSpan {
+	/**
+	 * The offset of the top of the first row from the top of the list.
+	 */
+	start: number;
+
+	/**
+	 * The offset of the bottom of the last row from the top of the list.
+	 */
+	end: number;
+
+	/**
+	 * The median height of the rows, which is that of a collapsed card where most cards are.
+	 */
+	rowHeight: number;
+}
+
+/**
  * The visible window of the block list.
  */
 export interface BlockListWindow {
@@ -47,6 +75,11 @@ export interface BlockListWindow {
 	 * The first and last block in the window.
 	 */
 	visibleRange: { startIndex: number; endIndex: number };
+
+	/**
+	 * The part of the list the rows of the window cover; none while no row is drawn.
+	 */
+	drawnSpan?: DrawnSpan;
 
 	/**
 	 * Measure the element of a row.
@@ -140,6 +173,7 @@ export function useBlockListVirtualizer(options: BlockListVirtualizerOptions): B
 
 	const measureSize = useSizeRecorder(sizedBlocks, stats.current, () => setEstimates(revision => revision + 1));
 	const getItemKey = useCallback((index: number) => blocks[index]?.id ?? index, [blocks]);
+	const scrollAhead = useScrollAhead(sizedBlocks, stats.current);
 
 	const virtualizer = useVirtualizer({
 		count: blocks.length,
@@ -147,6 +181,7 @@ export function useBlockListVirtualizer(options: BlockListVirtualizerOptions): B
 		estimateSize,
 		getItemKey,
 		overscan,
+		rangeExtractor: scrollAhead.rangeExtractor,
 		scrollMargin,
 		scrollPaddingStart,
 		measureElement: measureSize,
@@ -155,6 +190,7 @@ export function useBlockListVirtualizer(options: BlockListVirtualizerOptions): B
 		useFlushSync: false
 	});
 
+	scrollAhead.instance.current = virtualizer;
 	useForgetSizesOnChange(virtualizer, oneLine);
 
 	const virtualItems = virtualizer.getVirtualItems();
@@ -192,6 +228,8 @@ export function useBlockListVirtualizer(options: BlockListVirtualizerOptions): B
 		endIndex: virtualItems[virtualItems.length - 1]?.index ?? 0
 	}), [virtualItems]);
 
+	const drawnSpan = useMemo(() => _drawnSpanOf(virtualItems, scrollMargin), [virtualItems, scrollMargin]);
+
 	const measureRow = useCallback((element: HTMLElement | null) => {
 		if (element) {
 			virtualizer.measureElement(element);
@@ -209,11 +247,12 @@ export function useBlockListVirtualizer(options: BlockListVirtualizerOptions): B
 		items,
 		totalSize,
 		visibleRange,
+		drawnSpan,
 		measureRow,
 		scrollToIndex,
 		offsetOf,
 		indexAt
-	}), [items, totalSize, visibleRange, measureRow, scrollToIndex, offsetOf, indexAt]);
+	}), [items, totalSize, visibleRange, drawnSpan, measureRow, scrollToIndex, offsetOf, indexAt]);
 }
 
 /**
@@ -260,6 +299,82 @@ function useSizeRecorder(
 
 		return size;
 	}, [stats]);
+}
+
+/**
+ * Draw the rows ahead of a scroll: while the list scrolls, the range reaches past the viewport in
+ * the direction of the scroll by {@link SCROLL_AHEAD_VIEWPORTS} heights of the viewport, the rows
+ * taking their measured or estimated heights; at rest, it reaches as far each way as the overscan.
+ * @param sizedBlocks The blocks of the list, by the kind of their height.
+ * @param stats The heights of the blocks.
+ * @returns The range extractor for the virtualizer, and the reference the virtualizer is kept in
+ * for it to read the scroll from.
+ */
+function useScrollAhead(sizedBlocks: SizedBlock[], stats: BlockSizeStats): { rangeExtractor: (range: Range) => number[]; instance: React.RefObject<Virtualizer<HTMLElement, Element> | undefined> } {
+	const instance = useRef<Virtualizer<HTMLElement, Element>>(undefined);
+	const latestBlocks = useRef(sizedBlocks);
+
+	latestBlocks.current = sizedBlocks;
+
+	const rangeExtractor = useCallback((range: Range): number[] => {
+		const virtualizer = instance.current;
+		const direction = virtualizer?.isScrolling ? virtualizer.scrollDirection : null;
+		const viewport = virtualizer?.scrollElement?.clientHeight ?? 0;
+
+		if (!direction || viewport === 0) {
+			return defaultRangeExtractor(range);
+		}
+
+		const sizeOf = (index: number): number => {
+			const block = latestBlocks.current[index];
+
+			return block ? stats.sizeOf(block) : stats.estimate('collapsed');
+		};
+
+		return defaultRangeExtractor(_extendRange(range, direction === 'forward' ? 1 : -1, viewport * SCROLL_AHEAD_VIEWPORTS, sizeOf));
+	}, [stats]);
+
+	return { rangeExtractor, instance };
+}
+
+/**
+ * The part of the list the rows of a window cover, and the median height of its rows.
+ * @param virtualItems The rows of the window, in order.
+ * @param scrollMargin How far the list starts below the top of the scroll content.
+ * @returns The span, or none for a window without rows.
+ */
+function _drawnSpanOf(virtualItems: readonly { start: number; end: number; size: number }[], scrollMargin: number): DrawnSpan | undefined {
+	if (virtualItems.length === 0) {
+		return undefined;
+	}
+
+	const sizes = virtualItems.map(item => item.size).sort((first, second) => first - second);
+
+	return {
+		start: virtualItems[0].start - scrollMargin,
+		end: virtualItems[virtualItems.length - 1].end - scrollMargin,
+		rowHeight: Math.round(sizes[Math.floor(sizes.length / 2)])
+	};
+}
+
+/**
+ * Extend a range of rows in a direction until the rows added reach a height.
+ * @param range The range.
+ * @param step `1` to extend its end, `-1` its start.
+ * @param height The height the rows added reach.
+ * @param sizeOf The height of a row.
+ * @returns The extended range.
+ */
+function _extendRange(range: Range, step: 1 | -1, height: number, sizeOf: (index: number) => number): Range {
+	let index = step > 0 ? range.endIndex : range.startIndex;
+	let reached = 0;
+
+	while (reached < height && index + step >= 0 && index + step < range.count) {
+		index += step;
+		reached += sizeOf(index);
+	}
+
+	return step > 0 ? { ...range, endIndex: index } : { ...range, startIndex: index };
 }
 
 /**

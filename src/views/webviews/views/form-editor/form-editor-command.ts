@@ -52,6 +52,12 @@ export type FormEditorKeyedCommand = Exclude<FormEditorCommand, (typeof FORM_EDI
 export type FormEditorKeybindings = Partial<Record<FormEditorCommand, string | null>>;
 
 /**
+ * The modifier a click on a name goes to its definition with, as in the text editors of VS Code:
+ * Ctrl (⌘ on macOS), or Alt where `editor.multiCursorModifier` gives Ctrl to adding cursors.
+ */
+export type DefinitionModifier = 'ctrlCmd' | 'alt';
+
+/**
  * The context key VS Code holds while a form editor has the focus, which the keybindings of the
  * commands are scoped to.
  */

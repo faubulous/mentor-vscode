@@ -8,7 +8,7 @@ import { focusRowField } from '../components/row-focus';
 type Placement = 'before' | 'after';
 
 /**
- * What moves a row: its keys and the drag of its predicate label.
+ * What moves a row: its keys and the drag of its grip.
  */
 export interface RowMoves {
 	/**
@@ -125,7 +125,7 @@ interface FocusRequest {
 }
 
 /**
- * Move the rows of a card by dragging their predicate labels. A dragged row drops into the gap
+ * Move the rows of a card by dragging their grips. A dragged row drops into the gap
  * between the rows nearest to the pointer anywhere over the list, so over the row that leads the
  * card it goes first and over the Add property row it goes last, and a line marks the place;
  * Shift+↑ and Shift+↓ in a row move the row one place, and the element that had the focus keeps it
@@ -284,7 +284,7 @@ export function useRowReorder(rows: readonly StatementRowEntry[], listRef: RefOb
 }
 
 /**
- * Start dragging a row by its predicate label. Nothing follows the pointer: the dimmed row and the
+ * Start dragging a row by its grip. Nothing follows the pointer: the dimmed row and the
  * line that marks where it drops are enough.
  * @param event The event of the drag.
  * @param predicate The IRI of the predicate of the row.

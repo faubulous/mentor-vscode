@@ -8,12 +8,16 @@ import { createResourceListItem } from '@src/utilities/mocks/resource-list-item-
 import { EXAMPLE_NAMESPACE, TEST_NAMESPACES, TEST_SUBJECT, createIriView, createListView, createLiteralView, createProperty, createSampleCardBody, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
 import { createTermOption, createTermSearchStub } from '@src/utilities/mocks/term-search-fixtures';
 import { runCommand } from '@src/utilities/mocks/webview-test-utils';
+import { ClassExpressionServiceStub } from '@src/utilities/mocks/class-expression-service-stub';
 import { ResourceCardBodyData, ResourceCardHeaderData } from '../form-editor-model';
 import { useMenu } from '../hooks/use-menu';
 import { ITermSearchService } from '../services/term-search-service.interface';
 import { EditingController } from '../state/editing-controller';
 import { FormEditorContext } from '../state/form-editor-context';
 import { handleArrowKey } from './arrow-key-navigation';
+import { getValueTextOf, getValueTextSelection } from './value-text-editable';
+import { TYPING_REST_MS } from '../hooks/use-write-on-typing-rest';
+import { ResourceCardFooter } from './resource-card-footer';
 import { ResourceCardTitleBar } from './resource-card-title-bar';
 import { StatementList } from './statement-list';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
@@ -27,16 +31,17 @@ const SAMPLE = withAnchors(createSampleCardBody());
 const NO_BARS = { height: 'auto', overflow: 'visible', '--form-context-bar-height': '0px' } as React.CSSProperties;
 
 /**
- * The room before the chevron of a card, the chevron, as wide as the gutter of a row, and the gap
- * after it, which holds the icon of the type of the card and the space after the icon.
+ * The room before the icon of the type of a card, the gutter before the icon, and the icon of the
+ * type with the space after it.
  */
 const CARD_ROOM = 8;
-const GUTTER = 20;
-const GUTTER_GAP = 16 + 2;
+const GUTTER = 0;
+const TYPE_ICON = 16;
+const GUTTER_GAP = TYPE_ICON + 4;
 
 /**
- * Where the text of a card starts, from its left edge: past the room before the chevron, the
- * chevron and the gap after it.
+ * Where the text of a card starts, from its left edge: past the room before the icon, the gutter,
+ * the icon and the space after it.
  */
 const CONTENT_EDGE = CARD_ROOM + GUTTER + GUTTER_GAP;
 
@@ -46,25 +51,38 @@ const CONTENT_EDGE = CARD_ROOM + GUTTER + GUTTER_GAP;
 const ROW_REACH = 8;
 
 /**
- * The room after the rows of a card, before its edge.
+ * The room after the rows of a card, before its edge: none, the reach of a row ending on the edge.
  */
-const CARD_END_ROOM = 8;
+const CARD_END_ROOM = 0;
 
 /**
  * Where the cells of a row end, from the right edge of the card: before the reach of the row and
- * the room after it.
+ * the room after it, under the end of the expander of the card.
  */
 const CONTENT_END = CARD_END_ROOM + ROW_REACH;
+
+/**
+ * The room the values of a row leave at the end of its cells, for the remove button under the
+ * expander and the gap before it, less the inset of the text of a field.
+ */
+const VALUES_END_ROOM = 20 + 8 - 5;
 
 /**
  * Where the values of a row of a wide card start, from its left edge: past the predicate column
  * and the gap after it.
  */
-const VALUE_EDGE = CONTENT_EDGE + 160 + 12;
+const VALUE_EDGE = CONTENT_EDGE + 120 + 12;
 
 /**
- * Where the text of the IRI in the title bar of an expanded card starts: on the content edge, as
- * the label of a collapsed card does, the icon of its type in the gap before it.
+ * How far the box of a nested card starts before the values it stands among, and the room it keeps
+ * inside after its expander and at the end of its rows; and the room before its icon.
+ */
+const NESTED_EDGE = 4;
+const NESTED_ICON_EDGE = 2;
+
+/**
+ * Where the text of the IRI in the footer of an expanded card starts: on the content edge, as the
+ * rows do.
  */
 const IRI_EDGE = CONTENT_EDGE;
 
@@ -86,7 +104,7 @@ const MIXED = withAnchors(createTestCardBody([createProperty('ex:note', [createL
 const RESOURCES = [createResourceListItem('Plant', { label: 'Plant' }), createResourceListItem('Shrub', { label: 'Shrub' })];
 
 /**
- * The title bar of an expanded card, which shows the IRI of its resource.
+ * The title bar of an expanded card.
  * @param props The resource.
  * @returns The title bar.
  */
@@ -109,14 +127,16 @@ async function renderList(cardBody: ResourceCardBodyData = SAMPLE, others: Resou
 	const host = createEditingHostStub();
 	const editing = new EditingController(host);
 	const dataService = createResourceDataServiceStub([cardBody, ...others]);
+	const classExpressions = ClassExpressionServiceStub.of(cardBody, ...others);
 	const ui = (current: ResourceCardBodyData) => (
 		<div className="form-editor" style={NO_BARS} onKeyDown={event => handleArrowKey(event.nativeEvent)}>
-			<FormEditorContext.Provider value={{ readOnly: false, editing, termSearch, namespaces: NAMESPACES, languageTags: {}, resources }}>
+			<FormEditorContext.Provider value={{ readOnly: false, editing, termSearch, namespaces: NAMESPACES, languageTags: {}, resources, classExpressions }}>
 				<article className="resource-card is-expanded" style={{ width }}>
 					<ExpandedTitleBar cardHeader={createResourceListItem('Tree', { subject: current.subject })} />
 					<div className="resource-card-body">
 						<StatementList cardBody={current} dataService={dataService} depth={0} visited={[current.subject]} />
 					</div>
+					<ResourceCardFooter cardHeader={createResourceListItem('Tree', { subject: current.subject })} />
 				</article>
 			</FormEditorContext.Provider>
 			<button type="button" className="outside">Outside</button>
@@ -193,6 +213,17 @@ function iriTextOf(card: HTMLElement): number {
 }
 
 /**
+ * The grip of a row, which shows as the pointer rests on the row.
+ * @param row The row.
+ * @returns The grip.
+ */
+async function gripOf(row: HTMLElement): Promise<HTMLElement> {
+	await userEvent.hover(row.querySelector<HTMLElement>(':scope > .statement-cells > .statement-predicate')!);
+
+	return row.querySelector<HTMLElement>(':scope > .statement-cells > .row-handle > .row-grip')!;
+}
+
+/**
  * Press an annotation that just appeared, as a person does: the pointer moves away from where it
  * clicked, here to the predicate of the row, and the annotation takes the press once a moment has
  * passed.
@@ -202,18 +233,6 @@ async function pressFreshAnnotation(annotation: HTMLElement): Promise<void> {
 	await userEvent.hover(annotation.closest('.statement-line')!.querySelector<HTMLElement>('.statement-predicate')!);
 	await expect.poll(() => annotation.classList.contains('is-guarded'), { timeout: 2000 }).toBe(false);
 	await userEvent.click(annotation);
-}
-
-/**
- * Where the text of the input of the next value of a row starts, after the border and padding of its field.
- * @param row The row.
- * @returns The horizontal position in the page.
- */
-function newValueTextStart(row: HTMLElement): number {
-	const inner = (within(row).getByLabelText('New value') as unknown as { wrappedElement: HTMLInputElement }).wrappedElement;
-	const style = getComputedStyle(inner);
-
-	return inner.getBoundingClientRect().left + parseFloat(style.paddingLeft) + parseFloat(style.borderLeftWidth);
 }
 
 /**
@@ -249,10 +268,30 @@ async function focusPredicate(row: HTMLElement): Promise<HTMLElement> {
 }
 
 /**
- * The labels of the pills of a row.
+ * Expand a nested card by its expander and wait for the row of its types.
+ * @param card The nested card.
  */
-function pillsOf(row: HTMLElement): string[] {
-	return Array.from(row.querySelectorAll('.resource-value-label')).map(label => label.textContent ?? '');
+async function expandNestedCard(card: HTMLElement): Promise<void> {
+	await userEvent.click(within(card).getByRole('button', { name: 'Expand' }));
+	await expect.poll(() => card.querySelector(':scope > .statement-list > .is-types-row')).not.toBeNull();
+}
+
+/**
+ * The editor of the resources of a row, not of a row nested in it.
+ * @param row The row.
+ * @returns The editor.
+ */
+function valuesOf(row: HTMLElement): HTMLElement {
+	return row.querySelector<HTMLElement>(':scope > .statement-cells > .statement-values > .statement-value > .value-text-editor')!;
+}
+
+/**
+ * The text of the resources of a row, its lines joined by line ends.
+ * @param row The row.
+ * @returns The text.
+ */
+function valueTextOf(row: HTMLElement): string {
+	return Array.from(valuesOf(row).querySelectorAll('.value-text-line')).map(line => line.textContent).join('\n');
 }
 
 describe('StatementList, edited in a browser', () => {
@@ -266,56 +305,89 @@ describe('StatementList, edited in a browser', () => {
 		expect(host.submitted.map(edit => edit.operations[0])).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.label, values: [{ kind: 'term', term: RdfDataFactory.literal('Trees', 'en') }] }]);
 	});
 
-	it('adds a typed resource as a pill and offers the resources of the workspace not among the values', async () => {
+	it('writes an edited literal once typing rests, keeping the focus in it, but not a literal emptied to be typed anew', async () => {
+		const { host } = await renderList();
+		const field = within(rows()[0]).getByLabelText('Value 1') as HTMLTextAreaElement;
+
+		await userEvent.click(field);
+		await userEvent.keyboard('{End}s');
+
+		expect(host.submitted).toEqual([]);
+
+		await expect.poll(() => host.submitted.length).toBe(1);
+		expect(host.submitted[0].operations[0]).toEqual({ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.label, values: [{ kind: 'term', term: RdfDataFactory.literal('Trees', 'en') }] });
+		expect(document.activeElement).toBe(field);
+
+		await act(async () => host.settle({ ok: true, version: 2 }));
+		await userEvent.keyboard('{Control>}a{/Control}{Backspace}');
+		await new Promise(resolve => setTimeout(resolve, TYPING_REST_MS * 2));
+
+		expect(host.submitted).toHaveLength(1);
+	});
+
+	it('adds a resource typed after a comma, offering the resources of the workspace for the name at the caret', async () => {
 		const resources = [createTermOption(`${EXAMPLE_NAMESPACE}Shrub`, 'Shrub'), createTermOption(`${EXAMPLE_NAMESPACE}Shrubbery`, 'Shrubbery', { source: 'workspace' })];
 		const termSearch = createTermSearchStub({ resource: resources });
-
-		await renderList(SAMPLE, [], RESOURCES, 1000, termSearch);
-
+		const { host } = await renderList(SAMPLE, [], RESOURCES, 1000, termSearch);
 		const row = rows()[1];
 
-		await userEvent.click(within(row).getByLabelText('New value'));
-		await userEvent.keyboard('shr');
+		await userEvent.click(valuesOf(row));
+		await userEvent.keyboard('{End}, shr');
 
 		await expect.poll(() => optionLabelsOf(row)).toEqual(['Shrub', 'Shrubbery']);
 
 		await userEvent.keyboard('{Enter}');
-		await userEvent.keyboard('shr');
 
-		await expect.poll(() => optionLabelsOf(row)).toEqual(['Shrubbery']);
+		// The test search names no term in the syntax, so the IRI is written, coloured as a name at once.
+		expect(valueTextOf(row)).toBe(`Thing, <${EXAMPLE_NAMESPACE}Shrub> `);
+		expect(valuesOf(row).querySelector(`.manchester-entity[data-iri="${EXAMPLE_NAMESPACE}Shrub"]`)?.textContent).toBe(`<${EXAMPLE_NAMESPACE}Shrub>`);
 
-		await userEvent.keyboard('{Backspace}{Backspace}{Backspace}ex:Tree{Enter}');
+		await userEvent.keyboard('{Enter}');
 
-		expect(pillsOf(row)).toEqual(['Thing', 'Shrub', 'ex:Tree']);
+		await expect.poll(() => host.submitted.length).toBe(1);
+		expect(document.activeElement).toBe(valuesOf(row));
+		expect(valueTextOf(row)).toBe(`Thing, <${EXAMPLE_NAMESPACE}Shrub>`);
+		expect(host.submitted[0].operations).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.subClassOf, values: [{ kind: 'existing', anchor: SAMPLE.predicates[2].values[0].anchor }, { kind: 'term', term: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}Shrub`) }] }]);
 	});
 
-	it('walks the gaps between the pills with the caret, selects and removes pills with the keys, the input keeping the focus, and types into the gap of the caret, which the text keeps', async () => {
-		await renderList();
-
+	it('inserts a resource picked by its label, even where other resources share it, but by its unique name where the label stands for another value of the row', async () => {
+		const shrub = createTermOption(`${EXAMPLE_NAMESPACE}Shrub`, 'Shrub', { manchesterName: 'Shrub', manchesterUniqueName: 'ex:Shrub' });
+		const otherThing = createTermOption('http://other.org/Thing', 'Thing', { manchesterName: 'Thing', manchesterUniqueName: '<http://other.org/Thing>', source: 'workspace' });
+		const termSearch = createTermSearchStub({ resource: [shrub, otherThing] });
+		const { host } = await renderList(SAMPLE, [], RESOURCES, 1000, termSearch);
 		const row = rows()[1];
-		const input = within(row).getByLabelText('New value');
-		const plantLeft = (): number => within(row).getByText('Plant').getBoundingClientRect().left;
 
-		await userEvent.click(input);
-		await userEvent.keyboard('ex:Plant{Enter}');
-		await userEvent.keyboard('{ArrowLeft}{Shift>}{ArrowLeft}{/Shift}');
+		await userEvent.click(valuesOf(row));
+		await userEvent.keyboard('{End}, shr');
+		await expect.poll(() => optionLabelsOf(row)).toEqual(['Shrub']);
+		await userEvent.keyboard('{Enter}');
 
-		expect(document.activeElement).toBe(input);
-		expect(row.querySelector('.is-selected')?.textContent).toBe('Thing');
+		// A picked name is written at once, the text staying as it was typed.
+		await expect.poll(() => host.submitted.length).toBe(1);
+		expect(host.submitted[0].operations).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.subClassOf, values: [{ kind: 'existing', anchor: SAMPLE.predicates[2].values[0].anchor }, { kind: 'term', term: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}Shrub`) }] }]);
+		expect(valueTextOf(row)).toBe('Thing, Shrub ');
 
-		await userEvent.keyboard('{Delete}');
+		await userEvent.keyboard(', thi');
+		await expect.poll(() => optionLabelsOf(row)).toEqual(['Thing']);
+		await userEvent.keyboard('{Enter}');
 
-		expect(pillsOf(row)).toEqual(['Plant']);
-
-		await userEvent.keyboard('x{ArrowRight}{ArrowRight}');
-
-		expect(document.activeElement).toBe(input);
-		expect((input as unknown as { value: string }).value).toBe('x');
-		// The text stands in the gap before Plant, which the arrows do not leave.
-		expect(input.getBoundingClientRect().left).toBeLessThan(plantLeft());
+		expect(valueTextOf(row)).toBe('Thing, Shrub , <http://other.org/Thing> ');
 	});
 
-	it('lets Alt+Enter go on up to the form, where its command adds a property, taking the text typed into a box and breaking no line of a literal', async () => {
+	it('writes the values as a comma ends one, keeping the text and the caret as typed', async () => {
+		const { host } = await renderList();
+		const row = rows()[1];
+
+		await userEvent.click(valuesOf(row));
+		await userEvent.keyboard('{End}, ex:Plant,');
+
+		await expect.poll(() => host.submitted.length).toBe(1);
+		expect(host.submitted[0].operations).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.subClassOf, values: [{ kind: 'existing', anchor: SAMPLE.predicates[2].values[0].anchor }, { kind: 'term', term: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}Plant`) }] }]);
+		expect(valueTextOf(row)).toBe('Thing, ex:Plant,');
+		expect(getValueTextSelection(valuesOf(row))?.focus).toBe('Thing, ex:Plant,'.length);
+	});
+
+	it('lets Alt+Enter go on up to the form, where its command adds a property, keeping the text typed into the values and breaking no line of a literal', async () => {
 		await renderList();
 
 		const reached: string[] = [];
@@ -337,36 +409,15 @@ describe('StatementList, edited in a browser', () => {
 
 			expect(literal.value).toBe(text);
 
-			await userEvent.click(within(row).getByLabelText('New value'));
-			await userEvent.keyboard('ex:Plant{Alt>}{Enter}{/Alt}');
+			await userEvent.click(valuesOf(row));
+			await userEvent.keyboard('{End}, ex:Plant{Alt>}{Enter}{/Alt}');
 
-			expect(pillsOf(row)).toEqual(['Thing', 'Plant']);
+			// The text is kept, and applied once the focus leaves it.
+			expect(valueTextOf(row)).toBe('Thing, ex:Plant');
 			expect(reached).toEqual([rows()[0].getAttribute('aria-label'), row.getAttribute('aria-label')]);
 		} finally {
 			document.removeEventListener('keydown', listen);
 		}
-	});
-
-	it('leaves Ctrl+← and Ctrl+→ to the commands that move between the cells, the caret staying in its gap, and selects by Ctrl+Shift+←', async () => {
-		await renderList();
-
-		const row = rows()[1];
-		const input = within(row).getByLabelText('New value');
-		const box = input.closest<HTMLElement>('.resource-values')!;
-
-		await userEvent.click(input);
-		await userEvent.keyboard('ex:Plant{Enter}');
-
-		expect(box.dataset.caret).toBe('2');
-
-		await userEvent.keyboard('{Control>}{ArrowLeft}{ArrowRight}{/Control}');
-
-		expect(box.dataset.caret).toBe('2');
-		expect(row.querySelector('.is-selected')).toBeNull();
-
-		await userEvent.keyboard('{Control>}{Shift>}{ArrowLeft}{/Shift}{/Control}');
-
-		expect(row.querySelector('.is-selected')?.textContent).toBe('Plant');
 	});
 
 	it('puts the caret at the end of the text of the field Ctrl+↓ and Ctrl+↑ go to, in the values as in the predicates', async () => {
@@ -426,97 +477,167 @@ describe('StatementList, edited in a browser', () => {
 		expect(Math.abs(input.getBoundingClientRect().top - agreement.top)).toBeLessThan(agreement.height);
 	});
 
-	it('edits a pill in place by a double click, starting from its label, Enter taking its text in its place and Escape keeping it', async () => {
-		const { host } = await renderList(withAnchors(createTestCardBody([createProperty('rdfs:seeAlso', [createIriView('ex:A', 'A'), createIriView('ex:B', 'B'), createIriView('ex:C', 'C')])])));
-		const row = rows()[0];
-		const input = within(row).getByLabelText('New value') as unknown as { value: string };
+it('places the caret by a click and selects a word by a double click, nothing moving as the editor takes the focus', async () => {
+		await renderList(withAnchors(createTestCardBody([createProperty('rdfs:seeAlso', [createIriView('ex:A', 'Alpha'), createIriView('ex:B', 'Beta')])])));
+		const editor = valuesOf(rows()[0]);
+		const beta = within(editor).getByText('Beta');
+		const before = beta.getBoundingClientRect();
 
-		await userEvent.dblClick(within(row).getByText('B'));
+		expect(getComputedStyle(editor).cursor).toBe('text');
 
-		expect(pillsOf(row)).toEqual(['A', 'C']);
-		expect(input.value).toBe('B');
+		await userEvent.click(beta, { position: { x: 1, y: before.height / 2 } });
+
+		expect(document.activeElement).toBe(editor);
+		expect(document.getSelection()?.isCollapsed).toBe(true);
+		expect([beta.getBoundingClientRect().left, beta.getBoundingClientRect().top]).toEqual([before.left, before.top]);
+
+		await userEvent.dblClick(beta);
+
+		expect(document.getSelection()?.toString()).toBe('Beta');
+	});
+
+	it('frames the line of the caret while the editor has the focus as the box of a literal, with the annotation of the values at its end, and none at rest', async () => {
+		await renderList(withAnchors(createTestCardBody([
+			createProperty('rdfs:label', [createLiteralView('Tree', 'en')]),
+			createProperty('rdfs:seeAlso', [createIriView('ex:A', 'Alpha'), createIriView('ex:B', 'Beta')])
+		])));
+		const editor = valuesOf(rows()[1]);
+		const annotation = rows()[1].querySelector<HTMLElement>('.is-value-text-annotation')!;
+
+		expect(editor.querySelector('.is-current')).toBeNull();
+		expect(getComputedStyle(annotation).visibility).toBe('hidden');
+
+		await userEvent.click(within(editor).getByText('Beta'));
+
+		const line = editor.querySelector<HTMLElement>('.value-text-line.is-current')!.getBoundingClientRect();
+		const box = rows()[0].querySelector('.literal-field-box')!.getBoundingClientRect();
+		const literalAnnotation = within(rows()[0]).getByRole('button', { name: 'Language en, change' }).getBoundingClientRect();
+
+		expect(getComputedStyle(editor.querySelector('.is-current')!).borderTopColor).not.toBe('rgba(0, 0, 0, 0)');
+		expect(getComputedStyle(annotation).visibility).toBe('visible');
+		// The frame starts and ends where the box of a literal does, its text where the text of the literal stands, and the annotation as far from its end.
+		expect(Math.round(line.left)).toBe(Math.round(box.left));
+		expect(Math.round(line.right)).toBe(Math.round(box.right));
+		expect(line.height).toBeCloseTo(box.height, 1);
+		expect(Math.round(line.top - rows()[1].getBoundingClientRect().top)).toBe(Math.round(box.top - rows()[0].getBoundingClientRect().top));
+		expect(Math.round(annotation.getBoundingClientRect().top - line.top)).toBe(Math.round(literalAnnotation.top - box.top));
+		expect(Math.round(within(editor).getByText('Alpha').getBoundingClientRect().left)).toBe(Math.round(rows()[0].querySelector('.literal-field-text')!.getBoundingClientRect().left));
+		expect(Math.round(line.right - annotation.getBoundingClientRect().right)).toBe(Math.round(box.right - literalAnnotation.right));
+		expect(annotation.getBoundingClientRect().top).toBeGreaterThanOrEqual(line.top);
+		expect(annotation.getBoundingClientRect().bottom).toBeLessThanOrEqual(line.bottom);
+
+		await leaveList();
+
+		expect(editor.querySelector('.is-current')).toBeNull();
+	});
+
+	it('stands the lines of the values of one row close together, the room above and under the text belonging to the first and the last line', () => {
+		render(
+			<div className="form-editor" style={NO_BARS}>
+				<div className="resource-card" style={{ width: 600 }}>
+					<div className="statement-cells">
+						<span className="statement-values">
+							<div className="value-text value-text-editor">
+								<div className="value-text-line">ex:A and ex:B,</div>
+								<div className="value-text-line">ex:C</div>
+							</div>
+						</span>
+					</div>
+				</div>
+			</div>
+		);
+
+		const lines = Array.from(document.querySelectorAll<HTMLElement>('.value-text-line'));
+		// The line of text inside each line: its box less its border and padding.
+		const textBoxOf = (line: HTMLElement): { top: number; bottom: number } => {
+			const style = getComputedStyle(line);
+			const box = line.getBoundingClientRect();
+
+			return {
+				top: box.top + parseFloat(style.borderTopWidth) + parseFloat(style.paddingTop),
+				bottom: box.bottom - parseFloat(style.borderBottomWidth) - parseFloat(style.paddingBottom)
+			};
+		};
+		const [first, second] = lines.map(textBoxOf);
+		const [firstLine, secondLine] = lines.map(line => line.getBoundingClientRect());
+
+		expect(second.top - first.bottom).toBeCloseTo(2, 1);
+		expect(first.top - firstLine.top).toBeCloseTo(secondLine.bottom - second.bottom, 1);
+		expect(first.top - firstLine.top).toBeGreaterThan(2);
+	});
+
+	it('shows the resources the reasoner infers after the values on their line, which the caret stays before and Backspace does not remove', async () => {
+		await renderList(withAnchors(createTestCardBody([
+			createProperty('rdfs:seeAlso', [createIriView('ex:A', 'Alpha'), { ...createIriView('ex:B', 'Beta'), editable: false, inferred: true }])
+		])));
+		const editor = valuesOf(rows()[0]);
+		const inferred = editor.querySelector<HTMLElement>('.value-text-inferred')!;
+
+		expect(editor.querySelectorAll('.value-text-line')).toHaveLength(1);
+		expect(inferred.textContent).toBe(', Beta');
+		expect(inferred.querySelector('.manchester-entity')?.textContent).toBe('Beta');
+		expect(Math.round(within(editor).getByText('Beta').getBoundingClientRect().top)).toBe(Math.round(within(editor).getByText('Alpha').getBoundingClientRect().top));
+
+		await userEvent.click(within(editor).getByText('Alpha'));
+		await userEvent.keyboard('{End}{Backspace}');
+
+		expect(getValueTextOf(editor)).toBe('Alph');
+		expect(editor.querySelector('.value-text-inferred')?.textContent).toBe(', Beta');
+
+		await userEvent.keyboard('a, ex:C');
+
+		expect(getValueTextOf(editor)).toBe('Alpha, ex:C');
+		expect(getValueTextSelection(editor)?.focus).toBe('Alpha, ex:C'.length);
+		expect(editor.querySelector('.value-text-inferred')?.textContent).toBe(', Beta');
+	});
+
+	it('turns the value at the caret into a literal with the annotation picker, as a literal turns into a resource, the rest of the text staying', async () => {
+		const { host } = await renderList();
+		const row = rows()[1];
+
+		await userEvent.click(valuesOf(row));
+		await userEvent.keyboard('{End}, Oak tree{ArrowLeft}');
+		await userEvent.click(within(row).getByRole('button', { name: 'Resource, change' }));
+
+		const picker = row.querySelector<HTMLElement>('.literal-annotation-picker')!;
+
+		expect(activeCodeOf(row)).toBe('resource');
+
+		// The annotation stays at the end of the line of the caret while the picker under it has the focus.
+		const annotation = row.querySelector<HTMLElement>('.is-value-text-annotation')!.getBoundingClientRect();
+
+		expect(Math.round(picker.getBoundingClientRect().right)).toBe(Math.round(annotation.right));
+		expect(annotation.left).toBeGreaterThan(valuesOf(row).getBoundingClientRect().left + valuesOf(row).getBoundingClientRect().width / 2);
+
+		await userEvent.click(within(picker).getByRole('tab', { name: 'Language' }));
+		await userEvent.click(within(picker).getByRole('option', { name: /^en,/ }));
+
+		await expect.poll(() => document.activeElement?.matches('.literal-field-input') && row.contains(document.activeElement)).toBe(true);
+		expect(valueTextOf(row)).toBe('Thing');
+		expect((document.activeElement as HTMLTextAreaElement).value).toBe('Oak tree');
+
+		await leaveList();
+
+		expect(host.submitted.map(edit => edit.operations[0])).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.subClassOf, values: [{ kind: 'existing', anchor: SAMPLE.predicates[2].values[0].anchor }, { kind: 'term', term: RdfDataFactory.literal('Oak tree', 'en') }] }]);
+	});
+
+	it('opens the annotation picker of the values with Ctrl+., and gives the focus back with the caret where it stood once it closes', async () => {
+		await renderList();
+
+		const row = rows()[1];
+		const editor = valuesOf(row);
+
+		await userEvent.click(editor);
+		await userEvent.keyboard('{End}{ArrowLeft}{ArrowLeft}');
+		await runCommand('openAnnotationPicker');
+
+		expect(row.querySelector('.literal-annotation-picker')).not.toBeNull();
 
 		await userEvent.keyboard('{Escape}');
 
-		expect(pillsOf(row)).toEqual(['A', 'B', 'C']);
-		expect(input.value).toBe('');
-
-		// The label taken as it is keeps the value.
-		await userEvent.dblClick(within(row).getByText('B'));
-		await userEvent.keyboard('{Enter}');
-
-		expect(pillsOf(row)).toEqual(['A', 'B', 'C']);
-		expect(host.submitted).toEqual([]);
-
-		await userEvent.dblClick(within(row).getByText('B'));
-		await userEvent.keyboard('{Control>}a{/Control}ex:D{Enter}');
-		await leaveList();
-
-		expect(host.submitted[0].operations).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.seeAlso, values: [{ kind: 'existing', anchor: 110 }, { kind: 'term', term: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}D`) }, { kind: 'existing', anchor: 130 }] }]);
-	});
-
-	it('marks the value the caret touches while the box has the focus: the one before the caret, or the first where the caret stands at the start', async () => {
-		await renderList(withAnchors(createTestCardBody([createProperty('rdfs:seeAlso', [createIriView('ex:A', 'A'), createIriView('ex:B', 'B'), createIriView('ex:C', 'C')])])));
-		const row = rows()[0];
-		const input = within(row).getByLabelText('New value') as unknown as HTMLElement;
-		const touched = (): string[] => Array.from(row.querySelectorAll('.is-at-caret')).map(element => element.textContent ?? '');
-
-		expect(touched()).toEqual([]);
-
-		await userEvent.click(input);
-		await userEvent.keyboard('{End}');
-
-		expect(touched()).toEqual(['C']);
-
-		await userEvent.keyboard('{ArrowLeft}');
-
-		expect(touched()).toEqual(['B']);
-
-		await userEvent.keyboard('{Home}');
-
-		expect(touched()).toEqual(['A']);
-
-		// Typed text and a selection take the mark away: Backspace then acts on them.
-		await userEvent.keyboard('x');
-
-		expect(touched()).toEqual([]);
-
-		await userEvent.keyboard('{Backspace}{Shift>}{ArrowRight}{/Shift}');
-
-		expect(touched()).toEqual([]);
-
-		await leaveList();
-
-		expect(touched()).toEqual([]);
-	});
-
-	it('selects every value by Ctrl+A and extends the selection by a click with Shift; typing keeps the values, the caret going after the selection', async () => {
-		await renderList(withAnchors(createTestCardBody([createProperty('rdfs:seeAlso', [createIriView('ex:A', 'A'), createIriView('ex:B', 'B'), createIriView('ex:C', 'C')])])));
-		const row = rows()[0];
-		const input = within(row).getByLabelText('New value') as unknown as HTMLElement & { value: string };
-		const selected = (): string[] => Array.from(row.querySelectorAll('.is-selected')).map(element => element.textContent ?? '');
-		const pill = within(row).getByText('B').closest<HTMLElement>('.resource-value')!;
-
-		await userEvent.click(input);
-		await userEvent.keyboard('{Control>}a{/Control}');
-
-		expect(selected()).toEqual(['A', 'B', 'C']);
-
-		await userEvent.keyboard('{Home}');
-		await userEvent.click(pill, { position: { x: pill.offsetWidth - 2, y: pill.offsetHeight / 2 }, modifiers: ['Shift'] } as never);
-
-		expect(selected()).toEqual(['A', 'B']);
-
-		await userEvent.keyboard('x');
-
-		expect(pillsOf(row)).toEqual(['A', 'B', 'C']);
-		expect(selected()).toEqual([]);
-		expect(input.value).toBe('x');
-		// The text stands in the gap between B and C.
-		const centre = input.getBoundingClientRect().left + input.getBoundingClientRect().width / 2;
-
-		expect(centre).toBeGreaterThan(pill.getBoundingClientRect().right);
-		expect(centre).toBeLessThan(within(row).getByText('C').getBoundingClientRect().left);
+		expect(row.querySelector('.literal-annotation-picker')).toBeNull();
+		expect(document.activeElement).toBe(editor);
+		expect(document.getSelection()?.focusOffset).toBe(3);
 	});
 
 	it('changes the language of a literal with the annotation picker, which opens on its Language tab with the language highlighted', async () => {
@@ -684,6 +805,23 @@ describe('StatementList, edited in a browser', () => {
 		]]);
 	});
 
+	it('offers the datatypes relevant to the statement of a literal first, with their marks, and asks for its languages', async () => {
+		const geo = 'http://www.opengis.net/ont/geosparql#';
+		const wktLiteral = createTermOption(`${geo}wktLiteral`, 'wkt literal', { prefixedName: 'geo:wktLiteral', source: 'workspace', relevance: 'used', usageCount: 3 });
+		const termSearch = createTermSearchStub({ datatype: [wktLiteral, createTermOption(XSD.integer, 'integer', { source: 'workspace' })] }, ['fr']);
+		const cardBody = withAnchors(createTestCardBody([createProperty('ex:location', [{ term: RdfDataFactory.literal('POINT(1 2)'), editable: true }])]));
+		const statement = { subject: TEST_SUBJECT, predicate: `${EXAMPLE_NAMESPACE}location` };
+
+		await renderList(cardBody, [], RESOURCES, 1000, termSearch);
+		await userEvent.click(within(rows()[0]).getByLabelText('Value 1'));
+		await pressFreshAnnotation(within(rows()[0]).getByRole('button', { name: 'Datatype string, change' }));
+		await expect.poll(() => codesOf(rows()[0]).slice(0, 2)).toEqual(['geo:wktLiteral', 'string']);
+
+		expect(rows()[0].querySelector('.literal-annotation-picker-item .combobox-option-marks')?.textContent).toBe('3×');
+		expect(termSearch.searchStatements[termSearch.searchStatements.length - 1]).toEqual(statement);
+		expect(termSearch.languageStatements).toEqual([statement]);
+	});
+
 	it('moves between the rows by ↑ and ↓ without Ctrl, through the lines of a text first, the caret at the end of the field it goes to', async () => {
 		await renderList(withAnchors(createTestCardBody([
 			createProperty('rdfs:label', [createLiteralView('First')]),
@@ -764,22 +902,16 @@ describe('StatementList, edited in a browser', () => {
 		expect(field.selectionStart).toBe(field.value.length);
 	});
 
-	it('moves from the gap before the first pill of a box to the predicate of its row by ←, which walks the gaps after it', async () => {
+it('moves from the start of the text of the values to the predicate of its row by ←, which moves the caret within the text', async () => {
 		await renderList();
 
 		const row = rows()[1];
-		const input = within(row).getByLabelText('New value');
-		const box = input.closest<HTMLElement>('.resource-values')!;
+		const editor = valuesOf(row);
 
-		await userEvent.click(input);
-		await userEvent.keyboard('{Home}{ArrowRight}');
+		await userEvent.click(editor);
+		await userEvent.keyboard('{Home}{ArrowRight}{ArrowLeft}');
 
-		expect(box.dataset.caret).toBe('1');
-
-		await userEvent.keyboard('{ArrowLeft}');
-
-		expect(box.dataset.caret).toBe('0');
-		expect(row.querySelector('.resource-values')?.contains(document.activeElement)).toBe(true);
+		expect(document.activeElement).toBe(editor);
 
 		await userEvent.keyboard('{ArrowLeft}');
 
@@ -870,15 +1002,15 @@ describe('StatementList, edited in a browser', () => {
 		const [comment, count] = rows();
 
 		expect(within(comment).getByRole('button', { name: 'Language en, change' })).toBeTruthy();
-		expect(count.querySelector('.literal-field-annotation')).toBeNull();
+		expect(count.querySelector('.literal-field .literal-field-annotation')).toBeNull();
 
 		await userEvent.click(within(count).getByLabelText('Value 1'));
 
-		expect(count.querySelector('.literal-field-annotation')?.textContent).toMatch(/integer/);
+		expect(count.querySelector('.literal-field .literal-field-annotation')?.textContent).toMatch(/integer/);
 
 		await userEvent.click(document.querySelector<HTMLElement>('.outside')!);
 
-		expect(count.querySelector('.literal-field-annotation')).toBeNull();
+		expect(count.querySelector('.literal-field .literal-field-annotation')).toBeNull();
 	});
 
 	it('keeps the text selected by a drag out of a literal field that ends over the predicate of its row', async () => {
@@ -950,17 +1082,17 @@ describe('StatementList, edited in a browser', () => {
 
 		await runCommand('insertBelow');
 
-		expect(document.activeElement).toBe(within(rows()[0]).getByLabelText('New value'));
+		expect(document.activeElement).toBe(valuesOf(rows()[0]));
 		expect(host.submitted[0].operations[0]).toEqual({ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.label, values: [{ kind: 'term', term: RdfDataFactory.literal('Tree\ntop\nend', 'en') }] });
 
 		await userEvent.click(field);
 		await userEvent.keyboard('{Control>}a{/Control}{Backspace}{Backspace}');
 
 		expect(within(rows()[0]).queryByLabelText('Value 1')).toBeNull();
-		expect(document.activeElement).toBe(within(rows()[0]).getByLabelText('New value'));
+		expect(document.activeElement).toBe(valuesOf(rows()[0]));
 	});
 
-	it('draws no box around a field at rest, a fill when pointed at and a frame in the focus colour over the fill with the focus, the field one line box high on the first line of its row, its text off its edges, moving nothing', async () => {
+	it('draws no box around a field at rest, a fill framed in the colour of the border of an input when pointed at and a frame in the focus colour over the fill with the focus, the field one line box high on the first line of its row, its text off its edges, moving nothing', async () => {
 		await renderList();
 
 		const row = rows()[0];
@@ -982,12 +1114,16 @@ describe('StatementList, edited in a browser', () => {
 		await userEvent.hover(field);
 
 		expect(fill()).toBe(getComputedStyle(field).getPropertyValue('--form-cell-hover').trim());
-		expect(getComputedStyle(field).outlineStyle).toBe('none');
+		expect(getComputedStyle(field).outlineStyle).toBe('solid');
+
+		const hoverFrame = getComputedStyle(field).outlineColor;
+
 		expect(place()).toBe(atRest);
 
 		await userEvent.click(field);
 
 		expect(getComputedStyle(field).outlineStyle).toBe('solid');
+		expect(getComputedStyle(field).outlineColor).not.toBe(hoverFrame);
 		expect(fill()).toBe(getComputedStyle(field).getPropertyValue('--form-field-focus-background').trim());
 		expect(place()).toBe(atRest);
 
@@ -995,8 +1131,8 @@ describe('StatementList, edited in a browser', () => {
 
 		expect(input.getBoundingClientRect().left - field.getBoundingClientRect().left).toBeCloseTo(inset, 0);
 		expect(field.getBoundingClientRect().right - input.getBoundingClientRect().right).toBeCloseTo(inset, 0);
-		// The field ends where the line of its row ends.
-		expect(field.getBoundingClientRect().right).toBeCloseTo(row.querySelector('.statement-cells')!.getBoundingClientRect().right, 0);
+		// The field ends before the column of the remove button at the end of its row.
+		expect(field.getBoundingClientRect().right).toBeCloseTo(row.querySelector('.statement-cells')!.getBoundingClientRect().right - VALUES_END_ROOM, 0);
 
 		// The field of the predicate meets the field of the value, with no gap between them, its text kept off the value.
 		const predicate = row.querySelector<HTMLElement>('.statement-predicate vscode-textfield')!;
@@ -1022,11 +1158,11 @@ describe('StatementList, edited in a browser', () => {
 		expect(getComputedStyle(rows()[0], '::after').borderBottomStyle).not.toBe('dotted');
 		expect(Math.round(row.left - left)).toBe(CONTENT_EDGE - ROW_REACH);
 		expect(Math.round(right - row.right)).toBe(CARD_END_ROOM);
-		// The gutter stands under the chevron of the card, the cells reach the end of the row but for its reach.
+		// The gutter is the column of the icon of the card, the cells reach the end of the row but for its reach.
 		const gutter = rows()[0].querySelector(':scope > .row-gutter.is-start')!.getBoundingClientRect();
 
-		expect(Math.round(gutter.left - left)).toBe(CARD_ROOM);
-		expect(Math.round(gutter.width)).toBe(GUTTER);
+		expect(Math.round(gutter.left - left)).toBe(CARD_ROOM + GUTTER);
+		expect(Math.round(gutter.width)).toBe(TYPE_ICON);
 		expect(Math.round(row.right - cells.right)).toBe(ROW_REACH);
 	});
 
@@ -1035,7 +1171,7 @@ describe('StatementList, edited in a browser', () => {
 
 		await userEvent.click(within(rows()[0]).getByLabelText('Value 1'));
 		await userEvent.keyboard('{End}s');
-		await userEvent.click(within(rows()[1]).getByLabelText('New value'));
+		await userEvent.click(valuesOf(rows()[1]));
 		await act(async () => host.settle());
 		await deliver({ ...SAMPLE, predicates: SAMPLE.predicates.map((property, index) => index === 1 ? { ...property, values: [{ ...property.values[0], term: RdfDataFactory.literal('Trees', 'en'), anchor: 900 }] } : property) });
 
@@ -1061,15 +1197,60 @@ describe('StatementList, edited in a browser', () => {
 		await userEvent.keyboard('{Enter}');
 
 		// Enter takes the typed predicate and goes on to the value.
-		await expect.poll(() => document.activeElement).toBe(within(row).getByLabelText('New value'));
+		await expect.poll(() => document.activeElement).toBe(valuesOf(row));
 
-		// The input shows no hint.
-		expect((within(row).getByLabelText('New value') as unknown as { placeholder: string }).placeholder).toBe('');
+		// The text shows no placeholder.
+		expect(valuesOf(row).getAttribute('data-placeholder')).toBeNull();
 
-		await userEvent.keyboard('ex:Plant{Enter}');
+		await userEvent.keyboard('ex:Plant');
 		await leaveList();
+		await expect.poll(() => host.submitted.length).toBe(1);
 
 		expect(host.submitted.map(edit => edit.operations[0])).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.seeAlso, values: [{ kind: 'term', term: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}Plant`) }] }]);
+	});
+
+	it('frames the line of the caret again, with the kind of the values at its end, when the focus comes back to the values with the caret where it stood', async () => {
+		const termSearch = createTermSearchStub({}, [], { [RDFS.seeAlso]: { type: 'resource', source: 'propertyType' } });
+
+		await renderList(SAMPLE, [], RESOURCES, 1000, termSearch);
+		await userEvent.click(lastAddProperty());
+		await userEvent.keyboard('rdfs:seeAlso');
+		await expect.poll(() => document.activeElement).toBe(within(rows()[2]).getByLabelText('Predicate'));
+		await userEvent.keyboard('{Enter}');
+
+		const values = valuesOf(rows()[2]);
+
+		await expect.poll(() => document.activeElement).toBe(values);
+
+		// Going to another part of VS Code and back moves the focus, but not the caret.
+		values.blur();
+		values.focus();
+
+		const line = values.querySelector('.value-text-line')!;
+		const hint = rows()[2].querySelector('.is-value-text-annotation')!;
+
+		expect(line.classList.contains('is-current')).toBe(true);
+		expect(getComputedStyle(hint).visibility).toBe('visible');
+		expect(line.getBoundingClientRect().right - hint.getBoundingClientRect().right).toBeLessThan(10);
+	});
+
+	it('offers only the relevant predicates in the row Add property opens, required first and marked, and the others where none matches', async () => {
+		const required = createTermOption(`${EXAMPLE_NAMESPACE}name`, 'name', { prefixedName: 'ex:name', relevance: 'required', cardinality: { min: 1, max: 1 } });
+		const used = createTermOption(`${EXAMPLE_NAMESPACE}note`, 'note', { prefixedName: 'ex:note', relevance: 'used', usageCount: 4 });
+		const general = createTermOption(`${EXAMPLE_NAMESPACE}comment`, 'comment', { prefixedName: 'ex:comment', relevance: 'general' });
+		const termSearch = createTermSearchStub({ predicate: [general, used, required] });
+
+		await renderList(SAMPLE, [], RESOURCES, 1000, termSearch);
+		await userEvent.click(lastAddProperty());
+		await runCommand('insertBelow');
+
+		const row = rows()[2];
+		const shownOptions = (): string[] => Array.from(row.querySelectorAll('.combobox-option')).map(option => `${option.querySelector('.combobox-option-label')?.textContent} ${option.querySelector('.combobox-option-marks')?.textContent ?? ''}`.trim());
+
+		await expect.poll(shownOptions).toEqual(['name required1..1', 'note 4×']);
+
+		await userEvent.keyboard('comm');
+		await expect.poll(shownOptions).toEqual(['comment']);
 	});
 
 	it('offers the predicates of the workspace in the row Add property opens, which takes a value once one is picked', async () => {
@@ -1084,10 +1265,10 @@ describe('StatementList, edited in a browser', () => {
 		await runCommand('insertBelow');
 
 		const row = rows()[2];
-		const value = within(row).getByLabelText('New value') as unknown as HTMLElement & { placeholder: string };
+		const value = valuesOf(row);
 
 		await expect.poll(() => within(row).queryByRole('option', { name: /preferred label/ })).not.toBeNull();
-		expect(value.placeholder).toBe('Pick a property first');
+		expect(value.getAttribute('data-placeholder')).toBe('Pick a property first');
 		expect(value.getAttribute('aria-readonly')).toBe('true');
 
 		await userEvent.keyboard('pref');
@@ -1095,9 +1276,9 @@ describe('StatementList, edited in a browser', () => {
 		await userEvent.click(within(row).getByRole('option', { name: /preferred label/ }));
 
 		// The pick goes on to the value, and the field shows the label of the predicate.
-		await expect.poll(() => document.activeElement).toBe(within(row).getByLabelText('New value'));
+		await expect.poll(() => document.activeElement).toBe(valuesOf(row));
 		expect((within(row).getByLabelText('Predicate') as HTMLInputElement).value).toBe('preferred label');
-		expect(value.getAttribute('aria-readonly')).toBeNull();
+		expect(value.getAttribute('aria-readonly')).toBe('false');
 
 		// Nothing tells the range of the predicate, so its new value starts as text.
 		await userEvent.keyboard('Oak');
@@ -1121,22 +1302,25 @@ describe('StatementList, edited in a browser', () => {
 
 		await renderList(cardBody, [nodeCardBody], RESOURCES, 1000, termSearch);
 
-		const header = within(document.querySelector<HTMLElement>('.resource-card.is-nested')!).getByRole('group', { name: 'Type' });
+		const card = document.querySelector<HTMLElement>('.resource-card.is-nested')!;
 
-		await userEvent.click(within(header).getByRole('button', { name: 'Expand' }));
-		await userEvent.click(within(header).getByLabelText('New value'));
-		await expect.poll(() => document.activeElement).toBe(within(header).getByLabelText('New value'));
+		await expandNestedCard(card);
+
+		const header = within(card).getByRole('group', { name: 'Type' });
+
+		await userEvent.click(within(header).getByLabelText('Values'));
+		await expect.poll(() => document.activeElement).toBe(within(header).getByLabelText('Values'));
 		await userEvent.keyboard('plan');
 
 		await expect.poll(() => optionLabelsOf(header)).toEqual(['Plant', 'Planter']);
 	});
 
-	it('starts a new blank node with [, puts the focus into the input of its type, and writes it with the type', async () => {
+	it('starts a new blank node with [ where a value is to start, puts the focus into the input of its type, and writes it with the type', async () => {
 		const { host } = await renderList();
 		const row = rows()[1];
 
-		await userEvent.click(within(row).getByLabelText('New value'));
-		await userEvent.keyboard('[[');
+		await userEvent.click(valuesOf(row));
+		await userEvent.keyboard('{End}, [[');
 
 		const card = within(row).getByRole('group', { name: 'New blank node' });
 
@@ -1154,20 +1338,38 @@ describe('StatementList, edited in a browser', () => {
 				{ kind: 'node', statements: [{ predicate: RDF.type, values: [{ kind: 'term', term: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}Leaf`) }] }] }
 			]
 		}]);
+		// The comma that started the value is dropped as the text is applied.
+		expect(valueTextOf(row)).toBe('Thing');
 	});
 
-	it('opens the menu of a nested card, which has no button, by its key and by a right-click on its header, and removes the node from it', async () => {
+	it('starts a new blank node with [ right after a name too, but types it inside an IRI', async () => {
+		await renderList();
+
+		const row = rows()[1];
+
+		await userEvent.click(valuesOf(row));
+		await userEvent.keyboard('{End}, <http://example.org/a[[');
+
+		expect(valueTextOf(row)).toBe('Thing, <http://example.org/a[');
+		expect(within(row).queryByRole('group', { name: 'New blank node' })).toBeNull();
+
+		await userEvent.keyboard('{Backspace}>[[');
+
+		await expect.poll(() => within(row).queryByRole('group', { name: 'New blank node' })).not.toBeNull();
+	});
+
+	it('opens the menu of a nested card, which has no button, by its key and by a right-click on its title bar, and removes the node from it', async () => {
 		const node = RdfDataFactory.blankNode('b1');
 		const cardBody = withAnchors(createTestCardBody([createProperty('rdfs:comment', [{ term: node, editable: true, nested: { term: node, propertyCount: 1 } }])]));
 		const nodeCardBody = withAnchors({ subject: node, predicates: [createProperty('rdfs:label', [createLiteralView('Leaf')])] });
 		const { host } = await renderList(cardBody, [nodeCardBody]);
 		const card = document.querySelector<HTMLElement>('.resource-card.is-nested')!;
-		const header = card.querySelector<HTMLElement>('.statement-line.is-card-header')!;
+		const titleBar = card.querySelector<HTMLElement>('.nested-card-title-bar')!;
 		const menu = () => document.querySelector<HTMLElement>('.form-menu');
 
 		expect(within(card).queryByRole('button', { name: 'More actions' })).toBeNull();
 
-		await act(async () => within(header).getByRole('button', { name: 'Expand' }).focus());
+		await act(async () => within(titleBar).getByRole('button', { name: 'Expand' }).focus());
 		await act(async () => {
 			runFormEditorCommand('openMenu', document.activeElement);
 		});
@@ -1177,7 +1379,7 @@ describe('StatementList, edited in a browser', () => {
 
 		expect(menu()).toBeNull();
 
-		await userEvent.click(header, { button: 'right' });
+		await userEvent.click(titleBar, { button: 'right' });
 		await expect.poll(() => menu()).not.toBeNull();
 		await userEvent.click(within(menu()!).getByRole('menuitem', { name: 'Remove' }));
 
@@ -1204,7 +1406,7 @@ describe('StatementList, edited in a browser', () => {
 		expect(long.getBoundingClientRect().height).toBe(atRest);
 	});
 
-	it('shows neither the type nor a request for one in a collapsed nested card where it has none, its summary in their place', async () => {
+	it('shows neither the type nor a request for one in a collapsed nested card, only its title bar: the icon of its type, the id of its node and its expander', async () => {
 		const node = RdfDataFactory.blankNode('b1');
 		const cardBody = withAnchors(createTestCardBody([createProperty('rdfs:comment', [{ term: node, editable: true, nested: { term: node, propertyCount: 1 } }])]));
 		const nodeCardBody = withAnchors({ subject: node, predicates: [createProperty('rdfs:label', [createLiteralView('Leaf')])] });
@@ -1212,20 +1414,29 @@ describe('StatementList, edited in a browser', () => {
 		await renderList(cardBody, [nodeCardBody]);
 
 		const box = document.querySelector<HTMLElement>('.resource-card.is-nested')!;
+		const titleBar = box.querySelector<HTMLElement>(':scope > .nested-card-title-bar')!;
+		const leftIn = (element: Element): number => Math.round(element.getBoundingClientRect().left - box.getBoundingClientRect().left);
 
 		expect(within(box).queryByRole('button', { name: 'Choose type' })).toBeNull();
-		expect(box.querySelector('.statement-line.is-card-header > .statement-cells > .statement-predicate')).toBeNull();
-		// The chevron in the gutter of the nested card and the summary right past it, as the folded row reaches no further in.
-		expect(Math.round(box.querySelector('.nested-card-summary')!.getBoundingClientRect().left - box.getBoundingClientRect().left)).toBe(GUTTER);
+		expect(box.querySelector('.statement-line')).toBeNull();
+		expect(Array.from(titleBar.children).map(child => child.classList[0])).toEqual(['type-icon', 'nested-card-name', 'icon-button']);
+		expect(titleBar.querySelector('.nested-card-name')!.textContent).toBe('_:b1');
+		// The icon in from the edge of the box, the id past the icon, and the expander in from its end.
+		expect(leftIn(titleBar.querySelector('.type-icon')!)).toBe(NESTED_ICON_EDGE);
+		expect(leftIn(titleBar.querySelector('.nested-card-name')!)).toBe(NESTED_ICON_EDGE + GUTTER_GAP);
+		expect(Math.round(box.getBoundingClientRect().right - titleBar.querySelector('.card-expander')!.getBoundingClientRect().right)).toBe(NESTED_EDGE);
 	});
 
 	it('gives every row of one line the height of the row token of a wide card, whether it holds a field or pills', async () => {
 		await renderList();
 
-		expect(rows().map(row => Math.round(row.getBoundingClientRect().height))).toEqual([26, 26]);
+		const rowHeight = parseFloat(getComputedStyle(rows()[0]).getPropertyValue('--line-box')) + 2 * parseFloat(getComputedStyle(rows()[0].querySelector('.statement-cells')!).paddingTop);
+
+		expect(rowHeight).toBe(27.5);
+		expect(rows().map(row => row.getBoundingClientRect().height)).toEqual([rowHeight, rowHeight]);
 	});
 
-	it('stacks the predicate of a row of a narrow card above its values, both at the content edge, the text of its IRI after the icon of its type', async () => {
+	it('stacks the predicate of a row of a narrow card above its values, both at the content edge, the text of its IRI in the footer on the content edge too', async () => {
 		await renderList(SAMPLE, [], RESOURCES, 500);
 
 		const card = document.querySelector<HTMLElement>('.resource-card')!;
@@ -1256,15 +1467,14 @@ describe('StatementList, edited in a browser', () => {
 
 		const labelRow = within(card).getAllByRole('group', { name: 'rdfs:label' }).find(row => !box.contains(row))!;
 
-
-		// The values of a row end at the end of the content, in the card and in the box, inside its border.
-		expect(rightOf(card) - card.clientLeft - rightOf(labelRow.querySelector('.statement-values')!)).toBe(CONTENT_END);
-		expect(rightOf(box) - rightOf(within(box).getByRole('group', { name: 'rdfs:label' }).querySelector('.statement-values')!)).toBe(ROW_REACH);
-		// A narrow card gives the box the whole row from the content edge, a wide one the value column.
-		expect(leftOf(box) - leftOf(card) - card.clientLeft).toBe(width < 560 ? CONTENT_EDGE : VALUE_EDGE);
+		// The values of a row end before the column of the remove button, in the card and in the box.
+		expect(rightOf(card) - card.clientLeft - rightOf(labelRow.querySelector('.statement-values')!)).toBe(CONTENT_END + VALUES_END_ROOM);
+		expect(rightOf(box) - rightOf(within(box).getByRole('group', { name: 'rdfs:label' }).querySelector('.statement-values')!)).toBe(NESTED_EDGE + VALUES_END_ROOM);
+		// A narrow card gives the box the whole row from the content edge, a wide one the value column, the box starting a little before either.
+		expect(leftOf(box) - leftOf(card) - card.clientLeft).toBe((width < 560 ? CONTENT_EDGE : VALUE_EDGE) - NESTED_EDGE);
 	});
 
-	it('puts the text of the predicates of a wide card at the content edge, the text of its IRI after the icon of its type, and every kind of value at the edge of the value column', async () => {
+	it('puts the text of the predicates of a wide card and of the IRI in its footer at the content edge, and every kind of value at the edge of the value column', async () => {
 		await renderList();
 
 		// Measured from the inside of the border of the card.
@@ -1281,56 +1491,35 @@ describe('StatementList, edited in a browser', () => {
 		// The values past the predicate column and the gap after it.
 		expect(rows().map(row => textOf(row.querySelector('.statement-predicate vscode-textfield')))).toEqual([CONTENT_EDGE, CONTENT_EDGE]);
 		expect(iriTextOf(card)).toBe(IRI_EDGE);
-		expect(xOf(rows()[1].querySelector('.resource-value'))).toBe(VALUE_EDGE);
+		expect(xOf(valuesOf(rows()[1]).querySelector('.manchester-entity'))).toBe(VALUE_EDGE);
 		expect(textOf(within(rows()[0]).getByLabelText('Value 1'))).toBe(VALUE_EDGE);
 		expect(textOf(lastAddProperty().querySelector('vscode-textfield'))).toBe(CONTENT_EDGE);
 	});
 
-	it('draws a resource as plain text in resource blue, cut at the end of the value column, with no remove button, keeping its width on hover', async () => {
+it('draws a resource as its name in resource blue, wrapping within the value column, with no fill, even under the pointer', async () => {
 		const long = Array.from({ length: 12 }, () => 'A resource with a label far too long to be shown whole').join(' ');
 
 		await renderList(withAnchors(createTestCardBody([createProperty('rdfs:seeAlso', [createIriView('ex:A', long)])])));
 
-		const pill = document.querySelector<HTMLElement>('.resource-value')!;
-		const width = pill.getBoundingClientRect().width;
+		const editor = valuesOf(rows()[0]);
+		const name = editor.querySelector<HTMLElement>('.manchester-entity')!;
 
-		expect(width).toBeLessThanOrEqual(pill.closest('.statement-values')!.getBoundingClientRect().width);
-		expect(getComputedStyle(pill).color).toBe('rgb(55, 148, 255)');
-		expect(getComputedStyle(pill).backgroundColor).toBe('rgba(0, 0, 0, 0)');
-		expect(pill.querySelector('button')).toBeNull();
+		expect(name.getBoundingClientRect().right).toBeLessThanOrEqual(editor.closest('.statement-values')!.getBoundingClientRect().right);
+		expect(getComputedStyle(name).color).toBe('rgb(55, 148, 255)');
+		expect(getComputedStyle(name).backgroundColor).toBe('rgba(0, 0, 0, 0)');
 
-		await userEvent.hover(pill);
+		await userEvent.hover(name);
 
-		expect(pill.getBoundingClientRect().width).toBe(width);
+		expect(getComputedStyle(editor).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+		expect(getComputedStyle(editor).outlineStyle).toBe('none');
 	});
 
-	it('fills the box of values under the pointer, but not while the pointer is in a card nested in it', async () => {
-		const nodes = [RdfDataFactory.blankNode('n1'), RdfDataFactory.blankNode('n2')];
-		const cardBody = withAnchors(createTestCardBody([createProperty('rdfs:seeAlso', nodes.map(node => ({ term: node, editable: true, nested: { term: node, propertyCount: 1 } })))]));
-
-		await renderList(cardBody, nodes.map(node => withAnchors({ subject: node, predicates: [createProperty('rdfs:label', [createLiteralView(node.value)])] })));
-
-		const card = document.querySelector<HTMLElement>('.resource-values-block')!;
-		const box = card.closest<HTMLElement>('.resource-values')!;
-		const unfilled = getComputedStyle(box).backgroundColor;
-
-		await userEvent.hover(card);
-		await expect.poll(() => card.matches(':hover')).toBe(true);
-
-		expect(getComputedStyle(box).backgroundColor).toBe(unfilled);
-
-		const bounds = box.getBoundingClientRect();
-
-		await userEvent.hover(box, { position: { x: bounds.width - 4, y: bounds.height - 4 } });
-		await expect.poll(() => getComputedStyle(box).backgroundColor).not.toBe(unfilled);
-	});
-
-	it('moves a nested card dragged by the line of its type under the last one to the end, with no grip before it', async () => {
+	it('moves a nested card dragged by its title bar under the last one to the end, with no grip before it', async () => {
 		const nodes = [RdfDataFactory.blankNode('n1'), RdfDataFactory.blankNode('n2')];
 		const cardBody = withAnchors(createTestCardBody([createProperty('rdfs:seeAlso', nodes.map(node => ({ term: node, editable: true, nested: { term: node, propertyCount: 1 } })))]));
 		const { host } = await renderList(cardBody, nodes.map(node => withAnchors({ subject: node, predicates: [createProperty('rdfs:label', [createLiteralView(node.value)])] })));
 		const [first, second] = Array.from(document.querySelectorAll<HTMLElement>('.statement-value-movable'));
-		const handle = first.querySelector<HTMLElement>('.resource-card.is-nested .statement-cells.is-draggable')!;
+		const handle = first.querySelector<HTMLElement>('.resource-card.is-nested > .nested-card-title-bar.is-draggable')!;
 		const anchors = cardBody.predicates[0].values.map(value => value.anchor);
 
 		expect(first.querySelector('.row-grip')).toBeNull();
@@ -1364,36 +1553,19 @@ describe('StatementList, edited in a browser', () => {
 		expect(document.querySelector('.is-comment-drop')).toBeNull();
 	});
 
-	it('moves a selected pill dragged onto the right half of another to after it, and writes the new order', async () => {
-		const { host } = await renderList(withAnchors(createTestCardBody([createProperty('rdfs:subClassOf', [createIriView('ex:A', 'A'), createIriView('ex:B', 'B'), createIriView('ex:C', 'C')])])));
-		const wrapperOf = (label: string) => within(document.body).getByText(label).closest<HTMLElement>('[data-value-index]')!;
-
-		await userEvent.click(within(rows()[0]).getAllByLabelText('New value')[0]);
-		await userEvent.keyboard('{ArrowLeft}{ArrowLeft}{Shift>}{ArrowLeft}{/Shift}');
-
-		const source = wrapperOf('A').getBoundingClientRect();
-		const target = wrapperOf('C').getBoundingClientRect();
-
-		// The pill is grabbed by its left end: the remove button lies over its right end under the pointer.
-		await userEvent.dragAndDrop(wrapperOf('A'), wrapperOf('C'), { sourcePosition: { x: 4, y: source.height / 2 }, targetPosition: { x: target.width - 2, y: target.height / 2 } });
-		await expect.poll(() => host.submitted.length).toBe(1);
-
-		expect(host.submitted[0].operations).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.subClassOf, values: [{ kind: 'existing', anchor: 120 }, { kind: 'existing', anchor: 130 }, { kind: 'existing', anchor: 110 }] }]);
-	});
-
-	it('moves a row dragged by its predicate label onto the lower half of another to after it', async () => {
+	it('moves a row dragged by its grip onto the lower half of another to after it', async () => {
 		const { host } = await renderList();
-		const label = rows()[0].querySelector<HTMLElement>('.statement-predicate')!;
+		const grip = await gripOf(rows()[0]);
 		const target = rows()[1].getBoundingClientRect();
 
 		// Low in the lower half of the row.
-		await userEvent.dragAndDrop(label, rows()[1], { targetPosition: { x: target.width / 2, y: target.height * 0.75 } });
+		await userEvent.dragAndDrop(grip, rows()[1], { targetPosition: { x: target.width / 2, y: target.height * 0.75 } });
 		await expect.poll(() => host.submitted.length).toBe(1);
 
 		expect(host.submitted[0].operations).toEqual([{ op: 'moveProperty', subject: TEST_SUBJECT, predicate: RDFS.label, target: RDFS.subClassOf, placement: 'after' }]);
 	});
 
-	it('moves a row of a nested card, whose type is only inferred, dragged by its predicate label onto the lower half of another', async () => {
+	it('moves a row of a nested card, whose type is only inferred, dragged by its grip onto the lower half of another', async () => {
 		const node = RdfDataFactory.blankNode('shape');
 		const inferredType = { ...createIriView('owl:Class', 'Property Shape'), editable: false, inferred: true };
 		const nodeBody = withAnchors(createTestCardBody([
@@ -1413,10 +1585,10 @@ describe('StatementList, edited in a browser', () => {
 			await userEvent.click(expand);
 		}
 
-		const label = rowOf('ex:maxCount').querySelector<HTMLElement>('.statement-predicate')!;
+		const grip = await gripOf(rowOf('ex:maxCount'));
 		const target = rowOf('ex:minCount').getBoundingClientRect();
 
-		await userEvent.dragAndDrop(label, rowOf('ex:minCount'), { targetPosition: { x: target.width / 2, y: target.height * 0.75 } });
+		await userEvent.dragAndDrop(grip, rowOf('ex:minCount'), { targetPosition: { x: target.width / 2, y: target.height * 0.75 } });
 		await expect.poll(() => host.submitted.length).toBe(1);
 
 		// Into the gap after the row it is dropped on: before the row that follows that one.
@@ -1456,18 +1628,15 @@ describe('StatementList, edited in a browser', () => {
 		await expect.poll(() => within(rows()[to]).getByLabelText('Predicate').matches(':focus-within')).toBe(true);
 	});
 
-	it('puts a pill with a comment on a line of its own, under its comment, which grows with its lines', async () => {
+it('puts the comment of a resource above the text of the values of its row, which moves down as the comment grows', async () => {
 		await renderList(withAnchors(createTestCardBody([createProperty('rdfs:seeAlso', [createIriView('ex:A', 'A'), { ...createIriView('ex:B', 'B'), comments: ['about B'] }])])));
 
 		const boxOf = (element: Element | null) => element!.getBoundingClientRect();
-		const first = boxOf(document.querySelector('.resource-values [data-value-index="0"]'));
-		const rendered = document.querySelector<HTMLElement>('.resource-value-line .comment-body')!;
-		const comment = boxOf(rendered);
-		const second = boxOf(document.querySelector('.resource-value-line [data-value-index="1"]'));
+		const editor = valuesOf(rows()[0]);
+		const rendered = document.querySelector<HTMLElement>('.statement-value-comment .comment-body')!;
 
-		expect(comment.top).toBeGreaterThanOrEqual(first.bottom);
-		expect(second.top).toBeGreaterThanOrEqual(comment.bottom);
-		expect(Math.round(second.left)).toBe(Math.round(first.left));
+		expect(editor.textContent).toBe('A, B');
+		expect(boxOf(editor).top).toBeGreaterThanOrEqual(boxOf(rendered).bottom);
 
 		await userEvent.click(rendered);
 		await expect.poll(() => document.activeElement?.classList.contains('ProseMirror')).toBe(true);
@@ -1478,7 +1647,7 @@ describe('StatementList, edited in a browser', () => {
 		await userEvent.keyboard('{End}{Enter}and more{Enter}and more');
 
 		expect(boxOf(field).height).toBeGreaterThan(height);
-		expect(boxOf(document.querySelector('.resource-value-line [data-value-index="1"]')).top).toBeGreaterThanOrEqual(boxOf(field).bottom);
+		expect(boxOf(editor).top).toBeGreaterThanOrEqual(boxOf(field).bottom);
 	});
 
 	it('puts the comment of a property above its row, with no mark in the gutter, its text at the content edge and no line under it', async () => {
@@ -1538,6 +1707,24 @@ describe('StatementList, edited in a browser', () => {
 		expect(host.submitted[0].operations).toEqual([{ op: 'setComment', at: { kind: 'property', subject: TEST_SUBJECT, predicate: RDFS.label }, lines: ['the name', '', 'the common name'] }]);
 	});
 
+	it('takes the highlighted predicate with Tab, as with Enter, and goes on to the values', async () => {
+		const comment = createTermOption(RDFS.comment, 'comment', { prefixedName: 'rdfs:comment' });
+		const schemaComment = createTermOption('https://schema.org/comment', 'comment', { source: 'workspace' });
+		const termSearch = createTermSearchStub({ predicate: [comment, schemaComment] });
+
+		await renderList(SAMPLE, [], RESOURCES, 1000, termSearch);
+		await runCommand('insertBelow', within(lastAddProperty()).getByLabelText('Add property'));
+		await userEvent.keyboard('comme');
+		await expect.poll(() => optionLabelsOf(rows()[rows().length - 1])).toEqual(['comment', 'comment']);
+		await userEvent.keyboard('{ArrowDown}{Tab}');
+
+		const row = rows()[rows().length - 1];
+
+		await expect.poll(() => document.activeElement?.closest('.statement-line')).toBe(row);
+		expect(row.getAttribute('data-predicate')).toBe('https://schema.org/comment');
+		expect(row.querySelector('.row-error')).toBeNull();
+	});
+
 	it('ends the card with the Add property row, as high as a row, under the line of a row, with its placeholder alone', async () => {
 		await renderList();
 
@@ -1568,7 +1755,7 @@ describe('StatementList, edited in a browser', () => {
 		expect(rows().map(row => row.getAttribute('aria-label'))).not.toContain('New statement');
 	});
 
-	it('stops Tab at the values and the Add property row only', async () => {
+	it('stops Tab at the values, the remove button of a row after them, and the Add property row only', async () => {
 		await renderList();
 
 		const stops: Element[] = [];
@@ -1582,14 +1769,15 @@ describe('StatementList, edited in a browser', () => {
 		}
 
 		expect(stops.length).toBeGreaterThan(1);
-		expect(stops.filter(stop => !stop.matches('.literal-field-input, .is-adder .input-field, .comment-body, .add-property-row .input-field'))).toEqual([]);
+		expect(stops.filter(stop => !stop.matches('.literal-field-input, .is-adder .input-field, .comment-body, .row-remove, .add-property-row .input-field'))).toEqual([]);
+		expect(stops.some(stop => stop.matches('.row-remove'))).toBe(true);
 		expect(stops[stops.length - 1].matches('.add-property-row .input-field')).toBe(true);
 	});
 
-	it('dims a row while it is dragged by its predicate label', async () => {
+	it('dims a row while it is dragged by its grip', async () => {
 		await renderList();
 
-		const label = rows()[1].querySelector<HTMLElement>('.statement-predicate')!;
+		const label = await gripOf(rows()[1]);
 
 		await act(async () => {
 			fireEvent.dragStart(label, { dataTransfer: new DataTransfer() });
@@ -1607,10 +1795,9 @@ describe('StatementList, edited in a browser', () => {
 
 	it('moves a row dropped over the first row of the card to the top, and one dropped under the last row to the bottom', async () => {
 		const { host, unmount } = await renderList();
-		const labelOf = (row: HTMLElement) => row.querySelector<HTMLElement>('.statement-predicate')!;
 		const first = rows()[0];
 
-		await userEvent.dragAndDrop(labelOf(rows()[1]), first, { targetPosition: { x: first.getBoundingClientRect().width / 2, y: 3 } });
+		await userEvent.dragAndDrop(await gripOf(rows()[1]), first, { targetPosition: { x: first.getBoundingClientRect().width / 2, y: 3 } });
 		await expect.poll(() => host.submitted.length).toBe(1);
 
 		expect(host.submitted[0].operations).toEqual([{ op: 'moveProperty', subject: TEST_SUBJECT, predicate: RDFS.subClassOf, target: RDFS.label, placement: 'before' }]);
@@ -1621,13 +1808,13 @@ describe('StatementList, edited in a browser', () => {
 
 		const list = document.querySelector<HTMLElement>('.statement-list')!;
 
-		await userEvent.dragAndDrop(labelOf(rows()[0]), list, { targetPosition: { x: list.getBoundingClientRect().width / 2, y: list.getBoundingClientRect().height - 2 } });
+		await userEvent.dragAndDrop(await gripOf(rows()[0]), list, { targetPosition: { x: list.getBoundingClientRect().width / 2, y: list.getBoundingClientRect().height - 2 } });
 		await expect.poll(() => bottom.host.submitted.length).toBe(1);
 
 		expect(bottom.host.submitted[0].operations).toEqual([{ op: 'moveProperty', subject: TEST_SUBJECT, predicate: RDFS.label, target: RDFS.subClassOf, placement: 'after' }]);
 	});
 
-	it('holds the blank nodes of a row in the box of its values, which Ctrl+↓ goes through, into the fields of an expanded card and then to the caret after it', async () => {
+it('shows the blank nodes of a row as their nested cards, which Ctrl+↓ and Ctrl+↑ go through, into the fields of an expanded card', async () => {
 		const node = RdfDataFactory.blankNode('b1');
 		const cardBody = withAnchors(createTestCardBody([createProperty('rdfs:label', [createLiteralView('Tree')]), createProperty('rdfs:comment', [{ term: node, editable: true, nested: { term: node, propertyCount: 1 } }])]));
 		const nodeCardBody = withAnchors({ subject: node, predicates: [createProperty('rdfs:label', [createLiteralView('Leaf')])] });
@@ -1642,16 +1829,13 @@ describe('StatementList, edited in a browser', () => {
 		expect(within(row).queryByRole('button', { name: 'Add value' })).toBeNull();
 
 		const field = within(rows()[0]).getByLabelText('Value 1');
-
-		const box = row.querySelector<HTMLElement>(':scope > .statement-cells > .statement-values > .statement-value.is-adder > .resource-values')!;
-		const input = box.querySelector<HTMLElement>(':scope > .combobox > vscode-textfield')!;
 		const nestedCard = row.querySelector<HTMLElement>('.resource-card.is-nested')!;
 
-		// Ctrl+↓ goes into the card, which starts the box: its type, its label and its Add property row, then to the end of the box, after the card.
+		// Ctrl+↓ goes into the card: its type, its label and its Add property row.
 		await userEvent.click(field);
 		await runCommand('focusNextRow');
 
-		expect(nestedCard.querySelector('.statement-line.is-card-header')!.contains(document.activeElement)).toBe(true);
+		expect(nestedCard.querySelector('.statement-line.is-types-row')!.contains(document.activeElement)).toBe(true);
 
 		await runCommand('focusNextRow');
 
@@ -1661,75 +1845,15 @@ describe('StatementList, edited in a browser', () => {
 
 		expect(nestedCard.querySelector('.add-property-row')!.contains(document.activeElement)).toBe(true);
 
-		await runCommand('focusNextRow');
-
-		expect(box.contains(nestedCard)).toBe(true);
-		expect(input.matches(':focus-within')).toBe(true);
-		expect(input.getBoundingClientRect().top).toBeGreaterThanOrEqual(row.querySelector('.resource-card.is-nested')!.getBoundingClientRect().bottom);
-
-		// ← puts the caret before the card, and Shift with → selects the card, as it selects a pill.
-		const card = box.querySelector<HTMLElement>(':scope > .resource-values-block')!;
-
-		await userEvent.keyboard('{ArrowLeft}');
-
-		expect(input.matches(':focus-within')).toBe(true);
-		expect(input.getBoundingClientRect().bottom).toBeLessThanOrEqual(card.getBoundingClientRect().top + 1);
-
-		await userEvent.keyboard('{Shift>}{ArrowRight}{/Shift}');
-
-		expect(card.classList.contains('is-selected')).toBe(true);
-		expect(input.matches(':focus-within')).toBe(true);
-		// The selected card lies on the fill of the selection, as selected pills do.
-		const editor = document.querySelector<HTMLElement>('.form-editor')!;
-
-		editor.style.setProperty('--vscode-editor-selectionBackground', 'rgb(38, 79, 120)');
-		editor.style.setProperty('--vscode-editor-background', 'rgb(31, 31, 31)');
-
-		expect(getComputedStyle(card).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
-		// The caret still shows, as in the editors of VS Code.
-		expect(getComputedStyle((input as unknown as { wrappedElement: HTMLInputElement }).wrappedElement).caretColor).not.toBe('rgba(0, 0, 0, 0)');
-
-		// A click into the card takes the caret and the selection away, so no empty line stays before the card.
-		await userEvent.click(within(card).getByDisplayValue('Leaf'));
-
-		expect(card.classList.contains('is-selected')).toBe(false);
-		expect(getComputedStyle(card).backgroundColor).toBe('rgba(0, 0, 0, 0)');
-		expect(box.classList.contains('is-input-before-block')).toBe(false);
-
-		// Ctrl+↑ from the end of the box, after the card, goes back into the card, to its Add property row.
-		input.focus();
-		await userEvent.keyboard('{End}');
+		// Ctrl+↑ goes back up through the card to the row above it.
 		await runCommand('focusPreviousRow');
-
-		expect(nestedCard.querySelector('.add-property-row')!.contains(document.activeElement)).toBe(true);
-
-		// Enter on the card selected alone goes into its first field, in the first row of the card.
-		input.focus();
-		await userEvent.keyboard('{End}{Shift>}{ArrowLeft}{/Shift}{Enter}');
-
-		const firstRow = card.querySelector('.statement-list > .statement-line')!;
-
-		expect(firstRow.contains(document.activeElement)).toBe(true);
-		expect(card.classList.contains('is-selected')).toBe(false);
-
-		// Ctrl+↑ from the first row of the card goes on to the field before it: nothing stands before the card in its box, so to the row above.
+		await runCommand('focusPreviousRow');
 		await runCommand('focusPreviousRow');
 
 		expect(document.activeElement).toBe(field);
-
-		// Ctrl+↓ from the last row of the card goes to its Add property row, and from there to the end of the box, the caret after the card.
-		await userEvent.click(within(card).getByDisplayValue('Leaf'));
-		await runCommand('focusNextRow');
-
-		expect(card.querySelector('.add-property-row')?.contains(document.activeElement)).toBe(true);
-
-		await runCommand('focusNextRow');
-
-		expect(input.matches(':focus-within')).toBe(true);
-		expect(box.classList.contains('is-input-after-block')).toBe(true);
 	});
 
-	it('shows the text cursor in the box of a row of blank nodes only where a click puts the caret, on its free room, not on the card nor on a predicate that is no field', async () => {
+it('shows no text cursor on a nested card nor on a predicate that is no field', async () => {
 		const node = RdfDataFactory.blankNode('b1');
 		const cardBody = withAnchors(createTestCardBody([createProperty('rdfs:comment', [{ term: node, editable: true, nested: { term: node, propertyCount: 1 } }])]));
 		const nodeCardBody = withAnchors({ subject: node, predicates: [createProperty('rdfs:label', [createLiteralView('Leaf')])] });
@@ -1737,25 +1861,15 @@ describe('StatementList, edited in a browser', () => {
 		await renderList(cardBody, [nodeCardBody]);
 
 		const row = rows()[0];
-		const box = row.querySelector<HTMLElement>(':scope > .statement-cells > .statement-values > .statement-value.is-adder > .resource-values')!;
-		const card = box.querySelector<HTMLElement>('.resource-card.is-nested')!;
-		const input = box.querySelector<HTMLElement>(':scope > .combobox > vscode-textfield')!;
-		const cardBox = card.getBoundingClientRect();
-		const boxBounds = box.getBoundingClientRect();
+		const card = row.querySelector<HTMLElement>('.resource-card.is-nested')!;
 
-		expect(getComputedStyle(box).cursor).toBe('text');
 		expect(getComputedStyle(card).cursor).not.toBe('text');
 		// A predicate that is no field, as the type of a card, shows no text cursor; the input of a predicate field keeps its own.
 		expect(getComputedStyle(document.querySelector('.statement-line.is-types-row .statement-predicate')!).cursor).toBe('default');
 		expect(getComputedStyle(row.querySelector('.statement-predicate vscode-textfield')!.shadowRoot!.querySelector('input')!).cursor).toBe('text');
-
-		// The free room of the box before the card.
-		await userEvent.click(box, { position: { x: Math.max(1, Math.floor((cardBox.left - boxBounds.left) / 2)), y: Math.round(cardBox.top - boxBounds.top + cardBox.height / 2) } });
-
-		expect(input.matches(':focus-within')).toBe(true);
 	});
 
-	it('puts the caret before the type of a nested card as it does before the resources of a row, the chip a gap after it', async () => {
+it('starts the text of the type of a nested card where the text of the resources of its rows starts', async () => {
 		const node = RdfDataFactory.blankNode('b1');
 		const cardBody = withAnchors(createTestCardBody([createProperty('rdfs:comment', [{ term: node, editable: true, nested: { term: node, propertyCount: 2 } }])]));
 		const nodeCardBody = withAnchors({ subject: node, predicates: [createProperty('rdf:type', [createIriView('owl:Class', 'Class')]), createProperty('rdfs:seeAlso', [createIriView('ex:A', 'A')])] });
@@ -1766,25 +1880,12 @@ describe('StatementList, edited in a browser', () => {
 		await expect.poll(() => document.querySelector('.resource-card.is-nested .statement-line[aria-label="rdfs:seeAlso"]')).not.toBeNull();
 
 		const card = document.querySelector<HTMLElement>('.resource-card.is-nested')!;
+		const textStart = (row: HTMLElement): number => Math.round(valuesOf(row).querySelector('.manchester-entity')!.getBoundingClientRect().left);
 
-		// The room before the chip with the caret at the start of the box, from the start of the box.
-		const roomBeforeChip = async (row: HTMLElement): Promise<number> => {
-			const box = row.querySelector<HTMLElement>('.resource-values')!;
-
-			await userEvent.click(box.querySelector<HTMLElement>(':scope > .combobox vscode-textfield')!);
-			await userEvent.keyboard('{Home}');
-
-			return Math.round(box.querySelector('.resource-value')!.getBoundingClientRect().left - box.getBoundingClientRect().left);
-		};
-
-		const typeRoom = await roomBeforeChip(card.querySelector<HTMLElement>('.statement-line.is-card-header')!);
-		const rowRoom = await roomBeforeChip(card.querySelector<HTMLElement>('.statement-line[aria-label="rdfs:seeAlso"]')!);
-
-		expect(typeRoom).toBe(rowRoom);
-		expect(typeRoom).toBeLessThan(30);
+		expect(textStart(card.querySelector<HTMLElement>('.statement-line.is-types-row')!)).toBe(textStart(card.querySelector<HTMLElement>('.statement-line[aria-label="rdfs:seeAlso"]')!));
 	});
 
-	it('keeps the predicate of a row that starts with a collapsed nested card on the line of the header of the card, the row as high as any', async () => {
+	it('moves the predicate of a row that starts with a collapsed nested card down onto the line of the title bar of the card', async () => {
 		const node = RdfDataFactory.blankNode('b1');
 		const cardBody = withAnchors(createTestCardBody([createProperty('rdfs:comment', [{ term: node, editable: true, nested: { term: node, propertyCount: 1 } }])]));
 		const nodeCardBody = withAnchors({ subject: node, predicates: [createProperty('rdfs:label', [createLiteralView('Leaf')])] });
@@ -1794,215 +1895,78 @@ describe('StatementList, edited in a browser', () => {
 		const row = rows()[0];
 		const centreOf = (element: Element): number => element.getBoundingClientRect().top + element.getBoundingClientRect().height / 2;
 		const box = row.querySelector('.resource-card.is-nested')!;
-		// The line of the text of the predicate field, which fills the row.
+		// The line of the text of the predicate field.
 		const centre = centreOf(row.querySelector('.statement-predicate vscode-textfield')!.shadowRoot!.querySelector('.root')!);
 
-		expect(Math.round(row.getBoundingClientRect().height)).toBe(26);
-
+		expect(Math.abs(centreOf(box.querySelector('.nested-card-title-bar')!) - centre)).toBeLessThanOrEqual(1);
 		expect(Math.abs(centreOf(box.querySelector('.nested-card-chevron')!) - centre)).toBeLessThanOrEqual(1);
 	});
 
-	it('starts the text of the input of a row of resources close after the last pill, half as far as the pills stand apart, as the caret between two pills does', async () => {
-		await renderList(withAnchors(createTestCardBody([createProperty('rdfs:seeAlso', [createIriView('ex:A', 'A'), createIriView('ex:B', 'B')])])));
-
-		const row = rows()[0];
-
-		await userEvent.click(within(row).getByLabelText('New value'));
-
-		const pills = row.querySelectorAll('.resource-values [data-value-index]');
-		const pillGap = pills[1].getBoundingClientRect().left - pills[0].getBoundingClientRect().right;
-
-		expect(Math.round(newValueTextStart(row) - pills[1].getBoundingClientRect().right)).toBe(Math.round(pillGap / 2));
-	});
-
-	it('starts the text of the input of a row of resources where the pills start when it wraps onto a line of its own', async () => {
-		const labels = Array.from({ length: 12 }, (_, index) => `Resource number ${index}`);
-
-		await renderList(withAnchors(createTestCardBody([createProperty('rdfs:seeAlso', labels.map((label, index) => createIriView(`ex:R${index}`, label)))])), [], RESOURCES, 600);
-
-		const row = rows()[0];
-
-		await userEvent.click(within(row).getByLabelText('New value'));
-
-		const firstPill = row.querySelector('.resource-values [data-value-index]')!.getBoundingClientRect();
-		const lastPill = Array.from(row.querySelectorAll('.resource-values [data-value-index]')).pop()!.getBoundingClientRect();
-		const field = row.querySelector('.resource-values > .combobox')!.getBoundingClientRect();
-
-		// The focused input takes a line of its own after the pills.
-		expect(field.top).toBeGreaterThanOrEqual(lastPill.bottom - 1);
-		expect(Math.round(newValueTextStart(row))).toBe(Math.round(firstPill.left));
-	});
-
-	it('keeps text typed into the input of a row of resources, with resource at the end of the field, which shows with the focus and becomes a button with the first character', async () => {
+it('keeps text typed after the resources of a row in their text, which starts no literal', async () => {
 		await renderList(MIXED);
 
 		const row = rows()[0];
-		const input = within(row).getByLabelText('New value');
+		const editor = valuesOf(row);
 
-		// At rest the box shows no kind.
-		expect(row.querySelector('.resource-values-type')).toBeNull();
+		await userEvent.click(editor);
+		await userEvent.keyboard('{End}, Tall oak');
 
-		await userEvent.click(input);
-
-		// The focused empty input shows the kind of its values where the type of typed text will stand, only to show it.
-		const shown = row.querySelector<HTMLElement>('.resource-values-type')!;
-		const shownBox = shown.getBoundingClientRect();
-
-		expect(shown.textContent).toBe('resource');
-		expect(getComputedStyle(shown).pointerEvents).toBe('none');
-		expect(within(row).queryByRole('button', { name: /^New value/ })).toBeNull();
-
-		await userEvent.keyboard('Tall');
-
-		const marker = within(row).getByRole('button', { name: 'New value resource, change' });
-		const copy = row.querySelector('.combobox-suffix-copy')!;
-
-		// After the typed text, at the end of the field, as the annotation of a literal: the copy of the text starts where the text of the input starts.
-		const inner = (within(row).getByLabelText('New value') as unknown as { wrappedElement: HTMLInputElement }).wrappedElement;
-
-		expect(marker.textContent).toBe('resource');
-		expect(copy.textContent).toBe('Tall');
-		expect(Math.round(copy.getBoundingClientRect().left)).toBe(Math.round(inner.getBoundingClientRect().left + parseFloat(getComputedStyle(inner).paddingLeft)));
-
-		const range = document.createRange();
-
-		range.selectNodeContents(copy);
-
-		const box = row.querySelector('.resource-values')!.getBoundingClientRect();
-		const markerBox = marker.getBoundingClientRect();
-
-		expect(markerBox.left).toBeGreaterThan(range.getBoundingClientRect().right + 12);
-		expect(Math.abs((box.right - markerBox.right) - (box.bottom - markerBox.bottom))).toBeLessThanOrEqual(1);
-		expect(markerBox.right).toBeCloseTo(shownBox.right, 0);
-		expect(row.querySelector('.resource-values-type')).toBeNull();
-
-		await userEvent.keyboard(' oak');
-
-		expect(within(row).getByLabelText<HTMLInputElement>('New value').value).toBe('Tall oak');
-		expect(within(row).queryByLabelText('Value 3')).toBeNull();
+		expect(valueTextOf(row)).toBe('A, Tall oak');
+		expect(document.activeElement).toBe(editor);
+		expect(within(row).queryByLabelText('Value 2')).toBeNull();
 	});
 
-	it('shows the kind of the values at the end of the box while the caret stands before a pill, and the type of typed text there', async () => {
-		const cardBody = withAnchors(createTestCardBody([createProperty('rdfs:seeAlso', [createIriView('ex:A', 'Agreement')])]));
-
-		await renderList(cardBody);
-
-		const row = rows()[0];
-		const box = row.querySelector<HTMLElement>('.resource-values')!;
-
-		await userEvent.click(within(row).getByLabelText('New value'));
-
-		const atEnd = row.querySelector('.resource-values-type')!.getBoundingClientRect();
-		const height = box.getBoundingClientRect().height;
-
-		await userEvent.keyboard('{Home}');
-
-		const beforePill = row.querySelector('.resource-values-type')!.getBoundingClientRect();
-
-		// The values stay where they stood, and the kind where it stood with the caret at the end.
-		expect(box.getAttribute('data-caret')).toBe('0');
-		expect(beforePill.right).toBeCloseTo(atEnd.right, 0);
-		expect(beforePill.bottom).toBeCloseTo(atEnd.bottom, 0);
-		expect(box.getBoundingClientRect().height).toBe(height);
-
-		await userEvent.keyboard('x');
-
-		const marker = within(row).getByRole('button', { name: /^New value/ }).getBoundingClientRect();
-
-		expect(marker.right).toBeCloseTo(atEnd.right, 0);
-		expect(row.querySelector('.resource-values-type')).toBeNull();
-	});
-
-	it('shows the kind of the values of a focused box of resources on the line of its input, also in the row of the types, and none at rest', async () => {
-		const node = RdfDataFactory.blankNode('b1');
-		const labels = ['Agreement', 'Balance', 'Contract', 'Deposit', 'Equity', 'Forward', 'Guarantee', 'Hedge', 'Instrument'];
-		const cardBody = withAnchors(createTestCardBody([
-			createProperty('rdfs:seeAlso', labels.map((label, index) => createIriView(`ex:N${index}`, label))),
-			createProperty('ex:part', [{ term: node, editable: true, nested: { term: node, propertyCount: 1 } }])
-		]));
-		const nodeCardBody = withAnchors({ subject: node, predicates: [createProperty('rdfs:label', [createLiteralView('Leaf')])] });
-
-		await renderList(cardBody, [nodeCardBody], RESOURCES, 480);
-
-		const row = rows().find(candidate => candidate.getAttribute('aria-label') === 'rdfs:seeAlso')!;
-
-		expect(document.querySelector('.resource-values-type')).toBeNull();
-
-		const input = within(row).getByLabelText('New value');
-
-		await userEvent.click(input);
-
-		const shown = row.querySelector('.resource-values-type')!.getBoundingClientRect();
-		const field = input.getBoundingClientRect();
-		const box = row.querySelector('.resource-values')!.getBoundingClientRect();
-		const part = rows().find(candidate => candidate.getAttribute('aria-label') === 'ex:part')!;
-		const card = part.querySelector('.resource-card.is-nested')!.getBoundingClientRect();
-
-		// It stands on the line of the input, the last of the box, at its end.
-		expect(Math.abs((shown.top + shown.height / 2) - (field.top + field.height / 2))).toBeLessThanOrEqual(1);
-		expect(Math.abs((box.right - shown.right) - (box.bottom - shown.bottom))).toBeLessThanOrEqual(1);
-		// A box ending in the card of a node keeps no line for its input at rest.
-		expect(Math.round(part.getBoundingClientRect().bottom - card.bottom)).toBeLessThanOrEqual(4);
-
-		const types = document.querySelector<HTMLElement>('.statement-line.is-types-row')!;
-
-		await userEvent.click(within(types).getByLabelText('New value'));
-
-		expect(types.querySelector('.resource-values-type')?.textContent).toBe('resource');
-		expect(row.querySelector('.resource-values-type')).toBeNull();
-	});
-
-	it('starts a literal at the first character typed into the input of a row of literals, keeping the caret', async () => {
-		const cardBody = withAnchors(createTestCardBody([createProperty('ex:note', [createIriView('ex:A', 'A'), createLiteralView('First')])]));
+it('starts a literal at the first character typed into the text of the values of a row of literals, keeping the caret', async () => {
+		const cardBody = withAnchors(createTestCardBody([createProperty('ex:note', [createLiteralView('First')])]));
 		const { host } = await renderList(cardBody);
 		const row = rows()[0];
 
-		await userEvent.click(within(row).getByLabelText('New value'));
+		// A row of literals shows the text of its resources once Ctrl+Enter in a literal gives it the focus.
+		await userEvent.click(within(row).getByLabelText('Value 1'));
+		await runCommand('insertBelow');
+		await expect.poll(() => document.activeElement).toBe(valuesOf(row));
 		await userEvent.keyboard('Tall oak');
 
-		const literal = within(row).getByLabelText('Value 3') as HTMLTextAreaElement;
+		const literal = within(row).getByLabelText('Value 2') as HTMLTextAreaElement;
 
 		expect(literal.value).toBe('Tall oak');
 		expect(document.activeElement).toBe(literal);
-		expect(within(row).getByLabelText<HTMLInputElement>('New value').value).toBe('');
+		expect(valueTextOf(row)).toBe('');
 
 		await leaveList();
 
-		expect(host.submitted[0].operations[0]).toMatchObject({ op: 'setValues', values: [{ kind: 'existing' }, { kind: 'existing' }, { kind: 'term', term: RdfDataFactory.literal('Tall oak') }] });
+		expect(host.submitted[0].operations[0]).toMatchObject({ op: 'setValues', values: [{ kind: 'existing' }, { kind: 'term', term: RdfDataFactory.literal('Tall oak') }] });
 	});
 
-	it('starts a literal of the datatype the range of the predicate names, before the type of its values, and suggests no other datatype', async () => {
+it('starts a literal of the datatype the range of the predicate names, and suggests no other datatype', async () => {
 		const cardBody = withAnchors(createTestCardBody([
-			{ ...createProperty('ex:planted', [createIriView('ex:A', 'A')]), range: { type: 'literal', datatype: XSD.date, source: 'range' } },
+			{ ...createProperty('ex:planted', [{ term: RdfDataFactory.literal('2020-01-01', RdfDataFactory.namedNode(XSD.date)), editable: true }]), range: { type: 'literal', datatype: XSD.date, source: 'range' } },
 			{ ...createProperty('ex:note', [createLiteralView('First')]), range: { type: 'literal', datatype: XSD.string, source: 'range' } }
 		]));
 
 		await renderList(cardBody);
 
-		await userEvent.click(within(rows()[0]).getByLabelText('New value'));
-		await userEvent.keyboard('2024-02-29');
+		for (const [index, typed, datatype] of [[0, '2024-02-29', 'date'], [1, '42', 'string']] as const) {
+			const row = rows()[index];
 
-		expect((within(rows()[0]).getByLabelText('Value 2') as HTMLTextAreaElement).value).toBe('2024-02-29');
-		expect(within(rows()[0]).getByRole('button', { name: 'Datatype date, change' })).toBeTruthy();
+			await userEvent.click(within(row).getByLabelText('Value 1'));
+			await runCommand('insertBelow');
+			await expect.poll(() => document.activeElement).toBe(valuesOf(row));
+			await userEvent.keyboard(typed);
 
-		// A row of literals shows the input of a new value once Ctrl+Enter in a literal gives it the focus.
-		await userEvent.click(within(rows()[1]).getByLabelText('Value 1'));
-		await runCommand('insertBelow');
-		await expect.poll(() => document.activeElement).toBe(within(rows()[1]).getByLabelText('New value'));
-		await userEvent.keyboard('42');
-
-		expect((within(rows()[1]).getByLabelText('Value 2') as HTMLTextAreaElement).value).toBe('42');
-		expect(within(rows()[1]).queryByRole('button', { name: /^Suggested datatype/ })).toBeNull();
-		expect(within(rows()[1]).getByRole('button', { name: 'Datatype string, change' })).toBeTruthy();
+			expect((within(row).getByLabelText('Value 2') as HTMLTextAreaElement).value).toBe(typed);
+			expect(within(row).queryByRole('button', { name: /^Suggested datatype/ })).toBeNull();
+			expect(within(row).getByRole('button', { name: `Datatype ${datatype}, change` })).toBeTruthy();
+		}
 	});
 
-	it('starts a text value with " in the empty input, which suggests the datatype its text looks like', async () => {
+it('starts a text value with " where a value is to start, which suggests the datatype its text looks like', async () => {
 		await renderList(MIXED);
 
 		const row = rows()[0];
 
-		await userEvent.click(within(row).getByLabelText('New value'));
-		await userEvent.keyboard('"');
+		await userEvent.click(valuesOf(row));
+		await userEvent.keyboard('{End}, "');
 
 		const literal = within(row).getByLabelText('Value 3') as HTMLTextAreaElement;
 
@@ -2019,38 +1983,6 @@ describe('StatementList, edited in a browser', () => {
 		expect(document.activeElement).toBe(literal);
 	});
 
-	it('opens the annotation picker of the type with resource first and highlighted, and makes the typed text a literal of the language picked', async () => {
-		const { host } = await renderList(MIXED);
-		const row = rows()[0];
-
-		await userEvent.click(within(row).getByLabelText('New value'));
-		await userEvent.keyboard('Oak');
-		await pressFreshAnnotation(within(row).getByRole('button', { name: 'New value resource, change' }));
-
-		expect(codesOf(row).slice(0, 3)).toEqual(['resource', 'string', 'boolean']);
-		expect(activeCodeOf(row)).toBe('resource');
-
-		// Under its annotation, ending where it ends, as the picker of a literal.
-		const marker = within(row).getByRole('button', { name: 'New value resource, change' }).getBoundingClientRect();
-		const picker = row.querySelector<HTMLElement>('.literal-annotation-picker')!.getBoundingClientRect();
-
-		expect(Math.round(picker.right)).toBe(Math.round(marker.right));
-		expect(picker.top).toBeGreaterThanOrEqual(marker.bottom);
-
-		await userEvent.click(within(row.querySelector<HTMLElement>('.literal-annotation-picker')!).getByRole('tab', { name: 'Language' }));
-		await userEvent.click(within(row.querySelector<HTMLElement>('.literal-annotation-picker')!).getByRole('option', { name: /^de,/ }));
-
-		const literal = within(row).getByLabelText('Value 3') as HTMLTextAreaElement;
-
-		expect(literal.value).toBe('Oak');
-		expect(within(row).getByRole('button', { name: 'Language de, change' })).toBeTruthy();
-		await expect.poll(() => document.activeElement).toBe(literal);
-
-		await leaveList();
-
-		expect(host.submitted[0].operations[0]).toMatchObject({ values: [{ kind: 'existing' }, { kind: 'existing' }, { kind: 'term', term: RdfDataFactory.literal('Oak', 'de') }] });
-	});
-
 	it('makes a literal the resource its text names with resource in its annotation picker, after the datatypes the fields know', async () => {
 		const cardBody = withAnchors(createTestCardBody([createProperty('ex:note', [{ term: RdfDataFactory.literal('ex:Tree'), editable: true }])]));
 		const { host } = await renderList(cardBody);
@@ -2064,41 +1996,12 @@ describe('StatementList, edited in a browser', () => {
 		await userEvent.click(within(row.querySelector<HTMLElement>('.literal-annotation-picker')!).getByRole('option', { name: /^resource,/ }));
 
 		expect(within(row).queryByLabelText('Value 1')).toBeNull();
-		expect(pillsOf(row)).toEqual(['ex:Tree']);
-		expect(document.activeElement).toBe(within(row).getByLabelText('New value'));
+		expect(valueTextOf(row)).toBe('ex:Tree');
+		expect(document.activeElement).toBe(valuesOf(row));
 
 		await leaveList();
 
 		expect(host.submitted[0].operations[0]).toMatchObject({ values: [{ kind: 'term', term: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}Tree`) }] });
-	});
-
-	it('lets a type that just appeared under the pointer take no click until the pointer has moved away and a moment has passed', async () => {
-		await renderList(MIXED);
-
-		const row = rows()[0];
-		const input = within(row).getByLabelText('New value');
-
-		await userEvent.click(input);
-		await userEvent.keyboard('Oak');
-
-		const marker = within(row).getByRole('button', { name: 'New value resource, change' });
-
-		// It looks the same, but the pointer goes through it to the text.
-		expect(marker.classList.contains('is-guarded')).toBe(true);
-		expect(getComputedStyle(marker).pointerEvents).toBe('none');
-
-		await new Promise(resolve => setTimeout(resolve, 450));
-
-		// The moment has passed, but the pointer has not moved away.
-		expect(marker.classList.contains('is-guarded')).toBe(true);
-
-		await userEvent.hover(row.querySelector<HTMLElement>('.statement-predicate')!);
-
-		expect(marker.classList.contains('is-guarded')).toBe(false);
-
-		await userEvent.click(marker);
-
-		expect(row.querySelector('.literal-annotation-picker')).not.toBeNull();
 	});
 
 	it('guards no annotation shown at rest, and leaves the keyboard unguarded', async () => {
@@ -2110,8 +2013,8 @@ describe('StatementList, edited in a browser', () => {
 
 		expect(within(row).getByRole('button', { name: 'Datatype string, change' }).classList.contains('is-guarded')).toBe(true);
 
-		await userEvent.click(within(rows()[0]).getByLabelText('New value'));
-		await userEvent.keyboard('"42');
+		await userEvent.click(valuesOf(rows()[0]));
+		await userEvent.keyboard('{End}, "42');
 
 		// Tab accepts the suggestion that just appeared at once.
 		expect(within(row).getByRole('button', { name: 'Suggested datatype integer, accept' }).classList.contains('is-guarded')).toBe(true);
@@ -2121,36 +2024,22 @@ describe('StatementList, edited in a browser', () => {
 		expect(within(row).getByRole('button', { name: 'Datatype integer, change' }).classList.contains('is-guarded')).toBe(false);
 	});
 
-
 });
 
 describe('StatementList, asking for a value in a browser', () => {
-	it('shows no hint in the input of a row of inferred values only, which a click on its box reaches', async () => {
+it('shows no placeholder in the text of a row of inferred values only, which a click on it reaches', async () => {
 		const inferred = { ...createIriView('ex:Agreement', 'Agreement'), editable: false, inferred: true };
 		const property = createProperty('rdfs:subClassOf', [inferred]);
 
 		await renderList(createTestCardBody([{ ...property, predicate: { ...property.predicate, editable: false } }]));
 
-		const box = rows()[0].querySelector<HTMLElement>('.resource-values')!;
-		const field = box.querySelector<HTMLElement>('.combobox > .input-field')!;
-		const bounds = box.getBoundingClientRect();
+		const editor = valuesOf(rows()[0]);
 
-		expect((field as unknown as { placeholder: string }).placeholder).toBe('');
+		expect(editor.getAttribute('data-placeholder')).toBeNull();
 
-		await userEvent.click(box, { position: { x: bounds.width - 10, y: bounds.height / 2 } });
+		await userEvent.click(editor);
 
-		expect(document.activeElement).toBe(field);
-	});
-
-	it('keeps the input of a further resource on the line of the pills at rest, though the pills leave it less than the room to type into', async () => {
-		await renderList(withAnchors(createTestCardBody([createProperty('ex:onProperty', [createIriView('ex:magnitude', 'has a magnitude with a rather long label')])])), [], RESOURCES, 420);
-
-		const box = rows()[0].querySelector<HTMLElement>('.resource-values')!;
-		const pill = box.querySelector('.resource-value')!.getBoundingClientRect();
-		const input = box.querySelector(':scope > .combobox')!.getBoundingClientRect();
-
-		expect(box.getBoundingClientRect().width - pill.width).toBeLessThan(160);
-		expect(Math.round(input.top)).toBeLessThan(Math.round(pill.bottom));
+		expect(document.activeElement).toBe(editor);
 	});
 
 	it('shows no line under the card of a node in a list while the focus is in that card', async () => {
@@ -2163,13 +2052,8 @@ describe('StatementList, asking for a value in a browser', () => {
 		const box = document.querySelector<HTMLElement>('.list-value-field .resource-values')!;
 		const card = box.querySelector<HTMLElement>('.resource-values-block')!;
 
-		const expand = within(card).queryByRole('button', { name: 'Expand' });
-
-		if (expand) {
-			await userEvent.click(expand);
-		}
-
-		await userEvent.click(card.querySelector<HTMLElement>('.statement-line.is-card-header .resource-values')!);
+		await expandNestedCard(card.querySelector<HTMLElement>('.resource-card.is-nested')!);
+		await userEvent.click(valuesOf(card.querySelector<HTMLElement>('.statement-line.is-types-row')!));
 
 		expect(card.contains(document.activeElement)).toBe(true);
 		expect(Math.round(box.getBoundingClientRect().bottom - card.getBoundingClientRect().bottom)).toBeLessThan(10);
@@ -2196,20 +2080,18 @@ describe('StatementList, editing the items of a list in a browser', () => {
 		await renderList(createTestCardBody([createProperty('ex:intersectionOf', [list])]), [nodeCardBody]);
 
 		const card = document.querySelector<HTMLElement>('.list-value-field .resource-card.is-nested')!;
-		const expand = within(card).queryByRole('button', { name: 'Expand' });
 
-		if (expand) {
-			await userEvent.click(expand);
-		}
+		await expandNestedCard(card);
 
 		const accentOf = (element: Element): string => getComputedStyle(element).outlineStyle;
-		const typeBox = card.querySelector<HTMLElement>('.statement-line.is-card-header .resource-values')!;
+		const typeBox = valuesOf(card.querySelector<HTMLElement>('.statement-line.is-types-row')!);
 
 		await userEvent.click(typeBox);
 
 		const others = Array.from(card.querySelectorAll(':is(.input-field:not(.is-new), .resource-values)')).filter(field => field !== typeBox && !typeBox.contains(field));
 
-		expect(accentOf(typeBox)).toBe('solid');
+		// The text of the values frames the line of its caret.
+		expect(typeBox.querySelector('.value-text-line.is-current')).not.toBeNull();
 		expect(others.length).toBeGreaterThan(0);
 		expect(others.map(accentOf)).toEqual(others.map(() => 'none'));
 		expect(accentOf(document.querySelector('.list-value-field > .resource-values')!)).toBe('none');
@@ -2374,10 +2256,10 @@ describe('StatementList, Ctrl+↑ and Ctrl+↓ through the fields in a browser',
 	async function renderNestedCards(): Promise<void> {
 		await renderList(cardBody, [outerCardBody, restrictionCardBody]);
 
-		for (const name of ['Class', 'Restriction']) {
+		for (const opened of [1, 2]) {
 			await expect.poll(() => within(document.body).queryAllByRole('button', { name: 'Expand' }).length).toBeGreaterThan(0);
 			await userEvent.click(within(document.body).getAllByRole('button', { name: 'Expand' })[0]);
-			await expect.poll(() => document.querySelector(`.resource-card.is-nested .is-card-header .resource-value[aria-label*="${name}"], .resource-card.is-nested .is-card-header`)).not.toBeNull();
+			await expect.poll(() => document.querySelectorAll('.resource-card.is-nested > .statement-list > .is-types-row').length).toBe(opened);
 		}
 
 		await expect.poll(() => document.querySelectorAll('.resource-card.is-nested .add-property-row').length).toBe(2);
@@ -2385,7 +2267,7 @@ describe('StatementList, Ctrl+↑ and Ctrl+↓ through the fields in a browser',
 
 	/**
 	 * Where the focus stands, told so the walk can be compared: the row and the caret of a box, the
-	 * text of a literal, the predicate of a row, the card of an Add property row or a comment.
+	 * text of the values of a row, the text of a literal, the predicate of a row, the card of an Add property row or a comment.
 	 */
 	function focusedStop(): string {
 		const active = document.activeElement!;
@@ -2402,6 +2284,10 @@ describe('StatementList, Ctrl+↑ and Ctrl+↓ through the fields in a browser',
 
 		if (box?.querySelector(':scope > .combobox')?.contains(active)) {
 			return `${rowLabel} @${box.dataset.caret}`;
+		}
+
+		if (active.classList.contains('value-text-editor')) {
+			return `${rowLabel} values`;
 		}
 
 		if (active.classList.contains('comment-body')) {
@@ -2430,20 +2316,19 @@ describe('StatementList, Ctrl+↑ and Ctrl+↓ through the fields in a browser',
 	}
 
 	const valueWalk = [
-		'Type @1',
-		'rdfs:subClassOf @1',
+		'Type values',
+		'rdfs:subClassOf values',
 		'ex:intersectionOf @1',
-		'Type @1',
-		'ex:onProperty @1',
-		'ex:someValuesFrom @1',
+		'Type values',
+		'ex:onProperty values',
+		'ex:someValuesFrom values',
 		'add _:restriction',
 		'ex:intersectionOf @2',
 		'add _:class',
-		'ex:equivalentClass @1',
 		'add card'
 	];
 
-	it('goes down through the values into the nested cards, stopping at the end of a line of pills before a card and after it, and back up the same way', async () => {
+	it('goes down through the values into the nested cards, stopping at the text of the values of a row and in the gaps of a list before a card and after it, and back up the same way', async () => {
 		await renderNestedCards();
 		await userEvent.click(within(rows()[0]).getByLabelText('Value 1'));
 
@@ -2471,17 +2356,18 @@ describe('StatementList, Ctrl+↑ and Ctrl+↓ through the fields in a browser',
 		await userEvent.click(within(rows()[0]).getByLabelText('Value 1'));
 		await walk('focusNextRow', 6);
 
-		expect(focusedStop()).toBe('ex:someValuesFrom @1');
-		expect(await walk('focusAfterNestedCard', 2)).toEqual(['ex:intersectionOf @2', 'ex:equivalentClass @1']);
+		expect(focusedStop()).toBe('ex:someValuesFrom values');
+		// The row of the outer card has no text of values after the card, so the focus goes on to the end of the card.
+		expect(await walk('focusAfterNestedCard', 2)).toEqual(['ex:intersectionOf @2', 'add card']);
 
 		await walk('focusPreviousRow', 4);
 
-		expect(focusedStop()).toBe('ex:someValuesFrom @1');
+		expect(focusedStop()).toBe('ex:someValuesFrom values');
 		expect(await walk('focusBeforeNestedCard', 2)).toEqual(['ex:intersectionOf @1', 'rdfs:label Tree']);
 		expect(await walk('focusBeforeNestedCard', 1)).toEqual(['rdfs:label Tree']);
 	});
 
-	it('gives each Add property row a field of one line box, the row ending a nested card at once and a card after some room', async () => {
+	it('gives each Add property row a field of one line box, the row ending a nested card at the room of its box and a card after some room', async () => {
 		await renderNestedCards();
 
 		const restrictionCard = document.querySelector<HTMLElement>('.resource-card.is-nested[data-resource-id="_:restriction"]')!;
@@ -2491,13 +2377,13 @@ describe('StatementList, Ctrl+↑ and Ctrl+↓ through the fields in a browser',
 
 		expect(nestedField.getBoundingClientRect().height).toBeCloseTo(parseFloat(getComputedStyle(nestedField).getPropertyValue('--line-box')), 0);
 
-		// The rows are as high; the nested card ends with its row, a card keeps some room after it.
+		// The rows are as high; the nested card ends at the room its box keeps under its rows, a card keeps some room after it, before its footer.
 		const nestedRow = nestedField.closest<HTMLElement>('.add-property-row')!.getBoundingClientRect();
 		const cardRow = cardField.closest<HTMLElement>('.add-property-row')!.getBoundingClientRect();
 
 		expect(cardRow.height).toBe(nestedRow.height);
-		expect(Math.round(restrictionCard.getBoundingClientRect().bottom - nestedRow.bottom)).toBe(0);
-		expect(Math.round(card.getBoundingClientRect().bottom - cardRow.bottom)).toBe(8);
+		expect(Math.round(restrictionCard.getBoundingClientRect().bottom - nestedRow.bottom)).toBe(NESTED_EDGE);
+		expect(Math.round(card.querySelector<HTMLElement>(':scope > .resource-card-footer')!.getBoundingClientRect().top - cardRow.bottom)).toBe(4);
 
 		// With the focus, the underline of the field of the card shows over the border of the card.
 		const field = cardField.getBoundingClientRect();
@@ -2549,10 +2435,10 @@ describe('StatementList, Ctrl+↑ and Ctrl+↓ through the fields in a browser',
 		await runCommand('focusPreviousCell');
 
 		expect(await walk('focusNextRow', 1)).toEqual(['predicate ex:equivalentClass']);
-		expect(await walk('focusNextCell', 1)).toEqual(['Type @0']);
+		expect(await walk('focusNextCell', 1)).toEqual(['Type values']);
 		expect(await walk('focusPreviousCell', 1)).toEqual(['predicate type']);
 		expect(await walk('focusNextRow', 1)).toEqual(['predicate rdfs:subClassOf']);
-		expect(await walk('focusNextCell', 1)).toEqual(['rdfs:subClassOf @0']);
+		expect(await walk('focusNextCell', 1)).toEqual(['rdfs:subClassOf values']);
 		expect(await walk('focusNextRow', 1)).toEqual(['ex:intersectionOf @1']);
 	});
 
@@ -2563,7 +2449,7 @@ describe('StatementList, Ctrl+↑ and Ctrl+↓ through the fields in a browser',
 
 		const cardOfFocus = (): string | undefined => document.activeElement?.closest<HTMLElement>('.resource-card.is-nested')?.dataset.resourceId;
 
-		expect(focusedStop()).toBe('ex:someValuesFrom @1');
+		expect(focusedStop()).toBe('ex:someValuesFrom values');
 
 		await runCommand('collapseCard');
 		await expect.poll(focusedStop).toBe('chevron collapsed');
@@ -2596,7 +2482,7 @@ describe('StatementList, Ctrl+↑ and Ctrl+↓ through the fields in a browser',
 		await userEvent.click(within(rows()[0]).getByLabelText('Value 1'));
 
 		expect(await walk('focusNextRow', 1)).toEqual(['chevron collapsed']);
-		expect(await walk('focusNextCell', 4)).toEqual(['chevron expanded', 'predicate type', 'Type @0', 'Type @0']);
+		expect(await walk('focusNextCell', 4)).toEqual(['chevron expanded', 'predicate type', 'Type values', 'Type values']);
 		expect(document.querySelectorAll('.resource-card.is-nested .add-property-row')).toHaveLength(1);
 		expect(await walk('focusPreviousCell', 2)).toEqual(['predicate type', 'chevron expanded']);
 		expect(document.querySelectorAll('.resource-card.is-nested .add-property-row')).toHaveLength(1);

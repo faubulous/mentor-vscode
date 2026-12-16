@@ -23,8 +23,8 @@ export class TermSearchService implements ITermSearchService {
 		return this._channel.request<ResourceOptionData[]>(requestId => ({ id: 'TermSearch', requestId, targetType, text, limit, statement, ...(manchester ? { manchester } : {}) }));
 	}
 
-	getWorkspaceLanguages(): Promise<string[]> {
-		return this._channel.request<string[]>(requestId => ({ id: 'WorkspaceLanguagesRequest', requestId }));
+	getWorkspaceLanguages(statement?: TermSearchStatement): Promise<string[]> {
+		return this._channel.request<string[]>(requestId => ({ id: 'WorkspaceLanguagesRequest', requestId, statement }));
 	}
 
 	getPredicateRange(subject: NamedNode | BlankNode, predicate: string): Promise<PredicateRangeData | undefined> {

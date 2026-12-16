@@ -2,8 +2,17 @@ import { describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
 import { createResourceListItem } from '@src/utilities/mocks/resource-list-item-fixtures';
+import { createIriView, createLiteralView, createProperty, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
 import { FormEditorContext } from '../state/form-editor-context';
 import { ResourceCard } from './resource-card';
+
+/**
+ * The statements of the card: a type and more rows than the view holds.
+ */
+const CARD_BODY = withAnchors(createTestCardBody([
+	createProperty('rdf:type', [createIriView('ex:Tree', 'Tree')]),
+	...Array.from({ length: 20 }, (_, index) => createProperty(`ex:p${index}`, [createLiteralView(`Value ${index}`)]))
+]));
 
 /**
  * Render a card, taller than the view it scrolls in while expanded, below a little room.
@@ -11,14 +20,14 @@ import { ResourceCard } from './resource-card';
  * @returns The element the card scrolls in.
  */
 function renderScrolledCard(expanded = true): HTMLElement {
-	const listItem = createResourceListItem('Tree');
+	const listItem = createResourceListItem('Tree', { subject: CARD_BODY.subject });
 
 	render(
 		<div className="form-editor" style={{ height: 300, overflow: 'auto' }}>
 			<FormEditorContext.Provider value={{ readOnly: true, namespaces: [], languageTags: {} }}>
 				<div className="form-editor-content">
 					<div className="form-block is-resource" style={{ width: 600, marginTop: 40 }}>
-						<ResourceCard cardHeader={listItem} dataService={createResourceDataServiceStub()} expanded={expanded} onToggle={() => undefined} />
+						<ResourceCard cardHeader={listItem} dataService={createResourceDataServiceStub([CARD_BODY])} expanded={expanded} onToggle={() => undefined} />
 						<div style={{ height: 1000 }} />
 					</div>
 				</div>
@@ -30,20 +39,26 @@ function renderScrolledCard(expanded = true): HTMLElement {
 }
 
 describe('ResourceCardTitleBar, scrolled in a browser', () => {
-	it('shows the label of an expanded card after its IRI only while its title bar is stuck to the top of the view', async () => {
+	it('keeps the row of the types of an expanded card in view in its title bar as it scrolls, and its IRI in the footer at the bottom of the view', async () => {
 		const scrollElement = renderScrolledCard();
-		const label = (): HTMLElement => document.querySelector<HTMLElement>('.resource-card-title-bar > .resource-card-iri + .resource-card-label')!;
 
-		expect(label().textContent).toBe('Tree');
-		expect(getComputedStyle(label()).display).toBe('none');
+		await vi.waitFor(() => expect(document.querySelector('.resource-card-title-bar > .resource-card-type-slot > .statement-line.is-types-row')).not.toBeNull());
+
+		const titleBar = document.querySelector<HTMLElement>('.resource-card-title-bar')!;
+		const typeRow = titleBar.querySelector<HTMLElement>('.is-types-row')!;
+		const footer = document.querySelector<HTMLElement>('.resource-card-footer')!;
+		const view = scrollElement.getBoundingClientRect();
+
+		expect(footer.querySelector('.resource-card-iri')).not.toBeNull();
+		expect(footer.getBoundingClientRect().bottom).toBe(view.bottom);
 
 		scrollElement.scrollTop = 200;
 
-		await vi.waitFor(() => expect(getComputedStyle(label()).display).not.toBe('none'));
+		await vi.waitFor(() => expect(titleBar.getBoundingClientRect().top).toBe(view.top + 30));
 
-		scrollElement.scrollTop = 0;
-
-		await vi.waitFor(() => expect(getComputedStyle(label()).display).toBe('none'));
+		expect(typeRow.getBoundingClientRect().top).toBeGreaterThanOrEqual(titleBar.getBoundingClientRect().top);
+		expect(typeRow.getBoundingClientRect().bottom).toBeLessThanOrEqual(titleBar.getBoundingClientRect().bottom);
+		expect(footer.getBoundingClientRect().bottom).toBe(view.bottom);
 	});
 
 	it('keeps the title bar of an expanded card in view as it scrolls, and lets that of a collapsed card scroll with its box', () => {
@@ -60,10 +75,10 @@ describe('ResourceCardTitleBar, scrolled in a browser', () => {
 		const collapsedTitleBar = document.querySelector<HTMLElement>('.resource-card-title-bar')!;
 
 		expect(getComputedStyle(collapsedTitleBar).position).toBe('relative');
-		expect(collapsedTitleBar.getBoundingClientRect().top).toBe(card.getBoundingClientRect().top);
+		expect(collapsedTitleBar.getBoundingClientRect().top).toBe(card.getBoundingClientRect().top + card.clientTop);
 
 		scrollElement.scrollTop = 30;
 
-		expect(collapsedTitleBar.getBoundingClientRect().top).toBe(card.getBoundingClientRect().top);
+		expect(collapsedTitleBar.getBoundingClientRect().top).toBe(card.getBoundingClientRect().top + card.clientTop);
 	});
 });

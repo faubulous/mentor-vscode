@@ -77,7 +77,8 @@ export class ResourceOperations {
 	/**
 	 * Describe a new resource by its types, in a block of its own a blank line apart from what is
 	 * around it: above the comments over another resource, which stay with that resource, else
-	 * directly above it, or at the end of the document. Each type is expected to be stated.
+	 * directly above it, or at the end of the document. Each type is expected to be stated, in the
+	 * graph of the resource it goes before, as in the block of a named graph, else the default one.
 	 * @param operation The operation.
 	 * @returns The plan writing the block.
 	 * @throws {EditRejectionError} If no type is given, the document describes the resource already,
@@ -97,11 +98,12 @@ export class ResourceOperations {
 		const write = (indent: string): string => this._writeBlock(operation, indent);
 		const placement = new BlockPlacement(this._context);
 		const edit = operation.before ? placement.insertBefore(operation.before, operation.run, write) : placement.insertAtEnd(write(''));
+		const graph = operation.before ? placement.graphBefore(operation.before) : RdfDataFactory.defaultGraph();
 		const expectedChanges = operation.types.map(type => ({
 			subject: operation.subject,
 			predicate: RDF.type,
 			object: type,
-			graph: RdfDataFactory.defaultGraph(),
+			graph,
 			delta: 1
 		}));
 
@@ -111,7 +113,7 @@ export class ResourceOperations {
 	/**
 	 * Write pasted Turtle as it is, in a block of its own where {@link addResource} writes a new
 	 * resource. Each statement the text states, read with the prefixes the document declares, is
-	 * expected to be added.
+	 * expected to be added, in the graph of the resource it goes before, else the default one.
 	 * @param operation The operation.
 	 * @returns The plan writing the text.
 	 * @throws {EditRejectionError} If the text states nothing, or the resource it goes before is not
@@ -128,7 +130,8 @@ export class ResourceOperations {
 		const write = (indent: string): string => text.split(/\r?\n/).map(line => `${indent}${line}`).join(this._context.style.eol);
 		const placement = new BlockPlacement(this._context);
 		const edit = operation.before ? placement.insertBefore(operation.before, operation.run, write) : placement.insertAtEnd(write(''));
-		const expectedChanges = quads.map(quad => ({ subject: quad.subject, predicate: quad.predicate.value, object: quad.object, graph: RdfDataFactory.defaultGraph(), delta: 1 }));
+		const graph = operation.before ? placement.graphBefore(operation.before) : RdfDataFactory.defaultGraph();
+		const expectedChanges = quads.map(quad => ({ subject: quad.subject, predicate: quad.predicate.value, object: quad.object, graph, delta: 1 }));
 
 		return createPlan({ edits: [edit], expectedChanges });
 	}

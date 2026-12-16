@@ -197,7 +197,8 @@ export function mergeRanges(ranges: readonly { start: number; end: number }[]): 
 
 /**
  * The edit writing a paragraph of its own above the line holding an offset, a blank line apart from
- * what is written before and after it, and indented like that line.
+ * what is written before and after it, and indented like that line. Directly below a line that
+ * opens a block, such as that of a named graph, it starts the block without a blank line.
  * @param text The text.
  * @param offset The offset.
  * @param eol The line break.
@@ -207,8 +208,8 @@ export function mergeRanges(ranges: readonly { start: number; end: number }[]): 
 export function insertParagraphBefore(text: string, offset: number, eol: string, writeLines: (indent: string) => string): TextEditSpec {
 	const start = lineStartOffset(text, offset);
 	const indent = indentBefore(text, offset) ?? '';
-	const before = text.slice(lineStartOffset(text, Math.max(0, start - 1)), start);
-	const prefix = start > 0 && before.trim() !== '' ? eol : '';
+	const before = text.slice(lineStartOffset(text, Math.max(0, start - 1)), start).trim();
+	const prefix = start > 0 && before !== '' && !before.endsWith('{') ? eol : '';
 
 	return { start, end: start, newText: prefix + writeLines(indent) + eol + eol };
 }

@@ -11,6 +11,7 @@ import { useFormEditorContext } from '../state/form-editor-context';
 import { LanguageFilter } from '../state/language-filter';
 import { getValueMenuActions } from '../state/value-menu-actions';
 import { LiteralMenuActions } from '../hooks/use-literal-menu';
+import { useWriteOnTypingRest } from '../hooks/use-write-on-typing-rest';
 import { IFormClipboardService } from '../services/form-clipboard-service.interface';
 
 /**
@@ -44,8 +45,9 @@ export interface LiteralValueFieldProps {
 }
 
 /**
- * A literal value of an edited statement as its field. Enter writes the row and goes on to the
- * field of a new value, as Escape does without writing; Backspace in an empty value removes it. A
+ * A literal value of an edited statement as its field. What is typed is written once typing rests;
+ * Ctrl+Enter writes the row and goes on to the field of a new value, as Escape does without
+ * writing; Backspace in an empty value removes it. A
  * plain string offers the datatype its text looks like a value of, unless its property takes
  * Markdown, whose text values are edited as formatted text.
  * @param props The value and its row.
@@ -55,6 +57,7 @@ export function LiteralValueField({ view, index, edited, markdown = false }: Lit
 	const { editor, services } = edited;
 	const { languageFilter = LanguageFilter.ALL, clipboard, onRevealOffset } = useFormEditorContext();
 	const term = view.term;
+	const writeOnRest = useWriteOnTypingRest(() => editor.confirmTyped());
 
 	if (term.termType !== 'Literal') {
 		return null;
@@ -78,9 +81,13 @@ export function LiteralValueField({ view, index, edited, markdown = false }: Lit
 			suggestion={suggested ? getSuggestedAnnotationData(RdfDataFactory.namedNode(suggested), prefixedNameOf) : undefined}
 			numeric={LiteralDatatypes.isNumeric(datatype)}
 			languages={services.languages}
+			statement={{ subject: editor.subject, predicate: editor.state.draft.predicate }}
 			markdown={isMarkdown}
 			offersResource={index < editor.state.draft.values.length}
-			onInput={text => _input(edited, index, term.language, text, languageFilter)}
+			onInput={text => {
+				_input(edited, index, term.language, text, languageFilter);
+				writeOnRest();
+			}}
 			onFinish={() => {
 				editor.confirm();
 				edited.focusNewValue();

@@ -20,16 +20,74 @@ export type TermSearchTargetType = 'predicate' | 'class' | 'resource' | 'datatyp
 export type TermSource = 'document' | 'declared' | 'workspace';
 
 /**
- * How a term a picker offers fits the statement it is picked for, which ranks it before anything
- * else: it fits, as a predicate whose domain is a type of the resource or a value of a class the
- * range of the predicate names; nothing tells, as a predicate without a domain; or it fits other
- * statements, as a predicate whose domain is another class.
+ * How relevant a term a picker offers is to the statement it is picked for, which ranks it before
+ * anything else, and which a picker narrows its list to where any relevant term matches:
+ * - `required`: a predicate the schema requires that the resource does not have yet;
+ * - `expected`: a term the schema expects, by a shape, a restriction, a domain or a range;
+ * - `used`: a term the document uses in the same place, such as a predicate of other resources of
+ *   the same type, or a value of the same predicate;
+ * - `general`: a term nothing tells about, such as a predicate without a domain;
+ * - `other`: a term the schema expects elsewhere, such as a predicate whose domain is another class.
  */
-export type TermFit = 'fits' | 'general' | 'other';
+export type TermRelevance = 'required' | 'expected' | 'used' | 'general' | 'other';
+
+/**
+ * How often a predicate occurs on a resource, as the schema tells it.
+ */
+export interface TermCardinality {
+	/**
+	 * The least number of values.
+	 */
+	min?: number;
+
+	/**
+	 * The greatest number of values.
+	 */
+	max?: number;
+}
+
+/**
+ * How relevant a term is to the statement it is picked for, and the marks a picker shows for it.
+ */
+export interface TermRelevanceData {
+	/**
+	 * How relevant the term is.
+	 */
+	relevance: TermRelevance;
+
+	/**
+	 * How often the document uses the term in the same place: the resources of the same type that
+	 * use a predicate, the statements with a value, the resources with a type, or the literals with
+	 * a datatype.
+	 */
+	usageCount?: number;
+
+	/**
+	 * How often a predicate occurs on a resource, where the schema tells it.
+	 */
+	cardinality?: TermCardinality;
+
+	/**
+	 * Whether the resource has as many values of a predicate as the schema allows.
+	 */
+	atMaximum?: boolean;
+
+	/**
+	 * The position of a predicate among the others of its form, from `sh:order`.
+	 */
+	order?: number;
+
+	/**
+	 * Whether the term is in the namespace of the document's own terms: that of its empty prefix,
+	 * else the one most of its resources are named in. Such terms are offered right after the
+	 * required ones, and never narrowed away.
+	 */
+	ownNamespace?: boolean;
+}
 
 /**
  * The statement a picker picks a term for: the resource, and for a value its predicate, by which
- * the terms that fit it are ranked first.
+ * the relevant terms are ranked first.
  */
 export interface TermSearchStatement {
 	/**
@@ -44,9 +102,10 @@ export interface TermSearchStatement {
 }
 
 /**
- * A term as an option of a picker shows it.
+ * A term as an option of a picker shows it, with how relevant it is where the search was told the
+ * statement it is picked for.
  */
-export interface ResourceOptionData {
+export interface ResourceOptionData extends Partial<TermRelevanceData> {
 	/**
 	 * The IRI of the term.
 	 */
@@ -73,15 +132,16 @@ export interface ResourceOptionData {
 	source: TermSource;
 
 	/**
-	 * How the term fits the statement it is picked for, where the search was told the statement.
-	 */
-	fit?: TermFit;
-
-	/**
-	 * The name of the term in the Manchester syntax, such as its label in quotes, where the search
-	 * asked for it.
+	 * The name of the term in the Manchester syntax as the form shows it, its label where it has
+	 * one, where the search asked for it.
 	 */
 	manchesterName?: string;
+
+	/**
+	 * The name of the term in the Manchester syntax that names no other term, its label only where
+	 * no other term has it, where the search asked for it.
+	 */
+	manchesterUniqueName?: string;
 
 	/**
 	 * The prefix the document would declare for the namespace of the term to write it by its
@@ -102,7 +162,8 @@ export interface ResourceOptionData {
 
 /**
  * A search of terms, as a picker of the form editor and the completion of the text editor search:
- * the terms of a type that match typed text, those that fit the statement first where it is told.
+ * the terms of a type that match typed text, the relevant ones to the statement first where it is
+ * told, and only those where any of them matches.
  */
 export interface TermSearch {
 	/**
@@ -121,7 +182,7 @@ export interface TermSearch {
 	limit: number;
 
 	/**
-	 * The statement the terms are picked for, whose fitting terms come first.
+	 * The statement the terms are picked for, whose relevant terms come first.
 	 */
 	statement?: TermSearchStatement;
 

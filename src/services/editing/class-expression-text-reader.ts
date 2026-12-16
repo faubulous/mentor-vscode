@@ -1,4 +1,4 @@
-import { ManchesterCompletion, ManchesterProblem } from '@faubulous/mentor-rdf-parsers';
+import { ManchesterCompletion, ManchesterProblem, ReadClassExpression } from '@faubulous/mentor-rdf-parsers';
 import { ManchesterExpressionData, ManchesterTokenData } from '@src/services/resource/resource-card-data';
 import { ManchesterClassExpressionSerializer, StatementLookup } from '@faubulous/mentor-rdf-serializers';
 import { BlankNode, NamedNode, Quad, Term } from '@rdfjs/types';
@@ -77,29 +77,33 @@ export class ClassExpressionTextReader {
 	) { }
 
 	/**
-	 * Read the text of a value of a row.
+	 * Read the text of the values of a row, separated by commas.
 	 * @param text The text.
 	 * @param subject The resource of the row.
 	 * @param predicate The IRI of the predicate of the row.
-	 * @param kind Whether the row holds class expressions or data ranges.
+	 * @param kind Whether the row holds class expressions or data ranges; none for a row of
+	 * resources that takes no expressions, whose text names resources of any kind.
 	 * @param caret The offset of the caret, where completions are asked for.
-	 * @param anchor The anchor of the written value the text edits, which an expression the same
-	 * as it refers to; none for a new value.
+	 * @param anchors The anchors of the written values the text edits, which a value the same as
+	 * one of them refers to; none for new values only.
+	 * @param bound The IRI each name the text was shown or inserted with stands for, by name.
 	 * @returns What the text reads as.
 	 */
-	read(text: string, subject: NamedNode | BlankNode, predicate: string, kind: ClassExpressionKind, caret?: number, anchor?: number): ClassExpressionTextRead {
-		const result = this._manchester.read(text, kind, this._context, caret);
-		const read = { tokens: result.tokens, problems: result.problems, completion: result.completion };
+	read(text: string, subject: NamedNode | BlankNode, predicate: string, kind: ClassExpressionKind | undefined, caret?: number, anchors: readonly number[] = [], bound: Readonly<Record<string, string>> = {}): ClassExpressionTextRead {
+		const result = this._manchester.read(text, kind, this._context, caret, bound);
+		const problems = kind ? result.problems : [...result.problems, ..._expressionProblemsOf(result.expressions)];
+		const read = { tokens: result.tokens, problems, completion: result.completion };
 
-		if (result.problems.length > 0) {
+		if (problems.length > 0) {
 			return read;
 		}
 
-		const written = anchor !== undefined ? this._writtenExpressionsOf(subject, predicate, kind).filter(candidate => candidate.anchor === anchor) : [];
+		const comparedKind = kind ?? 'class';
+		const written = anchors.length > 0 ? this._writtenExpressionsOf(subject, predicate, comparedKind).filter(candidate => anchors.includes(candidate.anchor)) : [];
 		const quads = new ObjectListQuads(result.quads);
 		const lookup = _lookupOf(result.quads);
 		const values = result.expressions.map(expression => {
-			const form = this._formOf(expression.term, lookup, kind);
+			const form = this._formOf(expression.term, lookup, comparedKind);
 			const index = form !== undefined ? written.findIndex(candidate => candidate.form === form) : -1;
 
 			if (index < 0) {
@@ -151,6 +155,17 @@ export class ClassExpressionTextReader {
 			? this._comparisonSerializer.serialize(term, lookup, kind)?.text
 			: undefined;
 	}
+}
+
+/**
+ * The problems of the expressions of a text of names only: each value that is no name.
+ * @param expressions The expressions read.
+ * @returns The problems.
+ */
+function _expressionProblemsOf(expressions: readonly ReadClassExpression[]): ManchesterProblem[] {
+	return expressions
+		.filter(expression => expression.term.termType !== 'NamedNode')
+		.map(expression => ({ range: expression.range, message: 'This property takes resources, not class expressions' }));
 }
 
 /**
