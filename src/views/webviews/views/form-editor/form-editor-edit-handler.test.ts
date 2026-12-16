@@ -118,23 +118,43 @@ describe('FormEditorEditHandler', () => {
 		expect(document.getText()).toBe(`${PREAMBLE}# note\nex:s ex:p "new" .\n`);
 	});
 
-	it('refreshes through the token source when there is one', async () => {
+	it('delivers the parse of the edited text through the token source, without parsing it again', async () => {
 		const { document, context } = setup('ex:s ex:p "old" .\n');
-		const refreshed: string[] = [];
+		const delivered: { uri: string; tokens: unknown }[] = [];
 		const tokenSource = {
-			refreshTokens: (uri: string) => {
-				refreshed.push(uri);
-				context.parse(document.getText());
-
-				return true;
-			}
+			deliverTokens: (uri: string, tokens: unknown) => delivered.push({ uri, tokens })
 		} as unknown as IDocumentTokenSource;
 
 		applyEditsTo(document);
 
+		const parse = vi.spyOn(context, 'parse');
+
 		await new FormEditorEditHandler().handle(setValueRequest(1, 'new'), { document, context, tokenSource });
 
-		expect(refreshed).toEqual([URI]);
+		expect(delivered).toEqual([{ uri: URI, tokens: context.tokens }]);
+		expect(parse).not.toHaveBeenCalled();
+		expect(context.getParseResult(document.getText())).toBeDefined();
+	});
+
+	it('takes over the quad contexts of the verification, read from the tokens of the document and naming its blank nodes as its parse does', async () => {
+		const { document, context } = setup('ex:s ex:p "old" ;\n\tex:q [ ex:r "inner" ] .\n');
+		const quadContexts = new QuadContextCache();
+
+		applyEditsTo(document);
+		quadContexts.get(context);
+
+		expect(await new FormEditorEditHandler().handle(setValueRequest(1, 'new'), { document, context, quadContexts })).toEqual({ ok: true, version: 2 });
+
+		const getQuadContexts = vi.spyOn(context, 'getQuadContexts');
+		const adopted = quadContexts.get(context);
+
+		expect(getQuadContexts).not.toHaveBeenCalled();
+		expect(adopted.every(quad => context.tokens.includes(quad.subjectToken))).toBe(true);
+
+		getQuadContexts.mockRestore();
+		context.parse(document.getText());
+
+		expect(adopted.map(quad => [quad.subject.value, quad.predicate.value, quad.object.value])).toEqual(context.getQuadContexts().map(quad => [quad.subject.value, quad.predicate.value, quad.object.value]));
 	});
 
 	it('leaves the document alone when the synthesis rejects the request', async () => {

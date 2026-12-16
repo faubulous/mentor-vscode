@@ -30,6 +30,17 @@ export interface MetadataSectionProps {
 	 * The draft of the resource describing the document, where no resource describes it yet.
 	 */
 	draft: DocumentHeaderDraft;
+
+	/**
+	 * Whether the section is asked to put the focus into the title of the document, the value of
+	 * the label of the resource describing it, as a click on the title of the header asks.
+	 */
+	focusTitle?: boolean;
+
+	/**
+	 * Called once the title took the focus.
+	 */
+	onTitleFocused?: () => void;
 }
 
 /**
@@ -38,11 +49,11 @@ export interface MetadataSectionProps {
  * document, its Add property row starts one: the draft of a new resource, with the focus in its type
  * row, which the document describes at its start once its type is written, and which is given up
  * when the focus leaves it empty. A document that cannot be written and describes no resource says
- * so.
+ * so. Asked to, it puts the focus into the title of the document.
  * @param props The document, the resource describing it and its draft.
  * @returns The section.
  */
-export function MetadataSection({ fileName, documentResource, dataService, draft }: MetadataSectionProps): React.JSX.Element {
+export function MetadataSection({ fileName, documentResource, dataService, draft, focusTitle = false, onTitleFocused }: MetadataSectionProps): React.JSX.Element {
 	const { readOnly, editing } = useFormEditorContext();
 	const { subject, expanded, toggle, close } = draft;
 	const draftHeader = useMemo(() => subject && expanded ? getDraftCardHeader(subject, fileName) : undefined, [subject, expanded, fileName]);
@@ -50,7 +61,7 @@ export function MetadataSection({ fileName, documentResource, dataService, draft
 	const cardHeader = documentResource ?? draftHeader;
 
 	if (cardHeader) {
-		return <MetadataCard cardHeader={cardHeader} dataService={dataService} draft={documentResource ? undefined : cardDraft} />;
+		return <MetadataCard cardHeader={cardHeader} dataService={dataService} draft={documentResource ? undefined : cardDraft} focusLabel={focusTitle} onFocusTaken={onTitleFocused} />;
 	}
 
 	if (readOnly || !editing) {

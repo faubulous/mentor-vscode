@@ -55,14 +55,14 @@ export function LanguagePicker({ languageTags, activeLanguage, allLanguages, onC
 			<button
 				ref={menu.buttonRef}
 				type="button"
-				className="language-picker"
+				className="language-picker header-control"
 				aria-label={`Language: ${label}`}
 				aria-haspopup="menu"
 				aria-expanded={menu.placement !== undefined}
 				title="Choose the language the values are shown in"
 				onClick={menu.toggleAtButton}
 			>
-				<vscode-icon name="globe" size={15}></vscode-icon>
+				<vscode-icon name="globe" size={14}></vscode-icon>
 				<span className="language-picker-name">{current ? _nameOf(current) : 'All languages'}</span>
 				<span className="language-picker-code">{current ?? 'All'}</span>
 			</button>

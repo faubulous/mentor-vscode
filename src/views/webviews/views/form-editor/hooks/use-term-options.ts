@@ -32,9 +32,11 @@ const NO_ANSWER: TermAnswer = { text: '', options: [] };
  * @param text The typed text.
  * @param active Whether the picker is in use, as while its field has the focus.
  * @param statement The statement the terms are picked for, whose fitting terms come first.
+ * @param manchester Whether the terms are named in the Manchester syntax as well, as the text of a
+ * class expression inserts them.
  * @returns The terms, best first; none where the form editor offers no search.
  */
-export function useTermOptions(targetType: TermSearchTargetType | undefined, text: string, active: boolean, statement?: TermSearchStatement): readonly ResourceOptionData[] {
+export function useTermOptions(targetType: TermSearchTargetType | undefined, text: string, active: boolean, statement?: TermSearchStatement, manchester?: boolean): readonly ResourceOptionData[] {
 	const { termSearch } = useFormEditorContext();
 	const [answer, setAnswer] = useState<TermAnswer>(NO_ANSWER);
 	const [search, setSearch] = useState<SequentialTermSearch>();
@@ -55,12 +57,12 @@ export function useTermOptions(targetType: TermSearchTargetType | undefined, tex
 			return undefined;
 		}
 
-		const created = new SequentialTermSearch(termSearch, targetType, TERM_SEARCH_LIMIT, (answered, options) => setAnswer({ text: answered, options }), statementRef.current);
+		const created = new SequentialTermSearch(termSearch, targetType, TERM_SEARCH_LIMIT, (answered, options) => setAnswer({ text: answered, options }), statementRef.current, manchester);
 
 		setSearch(created);
 
 		return () => created.dispose();
-	}, [termSearch, targetType, statementKey]);
+	}, [termSearch, targetType, statementKey, manchester]);
 
 	useEffect(() => {
 		if (active) {

@@ -24,6 +24,11 @@ interface TermIndex {
 	 * The IRIs of the terms of each type.
 	 */
 	terms: Record<TermSearchTargetType, readonly string[]>;
+
+	/**
+	 * The IRIs of the terms of all types, collected once they are asked for.
+	 */
+	all?: ReadonlySet<string>;
 }
 
 /**
@@ -155,6 +160,21 @@ export class TermCatalogueService {
 		const ranked = rankTerms(entries, search.text, entry => getRankingKeys(search.targetType, entry.iri, entry.label, entry.prefixedName, entry.source, fitOfEntry(entry)));
 
 		return ranked.slice(0, Math.max(0, search.limit)).map(entry => this._optionOf(entry, fitOfEntry(entry)));
+	}
+
+	/**
+	 * The terms of the store of all types a search looks at: its classes, properties, datatypes,
+	 * individuals and concepts, read once per version of the store.
+	 * @returns The IRIs, each once.
+	 */
+	getTermIris(): ReadonlySet<string> {
+		const index = this._getIndex();
+
+		if (!index.all) {
+			index.all = new Set(Object.values(index.terms).flat());
+		}
+
+		return index.all;
 	}
 
 	/**

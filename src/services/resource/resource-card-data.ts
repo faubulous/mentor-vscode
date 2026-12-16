@@ -6,6 +6,7 @@
  */
 
 import type { BlankNode, Literal, NamedNode } from '@rdfjs/types';
+import type { ManchesterSyntaxToken } from '@faubulous/mentor-rdf-parsers';
 import type { PredicateRangeData } from '@src/services/vocabulary/predicate-range';
 
 /**
@@ -77,6 +78,44 @@ export interface TermData {
 	 * The comment lines written above this value, when it does not stand first under its predicate.
 	 */
 	comments?: string[];
+
+	/**
+	 * Set when the value is a class expression or data range of a predicate that takes them, as
+	 * the Manchester syntax writes it.
+	 */
+	manchester?: ManchesterExpressionData;
+}
+
+/**
+ * A class expression or data range as the Manchester text of its value shows it, such as
+ * `Pizza and ('has topping' some Cheese)`: the text, and its tokens as they are highlighted.
+ */
+export interface ManchesterExpressionData {
+	/**
+	 * The text.
+	 */
+	text: string;
+
+	/**
+	 * The tokens of the text, in order, names with the IRIs they stand for.
+	 */
+	tokens: ManchesterTokenData[];
+}
+
+/**
+ * A token of a Manchester text as it is shown: a name with the label and the glyph of the resource
+ * it stands for, which its pill shows.
+ */
+export interface ManchesterTokenData extends ManchesterSyntaxToken {
+	/**
+	 * The label of the resource a name stands for.
+	 */
+	label?: string;
+
+	/**
+	 * The glyph of the resource a name stands for.
+	 */
+	iconName?: string;
 }
 
 /**
@@ -174,6 +213,23 @@ export interface ResourcePillData {
 }
 
 /**
+ * A statement of a blank node, as the title bar of its card names the node by its statements where
+ * no label names it: the predicate and its values, by their labels.
+ */
+export interface ResourceCardSummaryData {
+	/**
+	 * The label of the predicate.
+	 */
+	predicate: string;
+
+	/**
+	 * The labels of the values, an item of a collection each, and an ellipsis for a blank node
+	 * written inside the node or for more values than are named.
+	 */
+	values: string[];
+}
+
+/**
  * The data a card shows above its statements: the title with the types, the description, the
  * usage count, the actions of the title bar and the IRI in the footer. The compact card of a
  * tooltip shows nothing else. The host sends it along with the statements of a resource the
@@ -207,6 +263,12 @@ export interface ResourceCardHeaderData extends ResourcePillData {
 	 * Human readable description, resolved from the configured description predicates.
 	 */
 	description?: string;
+
+	/**
+	 * The statements of a blank node without a label, in the order written, which name it in the
+	 * title bar of its card in place of a label.
+	 */
+	summary?: ResourceCardSummaryData[];
 
 	/**
 	 * How often other statements refer to the resource, across the indexed documents. IRIs only.

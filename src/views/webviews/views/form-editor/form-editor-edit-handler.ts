@@ -5,7 +5,7 @@ import { EditOperation } from '@src/services/editing/edit-operation';
 import { EditProblem } from '@src/services/editing/edit-problem';
 import { isEditRejection } from '@src/services/editing/edit-rejection';
 import { EditSynthesizer } from '@src/services/editing/edit-synthesizer';
-import { EditVerifier } from '@src/services/editing/edit-verifier';
+import { EditVerifier, VerifiedEdit } from '@src/services/editing/edit-verifier';
 import { StyleFallback } from '@src/services/editing/local-style';
 import { SynthesisInput } from '@src/services/editing/synthesis-context';
 import { getConfig } from '@src/utilities/vscode/config';
@@ -49,8 +49,7 @@ export interface EditHandlerContext {
 	context: TurtleDocument;
 
 	/**
-	 * Re-parses the document synchronously after the edit; the context is parsed directly when
-	 * absent.
+	 * Delivers the parse of the edited text, so that the triples of the document follow it.
 	 */
 	tokenSource?: IDocumentTokenSource;
 
@@ -68,9 +67,10 @@ export type EditOutcome =
 	| { ok: false; problem: EditProblem; detail?: string };
 
 /**
- * Carries an edit request from the webview through synthesis, verification and application, and
- * re-parses the document right away so the form never waits for the debounced parse. Every
- * request is applied as one workspace edit, so it is one undo step.
+ * Carries an edit request from the webview through synthesis, verification and application. The
+ * document takes over the parse of the edited text the verification made, so the form never waits
+ * for the debounced parse, and the text is parsed only once. Every request is applied as one
+ * workspace edit, so it is one undo step.
  */
 export class FormEditorEditHandler {
 	/**
@@ -98,7 +98,7 @@ export class FormEditorEditHandler {
 			return _reject(plan.problem);
 		}
 
-		const verification = new EditVerifier(input).verify(plan);
+		const verification = new EditVerifier(input, handlerContext.context.createBlankNodeIdGenerator()).verify(plan);
 
 		if (!verification.ok) {
 			return _reject({ kind: 'verificationFailed' }, verification.message);
@@ -118,7 +118,7 @@ export class FormEditorEditHandler {
 			return _reject({ kind: 'notApplied' }, 'The document changed while the edit was applied.');
 		}
 
-		this._refreshTokens(handlerContext, verification.text);
+		this._adoptVerifiedParse(handlerContext, verification);
 
 		return { ok: true, version: document.version };
 	}
@@ -132,7 +132,7 @@ export class FormEditorEditHandler {
 		const { document, context, quadContexts } = handlerContext;
 		const text = document.getText();
 
-		this._ensureFreshTokens(handlerContext, text);
+		this.ensureFreshTokens(handlerContext, text);
 
 		// Decided on the parse of the text the edit is applied to, not on the diagnostics, which
 		// may still describe an earlier text.
@@ -158,10 +158,26 @@ export class FormEditorEditHandler {
 	 * @param handlerContext The document and its context.
 	 * @param text The current text of the document.
 	 */
-	private _ensureFreshTokens(handlerContext: EditHandlerContext, text: string): void {
+	ensureFreshTokens(handlerContext: EditHandlerContext, text: string): void {
 		if (!handlerContext.context.getParseResult(text)) {
 			this._refreshTokens(handlerContext, text);
 		}
+	}
+
+	/**
+	 * Make the parse of the edited text the verification made that of the document: its tokens,
+	 * lexed with the blank node identifiers of the document, become those of the context, and its
+	 * quad contexts those the snapshot is built from, which saves parsing the text again. The parse
+	 * is delivered as the token source delivers one, so the triples of the document follow it.
+	 * @param handlerContext The document and its context.
+	 * @param verification The parse of the edited text.
+	 */
+	private _adoptVerifiedParse(handlerContext: EditHandlerContext, verification: VerifiedEdit): void {
+		const { document, context, tokenSource, quadContexts } = handlerContext;
+
+		context.adoptTokens(verification.text, verification.tokens);
+		quadContexts?.adopt(verification.tokens, verification.quadContexts);
+		tokenSource?.deliverTokens(document.uri.toString(), context.tokens);
 	}
 
 	/**

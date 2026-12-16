@@ -2,7 +2,7 @@ import { FocusEvent, KeyboardEvent, MouseEvent, ReactNode, useEffect, useRef, us
 import { RDF } from '@faubulous/mentor-rdf/ontologies';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { StatementValue } from '@src/services/editing/statement-value';
-import { NamespaceData, PredicateData, TermData, TermSearchTargetType } from '../form-editor-model';
+import { ManchesterExpressionData, NamespaceData, PredicateData, TermData, TermSearchTargetType } from '../form-editor-model';
 import { MenuControl } from '../hooks/use-menu';
 import { useRowMenu } from '../hooks/use-row-menu';
 import { getContextMenuGroups } from '../state/context-menu-commands';
@@ -48,6 +48,7 @@ import { getStatusLineAttributes } from '../hooks/use-status-line-subject';
 import { getTermLabel } from '@src/services/resource/term-labels';
 import { TermValue } from './term-value';
 import { ResourceValue } from './resource-value';
+import { getManchesterExpression, ManchesterField } from './manchester-field';
 
 /**
  * The predicates that only read but take the focus: the "type" of a header and the predicate of a
@@ -238,7 +239,7 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 	const edited: EditedRow | undefined = editor && state && services
 		? { editor, state, services, defaultType, focusNewValue: () => _focusNewValueField(rowRef.current), focusValue: (index, caret) => setValueFocus({ index, caret }) }
 		: undefined;
-	const { languageFilter = LanguageFilter.ALL, namespaces, markdownPredicates = [] } = useFormEditorContext();
+	const { languageFilter = LanguageFilter.ALL, namespaces, markdownPredicates = [], classExpressions } = useFormEditorContext();
 	const values = _shownValues(state?.draft.values ?? property?.values.map(view => ({ kind: 'written' as const, view })) ?? [], services, languageFilter);
 	const literals = [...values.filter(entry => _kindOf(entry.view) === 'literal'), ..._missingLanguageField(edited, languageFilter)];
 	const resources = values.filter(entry => _kindOf(entry.view) === 'resource');
@@ -247,7 +248,11 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 	const predicateView = edited ? _editedPredicateView(edited.editor, edited.state, edited.services) : property?.predicate;
 	const label = predicateView ? getTermLabel(predicateView) : state?.predicateText ?? '';
 	const error = state ? getRowErrorMessage(state) : undefined;
-	const rowKind = _rowKindOf(literals.length, resources.length, wholes.length);
+	// A row of class expressions shows each of its blank nodes as the text of its expression, where it can read what is typed into it.
+	const expressionKind = header || (edited && !classExpressions) ? undefined : range?.classExpression;
+	const expressionOf = (entry: ShownValue): ManchesterExpressionData | undefined => expressionKind ? getManchesterExpression(entry.value, entry.view) : undefined;
+	const cardWholes = wholes.filter(entry => !expressionOf(entry));
+	const rowKind = _rowKindOf(literals.length, resources.length, cardWholes.length);
 	const markdown = markdownPredicates.some(predicate => predicate.value === _predicateIriOf(predicateView));
 	const [draftComment, setDraftComment] = useState<CommentDraft>();
 	// A collapsed nested card shows its type without the label of its predicate, which would take
@@ -277,7 +282,13 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 	// The blank nodes of an edited row stand in its box, which the focus reaches as one field; a list is a box of its own.
 	const boxedWholes = boxed ? wholes.filter(entry => !entry.view.collection) : [];
 	const ownWholes = boxed ? wholes.filter(entry => entry.view.collection) : wholes;
-	const renderWhole = (entry: ShownValue): React.JSX.Element => <StatementValueCell key={_wholeKeyOf(entry)} {...entry} edited={edited} comment={_commentOf(entry.value, entry.view, entry.index, scope)} scope={scope} reorder={valueReorder(entry.index)} {...context} />;
+	const renderWhole = (entry: ShownValue): React.JSX.Element => {
+		const expression = expressionOf(entry);
+
+		return expression && expressionKind
+			? <ManchesterField key={`expression-${entry.index}`} expression={expression} kind={expressionKind} {...entry} edited={edited} />
+			: <StatementValueCell key={_wholeKeyOf(entry)} {...entry} edited={edited} comment={_commentOf(entry.value, entry.view, entry.index, scope)} scope={scope} reorder={valueReorder(entry.index)} {...context} />;
+	};
 	const propertyComment = property && _propertyCommentOf(property, scope);
 	const { reorderOf: valueReorder, rowDrop: valueDrop } = useValueReorder(wholes.map(entry => entry.index), edited && !header ? editor : undefined, rowRef);
 
@@ -357,7 +368,7 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 		subject: context.visited[context.visited.length - 1],
 		version: context.dataService.version,
 		actions: edited ? rowActions : {},
-		holdsNestedCards: wholes.some(entry => holdsNestedCard(entry.view))
+		holdsNestedCards: cardWholes.some(entry => holdsNestedCard(entry.view))
 	});
 
 	useFormEditorCommand(rowRef, edited || menuTarget ? (command: FormEditorCommand, target: Element): boolean => {
@@ -427,7 +438,7 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 						onDragEnd={predicateDrag.onDragEnd}
 					>
 						{edited && (renameProperty || onlyInferred) ? <PredicateField editor={edited.editor} state={edited.state} label={label} autoFocus={autoFocus} onPredicateTaken={() => setNewValueFocus(true)} inferred={onlyInferred} /> : _predicateText(label, onlyInferred)}
-						{wholes.length > 0 && <span className="statement-predicate-count">{wholes.length}</span>}
+						{cardWholes.length > 0 && <span className="statement-predicate-count">{cardWholes.length}</span>}
 						<PredicateAnnotations
 							annotations={_annotationsOf(literals, edited, namespaces)}
 							onOpen={edited ? index => rowRef.current?.querySelector<HTMLElement>(`[data-value-index="${index}"] .literal-field-annotation`)?.click() : undefined}

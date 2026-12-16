@@ -14,9 +14,11 @@ export interface ITermSearchService {
 	 * @param text The typed text.
 	 * @param limit How many terms are returned at most.
 	 * @param statement The statement the terms are picked for, whose fitting terms come first.
+	 * @param manchester Whether the terms are named in the Manchester syntax as well, as the text
+	 * of a class expression inserts them.
 	 * @returns The matching terms, best first.
 	 */
-	search(targetType: TermSearchTargetType, text: string, limit: number, statement?: TermSearchStatement): Promise<ResourceOptionData[]>;
+	search(targetType: TermSearchTargetType, text: string, limit: number, statement?: TermSearchStatement, manchester?: boolean): Promise<ResourceOptionData[]>;
 
 	/**
 	 * Tell the languages the workspace tags its literals with.

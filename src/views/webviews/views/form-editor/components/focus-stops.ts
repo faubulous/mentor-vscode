@@ -40,12 +40,13 @@ export const VALUE_BOX_FOCUS_EVENT = 'value-box-focus';
 /**
  * The fields that are stops, with the column each belongs to, tried in this order: rendered and
  * edited comments and the Add property row; predicates and those that only read among them; the
- * literals and the chevron of a collapsed nested card, which stands among the values.
+ * literals, the text of class expressions and the chevron of a collapsed nested card, which stands
+ * among the values.
  */
 const FIELD_STOPS: ReadonlyArray<readonly [string, FocusStopColumn]> = [
 	['.comment-body[tabindex="0"], .add-property-row .input-field', 'both'],
 	['.statement-predicate > .combobox > .input-field, .statement-predicate[tabindex], .statement-predicate-text[tabindex]', 'predicate'],
-	['.literal-field-input, .nested-card-chevron[tabindex="0"]', 'value']
+	['.literal-field-input, .manchester-input, .nested-card-chevron[tabindex="0"]', 'value']
 ];
 
 /**

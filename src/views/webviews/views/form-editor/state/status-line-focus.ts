@@ -11,7 +11,7 @@ export type StatusLineFocus =
 	| 'addProperty'
 	| 'newRow'
 	| 'insertionPoint'
-	| 'viewTab'
+	| 'headerControl'
 	| 'sectionList'
 	| 'namespace'
 	| 'menu'

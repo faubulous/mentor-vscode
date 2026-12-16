@@ -19,7 +19,7 @@ import { useCardDrag } from '../hooks/use-card-drag';
 import { FormEditorCommand } from '../form-editor-command';
 import { CommentBlock } from './comment-block';
 import { CommentField } from './comment-field';
-import { focusSelectedViewTab } from './document-header-focus';
+import { focusFirstHeaderControl } from './document-header-focus';
 import { InsertionPoint } from './insertion-point';
 import { OverviewRuler, RulerMark } from './overview-ruler';
 import { CardFocusPlace, ResourceCard } from './resource-card';
@@ -118,11 +118,6 @@ export interface BlockListProps {
 	 * Whether a filter narrows the list, which marks every entry on the ruler as a match.
 	 */
 	filtering?: boolean;
-
-	/**
-	 * Tells which card is under the top of the view, or none while the header is in view.
-	 */
-	onCurrentChange?: (blockId: string | undefined) => void;
 }
 
 /**
@@ -138,7 +133,7 @@ export interface BlockListProps {
  * @param props The blocks, the scroll container and the state of the entries.
  * @returns The list.
  */
-export function BlockList({ blocks: formBlocks, dataService, scrollElement, cardStates, pinnedIds, busyIds, onToggle, revealRequest, rulerElement, filtering, onCurrentChange }: BlockListProps): React.JSX.Element {
+export function BlockList({ blocks: formBlocks, dataService, scrollElement, cardStates, pinnedIds, busyIds, onToggle, revealRequest, rulerElement, filtering }: BlockListProps): React.JSX.Element {
 	const places = useBlockPlaces(formBlocks, dataService.version, filtering === true);
 	const blocks = places.shown;
 	const isOpening = useDraftOpening(places, formBlocks, cardStates, onToggle);
@@ -153,7 +148,6 @@ export function BlockList({ blocks: formBlocks, dataService, scrollElement, card
 	usePrefetch(dataService, blocks, startIndex, endIndex);
 	useRevealRequest(revealRequest, blocks, window.scrollToIndex);
 
-	useCurrentEntry(scrollElement, blocks, window.indexAt, scrollMargin, stickyHeight, onCurrentChange);
 
 	const marks = useRulerMarks(blocks, window.offsetOf, window.totalSize, scrollMargin, filtering === true);
 	const measureRow = useCallback((element: HTMLElement | null) => window.measureRow(element), [window]);
@@ -182,13 +176,13 @@ export function BlockList({ blocks: formBlocks, dataService, scrollElement, card
 		if (stop) {
 			stopFocus.focusStop(stop, stopStep);
 		} else if (stopStep < 0) {
-			focusSelectedViewTab(scrollElement);
+			focusFirstHeaderControl(scrollElement);
 		}
 
 		return true;
 	};
 
-	// Ctrl+↓ from the tabs of the header goes on to the first stop of the list.
+	// Ctrl+↓ from the controls of the header goes on to the first stop of the list.
 	const handleHeaderCommand = (command: FormEditorCommand, target: Element): boolean => {
 		const step = STOP_MOVES[command];
 
@@ -476,74 +470,6 @@ function usePrefetch(dataService: IResourceDataService, blocks: readonly FormBlo
 			dataService.request(needed);
 		}
 	}, [startIndex, endIndex, blocks, dataService]);
-}
-
-/**
- * Follow the entry under the top of the view, below the bars that stay there: the guide word of
- * the context bar, marked in the list. None while the list starts below the top, as when the
- * header is in view.
- * @param scrollElement The scroll container.
- * @param blocks The blocks of the list.
- * @param indexAt Finds the block at an offset.
- * @param scrollMargin How far the list starts below the top of the scroll content.
- * @param stickyHeight How much of the top of the viewport the sticky bars cover.
- * @param onCurrentChange Told of the current entry.
- */
-function useCurrentEntry(
-	scrollElement: HTMLElement | null,
-	blocks: readonly FormBlock[],
-	indexAt: (offset: number) => number,
-	scrollMargin: number,
-	stickyHeight: number,
-	onCurrentChange: ((blockId: string | undefined) => void) | undefined
-): void {
-	const [current, setCurrent] = useState<string>();
-
-	useEffect(() => {
-		if (!scrollElement) {
-			return;
-		}
-
-		let frame = 0;
-		const update = (): void => {
-			frame = 0;
-			setCurrent(_entryAt(blocks, indexAt, scrollElement.scrollTop + stickyHeight - scrollMargin));
-		};
-		const schedule = (): void => {
-			frame ||= requestAnimationFrame(update);
-		};
-
-		update();
-		scrollElement.addEventListener('scroll', schedule, { passive: true });
-
-		return () => {
-			scrollElement.removeEventListener('scroll', schedule);
-			cancelAnimationFrame(frame);
-		};
-	}, [scrollElement, blocks, indexAt, scrollMargin, stickyHeight]);
-
-	useEffect(() => onCurrentChange?.(current), [current, onCurrentChange]);
-}
-
-/**
- * The entry at an offset into the list: the one the offset falls in, or the first after a comment.
- * @param blocks The blocks of the list.
- * @param indexAt Finds the block at an offset.
- * @param offset The offset into the list.
- * @returns The identifier of the entry, or `undefined` above the list.
- */
-function _entryAt(blocks: readonly FormBlock[], indexAt: (offset: number) => number, offset: number): string | undefined {
-	if (offset < 0 || blocks.length === 0) {
-		return undefined;
-	}
-
-	for (let index = indexAt(offset); index < blocks.length; index++) {
-		if (blocks[index].kind === 'resource') {
-			return blocks[index].id;
-		}
-	}
-
-	return undefined;
 }
 
 /**

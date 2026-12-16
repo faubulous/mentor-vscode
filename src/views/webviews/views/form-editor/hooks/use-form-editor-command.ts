@@ -5,7 +5,7 @@ import { FormEditorCommand } from '../form-editor-command';
  * The event a command of the form editor is handed to the element with the focus by: it bubbles up
  * from there, as a key would, to the row, comment, card or list that acts on it.
  */
-const COMMAND_EVENT = 'form-editor-command';
+export const FORM_EDITOR_COMMAND_EVENT = 'form-editor-command';
 
 /**
  * Acts on a command of the form editor that reached an element.
@@ -26,7 +26,7 @@ export function runFormEditorCommand(command: FormEditorCommand, target: Element
 		return false;
 	}
 
-	const event = new CustomEvent<FormEditorCommand>(COMMAND_EVENT, { bubbles: true, cancelable: true, detail: command });
+	const event = new CustomEvent<FormEditorCommand>(FORM_EDITOR_COMMAND_EVENT, { bubbles: true, cancelable: true, detail: command });
 
 	target.dispatchEvent(event);
 
@@ -61,8 +61,8 @@ export function useFormEditorCommand(ref: RefObject<HTMLElement | null>, handler
 			}
 		};
 
-		element.addEventListener(COMMAND_EVENT, listener);
+		element.addEventListener(FORM_EDITOR_COMMAND_EVENT, listener);
 
-		return () => element.removeEventListener(COMMAND_EVENT, listener);
+		return () => element.removeEventListener(FORM_EDITOR_COMMAND_EVENT, listener);
 	}, [ref, handles]);
 }

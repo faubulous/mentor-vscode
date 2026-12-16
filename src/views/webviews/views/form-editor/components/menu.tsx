@@ -1,4 +1,4 @@
-import { FocusEvent, KeyboardEvent, MouseEvent, useLayoutEffect, useRef } from 'react';
+import { FocusEvent, KeyboardEvent, MouseEvent, ReactNode, useLayoutEffect, useRef } from 'react';
 import { MenuControl } from '../hooks/use-menu';
 import { showInTopLayer } from './combobox';
 import { ResourceIcon } from './resource-icon';
@@ -26,6 +26,11 @@ export interface MenuItemData {
 	 * The name of the icon shown before the label, a kind of resource in the colour of its kind.
 	 */
 	icon?: string;
+
+	/**
+	 * What is drawn before the label in place of the icon of a kind, as the icon of a view.
+	 */
+	graphic?: ReactNode;
 
 	/**
 	 * Whether the item is the current one of a choice, which it is drawn in the accent of; absent
@@ -62,6 +67,17 @@ export interface MenuProps {
 	 * The items, in groups that a rule separates; empty groups are left out.
 	 */
 	groups: readonly (readonly MenuItemData[])[];
+
+	/**
+	 * Whether the items start with a column that ticks the current choice, as the menu of a choice
+	 * does, rather than drawing the current choice in the accent.
+	 */
+	ticks?: boolean;
+
+	/**
+	 * A class the menu takes besides its own, as the compact menu of the view dropdown does.
+	 */
+	className?: string;
 }
 
 /**
@@ -77,7 +93,8 @@ const MOVES: Readonly<Record<string, (index: number, count: number) => number>> 
 /**
  * A ⋮ menu while it is open: its items in groups under rules, each with its shortcut on the right,
  * in the top layer of the page under its button, or at the point of the right-click that opened it.
- * The first item that can be chosen takes the focus; ↑ and ↓ move it round the items that can be
+ * The current choice of a menu of a choice takes the focus, else the first item that can be chosen;
+ * ↑ and ↓ move it round the items that can be
  * chosen, Home and End to the first and the last, and Enter or Space chooses one. Escape and Tab
  * close the menu and return the focus to where it was, as choosing an item does before the item
  * acts; the menu closes as well when the focus leaves it. Items that cannot be chosen where the menu
@@ -85,13 +102,13 @@ const MOVES: Readonly<Record<string, (index: number, count: number) => number>> 
  * @param props The menu and its items.
  * @returns The menu, or nothing while it is closed.
  */
-export function Menu({ control, label, groups }: MenuProps): React.JSX.Element | null {
+export function Menu({ control, label, groups, ticks = false, className }: MenuProps): React.JSX.Element | null {
 	const menuRef = useRef<HTMLDivElement>(null);
 	const placement = control.placement;
 	const shown = groups.filter(group => group.length > 0);
 
-	// The first item that can be chosen takes the focus as the menu opens, and a menu at the pointer
-	// is moved back into the view where it runs past it.
+	// The current choice, or else the first item that can be chosen, takes the focus as the menu
+	// opens, and a menu at the pointer is moved back into the view where it runs past it.
 	useLayoutEffect(() => {
 		const menu = menuRef.current;
 
@@ -103,7 +120,9 @@ export function Menu({ control, label, groups }: MenuProps): React.JSX.Element |
 			_keepInView(menu);
 		}
 
-		_itemsOf(menu)[0]?.focus({ preventScroll: true });
+		const items = _itemsOf(menu);
+
+		(items.find(item => item.getAttribute('aria-checked') === 'true') ?? items[0])?.focus({ preventScroll: true });
 	}, [placement]);
 
 	if (!placement) {
@@ -148,7 +167,7 @@ export function Menu({ control, label, groups }: MenuProps): React.JSX.Element |
 			popover="manual"
 			role="menu"
 			aria-label={label}
-			className={`form-menu${placement.kind === 'point' ? ' is-at-point' : ''}`}
+			className={`form-menu${placement.kind === 'point' ? ' is-at-point' : ''}${ticks ? ' has-ticks' : ''}${className ? ` ${className}` : ''}`}
 			style={placement.kind === 'point' ? { left: placement.x, top: placement.y } : undefined}
 			onKeyDown={handleKeyDown}
 			onBlur={handleBlur}
@@ -172,7 +191,9 @@ export function Menu({ control, label, groups }: MenuProps): React.JSX.Element |
 							onClick={() => choose(item)}
 						>
 							<span className="form-menu-label">
+								{ticks && <span className="form-menu-tick">{item.checked && <vscode-icon name="check" size={12}></vscode-icon>}</span>}
 								{item.icon && <span className="form-menu-icon"><ResourceIcon iconName={item.icon} size={15} /></span>}
+								{item.graphic && <span className="form-menu-icon">{item.graphic}</span>}
 								{item.label}
 							</span>
 							{item.shortcut && <span className="form-menu-key" aria-hidden="true">{item.shortcut}</span>}

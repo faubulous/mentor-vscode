@@ -47,9 +47,11 @@ describe('The predicate label and the gutters of a row, in a browser', () => {
 		await userEvent.click(within(box).getByRole('button', { name: 'Expand' }));
 
 		const row = within(box).getByRole('group', { name: 'ex:q' });
-		const gutter = row.querySelector<HTMLElement>('.row-gutter.is-start')!;
+		// The gap between the predicate and the values is the row's own; the gutter before it is the nested card's.
+		const cells = row.querySelector<HTMLElement>(':scope > .statement-cells')!;
+		const gap = row.querySelector<HTMLElement>('.statement-predicate')!.getBoundingClientRect().right + 2 - cells.getBoundingClientRect().left;
 
-		await userEvent.click(gutter, { button: 'right', position: { x: 2, y: 2 } });
+		await userEvent.click(cells, { button: 'right', position: { x: gap, y: 2 } });
 
 		await expect.poll(() => document.querySelector('.form-menu')).not.toBeNull();
 
@@ -61,8 +63,8 @@ describe('The predicate label and the gutters of a row, in a browser', () => {
 
 		expect(menu.getAttribute('aria-label')).toBe('Actions for ex:q');
 		expect(top === menu || menu.contains(top)).toBe(true);
-		expect(Math.abs(menuBox.left - gutter.getBoundingClientRect().left - 2)).toBeLessThanOrEqual(1);
-		expect(Math.abs(menuBox.top - gutter.getBoundingClientRect().top - 2)).toBeLessThanOrEqual(1);
+		expect(Math.abs(menuBox.left - cells.getBoundingClientRect().left - gap)).toBeLessThanOrEqual(1);
+		expect(Math.abs(menuBox.top - cells.getBoundingClientRect().top - 2)).toBeLessThanOrEqual(1);
 	});
 
 	it('shows the grab cursor on the predicate label of a row that can be moved, and the text cursor while the label is edited', async () => {
@@ -147,10 +149,11 @@ describe('The predicate label and the gutters of a row, in a browser', () => {
 		const cells = row.querySelector(':scope > .statement-cells')!.getBoundingClientRect();
 		const reach = parseFloat(getComputedStyle(row).getPropertyValue('--row-reach'));
 
-		expect(Math.round(chevron.left - bounds.left)).toBe(12);
-		expect(Math.round(bounds.right - cardMenu.right)).toBe(6);
+		expect(Math.round(chevron.left - bounds.left)).toBe(8);
+		expect(Math.round(bounds.right - cardMenu.right)).toBe(8);
 		expect(Math.round(startGutter.left)).toBe(Math.round(chevron.left));
-		expect(Math.round(startGutter.right)).toBe(Math.round(rowBox.left));
+		// The icon of the type and the gap after it stand between the gutter and the text edge, the row reaching into them.
+		expect(Math.round(rowBox.left - startGutter.right)).toBe(16 + 2 - Math.round(reach));
 		expect(Math.round(rowBox.right - cells.right)).toBe(Math.round(reach));
 		expect(row.querySelector(':scope > .row-gutter.is-end')).toBeNull();
 	});

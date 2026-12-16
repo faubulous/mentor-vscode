@@ -12,6 +12,7 @@ import {
 	NestedResourceData,
 	PredicateData,
 	ResourceCardBodyData,
+	ResourceCardSummaryData,
 	ResourceListItemData,
 	ResourcePillData,
 	TermData
@@ -19,6 +20,17 @@ import {
 import { AnnotationResolver } from './annotation-resolver';
 import { CollectionItem, ResourceIndex, ResourceIndexEntry, ResourceIndexOptions, getEntry, isCollectionChainPredicate, typeIrisOf } from './resource-index';
 import { getCommentRunLines, getCommentLines } from './comment-attribution';
+import { ClassExpressionKind } from '@src/services/vocabulary/predicate-range';
+
+/**
+ * How many values of a statement the summary of a blank node names before it cuts them off.
+ */
+const MAX_SUMMARY_VALUES = 5;
+
+/**
+ * What the summary of a blank node shows for a value it does not name.
+ */
+const SUMMARY_ELLIPSIS = '…';
 
 /**
  * The display text of a term, with the language it was read in.
@@ -88,6 +100,7 @@ export class ResourceViewBuilder {
 			position: _positionOf(entry),
 			propertyCount: _countProperties(entry),
 			hasLabel: this._annotations.findLabel(entry) !== undefined,
+			summary: entry.term.termType === 'BlankNode' && !label.text ? this._summaryOf(entry) : undefined,
 			comments: entry.nested ? undefined : this._commentRunsOf(entry)
 		};
 	}
@@ -105,12 +118,61 @@ export class ResourceViewBuilder {
 
 		return {
 			subject: entry.term,
-			predicates: predicates.map(group => this._withRange(group, entry)),
+			predicates: predicates.map(group => this._withClassExpressions(this._withRange(group, entry))),
 			// A resource of its own shows them above its card, where they were written; a node
 			// written inside another has no card of its own to stand outside of.
 			leadingComments: entry.nested ? getCommentLines(this._index.comments.resourceComments(entry.term)) : undefined,
 			endComments: getCommentLines(this._index.comments.endComments(entry.term))
 		};
+	}
+
+	/**
+	 * Name the statements of a blank node without a label, which name it in the title bar of its
+	 * card: each predicate once, in the order written, with the labels of its values.
+	 * @param entry The blank node.
+	 * @returns The statements.
+	 */
+	private _summaryOf(entry: ResourceIndexEntry): ResourceCardSummaryData[] {
+		const statements = new Map<string, ResourceCardSummaryData>();
+
+		for (const quad of entry.quads) {
+			const predicateIri = quad.predicate.value;
+
+			if (isCollectionChainPredicate(predicateIri)) {
+				continue;
+			}
+
+			let statement = statements.get(predicateIri);
+
+			if (!statement) {
+				statement = { predicate: this._resolveLabel(quad.predicate as NamedNode).text, values: [] };
+				statements.set(predicateIri, statement);
+			}
+
+			statement.values.push(...this._summaryValuesOf(quad.object as NamedNode | BlankNode | Literal));
+		}
+
+		return Array.from(statements.values(), statement => ({ ...statement, values: _limitSummaryValues(statement.values) }));
+	}
+
+	/**
+	 * Name a value in the summary of a blank node: a resource or a literal by its label, a
+	 * collection by its items, and a blank node by an ellipsis, as it has no name of its own.
+	 * @param term The value.
+	 * @returns The labels.
+	 */
+	private _summaryValuesOf(term: NamedNode | BlankNode | Literal): string[] {
+		if (term.termType !== 'BlankNode') {
+			return [this._resolveLabel(term).text];
+		}
+
+		const items = this._index.collections.get(termToString(term));
+
+		if (!items) {
+			return [SUMMARY_ELLIPSIS];
+		}
+
+		return items.map(item => item.term.termType === 'BlankNode' ? SUMMARY_ELLIPSIS : this._resolveLabel(item.term as NamedNode | Literal).text);
 	}
 
 	/**
@@ -172,6 +234,81 @@ export class ResourceViewBuilder {
 		const range = predicate.termType === 'NamedNode' ? this._options.resolvePredicateRange?.(predicate.value, entry) : undefined;
 
 		return range ? { ...property, range } : property;
+	}
+
+	/**
+	 * Add to the values of a property whose predicate takes class expressions or data ranges how the
+	 * Manchester syntax writes them, where it can.
+	 * @param property The property, with its range.
+	 * @returns The property with the expressions of its values.
+	 */
+	private _withClassExpressions(property: PredicateData): PredicateData {
+		const kind = property.range?.classExpression;
+
+		if (!kind || !this._options.writeClassExpression) {
+			return property;
+		}
+
+		return { ...property, values: property.values.map(value => this._withClassExpression(value, kind)) };
+	}
+
+	/**
+	 * Add to a value how the Manchester syntax writes it: an IRI by its name, and a blank node where
+	 * it is a well-formed expression written inline, of nodes held nowhere else and without comments,
+	 * as the text would hide them.
+	 * @param value The value.
+	 * @param kind Whether it is a class expression or a data range.
+	 * @returns The value with its expression, or as it is where it has none.
+	 */
+	private _withClassExpression(value: TermData, kind: ClassExpressionKind): TermData {
+		if (value.comments || value.term.termType === 'Literal') {
+			return value;
+		}
+
+		const visited: ResourceIndexEntry[] = [];
+		let complete = true;
+		const statementsOf = (node: BlankNode): readonly Quad[] => {
+			const entry = getEntry(this._index, node);
+
+			if (!entry) {
+				complete = false;
+
+				return [];
+			}
+
+			visited.push(entry);
+
+			return entry.quads;
+		};
+		const manchester = this._options.writeClassExpression!(value.term, statementsOf, kind, this._context);
+
+		if (!manchester || !complete || visited.some(entry => !entry.nested || this._hasComments(entry))) {
+			return value;
+		}
+
+		return { ...value, manchester };
+	}
+
+	/**
+	 * Whether comments are written about a resource: above or after it, or about its properties
+	 * or values.
+	 * @param entry The resource.
+	 * @returns Whether there are any.
+	 */
+	private _hasComments(entry: ResourceIndexEntry): boolean {
+		const comments = this._index.comments;
+		const term = entry.term;
+
+		if (comments.resourceComments(term).length > 0 || comments.endComments(term).length > 0) {
+			return true;
+		}
+
+		return entry.quads.some(quad => {
+			const predicate = quad.predicate.value;
+			const valueComments = hasSourcePosition(quad.objectToken) ? comments.valueComments(term, predicate, quad.objectToken.startOffset) : [];
+
+			return comments.propertyComments(term, predicate).length > 0 || valueComments.length > 0;
+		});
 	}
 
 	/**
@@ -465,6 +602,16 @@ function _primaryTypeIndex(typeIris: readonly string[]): number {
  */
 function _countProperties(entry: ResourceIndexEntry): number {
 	return new Set(entry.quads.map(quad => quad.predicate.value).filter(iri => !isCollectionChainPredicate(iri))).size;
+}
+
+/**
+ * Cut the values of a statement in the summary of a blank node to those a title bar has room for,
+ * an ellipsis standing in for the rest.
+ * @param values The labels of the values.
+ * @returns The labels named.
+ */
+function _limitSummaryValues(values: readonly string[]): string[] {
+	return values.length > MAX_SUMMARY_VALUES ? [...values.slice(0, MAX_SUMMARY_VALUES), SUMMARY_ELLIPSIS] : [...values];
 }
 
 /**

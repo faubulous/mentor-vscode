@@ -85,6 +85,27 @@ describe('StatementDraft', () => {
 		expect(pasted.withoutUntypedNodes()).toBe(pasted);
 	});
 
+	it('replaces a value with those read from the text of its expression, which keep their text', () => {
+		const stored = StatementDraft.fromProperty(createLabelProperty());
+		const node: StatementValue = { kind: 'node', statements: [{ predicate: RDF.type, values: [{ kind: 'term', term: RdfDataFactory.namedNode(`${EX}C`) }] }] };
+		const expressions = [{ text: 'C', tokens: [] }, { text: 'A', tokens: [] }];
+		const replaced = stored.withExpressionReplaced(stored.values[1], 1, [node, { kind: 'term', term: RdfDataFactory.namedNode(`${EX}A`) }], expressions, stored.values);
+
+		expect(replaced.toStatementValues()).toEqual([{ kind: 'existing', anchor: 110 }, node, { kind: 'term', term: RdfDataFactory.namedNode(`${EX}A`) }, { kind: 'existing', anchor: 130 }]);
+		expect(replaced.values[1]).toMatchObject({ node: { manchester: { text: 'C' } } });
+		expect(stored.withExpressionReplaced(stored.values[2], 2, [{ kind: 'existing', anchor: 130 }], [{ text: 'x', tokens: [] }], stored.values).hasSameValues(stored)).toBe(true);
+		expect(stored.withExpressionReplaced(stored.values[0], 0, [], [], stored.values).toStatementValues()).toEqual([{ kind: 'existing', anchor: 120 }, { kind: 'existing', anchor: 130 }]);
+	});
+
+	it('puts the values read for a value no longer among the values at its place', () => {
+		const stored = StatementDraft.fromProperty(createLabelProperty());
+		const left = stored.withNodeInserted(1);
+		const node = left.values[1];
+		const replaced = left.withoutUntypedNodes().withExpressionReplaced(node, 1, [{ kind: 'term', term: RdfDataFactory.namedNode(`${EX}A`) }], [{ text: 'A', tokens: [] }], stored.values);
+
+		expect(replaced.toStatementValues()).toEqual([{ kind: 'existing', anchor: 110 }, { kind: 'term', term: RdfDataFactory.namedNode(`${EX}A`) }, { kind: 'existing', anchor: 120 }, { kind: 'existing', anchor: 130 }]);
+	});
+
 	it('gives values to the clipboard as copies of those written, and new ones as they are written', () => {
 		const stored = StatementDraft.fromProperty(createLabelProperty()).withValueAppended(RdfDataFactory.namedNode(`${EX}New`)).withNodeAppended();
 

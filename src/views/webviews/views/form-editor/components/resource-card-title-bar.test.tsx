@@ -100,37 +100,60 @@ describe('ResourceCardTitleBar', () => {
 		expect(screen.getByTitle('2 usages').textContent).toBe('2 usages');
 	});
 
-	it('leads a collapsed card with the tile of its types, and names the resource after it where it is labelled', () => {
+	it('leads a collapsed card with the icon of its types, and names the resource after it where it is labelled', () => {
 		const { container } = renderTitleBar(TREE, {}, false);
 		const bar = container.querySelector<HTMLElement>('.resource-card-title-bar')!;
 
-		expect(Array.from(bar.children).map(child => child.className.split(' ')[0])).toEqual(['icon-button', 'type-tile', 'resource-card-label', 'resource-card-title-end', 'resource-card-tools']);
+		expect(Array.from(bar.children).map(child => child.className.split(' ')[0])).toEqual(['icon-button', 'type-icon', 'resource-card-label', 'resource-card-title-end', 'resource-card-tools']);
 		expect(bar.querySelector('.resource-card-label')?.textContent).toBe(TREE.label);
-		expect(within(bar).getByRole('img', { name: 'Tree, Plant' }).classList.contains('type-tile')).toBe(true);
-		expect(bar.querySelector('.type-tile-label')).toBeNull();
+		expect(within(bar).getByRole('img', { name: 'Tree, Plant' }).classList.contains('type-icon')).toBe(true);
+		expect(bar.querySelector('.type-icon-label')).toBeNull();
 		expect(screen.queryByRole('button', { name: /all nested/ })).toBeNull();
 	});
 
-	it('shows the icon of the kind of a resource without a type in its tile', () => {
+	it('shows the icon of the kind of a resource without a type in its icon', () => {
 		const { container } = renderTitleBar({ ...TREE, types: undefined }, {}, false);
 
-		expect(container.querySelector('.type-tile > .resource-icon')?.getAttribute('data-icon')).toBe(TREE.iconName);
-		expect(container.querySelector('.type-tile')?.getAttribute('aria-label')).toBe('Tree');
+		expect(container.querySelector('.type-icon > .resource-icon')?.getAttribute('data-icon')).toBe(TREE.iconName);
+		expect(container.querySelector('.type-icon')?.getAttribute('aria-label')).toBe('Tree');
 	});
 
-	it('shows the IRI by its prefixed name in place of the label in the header of an expanded card, after the tile, and no IRI while collapsed', () => {
+	it('names an expanded card by its IRI as its prefixed name, followed by the label it shows while stuck, and shows no IRI while collapsed', () => {
 		const { container } = renderTitleBar(TREE, { readOnly: true });
 		const bar = container.querySelector<HTMLElement>('.resource-card-title-bar')!;
 
-		expect(bar.querySelector('.type-tile + .resource-card-iri')?.textContent).toBe(TREE.prefixedName);
+		expect(bar.querySelector('.type-icon + .resource-card-iri')?.textContent).toBe(TREE.prefixedName);
+		expect(bar.querySelector('.resource-card-iri + .resource-card-label')?.textContent).toBe(TREE.label);
 		expect(bar.querySelector('.resource-card-iri')?.getAttribute('title')).toBe(TREE.subject.value);
-		expect(bar.querySelector('.resource-card-label')).toBeNull();
 
 		cleanup();
 
 		const collapsed = renderTitleBar(TREE, {}, false).container;
 
 		expect(collapsed.querySelector('.resource-card-iri')).toBeNull();
+	});
+
+	it('shows no label after the IRI of an expanded card the document gives none', () => {
+		const { container } = renderTitleBar({ ...TREE, hasLabel: false }, { readOnly: true });
+		const bar = container.querySelector<HTMLElement>('.resource-card-title-bar')!;
+
+		expect(bar.querySelector('.type-icon + .resource-card-iri')?.textContent).toBe(TREE.prefixedName);
+		expect(bar.querySelector('.resource-card-label')).toBeNull();
+	});
+
+	it('names a blank node without a label by its statements, muted, collapsed and expanded', () => {
+		const node = { ...TREE, subject: RdfDataFactory.blankNode('b1'), label: '', hasLabel: false, prefixedName: undefined, summary: [{ predicate: 'unionOf', values: ['process', 'process boundary'] }, { predicate: 'type', values: ['Class'] }] };
+
+		for (const expanded of [false, true]) {
+			const { container } = renderTitleBar(node, {}, expanded);
+			const summary = container.querySelector<HTMLElement>('.resource-card-title-bar > .resource-card-summary')!;
+
+			expect(Array.from(summary.children, statement => statement.textContent)).toEqual(['unionOf process, process boundary', 'type Class']);
+			expect(summary.querySelector('.resource-card-summary-predicate')?.textContent).toBe('unionOf');
+			expect(container.querySelector('.resource-card-label')).toBeNull();
+
+			cleanup();
+		}
 	});
 
 	it('expands a collapsed card on a click anywhere on its header but its buttons', async () => {
@@ -158,7 +181,7 @@ describe('ResourceCardTitleBar', () => {
 		const { container } = renderTitleBar();
 		const bar = container.querySelector('.resource-card-title-bar')!;
 
-		expect(Array.from(bar.children).map(child => child.className.split(' ')[0])).toEqual(['icon-button', 'type-tile', 'resource-card-iri', 'resource-card-title-end', 'resource-card-tools']);
+		expect(Array.from(bar.children).map(child => child.className.split(' ')[0])).toEqual(['icon-button', 'type-icon', 'resource-card-iri', 'resource-card-label', 'resource-card-title-end', 'resource-card-tools']);
 		expect(bar.querySelector('.resource-card-title-end > .card-usage')?.textContent).toBe('2 usages');
 	});
 

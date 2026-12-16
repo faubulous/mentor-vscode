@@ -2,7 +2,7 @@ import { StatementValue } from '@src/services/editing/statement-value';
 import { Literal, NamedNode } from '@rdfjs/types';
 import { RDF } from '@faubulous/mentor-rdf/ontologies';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
-import { PredicateData, TermData } from '../form-editor-model';
+import { ManchesterExpressionData, PredicateData, TermData } from '../form-editor-model';
 import { LiteralAnnotation } from './literal-annotation';
 import { ValueInputTarget } from './value-input-target';
 import { ListItemValue, RowValue } from './row-value';
@@ -129,15 +129,30 @@ export class StatementDraft {
 	 */
 	withValuesPasted(pasted: readonly StatementValue[], at: number): StatementDraft {
 		const index = Math.max(0, Math.min(at, this.values.length));
-		const added = pasted.flatMap((value): RowValue[] => {
-			if (value.kind === 'term') {
-				return [{ kind: 'term', term: value.term }];
-			}
-
-			return value.kind === 'node' || value.kind === 'list' ? [{ kind: 'term', term: RdfDataFactory.blankNode(), node: { pasted: value } }] : [];
-		});
+		const added = pasted.flatMap(value => _rowValuesOf(value, []));
 
 		return new StatementDraft(this.predicate, [...this.values.slice(0, index), ...added, ...this.values.slice(index)]);
+	}
+
+	/**
+	 * Replace a value with those read from the text of its class expression: a value referred to by
+	 * its anchor is the written value of that anchor, so it stays as the document writes it; terms
+	 * are taken as they are, nodes and lists as new blank nodes written with all they hold, which
+	 * keep the text they were read from. A value no longer among the values, as a new blank node
+	 * left before its text was read, is added at its place again.
+	 * @param target The value replaced.
+	 * @param at The index the value had, where it is no longer among the values.
+	 * @param values The values read, in order.
+	 * @param expressions The text of each value read, in the order of the values.
+	 * @param written The written values the anchors refer to.
+	 * @returns The draft with the values.
+	 */
+	withExpressionReplaced(target: RowValue, at: number, values: readonly StatementValue[], expressions: readonly ManchesterExpressionData[], written: readonly RowValue[]): StatementDraft {
+		const replacing = values.flatMap((value, position) => _rowValuesOf(value, written, expressions[position]));
+		const index = this.values.indexOf(target);
+		const start = index >= 0 ? index : Math.max(0, Math.min(at, this.values.length));
+
+		return new StatementDraft(this.predicate, [...this.values.slice(0, start), ...replacing, ...this.values.slice(index >= 0 ? index + 1 : start)]);
 	}
 
 	/**
@@ -447,6 +462,32 @@ export class StatementDraft {
  * @returns The value as the contract states it.
  * @throws {Error} If a written value has no anchor, which a row that can be edited never has.
  */
+/**
+ * The value of a row a value read from text stands for: a term as it is, a node or a list as a new
+ * blank node written with all it holds, and a value referred to by its anchor as the written value
+ * of that anchor.
+ * @param value The value read.
+ * @param written The written values an anchor may refer to.
+ * @param manchester The text of a class expression the value was read from, if it was.
+ * @returns The value of the row, or none where it stands for none.
+ */
+function _rowValuesOf(value: StatementValue, written: readonly RowValue[], manchester?: ManchesterExpressionData): RowValue[] {
+	switch (value.kind) {
+		case 'term':
+			return [{ kind: 'term', term: value.term }];
+		case 'node':
+		case 'list':
+			return [{ kind: 'term', term: RdfDataFactory.blankNode(), node: manchester ? { pasted: value, manchester } : { pasted: value } }];
+		case 'existing': {
+			const found = written.find(candidate => candidate.kind === 'written' && candidate.view.anchor === value.anchor);
+
+			return found ? [found] : [];
+		}
+		default:
+			return [];
+	}
+}
+
 function _statementValueOf(value: RowValue): StatementValue {
 	if (value.kind === 'term' && value.node?.copyOf?.anchor !== undefined) {
 		return { kind: 'copy', anchor: value.node.copyOf.anchor };

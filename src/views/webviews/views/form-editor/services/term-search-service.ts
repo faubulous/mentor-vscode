@@ -19,8 +19,8 @@ export class TermSearchService implements ITermSearchService {
 		this._channel = new HostRequestChannel(post);
 	}
 
-	search(targetType: TermSearchTargetType, text: string, limit: number, statement?: TermSearchStatement): Promise<ResourceOptionData[]> {
-		return this._channel.request<ResourceOptionData[]>(requestId => ({ id: 'TermSearch', requestId, targetType, text, limit, statement }));
+	search(targetType: TermSearchTargetType, text: string, limit: number, statement?: TermSearchStatement, manchester?: boolean): Promise<ResourceOptionData[]> {
+		return this._channel.request<ResourceOptionData[]>(requestId => ({ id: 'TermSearch', requestId, targetType, text, limit, statement, ...(manchester ? { manchester } : {}) }));
 	}
 
 	getWorkspaceLanguages(): Promise<string[]> {

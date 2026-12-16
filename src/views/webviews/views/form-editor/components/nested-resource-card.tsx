@@ -1,5 +1,5 @@
 import { BlankNode, NamedNode } from '@rdfjs/types';
-import { ReactNode, useEffect, useRef } from 'react';
+import { MouseEvent, ReactNode, useEffect, useRef } from 'react';
 import { termToString } from 'rdf-string';
 import { NestedResourceData, ResourceCardBodyData } from '../form-editor-model';
 import { useMenu } from '../hooks/use-menu';
@@ -75,11 +75,21 @@ export interface NestedResourceCardProps {
 }
 
 /**
+ * The elements of a collapsed nested card a click acts on itself, rather than opening the card: its
+ * chevron, the comment of its caption and its menu.
+ */
+const OWN_CLICK_SELECTOR = '.nested-card-chevron, .comment-field, .form-menu';
+
+/**
  * A blank node rendered below the value that refers to it, as a nested card led by its type, with
- * the comment written at the head of the node as the caption of its header, edited in place.
- * Beyond the nesting limit it is a placeholder that scrolls to the node. A right-click on the card,
- * except in a text field, and Shift+F10 in its header open its context menu, which folds the card
- * and the cards in it, and copies, cuts and removes the node where its row allows.
+ * the comment written at the head of the node as the caption of its header, edited in place. It has
+ * no shade and no box: collapsed, it is the one line of its chevron and its type, which a click
+ * anywhere opens; open, its rows start on the line of its chevron, and the gutter under the
+ * chevron, its rail included, closes it. Opening or closing it puts the focus on its chevron, so
+ * the keyboard can take over from there. Beyond the nesting limit it is a placeholder that scrolls
+ * to the node. A right-click on the card, except in a text field, and Shift+F10 in its header open
+ * its context menu, which folds the card and the cards in it, and copies, cuts and removes the node
+ * where its row allows.
  * @param props The blank node and where it stands.
  * @returns The card, or nothing for a node that holds this card already.
  */
@@ -127,8 +137,25 @@ export function NestedResourceCard({ nested, dataService, depth, visited, action
 		return <div className="resource-card is-nested" data-resource-id={termToString(nested.term)}><div className="resource-form-loading">Loading…</div></div>;
 	}
 
+	const toggle = (): void => {
+		_chevronOf(cardRef.current)?.focus();
+		collapse.toggle();
+	};
+
+	// A click anywhere on the line of a collapsed card opens it, a link to its type included.
+	const handleFoldedClick = (event: MouseEvent<HTMLDivElement>): void => {
+		if (event.target instanceof Element && event.target.closest(OWN_CLICK_SELECTOR)) {
+			return;
+		}
+
+		event.preventDefault();
+		event.stopPropagation();
+		toggle();
+	};
+
 	return (
-		<div ref={cardRef} className="resource-card is-nested" data-resource-id={termToString(nested.term)} onContextMenu={menu.openOnContextMenu}>
+		<div ref={cardRef} className={`resource-card is-nested${collapse.value ? '' : ' is-open'}`} data-resource-id={termToString(nested.term)} onContextMenu={menu.openOnContextMenu} onClickCapture={collapse.value ? handleFoldedClick : undefined}>
+			{!collapse.value && <span className="nested-card-gutter" aria-hidden="true" onClick={toggle} />}
 			<NestedCardsCollapseContext.Provider value={scope.value}>
 				<StatementList cardBody={cardBody} dataService={dataService} depth={depth} visited={[...visited, nested.term]} collapse={collapse} caption={_captionOf(cardBody.leadingComments, { nested, visited, version: dataService.version })} headerDrag={actions?.drag} />
 			</NestedCardsCollapseContext.Provider>
@@ -211,6 +238,15 @@ function _captionOf(nodeComments: string[] | undefined, where: { nested: NestedR
 		: undefined;
 }
 
+
+/**
+ * The chevron of a nested card, in the header of its own list of statements.
+ * @param card The nested card.
+ * @returns The chevron, or `null` where it has none.
+ */
+function _chevronOf(card: Element | null): HTMLElement | null {
+	return card?.querySelector<HTMLElement>(':scope > .statement-list > .statement-line.is-card-header .nested-card-chevron') ?? null;
+}
 
 /**
  * Indicate whether the target of an event in a nested card is in the header of that card, or in no

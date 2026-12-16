@@ -1,0 +1,93 @@
+import type { ManchesterCompletion, ManchesterEntityKind } from '@faubulous/mentor-rdf-parsers';
+import { ResourceOptionData, TermSearchTargetType } from '../form-editor-model';
+
+/**
+ * How many keywords and terms the completion of a Manchester text offers at most.
+ */
+const MAX_ITEMS = 50;
+
+/**
+ * The type of terms searched for each kind of entity a Manchester text expects, the first that is
+ * expected being searched.
+ */
+const TARGET_TYPES: readonly [ManchesterEntityKind, TermSearchTargetType][] = [
+	['class', 'class'],
+	['datatype', 'datatype'],
+	['objectProperty', 'predicate'],
+	['dataProperty', 'predicate'],
+	['individual', 'resource']
+];
+
+/**
+ * A keyword or a name the completion of a Manchester text offers.
+ */
+export interface ManchesterCompletionItem {
+	/**
+	 * The text the item is shown by.
+	 */
+	label: string;
+
+	/**
+	 * The text picking the item writes in place of what is typed.
+	 */
+	insert: string;
+
+	/**
+	 * What is shown after the label, muted, such as the IRI of a term.
+	 */
+	detail?: string;
+
+	/**
+	 * The glyph shown before the label, such as that of the kind of a term.
+	 */
+	iconName?: string;
+
+	/**
+	 * Whether the item is a keyword.
+	 */
+	keyword: boolean;
+}
+
+/**
+ * The type of terms the completion searches for where a Manchester text expects names.
+ * @param completion What may be written at the caret.
+ * @returns The type, or `undefined` where no name fits.
+ */
+export function getCompletionTargetType(completion: ManchesterCompletion | undefined): TermSearchTargetType | undefined {
+	return TARGET_TYPES.find(([kind]) => completion?.expects.includes(kind))?.[1];
+}
+
+/**
+ * The text the terms are searched for: the name typed at the caret, without the quote or the
+ * angle bracket it starts with.
+ * @param typed The text typed at the caret.
+ * @returns The text to search.
+ */
+export function getCompletionSearchText(typed: string): string {
+	return typed.replace(/^['<]/, '').replace(/['>]$/, '');
+}
+
+/**
+ * The items the completion of a Manchester text offers: the keywords that start with what is typed,
+ * then the terms found for it, each by its name in the Manchester syntax. What is typed in full
+ * already is not offered.
+ * @param completion What may be written at the caret.
+ * @param typed The text typed at the caret, which a picked item replaces.
+ * @param terms The terms found for it, best first.
+ * @returns The items, in order.
+ */
+export function getCompletionItems(completion: ManchesterCompletion, typed: string, terms: readonly ResourceOptionData[]): ManchesterCompletionItem[] {
+	const lowerTyped = typed.toLowerCase();
+	const keywords = completion.keywords
+		.filter(keyword => keyword.toLowerCase().startsWith(lowerTyped))
+		.map((keyword): ManchesterCompletionItem => ({ label: keyword, insert: keyword, keyword: true }));
+	const names = completion.expects.length > 0 ? terms.map((term): ManchesterCompletionItem => ({
+		label: term.label,
+		insert: term.manchesterName ?? `<${term.subject.value}>`,
+		detail: term.subject.value,
+		iconName: term.iconName,
+		keyword: false
+	})) : [];
+
+	return [...keywords, ...names].filter(item => item.insert !== typed).slice(0, MAX_ITEMS);
+}

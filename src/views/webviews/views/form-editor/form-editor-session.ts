@@ -31,6 +31,8 @@ import { ResourceViewBuilder } from '@src/services/resource/resource-view-builde
 import { ResourceCardService } from '@src/services/resource/resource-card-service';
 import { EditorSnapshotService } from '../../services/editing/editor-snapshot-service';
 import { PredicateRangeResolver } from '@src/services/vocabulary/predicate-range-resolver';
+import { ManchesterSyntaxService } from '@src/services/vocabulary/manchester-syntax-service';
+import { ClassExpressionTextReader } from '@src/services/editing/class-expression-text-reader';
 import { FORM_EDITOR_COMMANDS, FormEditorCommand, FormEditorKeybindings, getFormEditorCommandId } from './form-editor-command';
 import { TermCatalogueService } from '@src/services/vocabulary/term-catalogue-service';
 import { EditOutcome, FormEditorEditHandler } from './form-editor-edit-handler';
@@ -302,8 +304,8 @@ export class FormEditorSession implements vscode.Disposable {
 	}
 
 	/**
-	 * Apply the operations of one user action to the document. The document is re-parsed
-	 * synchronously afterwards and the new snapshot is published before the confirmation, so the
+	 * Apply the operations of one user action to the document. The document takes over the parse
+	 * of the edited text, and the new snapshot is published before the confirmation, so the
 	 * webview never renders a confirmed edit against stale data. A stale edit gets a fresh
 	 * snapshot along with the rejection, so the form catches up with the document.
 	 * @param editId The identifier of the edit, echoed in the answer.
@@ -330,7 +332,7 @@ export class FormEditorSession implements vscode.Disposable {
 			return this._rejectEdit(editId, outcome);
 		}
 
-		this._publishSnapshot();
+		await this._publishEditedSnapshot(context);
 
 		this._postMessage({ id: 'EditApplied', editId, version: outcome.version });
 
@@ -595,6 +597,9 @@ export class FormEditorSession implements vscode.Disposable {
 			case 'ReadPastedValues':
 				this._answerPastedValues(message.requestId, message.text);
 				break;
+			case 'ReadClassExpressions':
+				this._answerClassExpressions(message);
+				break;
 			case 'RevealOffset':
 				await this._revealOffset(message.version, message.offset);
 				break;
@@ -698,6 +703,25 @@ export class FormEditorSession implements vscode.Disposable {
 			this._refreshPending = false;
 		}
 
+		this._publishSnapshot();
+	}
+
+	/**
+	 * Publish the snapshot of the document an edit was applied to. The triples of the edited text
+	 * are loaded as its parse is delivered, and the snapshot waits for the inference over them, so
+	 * it is built once, with the labels and the types the edit brings. Where the document changed
+	 * again meanwhile, its text is parsed now, so that the webview has a snapshot of the version an
+	 * edit is confirmed for before the confirmation.
+	 * @param context The context of the document.
+	 */
+	private async _publishEditedSnapshot(context: TurtleDocument): Promise<void> {
+		await this._waitUntilLoaded();
+
+		if (this._disposed) {
+			return;
+		}
+
+		this._editHandler.ensureFreshTokens({ document: this._document, context, tokenSource: this._tokenSource }, this._document.getText());
 		this._publishSnapshot();
 	}
 
@@ -950,7 +974,7 @@ export class FormEditorSession implements vscode.Disposable {
 			return false;
 		}
 
-		this._publishSnapshot();
+		await this._publishEditedSnapshot(context);
 
 		return true;
 	}
@@ -983,7 +1007,7 @@ export class FormEditorSession implements vscode.Disposable {
 			return;
 		}
 
-		this._publishSnapshot();
+		await this._publishEditedSnapshot(context);
 	}
 
 	/**
@@ -1067,8 +1091,11 @@ export class FormEditorSession implements vscode.Disposable {
 		const context = this._getTokenizedContext();
 		const entry = search.statement?.subject && this._index ? getEntry(this._index, search.statement.subject) : undefined;
 		const options = catalogue && context ? await catalogue.search(search, context, entry ? this._typesOf(entry) : undefined) : [];
+		const manchester = search.manchester && context ? _resolveIfRegistered<ManchesterSyntaxService>(ServiceToken.ManchesterSyntaxService) : undefined;
+		const names = manchester ? manchester.namesOf(context!) : undefined;
+		const named = names ? options.map(option => ({ ...option, manchesterName: names.nameOf(option.subject.value) })) : options;
 
-		this._postMessage({ id: 'TermSearchResult', requestId: search.requestId, options });
+		this._postMessage({ id: 'TermSearchResult', requestId: search.requestId, options: named });
 	}
 
 	/**
@@ -1098,6 +1125,27 @@ export class FormEditorSession implements vscode.Disposable {
 		const values = this._valueSerializer()?.deserialize(text);
 
 		this._postMessage({ id: 'PastedValues', requestId, values });
+	}
+
+	/**
+	 * Answer a request to read the text of a class expression of a row, typed in the Manchester
+	 * syntax, as values of its statement. Without a store, nothing reads.
+	 * @param request The request.
+	 */
+	private _answerClassExpressions(request: Extract<FormEditorWebviewMessage, { id: 'ReadClassExpressions' }>): void {
+		const manchester = _resolveIfRegistered<ManchesterSyntaxService>(ServiceToken.ManchesterSyntaxService);
+		const context = this._getTokenizedContext();
+
+		if (!manchester || !context) {
+			this._postMessage({ id: 'ClassExpressionsRead', requestId: request.requestId, tokens: [], problems: [] });
+
+			return;
+		}
+
+		const reader = new ClassExpressionTextReader(manchester, context, this._index);
+		const read = reader.read(request.text, request.subject, request.predicate, request.kind, request.caret, request.anchor);
+
+		this._postMessage({ id: 'ClassExpressionsRead', requestId: request.requestId, ...read });
 	}
 
 	/**

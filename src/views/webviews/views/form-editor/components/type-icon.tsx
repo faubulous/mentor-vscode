@@ -3,32 +3,32 @@ import { getResourceTooltipAttributes } from './resource-tooltip';
 import { ResourceIcon } from './resource-icon';
 
 /**
- * Properties of the {@link TypeTile} component.
+ * Properties of the {@link TypeIcon} component.
  */
-export interface TypeTileProps {
+export interface TypeIconProps {
 	/**
-	 * The resource whose type the tile shows.
+	 * The resource whose type the icon shows.
 	 */
 	cardHeader: ResourceCardHeaderData;
 
 	/**
-	 * The size of the icon, larger on the bigger tile of the header of the form.
+	 * The size of the icon, larger in the header of the form.
 	 */
 	iconSize?: number;
 }
 
 /**
- * The type of a resource where its card starts: the icon of the kind of the resource on a small
- * shaded tile before its label, the one fill a card has at rest. The tooltip tells the type.
+ * The type of a resource where its card starts: the icon of the kind of the resource in the blue
+ * of the links, without a tile behind it, before its label. The tooltip tells the type.
  * @param props The resource and the size of its icon.
- * @returns The tile.
+ * @returns The icon.
  */
-export function TypeTile({ cardHeader, iconSize = 12 }: TypeTileProps): React.JSX.Element {
+export function TypeIcon({ cardHeader, iconSize = 16 }: TypeIconProps): React.JSX.Element {
 	const label = _typeLabelOf(cardHeader);
 	const type = cardHeader.types?.[0]?.subject;
 
 	return (
-		<span className="type-tile" role="img" aria-label={label} {...getResourceTooltipAttributes(type)}>
+		<span className="type-icon" role="img" aria-label={label} {...getResourceTooltipAttributes(type)}>
 			<ResourceIcon iconName={cardHeader.iconName} size={iconSize} />
 		</span>
 	);

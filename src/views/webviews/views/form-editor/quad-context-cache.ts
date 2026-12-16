@@ -25,4 +25,15 @@ export class QuadContextCache {
 
 		return this._quadContexts;
 	}
+
+	/**
+	 * Keep the quad contexts read from tokens elsewhere, as the verification of an edit reads them
+	 * from the edited text, for when the document holds these tokens.
+	 * @param tokens The tokens the quad contexts were read from.
+	 * @param quadContexts The quad contexts.
+	 */
+	adopt(tokens: IToken[], quadContexts: readonly QuadContext[]): void {
+		this._tokens = tokens;
+		this._quadContexts = quadContexts;
+	}
 }
