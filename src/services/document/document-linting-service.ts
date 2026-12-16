@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { IriReport, IriSeverity, IriShapeProblem, VocabularyRepository } from '@faubulous/mentor-rdf';
+import { IriShapeProblem, IriValidationResult, VocabularyRepository } from '@faubulous/mentor-rdf';
 import { IToken } from '@faubulous/mentor-rdf-parsers';
 import { IWorkspaceIndexerService } from '@src/services/core';
 import { IDocumentContextService } from '@src/services/document';
@@ -10,15 +10,7 @@ import { getIriFromToken, getIriFromIriReference, getTokenPosition } from '@src/
 import { WorkspaceUri } from '@src/providers/workspace-uri';
 import { getConfig } from '@src/utilities/vscode/config';
 import { IriShapeService } from '@src/services/validation/iri-shape-service';
-
-/**
- * The diagnostic severity of each severity of an IRI report.
- */
-const IRI_SEVERITIES: Record<IriSeverity, vscode.DiagnosticSeverity> = {
-	error: vscode.DiagnosticSeverity.Error,
-	warning: vscode.DiagnosticSeverity.Warning,
-	info: vscode.DiagnosticSeverity.Information,
-};
+import { ShaclDiagnosticsMapper } from '@src/services/validation/shacl-diagnostics-mapper';
 
 /**
  * Provides additional diagnostics for RDF documents that require access
@@ -186,7 +178,7 @@ export class DocumentLintingService implements vscode.Disposable {
 
 		// The diagnostics are gone, so a reopened document must be linted again.
 		this._lintedStates.delete(document.uri.toString());
-		this._iriShapes?.clearReports(document.uri.toString());
+		this._iriShapes?.clearValidationResults(document.uri.toString());
 	}
 
 	/**
@@ -424,28 +416,28 @@ export class DocumentLintingService implements vscode.Disposable {
 			return [];
 		}
 
-		const [reports, problems] = await Promise.all([
-			this._iriShapes.checkDocument(context),
+		const [results, problems] = await Promise.all([
+			this._iriShapes.validateDocument(context),
 			this._iriShapes.getShapeProblems(context),
 		]);
 
 		return [
-			...reports.map(report => this._createIriReportDiagnostic(context, report)),
+			...results.map(result => this._createIriResultDiagnostic(context, result)),
 			...problems.map(problem => this._createIriShapeProblemDiagnostic(context, problem)),
 		];
 	}
 
 	/**
-	 * Create the diagnostic of an IRI report, at the first place the resource is described, or at
-	 * the start of the document for a report about the document.
+	 * Create the diagnostic of an IRI validation result, at the first place the resource is
+	 * described, or at the start of the document for a result about the document.
 	 * @param context The document context.
-	 * @param report The report.
+	 * @param result The validation result.
 	 */
-	private _createIriReportDiagnostic(context: IDocumentContext, report: IriReport): vscode.Diagnostic {
-		const range = report.subject ? context.subjects.first(report.subject.value) : undefined;
-		const diagnostic = new vscode.Diagnostic(this._toVscodeRange(range), report.message, IRI_SEVERITIES[report.severity]);
+	private _createIriResultDiagnostic(context: IDocumentContext, result: IriValidationResult): vscode.Diagnostic {
+		const range = result.focusNode ? context.subjects.first(result.focusNode.value) : undefined;
+		const diagnostic = new vscode.Diagnostic(this._toVscodeRange(range), result.message, ShaclDiagnosticsMapper.getDiagnosticSeverity(result.severity));
 
-		diagnostic.code = report.code;
+		diagnostic.code = result.code;
 
 		return diagnostic;
 	}
@@ -456,7 +448,7 @@ export class DocumentLintingService implements vscode.Disposable {
 	 * @param problem The problem.
 	 */
 	private _createIriShapeProblemDiagnostic(context: IDocumentContext, problem: IriShapeProblem): vscode.Diagnostic {
-		const range = context.subjects.first(problem.subject);
+		const range = context.subjects.first(problem.focusNode);
 		const diagnostic = new vscode.Diagnostic(this._toVscodeRange(range), problem.message, vscode.DiagnosticSeverity.Error);
 
 		diagnostic.code = problem.code;

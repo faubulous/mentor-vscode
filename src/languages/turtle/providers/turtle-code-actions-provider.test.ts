@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import * as vscode from 'vscode';
+import { SH } from '@faubulous/mentor-rdf';
 import { RdfToken } from '@faubulous/mentor-rdf-parsers';
 
 vi.mock('vscode', () => import('@src/utilities/mocks/vscode'));
@@ -436,7 +437,7 @@ describe('TurtleCodeActionsProvider', () => {
 
             /**
              * Builds a provider whose document context places the subject at `subjectRange` and whose
-             * last IRI check gave a nonconforming report with the given expected IRI.
+             * last IRI validation gave a nonconforming result with the given expected IRI.
              */
             function createProvider(expected: string) {
                 const context = {
@@ -449,11 +450,11 @@ describe('TurtleCodeActionsProvider', () => {
                     getDocumentContextFromUri: () => context,
                 };
 
-                const reports = {
-                    getReports: () => [{ code: 'iri-nonconforming', subject: { value: PUMP }, severity: 'warning', message: '', expected }],
+                const results = {
+                    getValidationResults: () => [{ code: 'iri-nonconforming', focusNode: { value: PUMP }, severity: SH.Warning, message: '', expected }],
                 };
 
-                return new TurtleCodeActionsProvider(contextService as any, reports as any);
+                return new TurtleCodeActionsProvider(contextService as any, results as any);
             }
 
             const diagnostic = { code: 'iri-nonconforming', range: subjectRange, message: '' };

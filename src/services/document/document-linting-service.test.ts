@@ -1,8 +1,10 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
+import { SH } from '@faubulous/mentor-rdf';
 
 vi.mock('vscode', () => import('@src/utilities/mocks/vscode'));
 vi.mock('@faubulous/mentor-rdf-serializers', () => ({}));
-vi.mock('@faubulous/mentor-rdf', () => ({
+vi.mock('@faubulous/mentor-rdf', async (importOriginal) => ({
+	...await importOriginal<typeof import('@faubulous/mentor-rdf')>(),
 	VocabularyRepository: class {},
 }));
 
@@ -168,10 +170,10 @@ describe('DocumentLintingService lint state', () => {
 
 describe('DocumentLintingService IRI shapes', () => {
 	/**
-	 * Creates a service over one open document whose IRI check gives the given reports and shape
+	 * Creates a service over one open document whose IRI validation gives the given results and shape
 	 * problems, and returns the diagnostics it published and the handler of shape changes.
 	 */
-	async function setup(reports: any[], problems: any[] = []) {
+	async function setup(results: any[], problems: any[] = []) {
 		const document = { uri: vscode.Uri.parse('file:///w/a.ttl'), languageId: 'turtle', version: 1 };
 		const set = vi.fn();
 		let shapesHandler: (() => void) | undefined;
@@ -191,9 +193,9 @@ describe('DocumentLintingService IRI shapes', () => {
 		};
 
 		const iriShapes = {
-			checkDocument: vi.fn(async () => reports),
+			validateDocument: vi.fn(async () => results),
 			getShapeProblems: vi.fn(async () => problems),
-			clearReports: vi.fn(),
+			clearValidationResults: vi.fn(),
 			onDidChangeShapes: vi.fn((handler: () => void) => {
 				shapesHandler = handler;
 				return { dispose: () => {} };
@@ -216,9 +218,9 @@ describe('DocumentLintingService IRI shapes', () => {
 		return { published, iriShapes, shapesHandler: () => shapesHandler!() };
 	}
 
-	it('publishes a report at the first place its resource is described', async () => {
+	it('publishes a validation result at the first place its resource is described', async () => {
 		const { published } = await setup([
-			{ code: 'iri-nonconforming', subject: { value: 'https://example.org/plant#Pump' }, severity: 'warning', message: 'Should be :WaterPump.' },
+			{ code: 'iri-nonconforming', focusNode: { value: 'https://example.org/plant#Pump' }, severity: SH.Warning, message: 'Should be :WaterPump.' },
 		]);
 
 		const [diagnostic] = published();
@@ -229,9 +231,9 @@ describe('DocumentLintingService IRI shapes', () => {
 		expect(diagnostic.range.start.line).toBe(4);
 	});
 
-	it('publishes a report about the document at its start, with the severity of the report', async () => {
+	it('publishes a validation result about the document at its start, with its severity', async () => {
 		const { published } = await setup([
-			{ code: 'iri-collision', severity: 'error', message: 'Taken.' },
+			{ code: 'iri-collision', severity: SH.Violation, message: 'Taken.' },
 		]);
 
 		const [diagnostic] = published();
@@ -242,7 +244,7 @@ describe('DocumentLintingService IRI shapes', () => {
 
 	it('publishes the problems in the IRI shapes of a shape graph as errors', async () => {
 		const { published } = await setup([], [
-			{ code: 'iri-template-invalid', subject: 'https://example.org/plant#Pump', message: 'Bad template.' },
+			{ code: 'iri-template-invalid', focusNode: 'https://example.org/plant#Pump', message: 'Bad template.' },
 		]);
 
 		const [diagnostic] = published();
@@ -254,11 +256,11 @@ describe('DocumentLintingService IRI shapes', () => {
 	it('checks the open documents again when the shapes change', async () => {
 		const { iriShapes, shapesHandler } = await setup([]);
 
-		iriShapes.checkDocument.mockClear();
+		iriShapes.validateDocument.mockClear();
 		shapesHandler();
 
 		await new Promise(resolve => setTimeout(resolve, 0));
 
-		expect(iriShapes.checkDocument).toHaveBeenCalledTimes(1);
+		expect(iriShapes.validateDocument).toHaveBeenCalledTimes(1);
 	});
 });

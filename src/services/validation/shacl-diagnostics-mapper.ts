@@ -29,7 +29,7 @@ export class ShaclDiagnosticsMapper {
 
 		for (const entry of result.results) {
 			const range = this._resolveRange(entry, context, subjectStartLines, quadContextIndex);
-			const severity = this._mapSeverity(entry.severity);
+			const severity = ShaclDiagnosticsMapper.getDiagnosticSeverity(entry.severity);
 			const message = this._buildMessage(entry);
 
 			const diagnostic = new vscode.Diagnostic(range, message, severity);
@@ -230,9 +230,11 @@ export class ShaclDiagnosticsMapper {
 	}
 
 	/**
-	 * Map a SHACL severity IRI to a VS Code diagnostic severity.
+	 * Get the VS Code diagnostic severity of a SHACL severity.
+	 * @param severity The IRI of `sh:Violation`, `sh:Warning` or `sh:Info`; any other is an error.
+	 * @returns The diagnostic severity.
 	 */
-	private _mapSeverity(severity: string): vscode.DiagnosticSeverity {
+	static getDiagnosticSeverity(severity: string): vscode.DiagnosticSeverity {
 		if (severity === SH.Violation) {
 			return vscode.DiagnosticSeverity.Error;
 		}

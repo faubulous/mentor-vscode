@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import * as vscode from 'vscode';
-import { IncrementalIriChecker, Store, VocabularyRepository } from '@faubulous/mentor-rdf';
+import { IncrementalIriValidator, SH, Store, VocabularyRepository } from '@faubulous/mentor-rdf';
 import { IriShapeService } from '@src/services/validation/iri-shape-service';
 import { replaceGraphQuads } from '@src/utilities/rdf';
 
@@ -113,20 +113,20 @@ describe('IriShapeService', () => {
 		const { service, store } = createService();
 		const context = createContext();
 
-		await service.checkDocument(context);
+		await service.validateDocument(context);
 
-		const update = vi.spyOn(IncrementalIriChecker.prototype, 'update');
+		const update = vi.spyOn(IncrementalIriValidator.prototype, 'update');
 
 		loadEdit(store, context, DOCUMENT.replace('"Water pump"', '"Pump"'));
 
-		expect(await service.checkDocument(context)).toEqual([]);
+		expect(await service.validateDocument(context)).toEqual([]);
 		expect(update).toHaveBeenCalledTimes(1);
 
 		loadEdit(store, context, DOCUMENT.replace('"Valve"', '"Gate valve"'));
 
-		const reports = await service.checkDocument(context);
+		const results = await service.validateDocument(context);
 
-		expect(reports.map(report => report.expected)).toEqual(['https://example.org/plant#WaterPump', 'https://example.org/plant#GateValve']);
+		expect(results.map(result => result.expected)).toEqual(['https://example.org/plant#WaterPump', 'https://example.org/plant#GateValve']);
 		expect(update).toHaveBeenCalledTimes(2);
 	});
 
@@ -138,9 +138,9 @@ describe('IriShapeService', () => {
 		context.takeLoadedStatements = vi.fn(() => ({ graphUri: DOCUMENT_GRAPH, version: store.getGraphVersion(DOCUMENT_GRAPH), quads }));
 
 		const matchAll = vi.spyOn(store, 'matchAll');
-		const reports = await service.checkDocument(context);
+		const results = await service.validateDocument(context);
 
-		expect(reports.map(report => report.expected)).toEqual(['https://example.org/plant#WaterPump']);
+		expect(results.map(result => result.expected)).toEqual(['https://example.org/plant#WaterPump']);
 		expect(getDocumentReads(matchAll)).toEqual([]);
 	});
 
@@ -151,9 +151,9 @@ describe('IriShapeService', () => {
 		context.takeLoadedStatements = vi.fn(() => ({ graphUri: DOCUMENT_GRAPH, version: store.getGraphVersion(DOCUMENT_GRAPH) - 1, quads: [] }));
 
 		const matchAll = vi.spyOn(store, 'matchAll');
-		const reports = await service.checkDocument(context);
+		const results = await service.validateDocument(context);
 
-		expect(reports.map(report => report.expected)).toEqual(['https://example.org/plant#WaterPump']);
+		expect(results.map(result => result.expected)).toEqual(['https://example.org/plant#WaterPump']);
 		expect(getDocumentReads(matchAll)).not.toEqual([]);
 	});
 
@@ -161,7 +161,7 @@ describe('IriShapeService', () => {
 		const { service } = createService({ shapeGraphs: [] });
 		const context = createContext();
 
-		await service.checkDocument(context);
+		await service.validateDocument(context);
 
 		expect(context.takeLoadedStatements).toHaveBeenCalledTimes(1);
 	});
@@ -170,13 +170,13 @@ describe('IriShapeService', () => {
 		const { service, store } = createService();
 		const context = createContext();
 
-		await service.checkDocument(context);
+		await service.validateDocument(context);
 
-		const update = vi.spyOn(IncrementalIriChecker.prototype, 'update');
+		const update = vi.spyOn(IncrementalIriValidator.prototype, 'update');
 
 		loadEdit(store, context, DOCUMENT.replace('"Water pump"', '"Pump"'), false);
 
-		expect(await service.checkDocument(context)).toEqual([]);
+		expect(await service.validateDocument(context)).toEqual([]);
 		expect(update).not.toHaveBeenCalled();
 	});
 
@@ -184,16 +184,16 @@ describe('IriShapeService', () => {
 		const { service, store } = createService();
 		const context = createContext();
 
-		await service.checkDocument(context);
+		await service.validateDocument(context);
 
-		const update = vi.spyOn(IncrementalIriChecker.prototype, 'update');
+		const update = vi.spyOn(IncrementalIriValidator.prototype, 'update');
 
 		loadEdit(store, context, DOCUMENT.replace('"Water pump"', '"Pump"'));
 		loadEdit(store, context, DOCUMENT.replace('"Valve"', '"Gate valve"'));
 
-		const reports = await service.checkDocument(context);
+		const results = await service.validateDocument(context);
 
-		expect(reports.map(report => report.expected)).toEqual(['https://example.org/plant#WaterPump', 'https://example.org/plant#GateValve']);
+		expect(results.map(result => result.expected)).toEqual(['https://example.org/plant#WaterPump', 'https://example.org/plant#GateValve']);
 		expect(update).not.toHaveBeenCalled();
 	});
 
@@ -201,11 +201,11 @@ describe('IriShapeService', () => {
 		const { service } = createService();
 		const context = createContext();
 
-		await service.checkDocument(context);
+		await service.validateDocument(context);
 
-		const reports = await service.checkDocument({ ...context, namespaces: { '': 'https://example.org/other#' } });
+		const results = await service.validateDocument({ ...context, namespaces: { '': 'https://example.org/other#' } });
 
-		expect(reports).toEqual([]);
+		expect(results).toEqual([]);
 	});
 
 	test('keeps the shapes of several shape graphs together while the graphs do not change', async () => {
@@ -226,40 +226,40 @@ describe('IriShapeService', () => {
 	test('reports an IRI that does not follow its IRI shape, with the expected IRI', async () => {
 		const { service } = createService();
 
-		const reports = await service.checkDocument(createContext());
+		const results = await service.validateDocument(createContext());
 
-		expect(reports).toHaveLength(1);
-		expect(reports[0]).toMatchObject({
+		expect(results).toHaveLength(1);
+		expect(results[0]).toMatchObject({
 			code: 'iri-nonconforming',
-			severity: 'warning',
+			severity: SH.Warning,
 			expected: 'https://example.org/plant#WaterPump',
 		});
-		expect(reports[0].subject?.value).toBe('https://example.org/plant#Pump');
+		expect(results[0].focusNode?.value).toBe('https://example.org/plant#Pump');
 	});
 
-	test('keeps the reports of the last check of a document', async () => {
+	test('keeps the results of the last validation of a document', async () => {
 		const { service } = createService();
 		const context = createContext();
 
-		await service.checkDocument(context);
+		await service.validateDocument(context);
 
-		expect(service.getReports(context.uri.toString())).toHaveLength(1);
+		expect(service.getValidationResults(context.uri.toString())).toHaveLength(1);
 
-		service.clearReports(context.uri.toString());
+		service.clearValidationResults(context.uri.toString());
 
-		expect(service.getReports(context.uri.toString())).toHaveLength(0);
+		expect(service.getValidationResults(context.uri.toString())).toHaveLength(0);
 	});
 
 	test('checks nothing when no profile matches the document', async () => {
 		const { service } = createService({ shapeGraphs: [] });
 
-		expect(await service.checkDocument(createContext())).toEqual([]);
+		expect(await service.validateDocument(createContext())).toEqual([]);
 	});
 
 	test('reads the prefixes of the templates from the source of a shape graph without a document', async () => {
 		const { service, readShapeSource } = createService();
 
-		await service.checkDocument(createContext());
+		await service.validateDocument(createContext());
 
 		expect(readShapeSource).toHaveBeenCalledWith(SHAPE_GRAPH);
 	});
@@ -285,10 +285,10 @@ describe('IriShapeService', () => {
 			other: '<https://example.org/plant#WaterPump> a <http://www.w3.org/2002/07/owl#Class> .',
 		});
 
-		const reports = await service.checkDocument(createContext());
+		const results = await service.validateDocument(createContext());
 
-		expect(reports).toHaveLength(1);
-		expect(reports[0]).toMatchObject({ code: 'iri-collision', severity: 'error' });
+		expect(results).toHaveLength(1);
+		expect(results[0]).toMatchObject({ code: 'iri-collision', severity: SH.Violation });
 	});
 
 	test('reports a collision when the expected IRI is described in the document by statements the shapes do not read', async () => {
@@ -296,9 +296,9 @@ describe('IriShapeService', () => {
 			document: DOCUMENT + '\n:WaterPump rdfs:comment "Taken." .',
 		});
 
-		const reports = await service.checkDocument(createContext());
+		const results = await service.validateDocument(createContext());
 
-		expect(reports.map(report => report.code)).toEqual(['iri-collision']);
+		expect(results.map(result => result.code)).toEqual(['iri-collision']);
 	});
 
 	test('gives the problems in the IRI shapes of a shape graph a profile uses', async () => {

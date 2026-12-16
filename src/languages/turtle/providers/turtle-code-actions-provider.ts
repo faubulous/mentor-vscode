@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { IriReport, Uri } from "@faubulous/mentor-rdf";
+import { IriValidationResult, Uri } from "@faubulous/mentor-rdf";
 import { RdfToken, IToken } from '@faubulous/mentor-rdf-parsers';
 import { IDocumentContextService } from '@src/services/document';
 import { TurtleDocument } from '@src/languages/turtle/turtle-document';
@@ -9,21 +9,21 @@ import { getPrefixesWithErrorCode } from '@src/utilities/vscode/diagnostic';
 import { INLINE_SINGLE_USE_BLANK_NODE_CODE } from '@src/providers/linting/linters';
 
 /**
- * Gives the reports of the last IRI check of a document.
+ * Gives the results of the last IRI validation of a document.
  */
-export interface IriReportSource {
+export interface IriValidationResultSource {
 	/**
-	 * Gives the reports of the last check of a document.
+	 * Gives the results of the last IRI validation of a document.
 	 * @param documentUri The document URI.
 	 */
-	getReports(documentUri: string): readonly IriReport[];
+	getValidationResults(documentUri: string): readonly IriValidationResult[];
 }
 
 /**
  * A provider for RDF document code actions.
  */
 export class TurtleCodeActionsProvider extends TurtleFeatureProvider implements vscode.CodeActionProvider {
-	constructor(private readonly _contextService: IDocumentContextService, private readonly _iriReports?: IriReportSource) {
+	constructor(private readonly _contextService: IDocumentContextService, private readonly _iriResults?: IriValidationResultSource) {
 		super();
 	}
 
@@ -54,7 +54,7 @@ export class TurtleCodeActionsProvider extends TurtleFeatureProvider implements 
 	private _provideConformingIriActions(document: vscode.TextDocument, actionContext: vscode.CodeActionContext): vscode.CodeAction[] {
 		const diagnostics = actionContext.diagnostics.filter(d => d.code === 'iri-nonconforming');
 
-		if (diagnostics.length === 0 || !this._iriReports) {
+		if (diagnostics.length === 0 || !this._iriResults) {
 			return [];
 		}
 
@@ -66,11 +66,11 @@ export class TurtleCodeActionsProvider extends TurtleFeatureProvider implements 
 
 		const result: vscode.CodeAction[] = [];
 
-		for (const report of this._iriReports.getReports(document.uri.toString())) {
-			const iri = report.subject?.value;
-			const expected = report.expected;
+		for (const validationResult of this._iriResults.getValidationResults(document.uri.toString())) {
+			const iri = validationResult.focusNode?.value;
+			const expected = validationResult.expected;
 
-			if (report.code !== 'iri-nonconforming' || !iri || !expected || Uri.getNamespaceIri(iri) !== Uri.getNamespaceIri(expected)) {
+			if (validationResult.code !== 'iri-nonconforming' || !iri || !expected || Uri.getNamespaceIri(iri) !== Uri.getNamespaceIri(expected)) {
 				continue;
 			}
 
