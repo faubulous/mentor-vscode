@@ -75,16 +75,14 @@ describe('DocumentHeader, in a real browser', () => {
 		expect(Math.abs(textLeftOf('.document-header-description-text') - (card.left + 8 + 38))).toBeLessThanOrEqual(1);
 	});
 
-	it('draws a line across the whole view under the IRI, and starts the content shortly after it', async () => {
+	it('draws no line under the IRI, and starts the content shortly after it', async () => {
 		renderDocumentView();
 		await waitForVersion();
 
-		const line = getComputedStyle(header(), '::after');
 		const iri = header().querySelector('.document-header-iri')!.getBoundingClientRect();
 		const card = document.querySelector('.form-block .resource-card')!.getBoundingClientRect();
 
-		expect(line.borderTopWidth).toBe('1px');
-		expect(parseFloat(line.width)).toBeGreaterThan(window.innerWidth);
+		expect(getComputedStyle(header(), '::after').content).toBe('none');
 		expect(Math.round(header().getBoundingClientRect().bottom - iri.bottom)).toBe(20);
 		expect(Math.round(card.top - header().getBoundingClientRect().bottom)).toBe(10);
 	});
