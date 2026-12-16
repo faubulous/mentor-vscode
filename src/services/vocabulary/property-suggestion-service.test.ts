@@ -17,7 +17,8 @@ const PREAMBLE = `@prefix ex: <${EX}> .\n@prefix owl: <${_OWL}> .\n@prefix rdf: 
 
 /**
  * The vocabulary: a shape of concepts with a required label in English, a definition, a scheme
- * and a status to choose from, in two groups; a restriction of terms; and a domain of concepts.
+ * and a status to choose from, in two groups; a restriction of terms; and a domain of concepts. Notes
+ * have a remark and a caption of literals of no datatype.
  */
 const VOCABULARY = `${PREAMBLE}
 	ex:ConceptShape a sh:NodeShape ;
@@ -30,6 +31,10 @@ const VOCABULARY = `${PREAMBLE}
 	ex:Concept rdfs:subClassOf ex:Term , [ a owl:Restriction ; owl:onProperty ex:since ; owl:allValuesFrom xsd:date ] .
 	ex:seeAlso rdfs:domain ex:Concept .
 	ex:Scheme rdfs:label "Scheme" .
+	ex:NoteShape a sh:NodeShape ;
+		sh:targetClass ex:Note ;
+		sh:property [ sh:path ex:remark ; sh:nodeKind sh:Literal ] .
+	ex:Note rdfs:subClassOf [ a owl:Restriction ; owl:onProperty ex:caption ; owl:allValuesFrom rdfs:Literal ] .
 `;
 
 /**
@@ -84,6 +89,13 @@ describe('PropertySuggestionService', () => {
 
 		expect(rows.find(row => row.label === 'note')).toEqual({ predicate: `${EX}note`, label: 'note', required: false, hint: 'Text', valueType: 'literal', language: 'en' });
 		expect(rows.find(row => row.label === 'source')).toEqual({ predicate: `${EX}source`, label: 'source', required: false, hint: 'Publication', valueType: 'resource' });
+	});
+
+	it('hints at text for literals of no datatype, and for those of any datatype', () => {
+		expect(getRows('New', ['Note']).map(row => [row.label, row.hint, row.valueType])).toEqual([
+			['remark', 'Text', 'literal'],
+			['caption', 'Text', 'literal']
+		]);
 	});
 
 	it('compares a named resource with the other named resources of its types only, not with blank nodes of them', () => {

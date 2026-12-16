@@ -340,5 +340,30 @@ describe('StatementRows', () => {
 			expect(namesOf(after)).toEqual(['rdf:type', 'rdfs:label', 'rdfs:subClassOf', 'see also']);
 			expect(after[3].editor).toBe(entries[4].editor);
 		});
+
+		it('keeps a placeholder row in its slot once its value is written, and writes the statement of an earlier slot before it', () => {
+			const { rows } = createPlaceholderRows();
+			const offered = rows.reconcile(placeholderDataOf(SAMPLE));
+			const seeAlso = offered[4].editor!;
+
+			seeAlso.startLiteral('A tree');
+			seeAlso.leave();
+			seeAlso.takeEdit();
+			seeAlso.settle({ ok: true, version: 2 });
+
+			const link = withAnchors(createTestCardBody([createProperty('rdfs:seeAlso', [createIriView('ex:Oak')])])).predicates[0];
+			const entries = rows.reconcile(placeholderDataOf([...SAMPLE, link], [COMMENT_ROW], 2));
+
+			expect(namesOf(entries)).toEqual(['rdf:type', 'rdfs:label', 'rdfs:subClassOf', 'comment', 'rdfs:seeAlso']);
+			expect(entries[4].editor).toBe(seeAlso);
+
+			const comment = entries[3].editor!;
+
+			comment.startLiteral('A tree');
+			comment.leave();
+
+			expect(comment.takeEdit()).toEqual([expect.objectContaining({ predicate: RDFS.comment, position: { target: RDFS.seeAlso, placement: 'before' } })]);
+		});
 	});
 });
+

@@ -25,9 +25,9 @@ const COMMON_SHARE = 0.5;
 const MAX_HINT_CHOICES = 3;
 
 /**
- * The datatypes of text, which a hint calls so.
+ * The datatypes of text, which a hint calls so, `rdfs:Literal` included, as any text is one.
  */
-const TEXT_DATATYPES: ReadonlySet<string> = new Set([XSD.string, RDF.langString]);
+const TEXT_DATATYPES: ReadonlySet<string> = new Set([XSD.string, RDF.langString, RDFS.Literal]);
 
 /**
  * Tells which properties the card of a new resource offers as placeholder rows: those the schema
@@ -155,7 +155,7 @@ export class PropertySuggestionService {
 	 * @returns The language tag, or `undefined` where the value is no text or the document tags none.
 	 */
 	private _getUsedLanguage(predicate: string, values: ValueExpectation, context: IDocumentContext): string | undefined {
-		if (values.kind === 'resource' || values.datatypes.some(datatype => !TEXT_DATATYPES.has(datatype) && datatype !== RDFS.Literal)) {
+		if (values.kind === 'resource' || values.datatypes.some(datatype => !TEXT_DATATYPES.has(datatype))) {
 			return undefined;
 		}
 
@@ -225,7 +225,7 @@ function _compareRanks(first: readonly number[], second: readonly number[]): num
 
 /**
  * Get the hint of what a value is expected to be: the values to choose from, else the expected
- * classes, else the datatypes, as `Text`; the language a row shows by its tag.
+ * classes, else the datatypes, as `Text` for any text; the language a row shows by its tag.
  * @param values The expectation.
  * @param labelOf Gives a term its label.
  * @returns The hint, or `undefined` where the expectation names nothing.
@@ -239,7 +239,8 @@ function _getHint(values: ValueExpectation, labelOf: (iri: string) => string): s
 		return _joinChoices(values.classes.map(labelOf), ' or ');
 	}
 
-	const datatypes = values.datatypes.length > 0 || values.languages.length === 0 ? values.datatypes : [RDF.langString];
+	// A literal of no datatype, or one of a language, is text.
+	const datatypes = values.datatypes.length > 0 || (values.kind !== 'literal' && values.languages.length === 0) ? values.datatypes : [RDF.langString];
 
 	if (datatypes.length === 0) {
 		return undefined;

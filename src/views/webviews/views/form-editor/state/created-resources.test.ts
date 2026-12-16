@@ -37,4 +37,23 @@ describe('CreatedResources', () => {
 
 		expect(created.isDismissed(RESOURCE, RDFS.comment)).toBe(false);
 	});
+
+	it('keeps the slots of the placeholder rows of a created resource in the order first offered, and forgets them with it', () => {
+		const created = new CreatedResources();
+
+		created.addSlots(RESOURCE, [RDFS.comment]);
+
+		expect(created.getSlots(RESOURCE)).toEqual([]);
+
+		created.add(RESOURCE);
+		created.addSlots(RESOURCE, [RDFS.comment, RDFS.label]);
+		created.addSlots(RESOURCE, [RDFS.seeAlso, RDFS.comment]);
+
+		expect(created.getSlots(RESOURCE)).toEqual([RDFS.comment, RDFS.label, RDFS.seeAlso]);
+
+		created.forget(RESOURCE);
+		created.add(RESOURCE);
+
+		expect(created.getSlots(RESOURCE)).toEqual([]);
+	});
 });

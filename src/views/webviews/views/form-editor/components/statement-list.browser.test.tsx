@@ -2605,6 +2605,22 @@ describe('StatementList, placeholder rows of a resource the form created in a br
 		expect(host.submitted[0].operations).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: SKOS.prefLabel, values: [{ kind: 'term', term: RdfDataFactory.literal('Tree', 'en') }] }]);
 	});
 
+	it('keeps a placeholder row in its place once its value is written, before the rows offered after it', async () => {
+		const { host, deliver } = await renderCreatedConcept();
+		const prefLabel = placeholderRowsIn()[1];
+
+		await userEvent.click(valuesOf(prefLabel));
+		await userEvent.keyboard('Tree');
+		await leaveList();
+		await expect.poll(() => host.submitted.length).toBe(1);
+		await act(async () => host.settle({ ok: true, version: 2 }));
+		await deliver(withAnchors(createTestCardBody([createProperty('rdf:type', [createIriView('skos:Concept', 'Concept')]), createProperty('skos:prefLabel', [createLiteralView('Tree', 'en')])])));
+
+		expect(placeholderRowsIn().map(predicateLabelOf)).toEqual(['definition']);
+		expect(rows()).toEqual([placeholderRowsIn()[0], prefLabel]);
+		expect(prefLabel.classList.contains('is-placeholder')).toBe(false);
+	});
+
 	it('dismisses a placeholder row with Escape while nothing is typed into it, and with its remove button, for the card', async () => {
 		const { editing, deliver } = await renderCreatedConcept();
 		const [definition, prefLabel] = placeholderRowsIn();
