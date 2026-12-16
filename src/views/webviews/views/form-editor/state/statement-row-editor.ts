@@ -252,6 +252,13 @@ export class StatementRowEditor implements EditWriter {
 
 		const stored = _storedOf(data);
 
+		// The blank nodes the row started with a type are the form's own, whose cards offer placeholder rows.
+		if (data.property) {
+			for (const node of this._state.draft.getWrittenTypedNodes(stored)) {
+				this._editing.createdResources.add(node);
+			}
+		}
+
 		if (data.property && stored.predicate === this._claimedPredicate) {
 			this._claimedPredicate = undefined;
 			this._submitted = false;

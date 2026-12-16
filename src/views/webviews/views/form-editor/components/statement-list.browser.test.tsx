@@ -1,7 +1,8 @@
+import { NamedNode } from '@rdfjs/types';
 import { describe, expect, it } from 'vitest';
 import { cdp, userEvent } from 'vitest/browser';
 import { act, fireEvent, render, within } from '@testing-library/react';
-import { RDF, RDFS, XSD } from '@faubulous/mentor-rdf';
+import { RDF, RDFS, SKOS, XSD } from '@faubulous/mentor-rdf';
 import { createEditingHostStub } from '@src/utilities/mocks/editing-host-fixtures';
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
 import { createResourceListItem } from '@src/utilities/mocks/resource-list-item-fixtures';
@@ -9,7 +10,7 @@ import { EXAMPLE_NAMESPACE, TEST_NAMESPACES, TEST_SUBJECT, createIriView, create
 import { createTermOption, createTermSearchStub } from '@src/utilities/mocks/term-search-fixtures';
 import { runCommand } from '@src/utilities/mocks/webview-test-utils';
 import { ClassExpressionServiceStub } from '@src/utilities/mocks/class-expression-service-stub';
-import { ResourceCardBodyData, ResourceCardHeaderData } from '../form-editor-model';
+import { PlaceholderRowData, ResourceCardBodyData, ResourceCardHeaderData } from '../form-editor-model';
 import { useMenu } from '../hooks/use-menu';
 import { ITermSearchService } from '../services/term-search-service.interface';
 import { EditingController } from '../state/editing-controller';
@@ -122,15 +123,16 @@ function ExpandedTitleBar({ cardHeader }: { cardHeader: ResourceCardHeaderData }
  * @param resources The resources of the document.
  * @param width The width of the card.
  * @param termSearch Searches the terms of the workspace the pickers offer.
+ * @param labelPredicates The predicates of labels, most preferred first; none by default.
  */
-async function renderList(cardBody: ResourceCardBodyData = SAMPLE, others: ResourceCardBodyData[] = [], resources = RESOURCES, width = 1000, termSearch?: ITermSearchService) {
+async function renderList(cardBody: ResourceCardBodyData = SAMPLE, others: ResourceCardBodyData[] = [], resources = RESOURCES, width = 1000, termSearch?: ITermSearchService, labelPredicates?: NamedNode[]) {
 	const host = createEditingHostStub();
 	const editing = new EditingController(host);
 	const dataService = createResourceDataServiceStub([cardBody, ...others]);
 	const classExpressions = ClassExpressionServiceStub.of(cardBody, ...others);
 	const ui = (current: ResourceCardBodyData) => (
 		<div className="form-editor" style={NO_BARS} onKeyDown={event => handleArrowKey(event.nativeEvent)}>
-			<FormEditorContext.Provider value={{ readOnly: false, editing, termSearch, namespaces: NAMESPACES, languageTags: {}, resources, classExpressions }}>
+			<FormEditorContext.Provider value={{ readOnly: false, editing, termSearch, namespaces: NAMESPACES, languageTags: {}, resources, classExpressions, labelPredicates }}>
 				<article className="resource-card is-expanded" style={{ width }}>
 					<ExpandedTitleBar cardHeader={createResourceListItem('Tree', { subject: current.subject })} />
 					<div className="resource-card-body">
@@ -154,7 +156,7 @@ async function renderList(cardBody: ResourceCardBodyData = SAMPLE, others: Resou
 		await act(async () => result.rerender(ui(next)));
 	};
 
-	return { ...result, host, deliver };
+	return { ...result, host, editing, deliver };
 }
 
 /**
@@ -2504,5 +2506,150 @@ describe('StatementList, Ctrl+↑ and Ctrl+↓ through the fields in a browser',
 		expect(await walk('focusNextRow', 2)).toEqual(['comment the end', 'add card']);
 		expect(document.querySelector('.comment-field.is-editing')).toBeNull();
 		expect(await walk('focusPreviousRow', 2)).toEqual(['comment the end', 'predicate rdfs:label']);
+	});
+});
+
+/**
+ * The placeholder rows of a new concept: a definition and its required preferred label, in English.
+ */
+const DEFINITION_ROW: PlaceholderRowData = { predicate: SKOS.definition, label: 'definition', required: false, hint: 'Text', valueType: 'literal', language: 'en' };
+const PREF_LABEL_ROW: PlaceholderRowData = { predicate: SKOS.prefLabel, label: 'preferred label', required: true, hint: 'Text', valueType: 'literal', language: 'en' };
+
+/**
+ * A concept with nothing but its type, as the card of a new one shows it once its type is written.
+ */
+const CONCEPT = withAnchors(createTestCardBody([createProperty('rdf:type', [createIriView('skos:Concept', 'Concept')])]));
+
+/**
+ * The placeholder rows in an element.
+ * @param element The element; the page by default.
+ * @returns The rows, in order.
+ */
+function placeholderRowsIn(element: ParentNode = document): HTMLElement[] {
+	return Array.from(element.querySelectorAll<HTMLElement>('.statement-line.is-placeholder'));
+}
+
+/**
+ * The label of the predicate of a row.
+ * @param row The row.
+ * @returns The label.
+ */
+function predicateLabelOf(row: HTMLElement): string | null | undefined {
+	return row.querySelector('.statement-predicate-text')?.textContent;
+}
+
+/**
+ * Render the card of a new concept, which the form created, offering its placeholder rows.
+ * @returns What {@link renderList} returns.
+ */
+async function renderCreatedConcept(): Promise<Awaited<ReturnType<typeof renderList>>> {
+	const termSearch = createTermSearchStub({}, [], {}, { [TEST_SUBJECT.value]: [DEFINITION_ROW, PREF_LABEL_ROW] });
+	const rendered = await renderList(CONCEPT, [], RESOURCES, 1000, termSearch, [RdfDataFactory.namedNode(RDFS.label), RdfDataFactory.namedNode(SKOS.prefLabel)]);
+
+	rendered.editing.createdResources.add(TEST_SUBJECT);
+	await rendered.deliver(CONCEPT);
+	await expect.poll(() => placeholderRowsIn().length).toBe(2);
+
+	return rendered;
+}
+
+describe('StatementList, placeholder rows of a resource the form created in a browser', () => {
+	it('offers none for a resource the form did not create', async () => {
+		const termSearch = createTermSearchStub({}, [], {}, { [TEST_SUBJECT.value]: [PREF_LABEL_ROW] });
+
+		await renderList(CONCEPT, [], RESOURCES, 1000, termSearch);
+		await new Promise(resolve => setTimeout(resolve, 50));
+
+		expect(placeholderRowsIn()).toEqual([]);
+		expect(termSearch.placeholderSubjects).toEqual([]);
+	});
+
+	it('offers the common properties of a new concept in their order after its type and before Add property, the required one marked, each with the hint and the language of its value', async () => {
+		await renderCreatedConcept();
+
+		const [definition, prefLabel] = placeholderRowsIn();
+
+		expect(placeholderRowsIn().map(predicateLabelOf)).toEqual(['definition', 'preferred label']);
+		expect(prefLabel.querySelector('.statement-predicate-mark.is-required')?.textContent).toBe('required');
+		expect(definition.querySelector('.statement-predicate-mark')).toBeNull();
+		expect(valuesOf(definition).dataset.placeholder).toBe('Text');
+		expect(valuesOf(definition).dataset.annotation).toBe('en');
+		expect(getComputedStyle(valuesOf(definition), '::after').content).toBe('"en"');
+		expect(prefLabel.compareDocumentPosition(lastAddProperty()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+	});
+
+	it('puts the focus into the value of the label once the rows are offered, with the language at the end of the line', async () => {
+		await renderCreatedConcept();
+
+		const prefLabel = placeholderRowsIn()[1];
+
+		await expect.poll(() => document.activeElement).toBe(valuesOf(prefLabel));
+		expect(within(prefLabel).getByRole('button', { name: 'Language en, change' })).toBeTruthy();
+	});
+
+	it('writes nothing for a placeholder row left empty, and one statement for the value typed into one', async () => {
+		const { host } = await renderCreatedConcept();
+		const [definition, prefLabel] = placeholderRowsIn();
+
+		await userEvent.click(valuesOf(definition));
+		await leaveList();
+
+		expect(host.submitted).toEqual([]);
+		expect(placeholderRowsIn()).toHaveLength(2);
+
+		await userEvent.click(valuesOf(prefLabel));
+		await userEvent.keyboard('Tree');
+		await leaveList();
+
+		await expect.poll(() => host.submitted.length).toBe(1);
+		expect(host.submitted[0].operations).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: SKOS.prefLabel, values: [{ kind: 'term', term: RdfDataFactory.literal('Tree', 'en') }] }]);
+	});
+
+	it('dismisses a placeholder row with Escape while nothing is typed into it, and with its remove button, for the card', async () => {
+		const { editing, deliver } = await renderCreatedConcept();
+		const [definition, prefLabel] = placeholderRowsIn();
+
+		await userEvent.click(valuesOf(definition));
+		await userEvent.keyboard('{Escape}');
+
+		await expect.poll(() => placeholderRowsIn().map(predicateLabelOf)).toEqual(['preferred label']);
+		expect(prefLabel.isConnected).toBe(true);
+
+		fireEvent.click(within(prefLabel).getByRole('button', { name: 'Dismiss property' }));
+
+		await expect.poll(() => placeholderRowsIn()).toEqual([]);
+		expect(editing.createdResources.isDismissed(TEST_SUBJECT, SKOS.definition)).toBe(true);
+
+		await deliver(CONCEPT);
+
+		expect(placeholderRowsIn()).toEqual([]);
+	});
+
+	it('opens the card of a blank node started with a type on its placeholder rows, until the card is collapsed', async () => {
+		const node = RdfDataFactory.blankNode('b9');
+		const nodeCardBody = withAnchors({ subject: node, predicates: [createProperty('rdf:type', [createIriView('owl:Restriction', 'Restriction')])] });
+		const onProperty: PlaceholderRowData = { predicate: `${TEST_NAMESPACES.owl}onProperty`, label: 'on property', required: true, hint: 'Property' };
+		const someValuesFrom: PlaceholderRowData = { predicate: `${TEST_NAMESPACES.owl}someValuesFrom`, label: 'some values from', required: false, hint: 'Class' };
+		const termSearch = createTermSearchStub({}, [], {}, { [node.value]: [onProperty, someValuesFrom] });
+		const { host, deliver } = await renderList(SAMPLE, [nodeCardBody], RESOURCES, 1000, termSearch);
+		const row = rows()[1];
+
+		await userEvent.click(valuesOf(row));
+		await userEvent.keyboard('{End}, [[');
+		await expect.poll(() => document.activeElement?.getAttribute('aria-label')).toBe('New value');
+		await userEvent.keyboard('owl:Restriction{Enter}');
+		await leaveList();
+		await expect.poll(() => host.submitted.length).toBe(1);
+		await act(async () => host.settle({ ok: true, version: 2 }));
+		await deliver({ ...SAMPLE, predicates: SAMPLE.predicates.map(property => property.predicate.term.value === RDFS.subClassOf ? { ...property, values: [...property.values, { term: node, editable: true, anchor: 600, nested: { term: node, propertyCount: 1 } }] } : property) });
+
+		const card = document.querySelector<HTMLElement>('.resource-card.is-nested')!;
+
+		await expect.poll(() => placeholderRowsIn(card).map(predicateLabelOf)).toEqual(['on property', 'some values from']);
+
+		await userEvent.click(within(card).getByRole('button', { name: 'Collapse' }));
+		await expandNestedCard(card);
+
+		expect(placeholderRowsIn(card)).toEqual([]);
 	});
 });

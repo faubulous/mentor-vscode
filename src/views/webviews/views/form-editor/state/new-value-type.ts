@@ -1,5 +1,5 @@
 import { XSD } from '@faubulous/mentor-rdf/ontologies';
-import { PredicateRangeData } from '../form-editor-model';
+import { PlaceholderRowData, PredicateRangeData } from '../form-editor-model';
 import { LiteralAnnotation } from './literal-annotation';
 import { RowValue } from './row-value';
 
@@ -23,6 +23,11 @@ export interface DefaultValueType {
 	 * names one.
 	 */
 	datatype?: string;
+
+	/**
+	 * The language tag a new literal is written with, as a placeholder row gives it.
+	 */
+	language?: string;
 }
 
 /**
@@ -53,6 +58,33 @@ export function getDefaultValueType(isTypeRow: boolean, values: readonly RowValu
 }
 
 /**
+ * The type the value of a placeholder row starts as, where the row tells it: a resource, a literal
+ * of the datatype it names, or text in a language: the one the form shows, where the schema allows
+ * it, else the one the row names.
+ * @param placeholder The placeholder row.
+ * @param shownLanguage The language the form shows, where it shows one.
+ * @returns The type, or `undefined` where the row does not tell it.
+ */
+export function getPlaceholderValueType(placeholder: PlaceholderRowData, shownLanguage: string | undefined): DefaultValueType | undefined {
+	if (placeholder.valueType === 'resource') {
+		return { type: 'resource' };
+	}
+
+	if (placeholder.valueType !== 'literal' && placeholder.language === undefined) {
+		return undefined;
+	}
+
+	if (placeholder.datatype) {
+		return { type: 'literal', datatype: placeholder.datatype };
+	}
+
+	const allowed = shownLanguage !== undefined && (!placeholder.languageIn || placeholder.languageIn.includes(shownLanguage));
+	const language = allowed ? shownLanguage : placeholder.language;
+
+	return language ? { type: 'literal', language } : { type: 'literal' };
+}
+
+/**
  * Indicate whether the text typed for a new value starts a literal at once, which then takes the
  * text in its own field: where a new value starts as a literal, from the first character. Text
  * for a resource stays in the input.
@@ -65,11 +97,15 @@ export function startsLiteral(text: string, defaultType: DefaultValueType): bool
 }
 
 /**
- * The annotation a literal started for a new value gets: the datatype a range names, where it is
- * not plain text.
+ * The annotation a literal started for a new value gets: the language a placeholder row gives it,
+ * else the datatype a range names, where it is not plain text.
  * @param defaultType The type a new value starts as.
  * @returns The annotation.
  */
 export function getDefaultAnnotation(defaultType: DefaultValueType): LiteralAnnotation {
+	if (defaultType.language) {
+		return { language: defaultType.language };
+	}
+
 	return defaultType.datatype && defaultType.datatype !== XSD.string ? { datatype: defaultType.datatype } : {};
 }

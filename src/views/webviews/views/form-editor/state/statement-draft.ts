@@ -1,5 +1,5 @@
 import { StatementValue } from '@src/services/editing/statement-value';
-import { Literal, NamedNode } from '@rdfjs/types';
+import { BlankNode, Literal, NamedNode } from '@rdfjs/types';
 import { RDF } from '@faubulous/mentor-rdf/ontologies';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { ManchesterExpressionData, PredicateData, TermData } from '../form-editor-model';
@@ -432,6 +432,34 @@ export class StatementDraft {
 	}
 
 	/**
+	 * The blank nodes the document writes now for the new blank nodes of the draft that were sent
+	 * with a type chosen for them, found as {@link rebasedOnto} finds them: by their place among the
+	 * blank nodes. Copies, pasted nodes and class expressions are not counted, as they were not
+	 * started in the form.
+	 * @param stored The statement as the document writes it now.
+	 * @returns The blank nodes.
+	 */
+	getWrittenTypedNodes(stored: StatementDraft): BlankNode[] {
+		const written = stored.values.flatMap(value => value.kind === 'written' && value.view.term.termType === 'BlankNode' ? [value.view.term] : []);
+		const nodes: BlankNode[] = [];
+		let blankNodes = 0;
+
+		for (const value of this.values) {
+			if ((value.kind === 'term' && value.node && !value.node.sent) || _termOf(value).termType !== 'BlankNode') {
+				continue;
+			}
+
+			const match = written[blankNodes++];
+
+			if (match && value.kind === 'term' && _isStartedTypedNode(value)) {
+				nodes.push(match);
+			}
+		}
+
+		return nodes;
+	}
+
+	/**
 	 * Indicate whether another draft states the same values in the same order.
 	 * @param other The other draft.
 	 * @returns `true` for the same values.
@@ -551,6 +579,18 @@ function _isUntypedNode(value: RowValue): boolean {
  */
 function _isEmptiedLiteral(value: RowValue): boolean {
 	return value.kind === 'term' && value.term.termType === 'Literal' && value.term.value === '';
+}
+
+/**
+ * Indicate whether a new blank node was started in the row with a type chosen for it, rather than
+ * copied, pasted or written as a class expression.
+ * @param value The value.
+ * @returns `true` where it was.
+ */
+function _isStartedTypedNode(value: Extract<RowValue, { kind: 'term' }>): boolean {
+	const node = value.node;
+
+	return node?.type !== undefined && !node.copyOf && !node.pasted && !node.manchester;
 }
 
 /**

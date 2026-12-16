@@ -61,13 +61,15 @@ describe('DocumentUsageService', () => {
 		expect(statistics.getPredicateCounts([`${_SKOS}Concept`, `${_SKOS}ConceptScheme`]).get(`${_SKOS}prefLabel`)).toBe(5);
 	});
 
-	it('leaves out a subject from the counts, as the one a form edits', () => {
+	it('leaves out the subject the others are compared with, as the one a form edits, and counts only those of its kind', () => {
 		const statistics = getStatistics();
 		const cat = RdfDataFactory.namedNode(`${EX}Cat`);
 
 		expect(statistics.getPredicateCounts([`${_SKOS}Concept`], cat).get(`${_SKOS}definition`)).toBeUndefined();
-		expect(statistics.getPredicateCounts([`${_SKOS}Concept`], cat).get(`${_SKOS}prefLabel`)).toBe(3);
-		expect(statistics.getSubjectCount([`${_SKOS}Concept`], cat)).toBe(3);
+		expect(statistics.getPredicateCounts([`${_SKOS}Concept`], cat).get(`${_SKOS}prefLabel`)).toBe(2);
+		expect(statistics.getSubjectCount([`${_SKOS}Concept`], cat)).toBe(2);
+		expect(statistics.getSubjectCount([`${_SKOS}Concept`], RdfDataFactory.blankNode('other'))).toBe(1);
+		expect(statistics.getPredicateCounts([`${_SKOS}Concept`], RdfDataFactory.blankNode('other')).get(`${_SKOS}inScheme`)).toBeUndefined();
 	});
 
 	it('counts the IRI values of a predicate, and the types the document gives its values', () => {

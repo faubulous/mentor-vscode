@@ -50,6 +50,7 @@ import { StoreIconResolver } from './vocabulary/store-icon-resolver';
 import { ManchesterSyntaxService } from './vocabulary/manchester-syntax-service';
 import { TermCatalogueService } from './vocabulary/term-catalogue-service';
 import { TermRelevanceService } from './vocabulary/term-relevance-service';
+import { PropertySuggestionService } from './vocabulary/property-suggestion-service';
 import { ResourceCardService } from './resource/resource-card-service';
 import { ResourceTooltipService } from './resource/resource-tooltip-service';
 import { ResourceReferenceProvider } from '@src/providers/resource-reference-provider';
@@ -187,6 +188,7 @@ export function configureServiceContainer(context: vscode.ExtensionContext): voi
 	container.registerInstance(ServiceToken.DocumentUsageService, documentUsageService);
 
 	const termRelevanceService = new TermRelevanceService(store, propertySchemaService, documentUsageService);
+	container.registerInstance(ServiceToken.PropertySuggestionService, new PropertySuggestionService(store, propertySchemaService, termRelevanceService, documentUsageService));
 	const termCatalogueService = new TermCatalogueService(vocabularyRepository, prefixLookupService, storeIconResolver, termRelevanceService, propertySchemaService, documentUsageService, () => workspaceIndexerService.waitForIndexed());
 	container.registerInstance(ServiceToken.TermCatalogueService, termCatalogueService);
 

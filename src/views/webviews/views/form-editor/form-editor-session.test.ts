@@ -25,6 +25,7 @@ import { PropertySchemaService } from '@src/services/vocabulary/property-schema-
 import { DocumentUsageService } from '@src/services/vocabulary/document-usage-service';
 import { StoreIconResolver } from '@src/services/vocabulary/store-icon-resolver';
 import { TermCatalogueService } from '@src/services/vocabulary/term-catalogue-service';
+import { PropertySuggestionService } from '@src/services/vocabulary/property-suggestion-service';
 import { TermRelevanceService } from '@src/services/vocabulary/term-relevance-service';
 import { registerResourceCardService } from '@src/utilities/mocks/resource-card-fixtures';
 
@@ -222,7 +223,10 @@ function registerCatalogueServices(store: Store): void {
 	container.registerInstance(ServiceToken.VocabularyRepository, vocabulary);
 	container.registerInstance(ServiceToken.StoreIconResolver, icons);
 	container.registerInstance(ServiceToken.PredicateRangeResolver, ranges);
-	container.registerInstance(ServiceToken.TermCatalogueService, new TermCatalogueService(vocabulary, prefixLookup, icons, new TermRelevanceService(store, schema, usage), schema, usage, () => Promise.resolve()));
+	const relevance = new TermRelevanceService(store, schema, usage);
+
+	container.registerInstance(ServiceToken.TermCatalogueService, new TermCatalogueService(vocabulary, prefixLookup, icons, relevance, schema, usage, () => Promise.resolve()));
+	container.registerInstance(ServiceToken.PropertySuggestionService, new PropertySuggestionService(store, schema, relevance, usage));
 }
 
 describe('FormEditorSession', () => {
@@ -367,6 +371,28 @@ describe('FormEditorSession', () => {
 		await receive({ id: 'WorkspaceLanguagesRequest', requestId: 4, statement: { subject: RdfDataFactory.namedNode(`${EX}B`), predicate: `${EX}label` } });
 
 		expect(postedOf(posted, 'WorkspaceLanguagesResponse')[0].languages.slice(0, 3)).toEqual(['en', 'de', 'fr']);
+	});
+
+	it('answers a request for the placeholder rows of a resource with the properties the others of its types have', async () => {
+		const store = new Store();
+		const body = 'ex:A a ex:Class .\nex:B a ex:Class ; ex:label "B"@en .\nex:C a ex:Class ; ex:label "C"@en .\n';
+		const context = createTurtleDocument(URI, RdfSyntax.Turtle);
+
+		store.loadTurtle(PREAMBLE + body, URI, false);
+		registerCatalogueServices(store);
+		context.graphs.push(URI);
+		context.parse(PREAMBLE + body);
+
+		const { posted, receive } = await createSession(body, context);
+
+		await receive({ id: 'Ready' });
+		await receive({ id: 'PlaceholderRowsRequest', requestId: 5, subject: RdfDataFactory.namedNode(`${EX}A`) });
+		await receive({ id: 'PlaceholderRowsRequest', requestId: 6, subject: RdfDataFactory.namedNode(`${EX}Unknown`) });
+
+		expect(postedOf(posted, 'PlaceholderRowsResponse')).toEqual([
+			{ id: 'PlaceholderRowsResponse', requestId: 5, rows: [{ predicate: `${EX}label`, label: expect.any(String), required: false, hint: 'Text', valueType: 'literal', language: 'en' }] },
+			{ id: 'PlaceholderRowsResponse', requestId: 6, rows: [] }
+		]);
 	});
 
 	it('tells the webview when the document cannot be shown', async () => {

@@ -230,6 +230,20 @@ describe('EditingController', () => {
 			expect(controller.isResourceDraft(draftSubject)).toBe(true);
 		});
 
+		it('takes a draft described as a resource the form created, unless the host refuses it', async () => {
+			const host = createEditingHostStub();
+			const controller = new EditingController(host);
+
+			controller.addResourceDraft({ subject: draftSubject, position: {} });
+			controller.requestWrite(new OperationWriter(draftSubject, 1, [typeOf('http://example.org/C')]));
+
+			expect(controller.createdResources.has(draftSubject)).toBe(true);
+
+			await host.settle({ ok: false, version: 1, problem: { kind: 'resourceTaken' } });
+
+			expect(controller.createdResources.has(draftSubject)).toBe(false);
+		});
+
 		it('writes the edits of a resource as they are once its draft is given up', () => {
 			const host = createEditingHostStub();
 			const controller = new EditingController(host);

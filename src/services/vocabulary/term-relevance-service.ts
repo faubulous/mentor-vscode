@@ -101,6 +101,34 @@ export class TermRelevanceService {
 	}
 
 	/**
+	 * Get the share of the other resources of a document, of the types of a resource or their
+	 * subclasses, that have each predicate.
+	 * @param subject The resource, whose own statements are not counted.
+	 * @param subjectTypes The types of the resource.
+	 * @param context The document.
+	 * @returns The share of the resources, above zero and up to one, by the IRI of the predicate;
+	 * empty where the document has no other resource of the types.
+	 */
+	getPredicateShares(subject: Quad_Subject, subjectTypes: readonly string[], context: IDocumentContext): ReadonlyMap<string, number> {
+		this._clearIfChanged();
+
+		const usage = this._usage.getStatistics(context);
+		const types = this._getDocumentSubclasses(subjectTypes, usage);
+		const subjectCount = usage.getSubjectCount(types, subject);
+		const shares = new Map<string, number>();
+
+		if (subjectCount === 0) {
+			return shares;
+		}
+
+		for (const [predicate, count] of usage.getPredicateCounts(types, subject)) {
+			shares.set(predicate, count / subjectCount);
+		}
+
+		return shares;
+	}
+
+	/**
 	 * Create the lookup of predicates for a resource: required, expected, or at their maximum, by the
 	 * schema of its types; used by the other resources of the document of the same types or their
 	 * subclasses; else general, or other where their domain is another class.

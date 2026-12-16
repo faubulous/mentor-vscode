@@ -17,14 +17,16 @@ export interface NestedCollapse {
 }
 
 /**
- * Whether a nested card shows only its header, as it does at first, which its chevron toggles and
- * the title bar of the card it stands in sets for every nested card at once.
+ * Whether a nested card shows only its header, as it does at first unless it is asked to open,
+ * which its chevron toggles and the title bar of the card it stands in sets for every nested card
+ * at once.
  * @param nested Whether the list is a nested card.
+ * @param opens Whether the card opens as it appears, as that of a blank node the form created does.
  * @returns The state and what toggles it.
  */
-export function useNestedCollapse(nested: boolean): NestedCollapse {
+export function useNestedCollapse(nested: boolean, opens = false): NestedCollapse {
 	const request = useNestedCardsCollapse();
-	const [value, setValue] = useState(nested && request.collapsed);
+	const [value, setValue] = useState(nested && request.collapsed && !opens);
 	const followed = useRef(request.revision);
 
 	// A request of the title bar made after the card rendered collapses or expands it along with the others.

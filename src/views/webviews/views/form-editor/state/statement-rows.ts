@@ -1,5 +1,5 @@
 import { BlankNode, NamedNode } from '@rdfjs/types';
-import { PredicateData, TermData } from '../form-editor-model';
+import { PlaceholderRowData, PredicateData, TermData } from '../form-editor-model';
 import { splitInferredValues } from '@src/services/resource/inferred-statements';
 import { TypedTermReader } from '../services/statement/typed-term-reader';
 import { IEditingController } from './editing-controller.interface';
@@ -46,6 +46,12 @@ export interface StatementRowEntry {
 	 * resource does.
 	 */
 	isLeading?: boolean;
+
+	/**
+	 * The placeholder row the row is, for a property resources of the types of a new resource
+	 * commonly have: its predicate is given, and nothing is written until a value is typed.
+	 */
+	placeholder?: PlaceholderRowData;
 }
 
 /**
@@ -87,6 +93,12 @@ export interface StatementRowsData {
 	 * Tells how the predicate of a property is written in its field.
 	 */
 	predicateTextOf: (property: PredicateData) => string;
+
+	/**
+	 * The placeholder rows the card offers, as the card of a resource the form created does; the
+	 * rows of predicates the resource has and those dismissed are not shown.
+	 */
+	placeholderRows?: readonly PlaceholderRowData[];
 }
 
 /**
@@ -141,6 +153,8 @@ export class StatementRows implements StatementRowOwner {
 
 	private readonly _positions = new Map<StatementRowEditor, PropertyPosition>();
 
+	private readonly _placeholders = new Map<StatementRowEditor, PlaceholderRowData>();
+
 	/**
 	 * Create the rows of a card.
 	 * @param _editing Writes the rows.
@@ -172,7 +186,8 @@ export class StatementRows implements StatementRowOwner {
 	 * goes to the row that claims its predicate, else to the row that holds it, else to a new row.
 	 * A row whose property went goes too, and rows for new statements stay. A row edits the values
 	 * its property asserts only; those inferred it shows besides, and a property with nothing but
-	 * inferred values is a row of no values that asserted ones can be added to.
+	 * inferred values is a row of no values that asserted ones can be added to. The placeholder rows
+	 * follow the rows of the properties, and the rows for new statements end the rows.
 	 * @param data The data of the card.
 	 * @returns The rows in the order they are shown.
 	 */
@@ -227,8 +242,9 @@ export class StatementRows implements StatementRowOwner {
 		}
 
 		this._editors = this._editors.filter(editor => !unmatched.has(editor) || editor.isNew);
+		entries.push(...this._placeholderEntries(data));
 
-		for (const editor of this._editors.filter(current => current.isNew && current !== this._leadingPlaceholder)) {
+		for (const editor of this._editors.filter(current => current.isNew && current !== this._leadingPlaceholder && !this._placeholders.has(current))) {
 			const position = this._positions.get(editor);
 
 			editor.deliver({ ...data, property: undefined, predicateText: editor.state.predicateText, position });
@@ -257,6 +273,7 @@ export class StatementRows implements StatementRowOwner {
 	merged(row: StatementRowEditor): void {
 		this._editors = this._editors.filter(editor => editor !== row);
 		this._positions.delete(row);
+		this._placeholders.delete(row);
 
 		if (row === this._leadingPlaceholder) {
 			this._leadingPlaceholder = undefined;
@@ -266,7 +283,21 @@ export class StatementRows implements StatementRowOwner {
 	}
 
 	abandoned(row: StatementRowEditor): void {
-		if (row !== this._leadingPlaceholder) {
+		if (row !== this._leadingPlaceholder && !this._placeholders.has(row)) {
+			this.merged(row);
+		}
+	}
+
+	/**
+	 * Dismiss a placeholder row, as Escape in it or its remove button does: the card does not offer
+	 * it again while it offers placeholder rows.
+	 * @param row The row.
+	 */
+	dismiss(row: StatementRowEditor): void {
+		const placeholder = this._placeholders.get(row);
+
+		if (placeholder) {
+			this._editing.createdResources.dismiss(row.subject, placeholder.predicate);
 			this.merged(row);
 		}
 	}
@@ -280,7 +311,7 @@ export class StatementRows implements StatementRowOwner {
 	 * @returns The row, or `undefined` before the card rendered its rows.
 	 */
 	addRow(position?: PropertyPosition): StatementRowEditor | undefined {
-		const open = this._editors.find(editor => editor.isOpen && editor !== this._leadingPlaceholder);
+		const open = this._editors.find(editor => editor.isOpen && editor !== this._leadingPlaceholder && !this._placeholders.has(editor));
 
 		if (!this._data || (open && !open.isBlank)) {
 			return open;
@@ -335,6 +366,46 @@ export class StatementRows implements StatementRowOwner {
 		placeholder.deliver(placeholderData);
 
 		return { key: `row-${placeholder.id}`, editor: placeholder, isLeading: true };
+	}
+
+	/**
+	 * The placeholder rows, kept across renders: a row for each placeholder the card offers whose
+	 * predicate the resource does not have and that was not dismissed, and a row no longer offered
+	 * while something typed into it is not written yet. A row whose value was written becomes the
+	 * row of its property.
+	 * @param data The data of the card.
+	 * @returns The rows, in the order they are offered.
+	 */
+	private _placeholderEntries(data: StatementRowsData): StatementRowEntry[] {
+		const shown = new Set(data.properties.map(property => property.predicate.term.value));
+		const rows = (data.placeholderRows ?? []).filter(row => !shown.has(row.predicate) && !this._editing.createdResources.isDismissed(data.subject, row.predicate));
+		const offered = new Set(rows.map(row => row.predicate));
+
+		for (const [editor, row] of this._placeholders) {
+			if (!editor.isNew) {
+				// The row wrote its value and shows its property now.
+				this._placeholders.delete(editor);
+			} else if (offered.has(row.predicate)) {
+				continue;
+			} else if (editor.state.dirty || editor.busy) {
+				rows.push(row);
+			} else {
+				this._placeholders.delete(editor);
+				this._editors = this._editors.filter(candidate => candidate !== editor);
+			}
+		}
+
+		const editors = new Map(Array.from(this._placeholders, ([editor, row]) => [row.predicate, editor]));
+
+		return rows.map(row => {
+			const rowData: StatementRowData = { ...data, property: undefined, predicateText: row.label, predicate: row.predicate };
+			const editor = editors.get(row.predicate) ?? this._create(rowData);
+
+			this._placeholders.set(editor, row);
+			editor.deliver(rowData);
+
+			return { key: `row-${editor.id}`, editor, placeholder: row };
+		});
 	}
 
 	/**

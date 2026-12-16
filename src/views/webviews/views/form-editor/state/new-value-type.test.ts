@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { XSD } from '@faubulous/mentor-rdf/ontologies';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
-import { PredicateRangeData } from '../form-editor-model';
-import { getDefaultAnnotation, getDefaultValueType, startsLiteral } from './new-value-type';
+import { PlaceholderRowData, PredicateRangeData } from '../form-editor-model';
+import { getDefaultAnnotation, getDefaultValueType, getPlaceholderValueType, startsLiteral } from './new-value-type';
 import { RowValue } from './row-value';
 
 const LITERAL: RowValue = { kind: 'term', term: RdfDataFactory.literal('Oak') };
@@ -47,5 +47,24 @@ describe('getDefaultAnnotation', () => {
 		expect(getDefaultAnnotation({ type: 'literal', datatype: XSD.date })).toEqual({ datatype: XSD.date });
 		expect(getDefaultAnnotation({ type: 'literal', datatype: XSD.string })).toEqual({});
 		expect(getDefaultAnnotation({ type: 'literal' })).toEqual({});
+		expect(getDefaultAnnotation({ type: 'literal', language: 'en' })).toEqual({ language: 'en' });
+	});
+});
+
+describe('getPlaceholderValueType', () => {
+	const row: PlaceholderRowData = { predicate: 'http://example.org/label', label: 'label', required: false };
+
+	it('starts the value of a placeholder row as the row tells: a resource, or a literal of its datatype', () => {
+		expect(getPlaceholderValueType({ ...row, valueType: 'resource' }, 'de')).toEqual({ type: 'resource' });
+		expect(getPlaceholderValueType({ ...row, valueType: 'literal', datatype: XSD.date }, 'de')).toEqual({ type: 'literal', datatype: XSD.date });
+		expect(getPlaceholderValueType(row, 'de')).toBeUndefined();
+	});
+
+	it('writes text in the language the form shows where the schema allows it, else in the language of the row', () => {
+		expect(getPlaceholderValueType({ ...row, valueType: 'literal', language: 'en' }, undefined)).toEqual({ type: 'literal', language: 'en' });
+		expect(getPlaceholderValueType({ ...row, valueType: 'literal', language: 'en' }, 'de')).toEqual({ type: 'literal', language: 'de' });
+		expect(getPlaceholderValueType({ ...row, valueType: 'literal', language: 'en', languageIn: ['en', 'fr'] }, 'de')).toEqual({ type: 'literal', language: 'en' });
+		expect(getPlaceholderValueType({ ...row, language: 'en' }, undefined)).toEqual({ type: 'literal', language: 'en' });
+		expect(getPlaceholderValueType({ ...row, valueType: 'literal' }, undefined)).toEqual({ type: 'literal' });
 	});
 });

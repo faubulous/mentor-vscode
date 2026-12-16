@@ -12,6 +12,7 @@ import type { NamespaceData, ResourceListItemData } from '@src/services/resource
 // completion; the form editor exchanges them as they are.
 export type { ResourceOptionData, TermCardinality, TermRelevance, TermRelevanceData, TermSearch, TermSearchStatement, TermSearchTargetType, TermSource } from '@src/services/vocabulary/term-search';
 export type { ClassExpressionKind, PredicateRangeData } from '@src/services/vocabulary/predicate-range';
+export type { PlaceholderRowData } from '@src/services/vocabulary/placeholder-row-data';
 
 // The data of the resource cards is shared with the tooltips of the definition tree and the
 // text editor; the form editor exchanges it as it is.

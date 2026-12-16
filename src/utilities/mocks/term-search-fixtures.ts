@@ -1,5 +1,6 @@
+import { BlankNode, NamedNode } from '@rdfjs/types';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
-import { PredicateRangeData, ResourceOptionData, TermSearchStatement, TermSearchTargetType } from '@src/views/webviews/views/form-editor/form-editor-model';
+import { PlaceholderRowData, PredicateRangeData, ResourceOptionData, TermSearchStatement, TermSearchTargetType } from '@src/views/webviews/views/form-editor/form-editor-model';
 import { ITermSearchService } from '@src/views/webviews/views/form-editor/services/term-search-service.interface';
 import { rankTermOptions } from '@src/utilities/term-ranking';
 
@@ -21,6 +22,11 @@ export interface TermSearchStub extends ITermSearchService {
 	 * The statements the requests for languages were told, in order.
 	 */
 	languageStatements: (TermSearchStatement | undefined)[];
+
+	/**
+	 * The resources the placeholder rows were asked for, in order.
+	 */
+	placeholderSubjects: (NamedNode | BlankNode)[];
 }
 
 /**
@@ -37,21 +43,24 @@ export function createTermOption(iri: string, label: string, overrides: Partial<
 /**
  * Make a term search that answers with the given terms of each type that match the text, ranked
  * and narrowed to the relevant ones as the host does by the relevance the terms are given, with the
- * given languages of the workspace and the given ranges of predicates.
+ * given languages of the workspace, the given ranges of predicates and the given placeholder rows.
  * @param terms The terms of each type.
  * @param languages The languages of the workspace, the most used first.
  * @param ranges What values each predicate takes, by its IRI.
+ * @param placeholderRows The placeholder rows of the cards of resources, by the value of the resource.
  * @returns The search.
  */
-export function createTermSearchStub(terms: Partial<Record<TermSearchTargetType, readonly ResourceOptionData[]>>, languages: readonly string[] = [], ranges: Readonly<Record<string, PredicateRangeData>> = {}): TermSearchStub {
+export function createTermSearchStub(terms: Partial<Record<TermSearchTargetType, readonly ResourceOptionData[]>>, languages: readonly string[] = [], ranges: Readonly<Record<string, PredicateRangeData>> = {}, placeholderRows: Readonly<Record<string, readonly PlaceholderRowData[]>> = {}): TermSearchStub {
 	const searched: string[] = [];
 	const searchStatements: (TermSearchStatement | undefined)[] = [];
 	const languageStatements: (TermSearchStatement | undefined)[] = [];
+	const placeholderSubjects: (NamedNode | BlankNode)[] = [];
 
 	return {
 		searched,
 		searchStatements,
 		languageStatements,
+		placeholderSubjects,
 		search: async (targetType, text, limit, statement) => {
 			searched.push(text);
 			searchStatements.push(statement);
@@ -63,6 +72,11 @@ export function createTermSearchStub(terms: Partial<Record<TermSearchTargetType,
 
 			return [...languages];
 		},
-		getPredicateRange: async (_subject, predicate) => ranges[predicate]
+		getPredicateRange: async (_subject, predicate) => ranges[predicate],
+		getPlaceholderRows: async subject => {
+			placeholderSubjects.push(subject);
+
+			return [...placeholderRows[subject.value] ?? []];
+		}
 	};
 }

@@ -2,6 +2,7 @@ import { NamedNode } from '@rdfjs/types';
 import { termToString } from 'rdf-string';
 import { EditOperation } from '@src/services/editing/edit-operation';
 import { IEditingHostService } from '../services/editing-host-service.interface';
+import { CreatedResources } from './created-resources';
 import { EditWriter } from './edit-writer';
 import { IEditingController } from './editing-controller.interface';
 import { describeResourceDraft, ResourceDraft } from './resource-draft';
@@ -12,7 +13,7 @@ import { describeResourceDraft, ResourceDraft } from './resource-draft';
  * only once its writer holds data of the version the last edit produced. An edit refers to written
  * values by their offsets in the version it was built from, so an edit built earlier would be
  * refused as stale. It also tells which resources have writes that are not done, so their cards
- * stay mounted and receive the data the writes wait for.
+ * stay mounted and receive the data the writes wait for, and keeps the resources the form created.
  */
 export class EditingController implements IEditingController {
 	private readonly _queue: EditWriter[] = [];
@@ -30,6 +31,8 @@ export class EditingController implements IEditingController {
 	private _flushing = false;
 
 	private readonly _drafts = new Map<string, ResourceDraft>();
+
+	readonly createdResources = new CreatedResources();
 
 	/**
 	 * Create the controller.
@@ -161,14 +164,17 @@ export class EditingController implements IEditingController {
 
 		this._sending = writer;
 
-		// The draft is being described: it is no draft any more, unless the host refuses it.
+		// The draft is being described: it is no draft any more but a resource the form created,
+		// unless the host refuses it.
 		if (draft && described) {
 			this._drafts.delete(termToString(draft.subject));
+			this.createdResources.add(draft.subject);
 		}
 
 		void this._hostService.applyEdit(described ?? operations, writer.version).outcome.then(outcome => {
 			if (draft && described && !outcome.ok) {
 				this._drafts.set(termToString(draft.subject), draft);
+				this.createdResources.forget(draft.subject);
 			}
 
 			this._latestVersion = Math.max(this._latestVersion, outcome.version);

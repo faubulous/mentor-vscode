@@ -31,6 +31,7 @@ import { ResourceViewBuilder } from '@src/services/resource/resource-view-builde
 import { ResourceCardService } from '@src/services/resource/resource-card-service';
 import { EditorSnapshotService } from '../../services/editing/editor-snapshot-service';
 import { PredicateRangeResolver } from '@src/services/vocabulary/predicate-range-resolver';
+import { PropertySuggestionService } from '@src/services/vocabulary/property-suggestion-service';
 import { ManchesterSyntaxService } from '@src/services/vocabulary/manchester-syntax-service';
 import { ClassExpressionTextReader } from '@src/services/editing/class-expression-text-reader';
 import { DefinitionModifier, FORM_EDITOR_COMMANDS, FormEditorCommand, FormEditorKeybindings, getFormEditorCommandId } from './form-editor-command';
@@ -599,6 +600,9 @@ export class FormEditorSession implements vscode.Disposable {
 				break;
 			case 'PredicateRangeRequest':
 				this._answerPredicateRange(message);
+				break;
+			case 'PlaceholderRowsRequest':
+				this._answerPlaceholderRows(message);
 				break;
 			case 'CopyValues':
 				await this._copyValues(message.version, message.values);
@@ -1222,6 +1226,21 @@ export class FormEditorSession implements vscode.Disposable {
 		const range = ranges?.resolve(request.predicate, entry ? this._typesOf(entry) : []);
 
 		this._postMessage({ id: 'PredicateRangeResponse', requestId: request.requestId, range });
+	}
+
+	/**
+	 * Answer a request for the placeholder rows of the card of a resource created in the form: the
+	 * properties resources of its types commonly have, which it does not have yet. Without a store,
+	 * or for a resource the document does not define, there are none.
+	 * @param request The request.
+	 */
+	private _answerPlaceholderRows(request: Extract<FormEditorWebviewMessage, { id: 'PlaceholderRowsRequest' }>): void {
+		const suggestions = _resolveIfRegistered<PropertySuggestionService>(ServiceToken.PropertySuggestionService);
+		const context = this._getTokenizedContext();
+		const entry = this._index ? getEntry(this._index, request.subject) : undefined;
+		const rows = suggestions && context && entry ? suggestions.getPlaceholderRows(request.subject, this._typesOf(entry), context) : [];
+
+		this._postMessage({ id: 'PlaceholderRowsResponse', requestId: request.requestId, rows });
 	}
 
 	/**

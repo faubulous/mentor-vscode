@@ -1,4 +1,5 @@
 import { NamedNode } from '@rdfjs/types';
+import { CreatedResources } from './created-resources';
 import { EditWriter } from './edit-writer';
 import { ResourceDraft } from './resource-draft';
 
@@ -8,6 +9,11 @@ import { ResourceDraft } from './resource-draft';
  * read-only.
  */
 export interface IEditingController {
+	/**
+	 * The resources the form created while it is open, whose cards offer placeholder rows.
+	 */
+	readonly createdResources: CreatedResources;
+
 	/**
 	 * Ask for a writer to be written once it can be. Writes go out one at a time and in the order
 	 * asked for, each built when it is sent, from data of the version it is sent against.

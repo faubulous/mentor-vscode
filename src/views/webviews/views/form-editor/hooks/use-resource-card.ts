@@ -145,6 +145,13 @@ export function useResourceCard(props: ResourceCardProps, { keepsStatements = fa
 		}
 	}, [draft, showsStatements, keepsStatements, cardBody, stale, dataService, cardHeader.subject]);
 
+	// A collapsed card no longer offers the placeholder rows of a resource the form created.
+	useEffect(() => {
+		if (!expanded) {
+			editing?.createdResources.forget(cardHeader.subject);
+		}
+	}, [expanded, editing, cardHeader.subject]);
+
 	// A draft takes the focus into its type field as it appears expanded, or as its chevron expands it.
 	useEffect(() => {
 		if (draft && expanded) {

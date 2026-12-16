@@ -91,6 +91,10 @@ export enum ServiceToken {
 	 * Counts how a document uses its terms: types, predicates per type, values, datatypes and languages.
 	 */
 	DocumentUsageService = "DocumentUsageService",
+	/**
+	 * Tells which properties the card of a new resource offers as placeholder rows.
+	 */
+	PropertySuggestionService = "PropertySuggestionService",
 	/** Tells what values a predicate takes for a resource, from its ranges and shapes. */
 	PredicateRangeResolver = "PredicateRangeResolver",
 	/** Searches the terms of the workspace, as the form editor's pickers and the completion of the text editor do. */
