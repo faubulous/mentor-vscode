@@ -10,6 +10,7 @@ import { TreeLabelStyle } from '@src/services/core/settings-service';
 import { getPredicatesConfig } from '@src/utilities/vscode/config';
 import { IDocumentContext, ITokenizedDocumentContext } from './document-context.interface';
 import { DocumentGraphChange } from './document-graph-change';
+import { DocumentLoadedStatements } from './document-loaded-statements';
 import { RangeIndex } from '@src/utilities/range-index';
 import { isGraphChanged, replaceGraphQuads } from '@src/utilities/rdf';
 
@@ -50,6 +51,11 @@ export abstract class DocumentContext implements IDocumentContext {
 	}
 
 	graphChange: DocumentGraphChange | undefined;
+
+	/**
+	 * The statements of the last load, kept for a document open in an editor until taken.
+	 */
+	private _loadedStatements: DocumentLoadedStatements | undefined;
 
 	baseIri: string | undefined;
 
@@ -161,7 +167,9 @@ export abstract class DocumentContext implements IDocumentContext {
 
 	/**
 	 * Updates the graph of the document to the given quads, changing only the statements that
-	 * differ, and keeps the change in {@link graphChange} when it is small.
+	 * differ. Keeps the change in {@link graphChange} when it is small, and the statements for
+	 * {@link takeLoadedStatements} when the document is open in an editor, where a check of the
+	 * document follows the load.
 	 * @param graph The graph of the document.
 	 * @param quads The quads the graph should contain, in that graph.
 	 * @returns `true` if the graph was changed, otherwise `false`.
@@ -171,9 +179,39 @@ export abstract class DocumentContext implements IDocumentContext {
 		const change = replaceGraphQuads(this._store, graph, quads);
 		const isKept = change.added.length + change.deleted.length <= MAX_KEPT_GRAPH_CHANGE;
 
-		this.graphChange = isKept ? { graphUri: graph.value, fromVersion, toVersion: this._store.getGraphVersion(graph.value), ...change } : undefined;
+		const toVersion = this._store.getGraphVersion(graph.value);
+
+		this.graphChange = isKept ? { graphUri: graph.value, fromVersion, toVersion, ...change } : undefined;
+		this._loadedStatements = this._isOpenInEditor() ? { graphUri: graph.value, version: toVersion, quads } : undefined;
 
 		return isGraphChanged(change);
+	}
+
+	/**
+	 * Forgets the change and the statements of the last load, so that a load that fails leaves
+	 * nothing behind that could be taken for its own.
+	 */
+	protected _forgetLastLoad(): void {
+		this.graphChange = undefined;
+		this._loadedStatements = undefined;
+	}
+
+	takeLoadedStatements(): DocumentLoadedStatements | undefined {
+		const statements = this._loadedStatements;
+
+		this._loadedStatements = undefined;
+
+		return statements;
+	}
+
+	/**
+	 * Indicates whether the document is open in an editor. Documents read by the workspace index
+	 * are not, and keep no statements after a load.
+	 */
+	private _isOpenInEditor(): boolean {
+		const uri = this.uri.toString();
+
+		return vscode.workspace.textDocuments.some(document => document.uri.toString() === uri);
 	}
 
 	abstract infer(): Promise<void>;

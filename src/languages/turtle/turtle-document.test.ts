@@ -994,6 +994,30 @@ describe('TurtleDocument graph change', () => {
         expect(doc.graphChange!.deleted.map(quad => quad.object.value)).toEqual(['B']);
     });
 
+    it('keeps the statements of a load until they are taken, for a document open in an editor', async () => {
+        const doc = createTurtleDocument('file:///open.ttl');
+
+        (vscode.workspace as any).textDocuments = [{ uri: doc.uri }];
+
+        try {
+            await load('@prefix ex: <http://example.org/> .\nex:a ex:p "A" , "A" .', doc);
+
+            const loaded = doc.takeLoadedStatements();
+
+            expect(loaded).toMatchObject({ graphUri: doc.graphs[0], version: doc.graphChange!.toVersion });
+            expect(loaded!.quads.map(quad => quad.object.value)).toEqual(['A', 'A']);
+            expect(doc.takeLoadedStatements()).toBeUndefined();
+        } finally {
+            (vscode.workspace as any).textDocuments = [];
+        }
+    });
+
+    it('keeps no statements for a document that is not open in an editor', async () => {
+        const doc = await load('@prefix ex: <http://example.org/> .\nex:a ex:p "A" .');
+
+        expect(doc.takeLoadedStatements()).toBeUndefined();
+    });
+
     it('keeps no change that is too large to keep', async () => {
         const objects = Array.from({ length: 1001 }, (_, index) => `"${index}"`).join(' , ');
         const doc = await load(`@prefix ex: <http://example.org/> .\nex:a ex:p ${objects} .`);

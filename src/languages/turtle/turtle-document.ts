@@ -336,8 +336,7 @@ export class TurtleDocument extends DocumentContext implements ITokenizedDocumen
 			// The graphs of a previous graph IRI, e.g. before a notebook cell got its slug.
 			const previousGraphs = this.graphs.filter(uri => uri !== graphUri);
 
-			// A failed load leaves no change behind that could be mistaken for this one.
-			this.graphChange = undefined;
+			this._forgetLastLoad();
 
 			// Initialize the graphs *before* trying to load the document so
 			// that they are initialized even when loading the document fails.

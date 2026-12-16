@@ -72,7 +72,16 @@ function createContext(graph: string = DOCUMENT_GRAPH, namespaces: Record<string
 		namespaces,
 		baseIri: undefined,
 		subjects: { first: () => undefined },
+		takeLoadedStatements: vi.fn(() => undefined),
 	};
+}
+
+/**
+ * Gives the calls that read statements of the document graph from the store.
+ * @param matchAll The spy on the `matchAll` method of the store.
+ */
+function getDocumentReads(matchAll: { mock: { calls: unknown[][] } }): unknown[][] {
+	return matchAll.mock.calls.filter(call => JSON.stringify(call[0]) === JSON.stringify([DOCUMENT_GRAPH]));
 }
 
 /**
@@ -119,6 +128,42 @@ describe('IriShapeService', () => {
 
 		expect(reports.map(report => report.expected)).toEqual(['https://example.org/plant#WaterPump', 'https://example.org/plant#GateValve']);
 		expect(update).toHaveBeenCalledTimes(2);
+	});
+
+	test('indexes the statements the last load parsed instead of reading them from the store', async () => {
+		const { service, store } = createService();
+		const context = createContext();
+		const quads = [...store.matchQuads(null, null, null, store.dataFactory.namedNode(DOCUMENT_GRAPH))];
+
+		context.takeLoadedStatements = vi.fn(() => ({ graphUri: DOCUMENT_GRAPH, version: store.getGraphVersion(DOCUMENT_GRAPH), quads }));
+
+		const matchAll = vi.spyOn(store, 'matchAll');
+		const reports = await service.checkDocument(context);
+
+		expect(reports.map(report => report.expected)).toEqual(['https://example.org/plant#WaterPump']);
+		expect(getDocumentReads(matchAll)).toEqual([]);
+	});
+
+	test('reads the store when the statements the last load parsed are not those of the current graph', async () => {
+		const { service, store } = createService();
+		const context = createContext();
+
+		context.takeLoadedStatements = vi.fn(() => ({ graphUri: DOCUMENT_GRAPH, version: store.getGraphVersion(DOCUMENT_GRAPH) - 1, quads: [] }));
+
+		const matchAll = vi.spyOn(store, 'matchAll');
+		const reports = await service.checkDocument(context);
+
+		expect(reports.map(report => report.expected)).toEqual(['https://example.org/plant#WaterPump']);
+		expect(getDocumentReads(matchAll)).not.toEqual([]);
+	});
+
+	test('releases the statements the last load parsed when no profile matches the document', async () => {
+		const { service } = createService({ shapeGraphs: [] });
+		const context = createContext();
+
+		await service.checkDocument(context);
+
+		expect(context.takeLoadedStatements).toHaveBeenCalledTimes(1);
 	});
 
 	test('checks a document in full when the change of the last load is not kept', async () => {

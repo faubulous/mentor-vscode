@@ -13,6 +13,7 @@ import { RdfSyntax } from '@faubulous/mentor-rdf-parsers';
 import { ParserFactory } from '@src/languages/parser-factory';
 import { IDocumentContextService } from '@src/services/document/document-context-service.interface';
 import { IDocumentContext } from '@src/services/document/document-context.interface';
+import { DocumentLoadedStatements } from '@src/services/document/document-loaded-statements';
 import { getPrefixDefinitions, PrefixMap } from '@src/utilities/tokens';
 import { ShaclProfileSettingsService } from './shacl-profile-settings-service';
 import { AUTHORING_PROFILES_SETTING, getAllReferencedShapeUris } from './shacl-validation-configuration';
@@ -95,9 +96,9 @@ export interface ShapeGraphResolver {
  * match them.
  *
  * The shapes of a shape graph are read once per version of the graph in the store and kept, so a
- * check never parses a template. The first check of a document reads its statements from the
- * store, after its context has loaded them: only those with the predicates the shapes read,
- * through the predicate index of the store. Later checks apply the statements the last load
+ * check never parses a template. The first check of a document indexes the statements its last
+ * load parsed, when its context kept them, or else reads them from the store: only those with the
+ * predicates the shapes read, through the predicate index of the store. Later checks apply the statements the last load
  * changed ({@link IDocumentContext.graphChange}) and evaluate the templates again only for the
  * resources the change affects, so that a check keeps up with typing.
  */
@@ -170,6 +171,9 @@ export class IriShapeService implements vscode.Disposable {
 	 */
 	async checkDocument(context: IDocumentContext): Promise<readonly IriReport[]> {
 		const key = context.uri.toString();
+
+		// Taken first, so that they are released whether they are used or not.
+		const loaded = context.takeLoadedStatements();
 		const shapes = await this.getShapes(this._resolver.getEffectiveShapeGraphs(context.uri));
 
 		if (shapes.isEmpty) {
@@ -180,7 +184,7 @@ export class IriShapeService implements vscode.Disposable {
 
 		this._isDefinedInStore = this._createDefinedTest();
 
-		const reports = this._getChecker(context, shapes).check();
+		const reports = this._getChecker(context, shapes, loaded).check();
 
 		this._reports.set(key, reports);
 
@@ -190,12 +194,14 @@ export class IriShapeService implements vscode.Disposable {
 	/**
 	 * Gives the checker of a document, brought up to the current state of its graph: the one of
 	 * the last check with the change of the last load applied, when that change starts at the state
-	 * the checker holds, otherwise a new one.
+	 * the checker holds, otherwise a new one, indexed from the statements the last load parsed when
+	 * they are those of the current graph, else read from the store.
 	 * @param context The context of the document.
 	 * @param shapes The shapes that apply to it.
+	 * @param loaded The statements the last load of the document parsed, if they were kept.
 	 * @returns The checker.
 	 */
-	private _getChecker(context: IDocumentContext, shapes: IriShapeSet): IncrementalIriChecker {
+	private _getChecker(context: IDocumentContext, shapes: IriShapeSet, loaded: DocumentLoadedStatements | undefined): IncrementalIriChecker {
 		const key = context.uri.toString();
 		const signature = JSON.stringify([context.graphs, context.namespaces, context.baseIri]);
 		const version = context.graphs.length === 1 ? this._store.getGraphVersion(context.graphs[0]) : undefined;
@@ -216,10 +222,13 @@ export class IriShapeService implements vscode.Disposable {
 			}
 		}
 
+		const isCurrent = loaded !== undefined && version !== undefined && loaded.graphUri === context.graphs[0] && loaded.version === version;
+		const statements = isCurrent ? loaded.quads : this._readStatements(context.graphs, shapes.predicates);
+
 		const checker = new IncrementalIriChecker(shapes, {
 			getSuperClasses: classIri => this._vocabulary.getSuperClasses(undefined, classIri),
 			isDefinedElsewhere: iri => this._isDefinedInStore(iri),
-		}, this._readStatements(context.graphs, shapes.predicates), context.namespaces, context.baseIri);
+		}, statements, context.namespaces, context.baseIri);
 
 		if (version === undefined) {
 			this._checks.delete(key);
