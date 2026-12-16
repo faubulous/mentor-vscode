@@ -2,7 +2,7 @@ import { BaseQuad, DatasetCore, Literal, Quad, Quad_Graph, Term } from '@rdfjs/t
 import { termToString } from 'rdf-string';
 import { DataFactory } from 'rdf-data-factory';
 import { RdfStore } from 'rdf-stores';
-import { GraphUriGenerator, LanguageTagUsageStats, Store, XSD, RDF, RDFS } from '@faubulous/mentor-rdf';
+import { GraphChange, GraphUriGenerator, LanguageTagUsageStats, Store, XSD, RDF, RDFS } from '@faubulous/mentor-rdf';
 import { InferenceUri } from '@src/providers/inference-uri';
 
 /**
@@ -130,9 +130,9 @@ export function addLanguageTagUsage(stats: LanguageTagUsageStats, object: Term):
 }
 
 /**
- * The quads an update of a graph added and deleted.
+ * The quads an update of a graph added and deleted, as lists.
  */
-export interface GraphQuadChange {
+export interface GraphQuadChange extends GraphChange {
 	/**
 	 * The quads that were added.
 	 */
