@@ -45,8 +45,9 @@ export class TurtleCodeActionsProvider extends TurtleFeatureProvider implements 
 	}
 
 	/**
-	 * Get quick fixes that rename a resource to the IRI its IRI shape gives it. Only an IRI in the
-	 * same namespace is offered: the rename replaces the local part.
+	 * Get quick fixes that rename a resource to the IRI its IRI shape gives it, or replace it by
+	 * that IRI and keep the old one as deprecated. Only an IRI in the same namespace is offered:
+	 * the rename replaces the local part.
 	 * @param document An RDF document.
 	 * @param actionContext The action context with the diagnostics at the range.
 	 * @returns An array of code actions.
@@ -82,22 +83,35 @@ export class TurtleCodeActionsProvider extends TurtleFeatureProvider implements 
 			}
 
 			const position = new vscode.Position(range.start.line, range.start.character);
-			const title = `Rename to ${this._toDisplayIri(context.namespaces, expected)}`;
+			const displayIri = this._toDisplayIri(context.namespaces, expected);
+			const commandArguments = [document.uri, position, iri, expected];
 
-			result.push({
-				kind: vscode.CodeActionKind.QuickFix,
-				title,
-				diagnostics: [diagnostic],
-				isPreferred: true,
-				command: {
-					title,
-					command: 'mentor.command.renameToConformingIri',
-					arguments: [document.uri, position, iri, expected],
-				},
-			});
+			result.push(
+				this._createCommandAction(`Rename to ${displayIri}`, 'mentor.command.renameToConformingIri', commandArguments, diagnostic, true),
+				this._createCommandAction(`Deprecate and replace with ${displayIri}`, 'mentor.command.deprecateAndReplaceIri', commandArguments, diagnostic, false)
+			);
 		}
 
 		return result;
+	}
+
+	/**
+	 * Create a quick fix that runs a command.
+	 * @param title The title of the quick fix and its command.
+	 * @param command The ID of the command.
+	 * @param commandArguments The arguments of the command.
+	 * @param diagnostic The diagnostic the quick fix resolves.
+	 * @param isPreferred Whether the quick fix is the preferred one for the diagnostic.
+	 * @returns The code action.
+	 */
+	private _createCommandAction(title: string, command: string, commandArguments: unknown[], diagnostic: vscode.Diagnostic, isPreferred: boolean): vscode.CodeAction {
+		return {
+			kind: vscode.CodeActionKind.QuickFix,
+			title,
+			diagnostics: [diagnostic],
+			isPreferred,
+			command: { title, command, arguments: commandArguments },
+		};
 	}
 
 	/**

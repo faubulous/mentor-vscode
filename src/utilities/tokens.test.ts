@@ -13,6 +13,7 @@ vi.mock('@faubulous/mentor-rdf-parsers', () => ({
 		A:                             { name: 'A' },
 		LBRACKET:                      { name: 'LBRACKET' },
 		LCURLY:                        { name: 'LCURLY' },
+		RCURLY:                        { name: 'RCURLY' },
 		VAR1:                          { name: 'VAR1' },
 		VAR2:                          { name: 'VAR2' },
 		STRING_LITERAL_QUOTE:          { name: 'STRING_LITERAL_QUOTE' },
@@ -30,6 +31,7 @@ import {
 	getNamespaceIriFromPrefixedName,
 	getNamespaceDefinition,
 	getPrefixDefinitions,
+	getStatementEndIndex,
 	getTripleComponentType,
 	getUnquotedLiteralValue,
 	isTypeAssertionObject,
@@ -227,6 +229,39 @@ describe('getNamespaceDefinition', () => {
 		const tokens = [prefix, ns, wrong];
 
 		expect(getNamespaceDefinition(tokens, prefix)).toBeUndefined();
+	});
+});
+
+describe('getStatementEndIndex', () => {
+	/**
+	 * Create tokens of the given types.
+	 * @param types The token type names.
+	 * @returns The tokens.
+	 */
+	function makeTokens(...types: string[]): any[] {
+		return types.map(type => makeToken(type, type));
+	}
+
+	it('finds the period that ends the statement', () => {
+		const tokens = makeTokens('PNAME_LN', 'A', 'PNAME_LN', 'SEMICOLON', 'PNAME_LN', 'LBRACKET', 'PNAME_LN', 'PNAME_LN', 'RBRACKET', 'PERIOD', 'PNAME_LN');
+
+		expect(getStatementEndIndex(tokens, 0)).toBe(9);
+	});
+
+	it('ends a statement without a period before the brace that closes its graph', () => {
+		const tokens = makeTokens('PNAME_LN', 'LCURLY', 'PNAME_LN', 'A', 'PNAME_LN', 'RCURLY');
+
+		expect(getStatementEndIndex(tokens, 2)).toBe(4);
+	});
+
+	it('skips the statements of formulas', () => {
+		const tokens = makeTokens('PNAME_LN', 'PNAME_LN', 'LCURLY', 'PNAME_LN', 'A', 'PNAME_LN', 'PERIOD', 'RCURLY', 'PERIOD');
+
+		expect(getStatementEndIndex(tokens, 0)).toBe(8);
+	});
+
+	it('gives the last token of a statement that is not ended', () => {
+		expect(getStatementEndIndex(makeTokens('PNAME_LN', 'A', 'PNAME_LN'), 0)).toBe(2);
 	});
 });
 

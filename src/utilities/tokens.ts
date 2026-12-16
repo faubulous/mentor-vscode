@@ -369,6 +369,37 @@ export function getPrefixDefinitions(tokens: IToken[]): PrefixMap {
 }
 
 /**
+ * Get the index of the last token of the statement a subject starts: the `.` that ends it, or the
+ * token before the `}` that closes its graph when the `.` is left out there. The statements of
+ * formulas (`{ … }`) inside it are skipped.
+ * @param tokens The document tokens.
+ * @param subjectIndex The index of the subject token.
+ * @returns The index of the last token of the statement; the last token of the document when the
+ * statement is not ended.
+ */
+export function getStatementEndIndex(tokens: IToken[], subjectIndex: number): number {
+	let depth = 0;
+
+	for (let i = subjectIndex + 1; i < tokens.length; i++) {
+		const type = tokens[i].tokenType.name;
+
+		if (type === RdfToken.LCURLY.name) {
+			depth++;
+		} else if (type === RdfToken.RCURLY.name) {
+			if (depth === 0) {
+				return i - 1;
+			}
+
+			depth--;
+		} else if (type === RdfToken.PERIOD.name && depth === 0) {
+			return i;
+		}
+	}
+
+	return tokens.length - 1;
+}
+
+/**
  * Get the unquoted string value from a literal token.
  * Strips the surrounding quote characters from single-quoted, double-quoted,
  * and long (triple-quoted) string literal tokens.

@@ -471,12 +471,24 @@ describe('TurtleCodeActionsProvider', () => {
                 expect(action!.command?.arguments?.slice(2)).toEqual([PUMP, 'https://example.org/plant#WaterPump']);
             });
 
+            it('offers to deprecate the IRI and replace it by the expected one, not as the preferred fix', async () => {
+                const provider = createProvider('https://example.org/plant#WaterPump');
+
+                const result = await provider.provideCodeActions(mockDoc, subjectRange, { diagnostics: [diagnostic], triggerKind: 1 } as any);
+                const action = result.find(a => a.title === 'Deprecate and replace with :WaterPump');
+
+                expect(action).toBeDefined();
+                expect(action!.isPreferred).toBe(false);
+                expect(action!.command?.command).toBe('mentor.command.deprecateAndReplaceIri');
+                expect(action!.command?.arguments?.slice(2)).toEqual([PUMP, 'https://example.org/plant#WaterPump']);
+            });
+
             it('offers no rename to an IRI in another namespace', async () => {
                 const provider = createProvider('https://example.org/schemes/plant/WaterPump');
 
                 const result = await provider.provideCodeActions(mockDoc, subjectRange, { diagnostics: [diagnostic], triggerKind: 1 } as any);
 
-                expect(result.some(a => a.title.startsWith('Rename to'))).toBe(false);
+                expect(result.some(a => a.title.startsWith('Rename to') || a.title.startsWith('Deprecate'))).toBe(false);
             });
 
             it('offers no rename without a nonconforming diagnostic at the range', async () => {

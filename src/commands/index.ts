@@ -24,6 +24,7 @@ export { cleanUpUserShapes } from './validation/clean-up-user-shapes';
 export { deleteGraph } from './sparql/delete-graph';
 export { deletePrefixes } from './document/delete-prefixes';
 export { deleteSparqlConnection } from './sparql/delete-sparql-connection';
+export { deprecateAndReplaceIri } from './document/deprecate-and-replace-iri';
 export { describeResource } from './definition-tree/describe-resource';
 export { describeResourceFromPosition } from './definition-tree/describe-resource-from-position';
 export { editSparqlConnection } from './sparql/edit-sparql-connection';

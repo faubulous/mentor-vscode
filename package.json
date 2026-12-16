@@ -958,6 +958,11 @@
         "category": "Mentor"
       },
       {
+        "command": "mentor.command.deprecateAndReplaceIri",
+        "title": "Deprecate and Replace with Conforming IRI",
+        "category": "Mentor"
+      },
+      {
         "command": "mentor.command.renameToConformingIri",
         "title": "Rename to Conforming IRI",
         "category": "Mentor"
@@ -1326,6 +1331,10 @@
         },
         {
           "command": "mentor.command.sortDocumentSemanticallySubmenu",
+          "when": "false"
+        },
+        {
+          "command": "mentor.command.deprecateAndReplaceIri",
           "when": "false"
         },
         {
