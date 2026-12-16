@@ -1108,6 +1108,11 @@ export class FormEditorSession implements vscode.Disposable {
 		const context = this._getTokenizedContext();
 		const entry = search.statement?.subject && this._index ? getEntry(this._index, search.statement.subject) : undefined;
 		const options = catalogue && context ? await catalogue.search(search, context, entry ? this._typesOf(entry) : undefined) : [];
+
+		// TEMPORARY DIAGNOSTIC: remove before committing.
+		if (search.targetType === 'predicate') {
+			console.log('[form-editor diagnostic] term search', JSON.stringify({ text: search.text, subject: search.statement?.subject?.value, documentVersion: this._document.version, snapshotKey: this._snapshotKey, entry: entry ? { quads: entry.quads.length, types: this._typesOf(entry) } : null, graphs: context?.graphs, top: options.slice(0, 5).map(option => [option.subject.value, option.relevance, option.usageCount]) }));
+		}
 		const manchester = search.manchester && context ? _resolveIfRegistered<ManchesterSyntaxService>(ServiceToken.ManchesterSyntaxService) : undefined;
 		// The names are written as the form shows them: labels of several words without quotes.
 		const named = manchester ? options.map(option => ({
@@ -1239,6 +1244,9 @@ export class FormEditorSession implements vscode.Disposable {
 		const context = this._getTokenizedContext();
 		const entry = this._index ? getEntry(this._index, request.subject) : undefined;
 		const rows = suggestions && context && entry ? suggestions.getPlaceholderRows(request.subject, this._typesOf(entry), context) : [];
+
+		// TEMPORARY DIAGNOSTIC: remove before committing.
+		console.log('[form-editor diagnostic] placeholder rows', JSON.stringify({ subject: request.subject.value, documentVersion: this._document.version, snapshotKey: this._snapshotKey, entry: entry ? { quads: entry.quads.length, types: this._typesOf(entry) } : null, rows: rows.map(row => row.label) }));
 
 		this._postMessage({ id: 'PlaceholderRowsResponse', requestId: request.requestId, rows });
 	}

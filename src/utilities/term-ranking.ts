@@ -168,24 +168,38 @@ export function rankTermOptions(options: Iterable<ResourceOptionData>, text: str
 
 /**
  * What a term of a search is ranked by: predicates by their relevance and usage, then by how well
- * they match, their order and alphabetically, as their schema tells what is relevant; other terms
- * the same, with their source after how well they match.
+ * they match, their order and alphabetically, as their schema tells what is relevant; a predicate
+ * of the namespace of the document's own terms ranks as one the document uses, as the predicates
+ * of a resource come from other vocabularies as often, while the values of predicates are mostly
+ * the document's own. Other terms rank the same, with their source after how well they match, and
+ * those of the document's own namespace first after the required ones.
  * @param targetType The type of terms searched.
  * @param term The IRI, label, prefixed name and source of the term.
  * @param relevance How relevant the term is to the statement it is picked for, if anything tells.
  * @returns The keys.
  */
 export function getRankingKeys(targetType: TermSearchTargetType, term: { iri: string; label: string; prefixedName?: string; source: TermSource }, relevance: Partial<TermRelevanceData> | undefined): TermRankingKeys {
+	const predicate = targetType === 'predicate';
+
 	return {
 		iri: term.iri,
 		label: term.label,
 		prefixedName: term.prefixedName,
-		source: targetType === 'predicate' ? undefined : term.source,
-		relevance: relevance?.relevance,
+		source: predicate ? undefined : term.source,
+		relevance: predicate && relevance?.ownNamespace ? _atLeastUsed(relevance.relevance) : relevance?.relevance,
 		usageCount: relevance?.usageCount,
 		order: relevance?.order,
-		ownNamespace: relevance?.ownNamespace
+		ownNamespace: predicate ? undefined : relevance?.ownNamespace
 	};
+}
+
+/**
+ * Raise a relevance to that of the terms the document uses, where it is lower.
+ * @param relevance The relevance; `undefined` where nothing tells.
+ * @returns The relevance.
+ */
+function _atLeastUsed(relevance: TermRelevance | undefined): TermRelevance {
+	return relevance !== undefined && RELEVANCE_RANK[relevance] < RELEVANCE_RANK.used ? relevance : 'used';
 }
 
 /**

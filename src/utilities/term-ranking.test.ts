@@ -48,6 +48,18 @@ describe('rankTermOptions', () => {
 		expect(labelsOf(rankTermOptions(options, '', 'resource'))).toEqual(['required', 'ownUsed', 'ownOther', 'expected']);
 	});
 
+	it('ranks a predicate of the document\'s own namespace with those the document uses, after the more used ones and those the schema expects', () => {
+		const options = [
+			option('generically depends on', 'document', { relevance: 'other', ownNamespace: true }),
+			option('deactivated', 'workspace', { relevance: 'general' }),
+			option('definition', 'workspace', { relevance: 'used', usageCount: 36 }),
+			option('description', 'workspace', { relevance: 'expected' }),
+			option('depends on', 'document', { relevance: 'general', ownNamespace: true })
+		];
+
+		expect(labelsOf(rankTermOptions(options, 'de', 'predicate'))).toEqual(['description', 'definition', 'depends on', 'generically depends on']);
+	});
+
 	it('ranks the terms the document uses most first within a relevance, then by how well they match', () => {
 		const options = [
 			option('treeLabel', 'workspace', { relevance: 'used', usageCount: 3 }),
