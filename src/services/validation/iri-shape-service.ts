@@ -1,13 +1,11 @@
 import * as vscode from 'vscode';
 import type { Quad } from '@rdfjs/types';
 import {
-	IriDocument,
-	IriDocumentChecker,
+	IncrementalIriChecker,
 	IriReport,
 	IriShapeProblem,
 	IriShapeReader,
 	IriShapeSet,
-	QuadIndex,
 	Store,
 	VocabularyRepository,
 } from '@faubulous/mentor-rdf';
@@ -41,6 +39,47 @@ interface ShapeGraphReading {
 }
 
 /**
+ * The checker of an open document, with the state of the document it holds.
+ */
+interface DocumentCheck {
+	/**
+	 * The shapes the checker checks against.
+	 */
+	readonly shapes: IriShapeSet;
+
+	/**
+	 * The graphs, prefixes and base of the document the checker was created for.
+	 */
+	readonly signature: string;
+
+	/**
+	 * The version of the graph of the document that the checker holds.
+	 */
+	version: number;
+
+	/**
+	 * The checker.
+	 */
+	readonly checker: IncrementalIriChecker;
+}
+
+/**
+ * The IRI shapes of several shape graphs together, with the shapes of each graph they were merged
+ * from.
+ */
+interface MergedShapes {
+	/**
+	 * The shapes of each graph.
+	 */
+	readonly parts: readonly IriShapeSet[];
+
+	/**
+	 * The shapes of all graphs.
+	 */
+	readonly shapes: IriShapeSet;
+}
+
+/**
  * Finds the shape graphs that apply to a document, as the authoring profiles that match it say.
  */
 export interface ShapeGraphResolver {
@@ -56,9 +95,11 @@ export interface ShapeGraphResolver {
  * match them.
  *
  * The shapes of a shape graph are read once per version of the graph in the store and kept, so a
- * check never parses a template. A check reads the statements of the document from the store,
- * after its context has loaded them: only those with the predicates the shapes read, through the
- * predicate index of the store. It is linear in their number.
+ * check never parses a template. The first check of a document reads its statements from the
+ * store, after its context has loaded them: only those with the predicates the shapes read,
+ * through the predicate index of the store. Later checks apply the statements the last load
+ * changed ({@link IDocumentContext.graphChange}) and evaluate the templates again only for the
+ * resources the change affects, so that a check keeps up with typing.
  */
 export class IriShapeService implements vscode.Disposable {
 	/**
@@ -76,6 +117,22 @@ export class IriShapeService implements vscode.Disposable {
 	 * The reports of the last check of each document, by document URI.
 	 */
 	private readonly _reports = new Map<string, readonly IriReport[]>();
+
+	/**
+	 * The checkers of the documents checked so far, by document URI.
+	 */
+	private readonly _checks = new Map<string, DocumentCheck>();
+
+	/**
+	 * The shapes of several shape graphs together, by their URIs, so that the shapes of a document
+	 * stay the same object as long as the graphs do not change.
+	 */
+	private readonly _mergedShapes = new Map<string, MergedShapes>();
+
+	/**
+	 * Tests whether an IRI is described in a graph of the store, for the check in progress.
+	 */
+	private _isDefinedInStore: (iri: string) => boolean = () => false;
 
 	private readonly _onDidChangeShapes = new vscode.EventEmitter<void>();
 
@@ -116,27 +173,61 @@ export class IriShapeService implements vscode.Disposable {
 		const shapes = await this.getShapes(this._resolver.getEffectiveShapeGraphs(context.uri));
 
 		if (shapes.isEmpty) {
-			this._reports.delete(key);
+			this.clearReports(key);
 
 			return [];
 		}
 
-		const document: IriDocument = {
-			graph: new QuadIndex(this._readStatements(context.graphs, shapes.predicates)),
-			prefixes: context.namespaces,
-			base: context.baseIri,
-		};
+		this._isDefinedInStore = this._createDefinedTest();
 
-		const checker = new IriDocumentChecker(shapes, {
-			getSuperClasses: classIri => this._vocabulary.getSuperClasses(undefined, classIri),
-			isDefinedElsewhere: this._createDefinedTest(),
-		});
-
-		const reports = checker.check(document);
+		const reports = this._getChecker(context, shapes).check();
 
 		this._reports.set(key, reports);
 
 		return reports;
+	}
+
+	/**
+	 * Gives the checker of a document, brought up to the current state of its graph: the one of
+	 * the last check with the change of the last load applied, when that change starts at the state
+	 * the checker holds, otherwise a new one.
+	 * @param context The context of the document.
+	 * @param shapes The shapes that apply to it.
+	 * @returns The checker.
+	 */
+	private _getChecker(context: IDocumentContext, shapes: IriShapeSet): IncrementalIriChecker {
+		const key = context.uri.toString();
+		const signature = JSON.stringify([context.graphs, context.namespaces, context.baseIri]);
+		const version = context.graphs.length === 1 ? this._store.getGraphVersion(context.graphs[0]) : undefined;
+		const check = this._checks.get(key);
+
+		if (check && version !== undefined && check.shapes === shapes && check.signature === signature) {
+			const change = context.graphChange;
+
+			if (check.version === version) {
+				return check.checker;
+			}
+
+			if (change && change.graphUri === context.graphs[0] && change.fromVersion === check.version && change.toVersion === version) {
+				check.checker.update(change);
+				check.version = version;
+
+				return check.checker;
+			}
+		}
+
+		const checker = new IncrementalIriChecker(shapes, {
+			getSuperClasses: classIri => this._vocabulary.getSuperClasses(undefined, classIri),
+			isDefinedElsewhere: iri => this._isDefinedInStore(iri),
+		}, this._readStatements(context.graphs, shapes.predicates), context.namespaces, context.baseIri);
+
+		if (version === undefined) {
+			this._checks.delete(key);
+		} else {
+			this._checks.set(key, { shapes, signature, version, checker });
+		}
+
+		return checker;
 	}
 
 	/**
@@ -153,6 +244,7 @@ export class IriShapeService implements vscode.Disposable {
 	 */
 	clearReports(documentUri: string): void {
 		this._reports.delete(documentUri);
+		this._checks.delete(documentUri);
 	}
 
 	/**
@@ -167,11 +259,24 @@ export class IriShapeService implements vscode.Disposable {
 
 		await this._shapeGraphs.ensureLoaded(shapeGraphUris);
 
-		const readings = await Promise.all(shapeGraphUris.map(uri => this._readShapeGraph(uri)));
+		const parts = (await Promise.all(shapeGraphUris.map(uri => this._readShapeGraph(uri)))).map(reading => reading.shapes);
 
-		return readings.length === 1
-			? readings[0].shapes
-			: new IriShapeSet(readings.flatMap(reading => reading.shapes.shapes));
+		if (parts.length === 1) {
+			return parts[0];
+		}
+
+		const key = shapeGraphUris.join('\n');
+		const merged = this._mergedShapes.get(key);
+
+		if (merged && merged.parts.length === parts.length && merged.parts.every((part, index) => part === parts[index])) {
+			return merged.shapes;
+		}
+
+		const shapes = new IriShapeSet(parts.flatMap(part => part.shapes));
+
+		this._mergedShapes.set(key, { parts, shapes });
+
+		return shapes;
 	}
 
 	/**
@@ -272,5 +377,7 @@ export class IriShapeService implements vscode.Disposable {
 		this._readings.clear();
 		this._sourcePrefixes.clear();
 		this._reports.clear();
+		this._checks.clear();
+		this._mergedShapes.clear();
 	}
 }

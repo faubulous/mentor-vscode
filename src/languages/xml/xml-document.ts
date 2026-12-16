@@ -9,7 +9,7 @@ import { WorkspaceUri } from '@src/providers/workspace-uri';
 import { XmlParseResult } from '@src/languages/xml/xml-types';
 import { XmlParser } from '@src/languages/xml/xml-parser';
 import { getIriFromPrefixedName, getTextFingerprint } from '@src/utilities';
-import { addLanguageTagUsage, replaceGraphQuads } from '@src/utilities/rdf';
+import { addLanguageTagUsage } from '@src/utilities/rdf';
 import { getLog } from '@src/utilities/vscode/log';
 
 /**
@@ -324,7 +324,7 @@ export class XmlDocument extends DocumentContext {
 
 		const g = this._store.dataFactory.namedNode(graphUri);
 
-		if (replaceGraphQuads(this._store, g, Array.from(parsed.matchQuads(null, null, null, g)))) {
+		if (this._replaceGraphQuads(g, Array.from(parsed.matchQuads(null, null, null, g)))) {
 			this._inferenceExecuted = false;
 		}
 

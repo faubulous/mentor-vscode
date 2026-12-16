@@ -1,7 +1,8 @@
-import { describe, expect, test, vi } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import * as vscode from 'vscode';
-import { Store, VocabularyRepository } from '@faubulous/mentor-rdf';
+import { IncrementalIriChecker, Store, VocabularyRepository } from '@faubulous/mentor-rdf';
 import { IriShapeService } from '@src/services/validation/iri-shape-service';
+import { replaceGraphQuads } from '@src/utilities/rdf';
 
 const SHAPE_GRAPH = 'workspace:///shapes/core.ttl';
 
@@ -74,7 +75,109 @@ function createContext(graph: string = DOCUMENT_GRAPH, namespaces: Record<string
 	};
 }
 
+/**
+ * Loads a new text into the graph of a document as its context does, changing only the statements
+ * that differ, and keeps the change on the context.
+ * @param store The store.
+ * @param context The context double of the document.
+ * @param text The new text of the document.
+ * @param keepChange Whether the context keeps the change, as it does for a small one.
+ */
+function loadEdit(store: Store, context: any, text: string, keepChange = true): void {
+	const parsed = new Store();
+	const graph = store.dataFactory.namedNode(DOCUMENT_GRAPH);
+
+	parsed.loadTurtle(text, DOCUMENT_GRAPH, false);
+
+	const fromVersion = store.getGraphVersion(DOCUMENT_GRAPH);
+	const change = replaceGraphQuads(store, graph, [...parsed.matchQuads(null, null, null, graph)]);
+
+	context.graphChange = keepChange ? { graphUri: DOCUMENT_GRAPH, fromVersion, toVersion: store.getGraphVersion(DOCUMENT_GRAPH), ...change } : undefined;
+}
+
 describe('IriShapeService', () => {
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	test('applies the change of the last load to the checker of the last check', async () => {
+		const { service, store } = createService();
+		const context = createContext();
+
+		await service.checkDocument(context);
+
+		const update = vi.spyOn(IncrementalIriChecker.prototype, 'update');
+
+		loadEdit(store, context, DOCUMENT.replace('"Water pump"', '"Pump"'));
+
+		expect(await service.checkDocument(context)).toEqual([]);
+		expect(update).toHaveBeenCalledTimes(1);
+
+		loadEdit(store, context, DOCUMENT.replace('"Valve"', '"Gate valve"'));
+
+		const reports = await service.checkDocument(context);
+
+		expect(reports.map(report => report.expected)).toEqual(['https://example.org/plant#WaterPump', 'https://example.org/plant#GateValve']);
+		expect(update).toHaveBeenCalledTimes(2);
+	});
+
+	test('checks a document in full when the change of the last load is not kept', async () => {
+		const { service, store } = createService();
+		const context = createContext();
+
+		await service.checkDocument(context);
+
+		const update = vi.spyOn(IncrementalIriChecker.prototype, 'update');
+
+		loadEdit(store, context, DOCUMENT.replace('"Water pump"', '"Pump"'), false);
+
+		expect(await service.checkDocument(context)).toEqual([]);
+		expect(update).not.toHaveBeenCalled();
+	});
+
+	test('checks a document in full when the change of the last load starts at another state', async () => {
+		const { service, store } = createService();
+		const context = createContext();
+
+		await service.checkDocument(context);
+
+		const update = vi.spyOn(IncrementalIriChecker.prototype, 'update');
+
+		loadEdit(store, context, DOCUMENT.replace('"Water pump"', '"Pump"'));
+		loadEdit(store, context, DOCUMENT.replace('"Valve"', '"Gate valve"'));
+
+		const reports = await service.checkDocument(context);
+
+		expect(reports.map(report => report.expected)).toEqual(['https://example.org/plant#WaterPump', 'https://example.org/plant#GateValve']);
+		expect(update).not.toHaveBeenCalled();
+	});
+
+	test('checks a document in full when its prefixes change', async () => {
+		const { service } = createService();
+		const context = createContext();
+
+		await service.checkDocument(context);
+
+		const reports = await service.checkDocument({ ...context, namespaces: { '': 'https://example.org/other#' } });
+
+		expect(reports).toEqual([]);
+	});
+
+	test('keeps the shapes of several shape graphs together while the graphs do not change', async () => {
+		const { service, store } = createService();
+		const other = 'workspace:///shapes/other.ttl';
+
+		store.loadTurtle(SHAPES.replace(':ClassShape', ':OtherShape'), other, false);
+
+		const first = await service.getShapes([SHAPE_GRAPH, other]);
+
+		expect(await service.getShapes([SHAPE_GRAPH, other])).toBe(first);
+
+		store.loadTurtle(SHAPES, other, false);
+
+		expect(await service.getShapes([SHAPE_GRAPH, other])).not.toBe(first);
+	});
+
 	test('reports an IRI that does not follow its IRI shape, with the expected IRI', async () => {
 		const { service } = createService();
 

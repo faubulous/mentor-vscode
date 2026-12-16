@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { Quad_Subject } from "@rdfjs/types";
+import { Quad, Quad_Graph, Quad_Subject } from "@rdfjs/types";
 import { Store, VocabularyRepository, _OWL, _RDF, _RDFS, _SH, _SKOS, _SKOS_XL, SH } from '@faubulous/mentor-rdf';
 import { Uri, NamedNode, BlankNode, Literal } from '@faubulous/mentor-rdf';
 import { LanguageTagUsageStats } from '@faubulous/mentor-rdf';
@@ -9,7 +9,15 @@ import { WorkspaceUri } from '@src/providers/workspace-uri';
 import { TreeLabelStyle } from '@src/services/core/settings-service';
 import { getPredicatesConfig } from '@src/utilities/vscode/config';
 import { IDocumentContext, ITokenizedDocumentContext } from './document-context.interface';
+import { DocumentGraphChange } from './document-graph-change';
 import { RangeIndex } from '@src/utilities/range-index';
+import { isGraphChanged, replaceGraphQuads } from '@src/utilities/rdf';
+
+/**
+ * The most statements a load may add and delete for the change to be kept on the context: an edit
+ * changes a few, and a larger change is cheaper to read again from the graph than to keep.
+ */
+const MAX_KEPT_GRAPH_CHANGE = 1000;
 
 /**
  * A literal value with optional language tag.
@@ -40,6 +48,8 @@ export abstract class DocumentContext implements IDocumentContext {
 	get graphIri(): vscode.Uri {
 		return WorkspaceUri.toWorkspaceUri(this.uri, this.slug) || this.uri;
 	}
+
+	graphChange: DocumentGraphChange | undefined;
 
 	baseIri: string | undefined;
 
@@ -148,6 +158,23 @@ export abstract class DocumentContext implements IDocumentContext {
 	abstract parse(text: string): IToken[];
 
 	abstract loadTriples(data: string): Promise<void>;
+
+	/**
+	 * Updates the graph of the document to the given quads, changing only the statements that
+	 * differ, and keeps the change in {@link graphChange} when it is small.
+	 * @param graph The graph of the document.
+	 * @param quads The quads the graph should contain, in that graph.
+	 * @returns `true` if the graph was changed, otherwise `false`.
+	 */
+	protected _replaceGraphQuads(graph: Quad_Graph, quads: Quad[]): boolean {
+		const fromVersion = this._store.getGraphVersion(graph.value);
+		const change = replaceGraphQuads(this._store, graph, quads);
+		const isKept = change.added.length + change.deleted.length <= MAX_KEPT_GRAPH_CHANGE;
+
+		this.graphChange = isKept ? { graphUri: graph.value, fromVersion, toVersion: this._store.getGraphVersion(graph.value), ...change } : undefined;
+
+		return isGraphChanged(change);
+	}
 
 	abstract infer(): Promise<void>;
 

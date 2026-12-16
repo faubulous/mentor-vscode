@@ -130,21 +130,45 @@ export function addLanguageTagUsage(stats: LanguageTagUsageStats, object: Term):
 }
 
 /**
+ * The quads an update of a graph added and deleted.
+ */
+export interface GraphQuadChange {
+	/**
+	 * The quads that were added.
+	 */
+	readonly added: Quad[];
+
+	/**
+	 * The quads that were deleted.
+	 */
+	readonly deleted: Quad[];
+}
+
+/**
+ * Indicates whether an update of a graph changed it.
+ * @param change The quads the update added and deleted.
+ * @returns `true` when it added or deleted a quad.
+ */
+export function isGraphChanged(change: GraphQuadChange): boolean {
+	return change.added.length > 0 || change.deleted.length > 0;
+}
+
+/**
  * Updates the triples of a graph to the given quads. Only the quads that are not in the graph
  * yet are added and only the quads that are no longer given are deleted, so a graph whose
  * triples did not change is not modified at all and keeps its version in the store.
  * @param store The store that holds the graph.
  * @param graph The graph to update. The given quads must be in this graph.
  * @param quads The quads the graph should contain.
- * @returns `true` if the graph was changed, otherwise `false`.
+ * @returns The quads that were added and deleted.
  */
-export function replaceGraphQuads(store: Store, graph: Quad_Graph, quads: Quad[]): boolean {
+export function replaceGraphQuads(store: Store, graph: Quad_Graph, quads: Quad[]): GraphQuadChange {
 	if (!store.hasGraph(graph)) {
 		for (const quad of quads) {
 			store.add(quad);
 		}
 
-		return quads.length > 0;
+		return { added: quads, deleted: [] };
 	}
 
 	// The quads of the graph by their triple. The entry of a triple that is among the given
@@ -155,15 +179,15 @@ export function replaceGraphQuads(store: Store, graph: Quad_Graph, quads: Quad[]
 		graphQuads.set(getTripleKey(quad), quad);
 	}
 
-	let changed = false;
+	const added: Quad[] = [];
+	const deleted: Quad[] = [];
 
 	for (const quad of quads) {
 		const key = getTripleKey(quad);
 
 		if (graphQuads.get(key) === undefined && !graphQuads.has(key)) {
 			store.add(quad);
-
-			changed = true;
+			added.push(quad);
 		}
 
 		graphQuads.set(key, undefined);
@@ -172,12 +196,11 @@ export function replaceGraphQuads(store: Store, graph: Quad_Graph, quads: Quad[]
 	for (const quad of graphQuads.values()) {
 		if (quad) {
 			store.delete(quad);
-
-			changed = true;
+			deleted.push(quad);
 		}
 	}
 
-	return changed;
+	return { added, deleted };
 }
 
 /**
