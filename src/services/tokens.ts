@@ -57,6 +57,10 @@ export enum ServiceToken {
 	ShaclValidationService = "ShaclValidationService",
 	/** Service that loads the bundled preset and user shape graphs into the store. */
 	ShapeGraphService = "ShapeGraphService",
+	/**
+	 * Service that checks the IRIs of documents against the IRI shapes of their authoring profiles.
+	 */
+	IriShapeService = "IriShapeService",
 	/** Settings-backed virtual file store for user-scoped files (mentor.files). */
 	UserFileStore = "UserFileStore",
 	/** Service for updating workspace: URI references across all indexed documents on rename. */

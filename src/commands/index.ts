@@ -60,6 +60,7 @@ export { openInBrowser } from './definition-tree/open-in-browser';
 export { openMentorHomepage } from './open-mentor-homepage';
 export { openSettings } from './open-settings';
 export { removeFromQueryHistory } from './sparql/remove-from-query-history';
+export { renameToConformingIri } from './document/rename-to-conforming-iri';
 export { renumberNotebookCells } from './notebook/renumber-notebook-cells';
 export { revealDefinition } from './definition-tree/reveal-definition';
 export { saveSparqlQueryResults } from './sparql/save-sparql-query-results';

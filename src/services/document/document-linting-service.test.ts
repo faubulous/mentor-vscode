@@ -165,3 +165,100 @@ describe('DocumentLintingService lint state', () => {
 		expect(lint).toHaveBeenCalledTimes(1);
 	});
 });
+
+describe('DocumentLintingService IRI shapes', () => {
+	/**
+	 * Creates a service over one open document whose IRI check gives the given reports and shape
+	 * problems, and returns the diagnostics it published and the handler of shape changes.
+	 */
+	async function setup(reports: any[], problems: any[] = []) {
+		const document = { uri: vscode.Uri.parse('file:///w/a.ttl'), languageId: 'turtle', version: 1 };
+		const set = vi.fn();
+		let shapesHandler: (() => void) | undefined;
+
+		(vscode.languages as any).createDiagnosticCollection = vi.fn(() => ({ set, delete: vi.fn(), clear: vi.fn(), dispose: vi.fn() }));
+		(vscode.workspace as any).textDocuments = [document];
+		(vscode.workspace as any).notebookDocuments = [];
+
+		const context = {
+			subjects: { first: (iri: string) => iri === 'https://example.org/plant#Pump' ? { start: { line: 4, character: 0 }, end: { line: 4, character: 5 } } : undefined },
+		};
+
+		const contextService = {
+			contexts: {},
+			getDocumentContextFromUri: vi.fn(() => context),
+			onDidChangeDocumentContext: vi.fn(() => ({ dispose: () => {} })),
+		};
+
+		const iriShapes = {
+			checkDocument: vi.fn(async () => reports),
+			getShapeProblems: vi.fn(async () => problems),
+			clearReports: vi.fn(),
+			onDidChangeShapes: vi.fn((handler: () => void) => {
+				shapesHandler = handler;
+				return { dispose: () => {} };
+			}),
+		};
+
+		new DocumentLintingService(
+			{ subscriptions: mockSubscriptions } as any,
+			{ store: { version: 1 } } as any,
+			{ supportedLanguages: mockSupportedLanguages } as any,
+			{ waitForIndexed: async () => {} } as any,
+			contextService as any,
+			iriShapes as any,
+		);
+
+		await new Promise(resolve => setTimeout(resolve, 0));
+
+		const published = (): vscode.Diagnostic[] => set.mock.calls[set.mock.calls.length - 1][1];
+
+		return { published, iriShapes, shapesHandler: () => shapesHandler!() };
+	}
+
+	it('publishes a report at the first place its resource is described', async () => {
+		const { published } = await setup([
+			{ code: 'iri-nonconforming', subject: { value: 'https://example.org/plant#Pump' }, severity: 'warning', message: 'Should be :WaterPump.' },
+		]);
+
+		const [diagnostic] = published();
+
+		expect(diagnostic.code).toBe('iri-nonconforming');
+		expect(diagnostic.message).toBe('Should be :WaterPump.');
+		expect(diagnostic.severity).toBe(vscode.DiagnosticSeverity.Warning);
+		expect(diagnostic.range.start.line).toBe(4);
+	});
+
+	it('publishes a report about the document at its start, with the severity of the report', async () => {
+		const { published } = await setup([
+			{ code: 'iri-collision', severity: 'error', message: 'Taken.' },
+		]);
+
+		const [diagnostic] = published();
+
+		expect(diagnostic.severity).toBe(vscode.DiagnosticSeverity.Error);
+		expect(diagnostic.range.start.line).toBe(0);
+	});
+
+	it('publishes the problems in the IRI shapes of a shape graph as errors', async () => {
+		const { published } = await setup([], [
+			{ code: 'iri-template-invalid', subject: 'https://example.org/plant#Pump', message: 'Bad template.' },
+		]);
+
+		const [diagnostic] = published();
+
+		expect(diagnostic.code).toBe('iri-template-invalid');
+		expect(diagnostic.severity).toBe(vscode.DiagnosticSeverity.Error);
+	});
+
+	it('checks the open documents again when the shapes change', async () => {
+		const { iriShapes, shapesHandler } = await setup([]);
+
+		iriShapes.checkDocument.mockClear();
+		shapesHandler();
+
+		await new Promise(resolve => setTimeout(resolve, 0));
+
+		expect(iriShapes.checkDocument).toHaveBeenCalledTimes(1);
+	});
+});

@@ -33,6 +33,7 @@ import { ShaclProfileSettingsService } from '@src/services/validation/shacl-prof
 import { AuthoringProfilesMigration, ShaclValidationProfilesMigration, ShaclValidationScopeMigration } from '@src/services/validation/migrations';
 import { ShaclValidationService } from '@src/services/validation/shacl-validation-service';
 import { ShapeGraphService } from '@src/services/validation/shape-graph-service';
+import { IriShapeService } from '@src/services/validation/iri-shape-service';
 import { ShapeReferenceRegistryService } from '@src/services/validation/shape-reference-registry-service';
 import { SettingsFileStore } from './core/settings-file-store';
 import { ReferenceUpdateService } from '@src/services/core/reference-update-service';
@@ -118,9 +119,6 @@ export function configureServiceContainer(context: vscode.ExtensionContext): voi
 		workspaceIndexerService
 	);
 
-	// The linting service self-registers with the extension context for disposal.
-	new DocumentLintingService(context, vocabularyRepository, documentFactory, workspaceIndexerService, documentContextService);
-
 	const sparqlStoreConfigService = new TripleStoreConfigService();
 	container.registerInstance(ServiceToken.StoreConfigService, sparqlStoreConfigService);
 
@@ -171,6 +169,14 @@ export function configureServiceContainer(context: vscode.ExtensionContext): voi
 	container.registerInstance(ServiceToken.ShaclValidationService, shaclValidationService);
 
 	context.subscriptions.push(userFileStore, shapeGraphService);
+
+	// Checks the IRIs of documents against the IRI shapes of their authoring profiles.
+	const iriShapeService = new IriShapeService(store, vocabularyRepository, documentContextService, shaclValidationService, shapeGraphService, shaclProfileSettingsService);
+	container.registerInstance(ServiceToken.IriShapeService, iriShapeService);
+	context.subscriptions.push(iriShapeService);
+
+	// The linting service self-registers with the extension context for disposal.
+	new DocumentLintingService(context, vocabularyRepository, documentFactory, workspaceIndexerService, documentContextService, iriShapeService);
 
 	// Record which workspaces reference each user shape file so shapes used by
 	// other workspaces are protected from the orphan-cleanup prompt. Reconciles

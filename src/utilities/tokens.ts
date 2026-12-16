@@ -342,6 +342,33 @@ export function getNamespaceDefinition(tokens: IToken[], token: IToken): PrefixD
 }
 
 /**
+ * Get the prefixes a document declares, from its tokens. A prefix declared
+ * twice maps to its last namespace, as in the document.
+ * @param tokens The document tokens.
+ * @returns The namespaces of the declared prefixes, by prefix.
+ */
+export function getPrefixDefinitions(tokens: IToken[]): PrefixMap {
+	const result: PrefixMap = {};
+
+	for (let i = 0; i < tokens.length - 2; i++) {
+		const type = tokens[i].tokenType.name;
+
+		if (type !== RdfToken.PREFIX.name && type !== RdfToken.TTL_PREFIX.name) {
+			continue;
+		}
+
+		const prefixToken = tokens[i + 1];
+		const uriToken = tokens[i + 2];
+
+		if (prefixToken.tokenType.name === RdfToken.PNAME_NS.name && uriToken.tokenType.name === RdfToken.IRIREF.name) {
+			result[prefixToken.image.slice(0, -1)] = getIriFromIriReference(uriToken.image);
+		}
+	}
+
+	return result;
+}
+
+/**
  * Get the unquoted string value from a literal token.
  * Strips the surrounding quote characters from single-quoted, double-quoted,
  * and long (triple-quoted) string literal tokens.

@@ -429,6 +429,63 @@ describe('TurtleCodeActionsProvider', () => {
                 expect(action!.command?.command).toBe('mentor.command.deletePrefixes');
             });
         });
+
+        describe('_provideConformingIriActions', () => {
+            const PUMP = 'https://example.org/plant#Pump';
+            const subjectRange = new vscode.Range(new vscode.Position(4, 0), new vscode.Position(4, 5));
+
+            /**
+             * Builds a provider whose document context places the subject at `subjectRange` and whose
+             * last IRI check gave a nonconforming report with the given expected IRI.
+             */
+            function createProvider(expected: string) {
+                const context = {
+                    namespaces: { '': 'https://example.org/plant#' },
+                    subjects: { first: (iri: string) => iri === PUMP ? subjectRange : undefined },
+                };
+
+                const contextService = {
+                    getDocumentContext: mockGetDocumentContext,
+                    getDocumentContextFromUri: () => context,
+                };
+
+                const reports = {
+                    getReports: () => [{ code: 'iri-nonconforming', subject: { value: PUMP }, severity: 'warning', message: '', expected }],
+                };
+
+                return new TurtleCodeActionsProvider(contextService as any, reports as any);
+            }
+
+            const diagnostic = { code: 'iri-nonconforming', range: subjectRange, message: '' };
+
+            it('offers a rename to the expected IRI in the same namespace', async () => {
+                const provider = createProvider('https://example.org/plant#WaterPump');
+
+                const result = await provider.provideCodeActions(mockDoc, subjectRange, { diagnostics: [diagnostic], triggerKind: 1 } as any);
+                const action = result.find(a => a.title === 'Rename to :WaterPump');
+
+                expect(action).toBeDefined();
+                expect(action!.kind).toEqual(vscode.CodeActionKind.QuickFix);
+                expect(action!.command?.command).toBe('mentor.command.renameToConformingIri');
+                expect(action!.command?.arguments?.slice(2)).toEqual([PUMP, 'https://example.org/plant#WaterPump']);
+            });
+
+            it('offers no rename to an IRI in another namespace', async () => {
+                const provider = createProvider('https://example.org/schemes/plant/WaterPump');
+
+                const result = await provider.provideCodeActions(mockDoc, subjectRange, { diagnostics: [diagnostic], triggerKind: 1 } as any);
+
+                expect(result.some(a => a.title.startsWith('Rename to'))).toBe(false);
+            });
+
+            it('offers no rename without a nonconforming diagnostic at the range', async () => {
+                const provider = createProvider('https://example.org/plant#WaterPump');
+
+                const result = await provider.provideCodeActions(mockDoc, subjectRange, { diagnostics: [], triggerKind: 1 } as any);
+
+                expect(result.some(a => a.title.startsWith('Rename to'))).toBe(false);
+            });
+        });
     });
 });
 

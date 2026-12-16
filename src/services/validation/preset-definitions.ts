@@ -71,8 +71,8 @@ export const VALIDATION_PRESETS: ValidationPreset[] = [
 	{
 		id: 'ontology',
 		name: 'Basic Ontology',
-		description: 'Classes, properties and named individuals must have a label, a comment and a reference to the defining ontology.',
-		version: '1.0.0',
+		description: 'Classes, properties and named individuals must have a label, a comment and a reference to the defining ontology. The IRIs of classes are their label in PascalCase, those of properties their label in camelCase.',
+		version: '1.1.0',
 		shapes: [ONTOLOGY_SHAPES_URI],
 	},
 	{

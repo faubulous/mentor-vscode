@@ -29,6 +29,7 @@ import {
 	getIriFromPrefixedName,
 	getNamespaceIriFromPrefixedName,
 	getNamespaceDefinition,
+	getPrefixDefinitions,
 	getTripleComponentType,
 	getUnquotedLiteralValue,
 	isTypeAssertionObject,
@@ -226,6 +227,36 @@ describe('getNamespaceDefinition', () => {
 		const tokens = [prefix, ns, wrong];
 
 		expect(getNamespaceDefinition(tokens, prefix)).toBeUndefined();
+	});
+});
+
+describe('getPrefixDefinitions', () => {
+	it('collects SPARQL and Turtle prefix declarations', () => {
+		const tokens = [
+			makeToken('PREFIX', 'PREFIX'), makeToken('PNAME_NS', ':'), makeToken('IRIREF', '<http://example.org/>'),
+			makeToken('TTL_PREFIX', '@prefix'), makeToken('PNAME_NS', 'owl:'), makeToken('IRIREF', '<http://www.w3.org/2002/07/owl#>'),
+			makeToken('PERIOD', '.'),
+		];
+
+		expect(getPrefixDefinitions(tokens)).toEqual({ '': 'http://example.org/', 'owl': 'http://www.w3.org/2002/07/owl#' });
+	});
+
+	it('maps a prefix declared twice to its last namespace', () => {
+		const tokens = [
+			makeToken('PREFIX', 'PREFIX'), makeToken('PNAME_NS', 'ex:'), makeToken('IRIREF', '<http://a.org/>'),
+			makeToken('PREFIX', 'PREFIX'), makeToken('PNAME_NS', 'ex:'), makeToken('IRIREF', '<http://b.org/>'),
+		];
+
+		expect(getPrefixDefinitions(tokens)).toEqual({ 'ex': 'http://b.org/' });
+	});
+
+	it('skips incomplete declarations', () => {
+		const tokens = [
+			makeToken('PREFIX', 'PREFIX'), makeToken('PNAME_NS', 'ex:'), makeToken('PNAME_LN', 'ex:Thing'),
+			makeToken('PREFIX', 'PREFIX'), makeToken('PNAME_NS', 'ex:'),
+		];
+
+		expect(getPrefixDefinitions(tokens)).toEqual({});
 	});
 });
 

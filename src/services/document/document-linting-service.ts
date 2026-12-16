@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { VocabularyRepository } from '@faubulous/mentor-rdf';
+import { IriReport, IriSeverity, IriShapeProblem, VocabularyRepository } from '@faubulous/mentor-rdf';
 import { IToken } from '@faubulous/mentor-rdf-parsers';
 import { IWorkspaceIndexerService } from '@src/services/core';
 import { IDocumentContextService } from '@src/services/document';
@@ -9,6 +9,16 @@ import { TurtleDocument } from '@src/languages/turtle/turtle-document';
 import { getIriFromToken, getIriFromIriReference, getTokenPosition } from '@src/utilities';
 import { WorkspaceUri } from '@src/providers/workspace-uri';
 import { getConfig } from '@src/utilities/vscode/config';
+import { IriShapeService } from '@src/services/validation/iri-shape-service';
+
+/**
+ * The diagnostic severity of each severity of an IRI report.
+ */
+const IRI_SEVERITIES: Record<IriSeverity, vscode.DiagnosticSeverity> = {
+	error: vscode.DiagnosticSeverity.Error,
+	warning: vscode.DiagnosticSeverity.Warning,
+	info: vscode.DiagnosticSeverity.Information,
+};
 
 /**
  * Provides additional diagnostics for RDF documents that require access
@@ -46,7 +56,8 @@ export class DocumentLintingService implements vscode.Disposable {
 		private readonly _vocabulary: VocabularyRepository,
 		private readonly _documentFactory: IDocumentFactory,
 		private readonly _workspaceIndexerService: IWorkspaceIndexerService,
-		private readonly _contextService: IDocumentContextService
+		private readonly _contextService: IDocumentContextService,
+		private readonly _iriShapes?: IriShapeService
 	) {
 		this._diagnosticCollection = vscode.languages.createDiagnosticCollection('mentor-linting');
 
@@ -123,6 +134,16 @@ export class DocumentLintingService implements vscode.Disposable {
 		this._disposables.push(vscode.workspace.onDidCloseNotebookDocument((notebook) => this._onNotebookClosed(notebook)));
 		this._disposables.push(vscode.workspace.onDidChangeNotebookDocument((e) => this._onNotebookChanged(e)));
 
+		// The IRIs of all open documents are checked again when the profiles or their shapes change.
+		if (this._iriShapes) {
+			this._disposables.push(this._iriShapes.onDidChangeShapes(() => {
+				this._lintedStates.clear();
+
+				this._validateAllOpenDocuments();
+				this._validateAllOpenNotebooks();
+			}));
+		}
+
 		// Subscribe to configuration change events
 		this._disposables.push(vscode.workspace.onDidChangeConfiguration((e) => {
 			if (e.affectsConfiguration('mentor.linting.unresolvedReferenceSeverity') ||
@@ -165,6 +186,7 @@ export class DocumentLintingService implements vscode.Disposable {
 
 		// The diagnostics are gone, so a reopened document must be linted again.
 		this._lintedStates.delete(document.uri.toString());
+		this._iriShapes?.clearReports(document.uri.toString());
 	}
 
 	/**
@@ -249,6 +271,7 @@ export class DocumentLintingService implements vscode.Disposable {
 		const diagnostics: vscode.Diagnostic[] = [
 			...await this._getInvalidWorkspaceGraphDiagnostics(document, context),
 			...(this._lintingEnabled ? await this._getUndefinedIriDiagnostics(document, context) : []),
+			...await this._getIriShapeDiagnostics(context),
 		];
 
 		this._diagnosticCollection.set(document.uri, diagnostics);
@@ -389,6 +412,68 @@ export class DocumentLintingService implements vscode.Disposable {
 		}
 
 		return diagnostics;
+	}
+
+	/**
+	 * Get diagnostics for IRIs that do not follow the IRI shapes of the authoring profiles that
+	 * match the document, and for problems in the IRI shapes of a document that is a shape graph.
+	 * @param context The document context; its statements are loaded.
+	 */
+	private async _getIriShapeDiagnostics(context: IDocumentContext): Promise<vscode.Diagnostic[]> {
+		if (!this._iriShapes) {
+			return [];
+		}
+
+		const [reports, problems] = await Promise.all([
+			this._iriShapes.checkDocument(context),
+			this._iriShapes.getShapeProblems(context),
+		]);
+
+		return [
+			...reports.map(report => this._createIriReportDiagnostic(context, report)),
+			...problems.map(problem => this._createIriShapeProblemDiagnostic(context, problem)),
+		];
+	}
+
+	/**
+	 * Create the diagnostic of an IRI report, at the first place the resource is described, or at
+	 * the start of the document for a report about the document.
+	 * @param context The document context.
+	 * @param report The report.
+	 */
+	private _createIriReportDiagnostic(context: IDocumentContext, report: IriReport): vscode.Diagnostic {
+		const range = report.subject ? context.subjects.first(report.subject.value) : undefined;
+		const diagnostic = new vscode.Diagnostic(this._toVscodeRange(range), report.message, IRI_SEVERITIES[report.severity]);
+
+		diagnostic.code = report.code;
+
+		return diagnostic;
+	}
+
+	/**
+	 * Create the diagnostic of a problem in the IRI shapes of a shape graph.
+	 * @param context The context of the shape graph document.
+	 * @param problem The problem.
+	 */
+	private _createIriShapeProblemDiagnostic(context: IDocumentContext, problem: IriShapeProblem): vscode.Diagnostic {
+		const range = context.subjects.first(problem.subject);
+		const diagnostic = new vscode.Diagnostic(this._toVscodeRange(range), problem.message, vscode.DiagnosticSeverity.Error);
+
+		diagnostic.code = problem.code;
+
+		return diagnostic;
+	}
+
+	/**
+	 * Convert a range of a document index to a vscode range; no range gives the start of the document.
+	 * @param range The range.
+	 */
+	private _toVscodeRange(range: { start: { line: number; character: number }; end: { line: number; character: number } } | undefined): vscode.Range {
+		if (!range) {
+			return new vscode.Range(0, 0, 0, 0);
+		}
+
+		return new vscode.Range(range.start.line, range.start.character, range.end.line, range.end.character);
 	}
 
 	private _getSeverityLevel(setting: string, defaultValue: string): vscode.DiagnosticSeverity | null {

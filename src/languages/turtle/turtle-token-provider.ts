@@ -6,6 +6,7 @@ import { IDocumentContextService } from '@src/services/document';
 import { IPrefixLookupService, IPresetDocumentService } from '@src/services/document';
 import { IWorkspaceIndexerService, IWorkspaceRenameService } from '@src/services/core';
 import { ShaclValidationService } from '@src/services/validation/shacl-validation-service';
+import { IriShapeService } from '@src/services/validation/iri-shape-service';
 import { ISparqlConnectionRegistry, IDocumentConnectionService } from '@src/languages/sparql/services';
 import {
 	ResourceReferenceProvider,
@@ -58,8 +59,9 @@ export class TurtleTokenProvider {
 		const connectionRegistry = container.resolve<ISparqlConnectionRegistry>(ServiceToken.SparqlConnectionRegistry);
 		const documentConnectionService = container.resolve<IDocumentConnectionService>(ServiceToken.DocumentConnectionService);
 		const renameService = container.resolve<IWorkspaceRenameService>(ServiceToken.WorkspaceRenameService);
+		const iriShapes = container.resolve<IriShapeService>(ServiceToken.IriShapeService);
 
-		this._codeActionsProvider = new TurtleCodeActionsProvider(contextService);
+		this._codeActionsProvider = new TurtleCodeActionsProvider(contextService, iriShapes);
 		this._codelensProvider = new TurtleUsageCodeLensProvider(contextService, workspaceIndexer, vocabulary);
 		this._completionProvider = new TurtleCompletionItemProvider(contextService, vocabulary);
 		this._definitionProvider = new ResourceDefinitionProvider(contextService, workspaceIndexer, presetDocuments);

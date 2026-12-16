@@ -958,6 +958,11 @@
         "category": "Mentor"
       },
       {
+        "command": "mentor.command.renameToConformingIri",
+        "title": "Rename to Conforming IRI",
+        "category": "Mentor"
+      },
+      {
         "command": "mentor.command.validateDocument",
         "title": "Validate Document using SHACL",
         "icon": "$(run-coverage)",
@@ -1321,6 +1326,10 @@
         },
         {
           "command": "mentor.command.sortDocumentSemanticallySubmenu",
+          "when": "false"
+        },
+        {
+          "command": "mentor.command.renameToConformingIri",
           "when": "false"
         }
       ],

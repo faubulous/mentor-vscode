@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { Uri } from "@faubulous/mentor-rdf";
+import { IriReport, Uri } from "@faubulous/mentor-rdf";
 import { RdfToken, IToken } from '@faubulous/mentor-rdf-parsers';
 import { IDocumentContextService } from '@src/services/document';
 import { TurtleDocument } from '@src/languages/turtle/turtle-document';
@@ -9,10 +9,21 @@ import { getPrefixesWithErrorCode } from '@src/utilities/vscode/diagnostic';
 import { INLINE_SINGLE_USE_BLANK_NODE_CODE } from '@src/providers/linting/linters';
 
 /**
+ * Gives the reports of the last IRI check of a document.
+ */
+export interface IriReportSource {
+	/**
+	 * Gives the reports of the last check of a document.
+	 * @param documentUri The document URI.
+	 */
+	getReports(documentUri: string): readonly IriReport[];
+}
+
+/**
  * A provider for RDF document code actions.
  */
 export class TurtleCodeActionsProvider extends TurtleFeatureProvider implements vscode.CodeActionProvider {
-	constructor(private readonly _contextService: IDocumentContextService) {
+	constructor(private readonly _contextService: IDocumentContextService, private readonly _iriReports?: IriReportSource) {
 		super();
 	}
 
@@ -28,8 +39,77 @@ export class TurtleCodeActionsProvider extends TurtleFeatureProvider implements 
 		return [
 			...this._provideRefactoringActions(document, range, actionContext),
 			...this._provideInlineBlankNodesActions(document),
-			...this._provideFixMissingPrefixesActions(document, actionContext)
+			...this._provideFixMissingPrefixesActions(document, actionContext),
+			...this._provideConformingIriActions(document, actionContext)
 		];
+	}
+
+	/**
+	 * Get quick fixes that rename a resource to the IRI its IRI shape gives it. Only an IRI in the
+	 * same namespace is offered: the rename replaces the local part.
+	 * @param document An RDF document.
+	 * @param actionContext The action context with the diagnostics at the range.
+	 * @returns An array of code actions.
+	 */
+	private _provideConformingIriActions(document: vscode.TextDocument, actionContext: vscode.CodeActionContext): vscode.CodeAction[] {
+		const diagnostics = actionContext.diagnostics.filter(d => d.code === 'iri-nonconforming');
+
+		if (diagnostics.length === 0 || !this._iriReports) {
+			return [];
+		}
+
+		const context = this._contextService.getDocumentContextFromUri(document.uri.toString());
+
+		if (!context) {
+			return [];
+		}
+
+		const result: vscode.CodeAction[] = [];
+
+		for (const report of this._iriReports.getReports(document.uri.toString())) {
+			const iri = report.subject?.value;
+			const expected = report.expected;
+
+			if (report.code !== 'iri-nonconforming' || !iri || !expected || Uri.getNamespaceIri(iri) !== Uri.getNamespaceIri(expected)) {
+				continue;
+			}
+
+			const range = context.subjects.first(iri);
+			const diagnostic = range ? diagnostics.find(d => d.range.start.line === range.start.line && d.range.start.character === range.start.character) : undefined;
+
+			if (!range || !diagnostic) {
+				continue;
+			}
+
+			const position = new vscode.Position(range.start.line, range.start.character);
+			const title = `Rename to ${this._toDisplayIri(context.namespaces, expected)}`;
+
+			result.push({
+				kind: vscode.CodeActionKind.QuickFix,
+				title,
+				diagnostics: [diagnostic],
+				isPreferred: true,
+				command: {
+					title,
+					command: 'mentor.command.renameToConformingIri',
+					arguments: [document.uri, position, iri, expected],
+				},
+			});
+		}
+
+		return result;
+	}
+
+	/**
+	 * Shows an IRI as a prefixed name where the document declares a prefix for its namespace.
+	 * @param prefixes The prefixes the document declares.
+	 * @param iri The IRI.
+	 */
+	private _toDisplayIri(prefixes: Record<string, string>, iri: string): string {
+		const namespace = Uri.getNamespaceIri(iri);
+		const prefix = Object.keys(prefixes).find(p => prefixes[p] === namespace);
+
+		return prefix !== undefined ? `${prefix}:${iri.substring(namespace.length)}` : `<${iri}>`;
 	}
 
 	/**
