@@ -85,13 +85,14 @@ export class ResourceCardStates {
 	}
 
 	/**
-	 * Carry the state of a card over to the key its resource has after a rename.
+	 * Carry the state of a card over to the key its resource has after a rename. The key before
+	 * keeps it too, so an undo of the rename finds the card as it was.
 	 * @param key The key of the card before the rename.
 	 * @param renamedKey The key of the card after the rename.
 	 * @returns The next states.
 	 */
 	renamed(key: string, renamedKey: string): ResourceCardStates {
-		return this._with(key, COLLAPSED_CARD)._with(renamedKey, this.stateOf(key));
+		return this._with(renamedKey, this.stateOf(key));
 	}
 
 	/**

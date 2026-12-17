@@ -141,9 +141,10 @@ export type FormEditorWebviewMessage =
 	| { id: 'ChooseLanguage'; choice: LanguageChoice }
 	/**
 	 * Rename a resource as F2 does: give it another IRI in its namespace, wherever the workspace
-	 * writes it.
+	 * writes it; with `onlyIfFree`, as the label row offers it, not to an IRI a resource of the
+	 * workspace is defined under already.
 	 */
-	| { id: 'RenameResource'; resource: NamedNode; iri: string }
+	| { id: 'RenameResource'; resource: NamedNode; iri: string; onlyIfFree?: boolean }
 	/**
 	 * Remove a resource with all its statements from the document, once the user confirms it.
 	 */

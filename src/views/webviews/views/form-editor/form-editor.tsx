@@ -27,6 +27,7 @@ import { DefinitionModifier } from './form-editor-command';
 import { useFormBlocks } from './hooks/use-form-blocks';
 import { useKeyboardMode } from './hooks/use-keyboard-mode';
 import { useDefinitionModifier } from './hooks/use-definition-modifier';
+import { useRenameFocus } from './hooks/use-rename-focus';
 import { useLanguagePicker } from './hooks/use-language-picker';
 import { useScrolledPast } from './hooks/use-scrolled-past';
 import { useUndoRouting } from './hooks/use-undo-routing';
@@ -118,6 +119,7 @@ function FormEditor(): React.JSX.Element {
 
 	useKeyboardMode(rootElement);
 	useDefinitionModifier(rootElement, definitionModifier);
+	const keepFocusAcrossRename = useRenameFocus(rootElement);
 
 	const onMessage = useCallback((message: FormEditorMessages) => {
 		// The answers to the requests of the pickers, fields and boxes are the services', whatever they are.
@@ -147,6 +149,7 @@ function FormEditor(): React.JSX.Element {
 				selectViewRef.current?.('content');
 				break;
 			case 'ResourceRenamed':
+				keepFocusAcrossRename(termToString(message.resource), termToString(message.renamed));
 				setCardStates(current => current.renamed(termToString(message.resource), termToString(message.renamed)));
 				break;
 			case 'LanguagePicked':
@@ -167,7 +170,7 @@ function FormEditor(): React.JSX.Element {
 			default:
 				break;
 		}
-	}, [documentDataService, storeDataService, hostService, termSearch, clipboard, classExpressions, updateViewState]);
+	}, [documentDataService, storeDataService, hostService, termSearch, clipboard, classExpressions, updateViewState, keepFocusAcrossRename]);
 
 	const messaging = useWebviewMessaging<FormEditorMessages>(onMessage);
 
@@ -328,7 +331,7 @@ function FormEditor(): React.JSX.Element {
 	const handleOpenTextEditor = useCallback(() => post({ id: 'ExecuteCommand', command: 'mentor.command.openTextEditor' }), [post]);
 	const handleOpenExternal = useCallback((iri: string) => post({ id: 'ExecuteCommand', command: 'vscode.open', args: [iri] }), [post]);
 	const handleGoToDefinition = useCallback((iri: string) => post({ id: 'ExecuteCommand', command: 'mentor.command.revealDefinition', args: [iri, { scope: 'workspace' }] }), [post]);
-	const handleRenameResource = useCallback((resource: NamedNode, iri: string) => post({ id: 'RenameResource', resource, iri }), [post]);
+	const handleRenameResource = useCallback((resource: NamedNode, iri: string, onlyIfFree?: boolean) => post({ id: 'RenameResource', resource, iri, ...(onlyIfFree ? { onlyIfFree } : {}) }), [post]);
 	const handleRemoveResource = useCallback((resource: NamedNode | BlankNode) => post({ id: 'RemoveResource', resource }), [post]);
 	const handleRevealProblem = useCallback((problem: DocumentProblem) => handleRevealInTextEditor(problem.line, problem.character), [handleRevealInTextEditor]);
 	const handleRevealPosition = useCallback((position: DocumentPosition) => handleRevealInTextEditor(position.line, position.character), [handleRevealInTextEditor]);

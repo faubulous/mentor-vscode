@@ -1,5 +1,5 @@
 import { KeyboardEvent, useMemo, useState } from 'react';
-import { filterLiteralAnnotationPickerItems, getDatatypeItems, getLanguageItems, getLiteralAnnotationItemKey, ResourceItemPosition, LiteralAnnotationPickerSelection, LiteralAnnotationPickerItemData, LiteralAnnotationPickerTab } from '../components/literal-annotation-picker-items';
+import { filterLiteralAnnotationPickerItems, getDatatypeItems, getLanguageItems, getLiteralAnnotationItemKey, getRenameItem, ResourceItemPosition, LiteralAnnotationPickerSelection, LiteralAnnotationPickerItemData, LiteralAnnotationPickerTab } from '../components/literal-annotation-picker-items';
 import { TermSearchStatement } from '../form-editor-model';
 import { useFormEditorContext } from '../state/form-editor-context';
 import { LanguageFilter } from '../state/language-filter';
@@ -47,6 +47,12 @@ export interface LiteralAnnotationPickerOptions {
 	 * the datatypes the literal fields offer; absent where the tab does not offer it.
 	 */
 	resourceItemPosition?: ResourceItemPosition;
+
+	/**
+	 * The IRI the label gives its resource, as the form writes it, which both tabs offer to rename
+	 * the resource to; absent for a literal that is no such label.
+	 */
+	renameTo?: string;
 
 	/**
 	 * The statement of the literal, whose predicate ranks the datatypes and languages its schema
@@ -147,12 +153,13 @@ export interface LiteralAnnotationPickerControl {
  * card and of the workspace; typing into the filter narrows both tabs to the matches and
  * highlights the best one. The datatypes and languages of the workspace are asked for once the
  * picker opens, the datatypes as the filter is typed, those relevant to the statement of the
- * literal first.
+ * literal first. A label whose resource has an IRI its label could give offers the rename to that
+ * IRI first in both tabs, which opens with the annotation of the literal highlighted all the same.
  * @param options The annotation of the literal, the languages of the card, and what to do with a pick.
  * @returns The picker.
  */
 export function useLiteralAnnotationPicker(options: LiteralAnnotationPickerOptions): LiteralAnnotationPickerControl {
-	const { current, languages, resourceItemPosition, statement, onPick, onDone } = options;
+	const { current, languages, resourceItemPosition, renameTo, statement, onPick, onDone } = options;
 	const { languageFilter = LanguageFilter.ALL } = useFormEditorContext();
 	const [openPicker, setOpenPicker] = useState<OpenPicker>();
 	const open = openPicker !== undefined;
@@ -164,8 +171,8 @@ export function useLiteralAnnotationPicker(options: LiteralAnnotationPickerOptio
 		const selected = languageFilter.language ? [languageFilter.language] : [];
 		const all = tab === 'datatype' ? getDatatypeItems(storeDatatypes, resourceItemPosition) : getLanguageItems([...selected, ...languages, ...workspaceLanguages]);
 
-		return filterLiteralAnnotationPickerItems(all, filter, tab);
-	}, [tab, filter, storeDatatypes, languages, workspaceLanguages, resourceItemPosition, languageFilter]);
+		return filterLiteralAnnotationPickerItems(renameTo ? [getRenameItem(renameTo), ...all] : all, filter, tab);
+	}, [tab, filter, storeDatatypes, languages, workspaceLanguages, resourceItemPosition, renameTo, languageFilter]);
 	const active = Math.max(0, items.findIndex(item => item.key === openPicker?.activeKey));
 
 	// A tab opens with the annotation of the literal highlighted, a filter with its best match.

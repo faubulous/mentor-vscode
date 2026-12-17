@@ -87,6 +87,12 @@ export interface LiteralFieldProps {
 	offersResource: boolean;
 
 	/**
+	 * The IRI the label gives its resource, as the form writes it, which the annotation picker
+	 * offers to rename the resource to; absent for a value that is no such label.
+	 */
+	renameTo?: string;
+
+	/**
 	 * Called with the text as it is typed.
 	 */
 	onInput: (text: string) => void;
@@ -133,7 +139,7 @@ export interface LiteralFieldProps {
  * Tab or a click accepts and nothing applies by itself; both ignore the pointer for a moment as
  * they appear, so a click meant for the text does not land on them. A text that does not fit the datatype shows the annotation and the reason
  * under the value in the colour of errors. The annotation opens the annotation picker, as Ctrl+.
- * does. Ctrl+Enter, which adds a property elsewhere in the form, finishes the value here. The text
+ * does; for a label it also offers the IRI the label gives its resource. Ctrl+Enter, which adds a property elsewhere in the form, finishes the value here. The text
  * of a value whose property takes Markdown is rendered at rest and edited as formatted text in
  * place of the text area, its annotation after it. A right-click on the field, or Shift+F10 in it,
  * opens the context menu of the value.
@@ -142,7 +148,7 @@ export interface LiteralFieldProps {
  */
 export function LiteralField(props: LiteralFieldProps): React.JSX.Element {
 	const keyLabels = useKeyLabels();
-	const { index, text, annotation, current, placeholder, problem, suggestion, numeric, languages, statement, markdown = false, offersResource, onInput, onFinish, onLeave, onRemove, onAnnotationPick, onAcceptSuggestion } = props;
+	const { index, text, annotation, current, placeholder, problem, suggestion, numeric, languages, statement, markdown = false, offersResource, renameTo, onInput, onFinish, onLeave, onRemove, onAnnotationPick, onAcceptSuggestion } = props;
 	const { filterText } = useFormEditorContext();
 	const [focused, setFocused] = useState(false);
 	const fieldRef = useRef<HTMLSpanElement>(null);
@@ -158,7 +164,7 @@ export function LiteralField(props: LiteralFieldProps): React.JSX.Element {
 	const problemId = useId();
 	const listId = useId();
 	const menu = useLiteralMenu(fieldRef, inputRef, !markdown, props.menuActions ?? {}, onInput);
-	const picker = useLiteralAnnotationPicker({ current, languages, resourceItemPosition: offersResource ? 'last' : undefined, statement, onPick: onAnnotationPick, onDone: focusText });
+	const picker = useLiteralAnnotationPicker({ current, languages, resourceItemPosition: offersResource ? 'last' : undefined, renameTo, statement, onPick: onAnnotationPick, onDone: focusText });
 	const suggested = focused && !picker.open ? suggestion : undefined;
 	// A language tag shows at rest, a datatype only with the focus or a text that does not fit it; a
 	// plain string shows string once it has text, so focusing an empty value shows the placeholder only.

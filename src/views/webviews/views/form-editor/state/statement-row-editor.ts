@@ -6,6 +6,7 @@ import { EditOutcome } from '../services/editing-host-service.interface';
 import { LiteralDatatypes } from '@src/utilities/literal-datatypes';
 import { IriReading } from '../services/statement/typed-term-reader';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
+import { LabelIriRule } from '@src/services/resource/label-iri-rule';
 import { EditWriter } from './edit-writer';
 import { IEditingController } from './editing-controller.interface';
 import { LiteralAnnotation } from './literal-annotation';
@@ -725,12 +726,14 @@ export class StatementRowEditor implements EditWriter {
 
 	/**
 	 * Write the values as typing rests, as {@link confirm} does, unless a literal was emptied: that
-	 * goes only as the row is left, so that clearing a text to type it anew writes nothing.
+	 * goes only as the row is left, so that clearing a text to type it anew writes nothing. A new
+	 * resource, still named `NewResource…`, is written only as its row is left: its IRI follows the
+	 * label it is given then, once, rather than the words typed so far.
 	 */
 	confirmTyped(): void {
 		const draft = this._state.draft;
 
-		if (draft.withoutEmptiedLiterals() === draft) {
+		if (draft.withoutEmptiedLiterals() === draft && !LabelIriRule.isPlaceholderResource(this._data.subject)) {
 			this.confirm();
 		}
 	}

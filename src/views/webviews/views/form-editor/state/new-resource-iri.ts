@@ -2,11 +2,7 @@ import { NamedNode } from '@rdfjs/types';
 import { NamespaceData, ResourceListItemData } from '../form-editor-model';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { getCommonNamespace } from '@src/utilities/uri';
-
-/**
- * The local name a new resource is given until it is named.
- */
-const NEW_RESOURCE_NAME = 'NewResource';
+import { NEW_RESOURCE_NAME } from '@src/services/resource/label-iri-rule';
 
 /**
  * The local name of a new resource describing the document where the namespace itself is taken.

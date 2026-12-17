@@ -10,6 +10,7 @@ import { StyleFallback } from '@src/services/editing/local-style';
 import { SynthesisInput } from '@src/services/editing/synthesis-context';
 import { getConfig } from '@src/utilities/vscode/config';
 import { toWorkspaceEdit } from '@src/utilities/vscode/edit';
+import { TextEditSpec, applyTextEdits, findOverlappingEdits } from '@src/utilities/text-edits';
 import { ReadOnlyReason } from './form-editor-model';
 import { getFormReadOnlyReason } from './form-editor-read-only';
 import { QuadContextCache } from './quad-context-cache';
@@ -63,7 +64,7 @@ export interface EditHandlerContext {
  * The outcome of an edit request.
  */
 export type EditOutcome =
-	| { ok: true; version: number }
+	| { ok: true; version: number; joined?: boolean }
 	| { ok: false; problem: EditProblem; detail?: string };
 
 /**
@@ -74,12 +75,15 @@ export type EditOutcome =
  */
 export class FormEditorEditHandler {
 	/**
-	 * Apply an edit request.
+	 * Apply an edit request, together with an edit of the same version that goes with it, such as
+	 * the rename of the resource whose label the request gives, so both are one undo step. An edit
+	 * that touches the text the request changes is not joined, and the request is applied alone.
 	 * @param request The request from the webview.
 	 * @param handlerContext The document and its context.
-	 * @returns The outcome of the request.
+	 * @param joinedEdit The edit to apply with the request, built against the current version.
+	 * @returns The outcome of the request, which tells whether the joined edit was applied with it.
 	 */
-	async handle(request: EditRequest, handlerContext: EditHandlerContext): Promise<EditOutcome> {
+	async handle(request: EditRequest, handlerContext: EditHandlerContext, joinedEdit?: vscode.WorkspaceEdit): Promise<EditOutcome> {
 		const { document } = handlerContext;
 
 		if (request.baseVersion !== document.version) {
@@ -108,19 +112,24 @@ export class FormEditorEditHandler {
 			return _reject({ kind: 'staleVersion' }, 'The document changed while the edit was prepared.');
 		}
 
-		const applied = await vscode.workspace.applyEdit(toWorkspaceEdit(document, plan.edits));
+		const joined = joinedEdit ? _joinEdits(document, input.text, plan.edits, joinedEdit) : undefined;
+		const applied = await vscode.workspace.applyEdit(joined?.edit ?? toWorkspaceEdit(document, plan.edits));
 
 		if (!applied) {
 			return _reject({ kind: 'notApplied' }, 'VS Code did not apply the edit.');
 		}
 
-		if (document.getText() !== verification.text) {
+		if (document.getText() !== (joined?.text ?? verification.text)) {
 			return _reject({ kind: 'notApplied' }, 'The document changed while the edit was applied.');
 		}
 
-		this._adoptVerifiedParse(handlerContext, verification);
+		// The verification parsed the text of the request alone; the text a joined edit changed
+		// too is parsed anew.
+		if (!joined) {
+			this._adoptVerifiedParse(handlerContext, verification);
+		}
 
-		return { ok: true, version: document.version };
+		return joined ? { ok: true, version: document.version, joined: true } : { ok: true, version: document.version };
 	}
 
 	/**
@@ -193,6 +202,46 @@ export class FormEditorEditHandler {
 			context.parse(text);
 		}
 	}
+}
+
+/**
+ * Join the edits of a request with another edit built against the same text, into one workspace
+ * edit. The edits of the other edit to the document join those of the request; its edits to other
+ * documents are taken as they are.
+ * @param document The document.
+ * @param text The text of the document both were built against.
+ * @param edits The edits of the request.
+ * @param joinedEdit The other edit.
+ * @returns The workspace edit and the text it leaves the document with, or `undefined` where the
+ * other edit touches the text the request changes.
+ */
+function _joinEdits(document: vscode.TextDocument, text: string, edits: readonly TextEditSpec[], joinedEdit: vscode.WorkspaceEdit): { edit: vscode.WorkspaceEdit; text: string } | undefined {
+	const key = document.uri.toString();
+	const entries = joinedEdit.entries();
+	const own = entries.filter(([uri]) => uri.toString() === key).flatMap(([, textEdits]) => textEdits.map(textEdit => ({
+		start: document.offsetAt(textEdit.range.start),
+		end: document.offsetAt(textEdit.range.end),
+		newText: textEdit.newText
+	})));
+	const all = [...edits, ...own];
+
+	if (findOverlappingEdits(all)) {
+		return undefined;
+	}
+
+	const edit = toWorkspaceEdit(document, all);
+
+	for (const [uri, textEdits] of entries) {
+		if (uri.toString() === key) {
+			continue;
+		}
+
+		for (const textEdit of textEdits) {
+			edit.replace(uri, textEdit.range, textEdit.newText);
+		}
+	}
+
+	return { edit, text: applyTextEdits(text, all) };
 }
 
 /**

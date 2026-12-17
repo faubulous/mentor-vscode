@@ -122,8 +122,10 @@ export interface FormEditorContextValue {
 	 * writes it.
 	 * @param resource The resource.
 	 * @param iri The new IRI.
+	 * @param onlyIfFree Whether the IRI must not be defined in the workspace yet, as for the rename
+	 * a label offers.
 	 */
-	onRenameResource?: (resource: NamedNode, iri: string) => void;
+	onRenameResource?: (resource: NamedNode, iri: string, onlyIfFree?: boolean) => void;
 
 	/**
 	 * Show a position of the document in a text editor beside the form.

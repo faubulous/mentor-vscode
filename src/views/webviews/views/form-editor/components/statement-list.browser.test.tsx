@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cdp, userEvent } from 'vitest/browser';
 import { act, fireEvent, render, within } from '@testing-library/react';
-import { RDF, RDFS, XSD } from '@faubulous/mentor-rdf';
+import { OWL, RDF, RDFS, XSD } from '@faubulous/mentor-rdf';
 import { createEditingHostStub } from '@src/utilities/mocks/editing-host-fixtures';
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
 import { createResourceListItem } from '@src/utilities/mocks/resource-list-item-fixtures';
@@ -13,7 +13,7 @@ import { ResourceCardBodyData, ResourceCardHeaderData } from '../form-editor-mod
 import { useMenu } from '../hooks/use-menu';
 import { ITermSearchService } from '../services/term-search-service.interface';
 import { EditingController } from '../state/editing-controller';
-import { FormEditorContext } from '../state/form-editor-context';
+import { FormEditorContext, FormEditorContextValue } from '../state/form-editor-context';
 import { handleArrowKey } from './arrow-key-navigation';
 import { getValueTextOf, getValueTextSelection } from './value-text-editable';
 import { TYPING_REST_MS } from '../hooks/use-write-on-typing-rest';
@@ -122,15 +122,16 @@ function ExpandedTitleBar({ cardHeader }: { cardHeader: ResourceCardHeaderData }
  * @param resources The resources of the document.
  * @param width The width of the card.
  * @param termSearch Searches the terms of the workspace the pickers offer.
+ * @param context What else the form tells the list.
  */
-async function renderList(cardBody: ResourceCardBodyData = SAMPLE, others: ResourceCardBodyData[] = [], resources = RESOURCES, width = 1000, termSearch?: ITermSearchService) {
+async function renderList(cardBody: ResourceCardBodyData = SAMPLE, others: ResourceCardBodyData[] = [], resources = RESOURCES, width = 1000, termSearch?: ITermSearchService, context: Partial<FormEditorContextValue> = {}) {
 	const host = createEditingHostStub();
 	const editing = new EditingController(host);
 	const dataService = createResourceDataServiceStub([cardBody, ...others]);
 	const classExpressions = ClassExpressionServiceStub.of(cardBody, ...others);
 	const ui = (current: ResourceCardBodyData) => (
 		<div className="form-editor" style={NO_BARS} onKeyDown={event => handleArrowKey(event.nativeEvent)}>
-			<FormEditorContext.Provider value={{ readOnly: false, editing, termSearch, namespaces: NAMESPACES, languageTags: {}, resources, classExpressions }}>
+			<FormEditorContext.Provider value={{ readOnly: false, editing, termSearch, namespaces: NAMESPACES, languageTags: {}, resources, classExpressions, ...context }}>
 				<article className="resource-card is-expanded" style={{ width }}>
 					<ExpandedTitleBar cardHeader={createResourceListItem('Tree', { subject: current.subject })} />
 					<div className="resource-card-body">
@@ -638,6 +639,32 @@ it('places the caret by a click and selects a word by a double click, nothing mo
 		expect(row.querySelector('.literal-annotation-picker')).toBeNull();
 		expect(document.activeElement).toBe(editor);
 		expect(document.getSelection()?.focusOffset).toBe(3);
+	});
+
+	it('offers a class in use the IRI its edited label gives under Ctrl+., which renames it only once picked', async () => {
+		const renames: unknown[][] = [];
+		const tree = createResourceListItem('Tree', { localPart: 'Tree', types: [{ subject: RdfDataFactory.namedNode(OWL.Class), label: 'Class', hasLabel: true, prefixedName: 'owl:Class', iconName: 'mentor-rdf-class' }] });
+		const labelPredicates = [RdfDataFactory.namedNode(RDFS.label)];
+		await renderList(SAMPLE, [], [tree, ...RESOURCES], 1000, undefined, { labelPredicates, onRenameResource: (...args) => renames.push(args) });
+		const field = within(rows()[0]).getByLabelText('Value 1');
+
+		await userEvent.click(field);
+		await runCommand('openAnnotationPicker');
+
+		expect(codesOf(rows()[0])).not.toContain('rename');
+
+		await userEvent.keyboard('{Escape}{End} oak');
+		await runCommand('openAnnotationPicker');
+
+		const picker = rows()[0].querySelector<HTMLElement>('.literal-annotation-picker')!;
+
+		expect(codesOf(rows()[0])[0]).toBe('rename');
+		expect(within(picker).getByRole('option', { name: 'rename, IRI to ex:TreeOak' }).getAttribute('aria-selected')).toBe('false');
+		expect(renames).toEqual([]);
+
+		await userEvent.click(within(picker).getByRole('option', { name: 'rename, IRI to ex:TreeOak' }));
+
+		expect(renames).toEqual([[TEST_SUBJECT, `${EXAMPLE_NAMESPACE}TreeOak`, true]]);
 	});
 
 	it('changes the language of a literal with the annotation picker, which opens on its Language tab with the language highlighted', async () => {
