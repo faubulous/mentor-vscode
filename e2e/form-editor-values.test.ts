@@ -57,6 +57,22 @@ async function waitForFormEditorVersion(document: vscode.TextDocument): Promise<
 }
 
 /**
+ * Set the English label of a resource of the label rule fixture through its form editor.
+ * @param document The document of the fixture.
+ * @param localName The local name of the resource.
+ * @param label The label.
+ * @returns What the edit hook reports.
+ */
+function setLabel(document: vscode.TextDocument, localName: string, label: string): Thenable<EditOutcomeView> {
+	return vscode.commands.executeCommand<EditOutcomeView>('mentor.e2e.applyFormEditorEdit', document.uri.toString(), [{
+		op: 'setValues',
+		subject: factory.namedNode(`http://example.org/label-rule#${localName}`),
+		predicate: 'http://www.w3.org/2000/01/rdf-schema#label',
+		values: [{ kind: 'term', term: factory.literal(label, 'en') }]
+	}]);
+}
+
+/**
  * Set the values of `ex:p` of `ex:s` through the form editor of a document: the value written
  * as `"a"` stays, and the literal `"b"` is added after it.
  * @param document The document.
@@ -88,7 +104,8 @@ function setValues(document: vscode.TextDocument, values: unknown[]): Thenable<E
  * Verifies that the values of a statement edited in the form are written in the syntax of the
  * document by a real extension host: as a list of objects in Turtle, and as one line per value
  * with the subject and the graph of its neighbour in N-Triples and N-Quads; a new nested node and
- * a copy of one in Turtle; a resource renamed from its card, and a class renamed with its label.
+ * a copy of one in Turtle; a resource renamed from its card, a new class named after its label and
+ * a class in use that keeps its IRI.
  */
 suite('form editor values', () => {
 	suiteSetup(async () => {
@@ -191,17 +208,21 @@ suite('form editor values', () => {
 		assert.strictEqual(document.getText(), '@prefix ex: <http://example.org/values#> .\n\nex:t ex:p "a", ex:b .\n');
 	});
 
-	test('renames a class whose IRI was made from its label when the label is edited, as the label rule does', async () => {
+	test('names a new class after the label written for it, in the same edit, as the label rule does', async () => {
 		const document = await openInFormEditor('data/form-label-rule.ttl');
-		const outcome = await vscode.commands.executeCommand<EditOutcomeView>('mentor.e2e.applyFormEditorEdit', document.uri.toString(), [{
-			op: 'setValues',
-			subject: factory.namedNode('http://example.org/label-rule#AppleTree'),
-			predicate: 'http://www.w3.org/2000/01/rdf-schema#label',
-			values: [{ kind: 'term', term: factory.literal('Oak tree', 'en') }]
-		}]);
+		const outcome = await setLabel(document, 'NewResource', 'Oak tree');
 
 		assert.ok(outcome.ok, `the edit must be applied, got ${JSON.stringify(outcome)}`);
-		assert.ok(document.getText().includes('ex:OakTree a owl:Class ;\n    rdfs:label "Oak tree"@en .'), `the class must follow its label, got ${document.getText()}`);
+		assert.ok(document.getText().includes('ex:OakTree a owl:Class ;\n    rdfs:label "Oak tree"@en .'), `the class must be named after its label, got ${document.getText()}`);
+		assert.ok(!document.getText().includes('ex:NewResource'), `the placeholder IRI must be gone, got ${document.getText()}`);
+	});
+
+	test('keeps the IRI of a class in use when its label is edited', async () => {
+		const document = await openInFormEditor('data/form-label-rule.ttl');
+		const outcome = await setLabel(document, 'AppleTree', 'Oak tree');
+
+		assert.ok(outcome.ok, `the edit must be applied, got ${JSON.stringify(outcome)}`);
+		assert.ok(document.getText().includes('ex:AppleTree a owl:Class ;\n    rdfs:label "Oak tree"@en .'), `the class must keep its IRI, got ${document.getText()}`);
 	});
 
 	test('writes a comment above a resource, which the snapshot shows above its card, and rewrites it', async () => {

@@ -36,10 +36,10 @@ export interface LiteralAnnotationSelection {
 }
 
 /**
- * What picking an item of the annotation picker gives a value: an annotation for a literal, or a resource
- * instead of a literal.
+ * What picking an item of the annotation picker gives a value: an annotation for a literal, a resource
+ * instead of a literal, or, for a label, the IRI the label gives its resource.
  */
-export type LiteralAnnotationPickerSelection = LiteralAnnotationSelection | { type: 'resource' };
+export type LiteralAnnotationPickerSelection = LiteralAnnotationSelection | { type: 'resource' } | { type: 'rename' };
 
 /**
  * The position of the item that makes a value a resource in the Datatype tab: first for the text
@@ -99,6 +99,11 @@ const RESOURCE_KEY = 'resource';
 const RESOURCE_ITEM: LiteralAnnotationPickerItemData = { key: RESOURCE_KEY, code: 'resource', description: 'IRI', names: ['resource', 'IRI'], selection: { type: 'resource' } };
 
 /**
+ * The key of the item that renames the resource of a label to the IRI the label gives it.
+ */
+const RENAME_KEY = 'rename';
+
+/**
  * The datatypes the literal fields offer themselves, in the order they are offered.
  */
 const OFFERED_DATATYPES: readonly string[] = [XSD.string, XSD.boolean, XSD.integer, XSD.decimal, XSD.double, XSD.date, XSD.dateTime, XSD.anyURI];
@@ -107,6 +112,16 @@ const OFFERED_DATATYPES: readonly string[] = [XSD.string, XSD.boolean, XSD.integ
  * The datatypes of the workspace no literal of the picker takes, as they need a language.
  */
 const LANGUAGE_DATATYPES: ReadonlySet<string> = new Set([RDF.langString, `${_RDF}dirLangString`]);
+
+/**
+ * The item that renames the resource of a label to the IRI the label gives it, which both tabs
+ * offer first, as Ctrl+. offers the quick fixes of a text editor.
+ * @param name The IRI, as the form writes it.
+ * @returns The item.
+ */
+export function getRenameItem(name: string): LiteralAnnotationPickerItemData {
+	return { key: RENAME_KEY, code: 'rename', description: `IRI to ${name}`, names: ['rename', name], selection: { type: 'rename' } };
+}
 
 /**
  * The datatypes the annotation picker offers: first those relevant to the statement of the

@@ -129,6 +129,20 @@ describe('StatementRowEditor', () => {
 		expect(emptied.requested).toEqual([]);
 	});
 
+	it('writes the label of a new resource only as the row is left, so its IRI follows the whole label once', () => {
+		const subject = RdfDataFactory.namedNode('http://example.org/NewResource2');
+		const { editor, requested } = createEditor(LABEL, {}, { subject, card: subject });
+
+		editor.inputLiteral(0, 'Oak');
+		editor.confirmTyped();
+
+		expect(requested).toEqual([]);
+
+		editor.leave();
+
+		expect(requested).toEqual([editor]);
+	});
+
 	it('hands a row for a new statement back to the card when it is left with nothing typed, and on Escape', () => {
 		const abandoned = vi.fn();
 		const { editor, requested } = createEditor('new', { abandoned });

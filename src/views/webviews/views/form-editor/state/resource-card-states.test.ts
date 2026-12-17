@@ -20,11 +20,11 @@ describe('ResourceCardStates', () => {
 		expect(states.toggle('C').openCards()).toEqual(['A', 'B', 'C']);
 	});
 
-	it('carries the state of a card over to the key of its resource after a rename', () => {
+	it('carries the state of a card over to the key of its resource after a rename, and keeps it for an undo', () => {
 		const states = ResourceCardStates.NONE.toggle('A').renamed('A', 'B');
 
 		expect(states.stateOf('B')).toEqual({ open: 'open' });
-		expect(states.openCards()).toEqual(['B']);
+		expect(states.stateOf('A')).toEqual({ open: 'open' });
 		expect(ResourceCardStates.NONE.renamed('A', 'B').openCards()).toEqual([]);
 	});
 });

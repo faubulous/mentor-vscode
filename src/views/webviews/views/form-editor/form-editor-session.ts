@@ -4,9 +4,10 @@ import { isTemplate } from 'triplate';
 import { BlankNode, NamedNode } from '@rdfjs/types';
 import { termToString } from 'rdf-string';
 import { RdfSyntax, RdfToken } from '@faubulous/mentor-rdf-parsers';
-import { OWL, RDF, RDFS, VocabularyRepository } from '@faubulous/mentor-rdf';
+import { VocabularyRepository } from '@faubulous/mentor-rdf';
 import { ServiceToken } from '@src/services/tokens';
-import { IKeybindingService, ISettingsService } from '@src/services/core';
+import { LabelIriRule } from '@src/services/resource/label-iri-rule';
+import { IKeybindingService, ISettingsService, IWorkspaceIndexerService } from '@src/services/core';
 import { setActiveLanguage } from '@src/commands/document/select-active-language';
 import { LanguageChoice } from './state/language-choice';
 import { IDocumentContextService } from '@src/services/document/document-context-service.interface';
@@ -17,7 +18,6 @@ import { StatementValue } from '@src/services/editing/statement-value';
 import { StatementValueSerializer } from '@src/services/editing/statement-value-serializer';
 import { StatementTextSerializer } from '@src/services/editing/statement-text-serializer';
 import { SynthesisInput } from '@src/services/editing/synthesis-context';
-import { LocalPartCase, getLocalPartFromLabel } from '@src/utilities/uri';
 import { getLog } from '@src/utilities/vscode/log';
 import { getConfig } from '@src/utilities/vscode/config';
 import { getTokenAtPosition, tokensMatchText } from '@src/utilities/tokens';
@@ -47,29 +47,6 @@ import { reviveTerms } from '@src/utilities/rdf-terms';
  * How many problems of a document a snapshot points at.
  */
 const MAX_PROBLEMS = 20;
-
-/**
- * The types of a class, whose local part the label rule writes in PascalCase.
- */
-const CLASS_TYPES = new Set([OWL.Class, RDFS.Class]);
-
-/**
- * The types of a property, whose local part the label rule writes in camelCase.
- */
-const PROPERTY_TYPES = new Set([
-	RDF.Property,
-	OWL.ObjectProperty,
-	OWL.DatatypeProperty,
-	OWL.AnnotationProperty,
-	OWL.OntologyProperty,
-	OWL.FunctionalProperty,
-	OWL.InverseFunctionalProperty,
-	OWL.TransitiveProperty,
-	OWL.SymmetricProperty,
-	OWL.AsymmetricProperty,
-	OWL.ReflexiveProperty,
-	OWL.IrreflexiveProperty
-]);
 
 /**
  * How long the status bar tells how many references a rename changed, in milliseconds.
@@ -326,126 +303,228 @@ export class FormEditorSession implements vscode.Disposable {
 			return this._rejectEdit(editId, { ok: false, problem: { kind: 'readOnly' }, detail: 'The document has no tokenized context.' });
 		}
 
-		const renames = this._labelRenamesOf(context, operations);
+		const rename = await this._labelRenameOf(context, baseVersion, operations);
 		const outcome = await this._editHandler.handle({ editId, baseVersion, operations }, {
 			document: this._document,
 			context,
 			tokenSource: this._tokenSource,
 			quadContexts: this._quadContexts
-		});
+		}, rename?.edit);
 
 		if (!outcome.ok) {
 			return this._rejectEdit(editId, outcome);
+		}
+
+		// The card takes its state along to the new IRI before the snapshot shows it under that IRI.
+		if (rename?.edit && outcome.joined) {
+			this._reportRename(rename.resource, rename.iri, rename.edit);
 		}
 
 		await this._publishEditedSnapshot(context);
 
 		this._postMessage({ id: 'EditApplied', editId, version: outcome.version });
 
-		for (const rename of renames) {
+		if (rename?.edit && !outcome.joined) {
+			// The rename touches the text the edit changed, so it follows the edit as one of its own.
 			await this.renameResource(rename.resource, rename.iri);
+		} else if (rename?.kept) {
+			vscode.window.setStatusBarMessage(rename.kept, RENAME_REPORT_DURATION);
 		}
 
 		return outcome;
 	}
 
 	/**
-	 * The renames the label rule asks for when an edit gives a label a new value: a class whose IRI
-	 * was made from its label in PascalCase, or a property whose IRI was made from it in camelCase,
-	 * follows the label of the same language. Read before the edit, from what the edit changes.
+	 * The rename the label rule asks for when an edit gives a label: a class or property that is
+	 * still named `NewResource…` takes the IRI its label gives, in the edit that gives the label.
+	 * An IRI already in use is left as it is, as it may be referenced where no rename reaches; its
+	 * label row offers the rename instead. An IRI already defined in the workspace is not taken,
+	 * as that would make two resources one.
 	 * @param context The context of the document.
+	 * @param baseVersion The document version the operations were built against.
 	 * @param operations The operations of the edit.
-	 * @returns The resources to rename, with their new IRIs.
+	 * @returns The rename with its edit, the reason the IRI is kept, or `undefined` for none.
 	 */
-	private _labelRenamesOf(context: TurtleDocument, operations: readonly EditOperation[]): { resource: NamedNode; iri: string }[] {
-		const labelPredicates = new Set(context.predicates.label);
+	private async _labelRenameOf(context: TurtleDocument, baseVersion: number, operations: readonly EditOperation[]): Promise<LabelRename | undefined> {
+		const named = this._placeholderLabelOf(context, operations);
 
-		return operations.flatMap(operation => {
-			if (operation.op !== 'setValues' || operation.subject.termType !== 'NamedNode' || !labelPredicates.has(operation.predicate)) {
-				return [];
-			}
+		if (!named) {
+			return undefined;
+		}
 
-			const iri = this._labelIriOf(operation.subject, operation.predicate, operation.values);
+		if (await this._isDefined(named.iri)) {
+			return { ...named, kept: `${this._writtenNameOf(named.resource)} keeps its IRI: ${this._writtenNameOf(RdfDataFactory.namedNode(named.iri), named.resource)} is already defined.` };
+		}
 
-			return iri ? [{ resource: operation.subject, iri }] : [];
-		});
+		const edit = await this._renameEditOf(named.resource, named.iri);
+
+		// The rename is joined to an edit of the version it was built against, or to none.
+		if (!(edit instanceof vscode.WorkspaceEdit) || this._document.version !== baseVersion) {
+			return undefined;
+		}
+
+		return { ...named, edit };
 	}
 
 	/**
-	 * The IRI the label rule gives a resource when its label changes: the IRI is made from a label
-	 * of the predicate when that label gives its local part, in the case of the kind of the
-	 * resource, and then follows the new label of the same language, in the same namespace.
-	 * @param resource The resource.
-	 * @param predicate The IRI of the label predicate.
-	 * @param values The values the edit gives the predicate.
-	 * @returns The new IRI, or `undefined` when the IRI is not made from a label or stays.
+	 * Find the label an edit gives a class or property that is still named `NewResource…`, and the
+	 * IRI it gives the resource: that of a label in the language the document is read in, else the
+	 * first. Read before the edit, from what the edit changes.
+	 * @param context The context of the document.
+	 * @param operations The operations of the edit.
+	 * @returns The resource and its new IRI, or `undefined` where the edit names none.
 	 */
-	private _labelIriOf(resource: NamedNode, predicate: string, values: readonly StatementValue[]): string | undefined {
-		const listItem = this._snapshot?.resources.find(candidate => candidate.subject.equals(resource));
+	private _placeholderLabelOf(context: TurtleDocument, operations: readonly EditOperation[]): { resource: NamedNode; iri: string } | undefined {
+		const labelPredicates = new Set(context.predicates.label);
+
+		for (const operation of operations) {
+			if (operation.op !== 'setValues' || operation.subject.termType !== 'NamedNode' || !labelPredicates.has(operation.predicate)) {
+				continue;
+			}
+
+			const iri = this._placeholderIriOf(operation.subject, operation.values, context.activeLanguageTag ?? '');
+
+			if (iri) {
+				return { resource: operation.subject, iri };
+			}
+		}
+
+		return undefined;
+	}
+
+	/**
+	 * The IRI the label rule gives a class or property still named `NewResource…` for the labels an
+	 * edit gives it.
+	 * @param resource The resource.
+	 * @param values The values the edit gives the label predicate.
+	 * @param language The language the document is read in, empty for none.
+	 * @returns The IRI, or `undefined` for a resource the rule leaves, or a label that gives none.
+	 */
+	private _placeholderIriOf(resource: NamedNode, values: readonly StatementValue[], language: string): string | undefined {
+		const localPart = this._snapshot?.resources.find(candidate => candidate.subject.equals(resource))?.localPart;
 		const entry = this._index ? getEntry(this._index, resource) : undefined;
-		const letterCase = entry ? _localPartCaseOf(typeIrisOf(entry)) : undefined;
-		const localPart = listItem?.localPart;
+		const letterCase = entry ? LabelIriRule.caseOf(typeIrisOf(entry)) : undefined;
 
-		if (!entry || !localPart || !letterCase) {
+		if (!localPart || !letterCase || !LabelIriRule.isPlaceholder(localPart)) {
 			return undefined;
 		}
 
-		const source = entry.quads.find(quad => quad.predicate.value === predicate && quad.object.termType === 'Literal' && getLocalPartFromLabel(quad.object.value, letterCase) === localPart)?.object;
-		const label = values.find(value => value.kind === 'term' && value.term.termType === 'Literal' && source?.termType === 'Literal' && value.term.language === source.language);
-		const renamed = label?.kind === 'term' ? getLocalPartFromLabel(label.term.value, letterCase) : undefined;
+		const labels = values.flatMap(value => value.kind === 'term' && value.term.termType === 'Literal' ? [value.term] : []);
+		const label = labels.find(candidate => candidate.language === language) ?? labels[0];
 
-		if (!renamed || renamed === localPart || !isPlainLocalName(renamed)) {
-			return undefined;
-		}
+		return label ? LabelIriRule.iriOf(resource.value, localPart, label.value, letterCase) : undefined;
+	}
 
-		return resource.value.slice(0, resource.value.length - localPart.length) + renamed;
+	/**
+	 * Whether a resource is defined under an IRI anywhere in the workspace or the vocabularies
+	 * Mentor bundles, read once the workspace is indexed.
+	 * @param iri The IRI.
+	 * @returns `true` where a document describes a resource under it.
+	 */
+	private async _isDefined(iri: string): Promise<boolean> {
+		await _resolveIfRegistered<IWorkspaceIndexerService>(ServiceToken.WorkspaceIndexerService)?.waitForIndexed();
+
+		return Object.values(this._contextService.contexts).some(context => !context.isTemporary && context.subjects.has(iri));
 	}
 
 	/**
 	 * Rename a resource as F2 does, with Mentor's rename provider: its IRI gets another local part
 	 * wherever the workspace writes it, as one edit that one undo takes back. The namespace of the
-	 * IRI stays, as the provider renames by the local part. The status bar tells how many
-	 * references changed, and the webview the IRI the resource has now.
+	 * IRI stays, as the provider renames by the local part. The status bar tells what was renamed,
+	 * and the webview the IRI the resource has now. A rename the label row offers is not made to an
+	 * IRI a resource of the workspace is defined under already.
 	 * @param resource The resource.
 	 * @param iri The new IRI.
+	 * @param onlyIfFree Whether the IRI must not be defined in the workspace yet.
 	 */
-	async renameResource(resource: NamedNode, iri: string): Promise<void> {
+	async renameResource(resource: NamedNode, iri: string, onlyIfFree = false): Promise<void> {
 		await this._waitUntilLoaded();
 
+		if (iri === resource.value) {
+			return;
+		}
+
+		if (onlyIfFree && await this._isDefined(iri)) {
+			void vscode.window.showErrorMessage(`${this._writtenNameOf(resource)} cannot be renamed to ${this._writtenNameOf(RdfDataFactory.namedNode(iri), resource)}: a resource is defined under that IRI already.`);
+
+			return;
+		}
+
+		const edit = await this._renameEditOf(resource, iri);
+
+		if (typeof edit === 'string') {
+			void vscode.window.showErrorMessage(edit);
+
+			return;
+		}
+
+		if (!edit || !(await vscode.workspace.applyEdit(edit))) {
+			void vscode.window.showErrorMessage(`${this._writtenNameOf(resource)} could not be renamed.`);
+
+			return;
+		}
+
+		this._reportRename(resource, iri, edit);
+	}
+
+	/**
+	 * Ask Mentor's rename provider for the edit that renames a resource to another IRI in its
+	 * namespace.
+	 * @param resource The resource.
+	 * @param iri The new IRI.
+	 * @returns The edit; why the IRI cannot be given; or `undefined` where the document does not
+	 * write the resource or the provider cannot rename it.
+	 */
+	private async _renameEditOf(resource: NamedNode, iri: string): Promise<vscode.WorkspaceEdit | string | undefined> {
 		const context = this._getTokenizedContext();
 		const listItem = this._snapshot?.resources.find(candidate => candidate.subject.equals(resource));
 
-		if (!context || !listItem?.localPart || iri === resource.value) {
-			return;
+		if (!context || !listItem?.localPart) {
+			return undefined;
 		}
 
 		const namespace = resource.value.slice(0, resource.value.length - listItem.localPart.length);
 
 		if (!iri.startsWith(namespace)) {
-			void vscode.window.showErrorMessage(`${resource.value} cannot be renamed to ${iri}: only the local part after ${namespace} can change.`);
-
-			return;
+			return `${resource.value} cannot be renamed to ${iri}: only the local part after ${namespace} can change.`;
 		}
 
 		const localPart = iri.slice(namespace.length);
 
 		if (!isPlainLocalName(localPart)) {
-			void vscode.window.showErrorMessage(`'${localPart}' cannot be the local part of an IRI: it starts with a letter or '_' and holds letters, digits, '_', '-' and '.'.`);
-
-			return;
+			return `'${localPart}' cannot be the local part of an IRI: it starts with a letter or '_' and holds letters, digits, '_', '-' and '.'.`;
 		}
 
 		const position = tokensMatchText(context.tokens, this._document.getText()) ? _renamePositionOf(context, resource.value, listItem.prefixedName !== undefined) : undefined;
 		const edit = position ? await this._renameEditAt(position, localPart) : undefined;
 
-		if (!edit || edit.size === 0 || !(await vscode.workspace.applyEdit(edit))) {
-			void vscode.window.showErrorMessage(`${listItem.prefixedName ?? resource.value} could not be renamed.`);
+		return edit && edit.size > 0 ? edit : undefined;
+	}
 
-			return;
-		}
+	/**
+	 * Tell the status bar what a rename changed, and the webview the IRI the resource has now, so its
+	 * card keeps its state.
+	 * @param resource The resource before the rename.
+	 * @param iri The IRI it has now.
+	 * @param edit The edit of the rename.
+	 */
+	private _reportRename(resource: NamedNode, iri: string, edit: vscode.WorkspaceEdit): void {
+		const renamed = RdfDataFactory.namedNode(iri);
 
-		vscode.window.setStatusBarMessage(_renameReport(edit), RENAME_REPORT_DURATION);
-		this._postMessage({ id: 'ResourceRenamed', resource, renamed: RdfDataFactory.namedNode(iri) });
+		vscode.window.setStatusBarMessage(_renameReport(this._writtenNameOf(resource), this._writtenNameOf(renamed, resource), edit), RENAME_REPORT_DURATION);
+		this._postMessage({ id: 'ResourceRenamed', resource, renamed });
+	}
+
+	/**
+	 * The name of a resource of the document as the form writes it: its prefixed name, else its IRI.
+	 * @param resource The resource.
+	 * @param before The resource it was named before a rename, whose prefix a new IRI keeps.
+	 * @returns The name.
+	 */
+	private _writtenNameOf(resource: NamedNode, before: NamedNode = resource): string {
+		const listItem = this._snapshot?.resources.find(candidate => candidate.subject.equals(before));
+
+		return listItem ? LabelIriRule.nameOf(listItem, resource.value) : resource.value;
 	}
 
 	dispose(): void {
@@ -586,7 +665,7 @@ export class FormEditorSession implements vscode.Disposable {
 				this._chooseLanguage(message.choice);
 				break;
 			case 'RenameResource':
-				await this.renameResource(message.resource, message.iri);
+				await this.renameResource(message.resource, message.iri, message.onlyIfFree);
 				break;
 			case 'RemoveResource':
 				await this.removeResource(message.resource);
@@ -1382,30 +1461,44 @@ function _renamePositionOf(context: TurtleDocument, iri: string, prefixed: boole
 }
 
 /**
- * Tell how many references a rename changed, in how many files.
+ * Tell what a rename renamed, and how many references it changed in how many files.
+ * @param name The name of the resource before the rename.
+ * @param renamed Its name after the rename.
  * @param edit The edit of the rename.
  * @returns The report.
  */
-function _renameReport(edit: vscode.WorkspaceEdit): string {
+function _renameReport(name: string, renamed: string, edit: vscode.WorkspaceEdit): string {
 	const entries = edit.entries();
 	const references = entries.reduce((count, [, edits]) => count + edits.length, 0);
 	const files = entries.length;
 
-	return `Renamed: ${references} ${references === 1 ? 'reference' : 'references'} updated${files > 1 ? ` in ${files} files` : ''}.`;
+	return `Renamed ${name} to ${renamed}: ${references} ${references === 1 ? 'reference' : 'references'} updated${files > 1 ? ` in ${files} files` : ''}.`;
 }
 
 /**
- * The case the label rule writes the local part of a resource in: PascalCase for a class,
- * camelCase for a property, by its types.
- * @param types The IRIs of the types of the resource.
- * @returns The case, or `undefined` for a resource the rule leaves alone.
+ * The rename the label rule asks for along with an edit: the edit of the rename, or why the
+ * resource keeps its IRI.
  */
-function _localPartCaseOf(types: readonly string[]): LocalPartCase | undefined {
-	if (types.some(type => CLASS_TYPES.has(type))) {
-		return 'pascal';
-	}
+interface LabelRename {
+	/**
+	 * The resource.
+	 */
+	resource: NamedNode;
 
-	return types.some(type => PROPERTY_TYPES.has(type)) ? 'camel' : undefined;
+	/**
+	 * The IRI its label gives it.
+	 */
+	iri: string;
+
+	/**
+	 * The edit that renames the resource, built against the version the edit was built against.
+	 */
+	edit?: vscode.WorkspaceEdit;
+
+	/**
+	 * Why the resource keeps its IRI, for the status bar.
+	 */
+	kept?: string;
 }
 
 /**

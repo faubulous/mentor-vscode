@@ -47,6 +47,22 @@ function setValueRequest(baseVersion: number, value: string): EditRequest {
 	};
 }
 
+/**
+ * Build a workspace edit replacing the first occurrence of a text in the document, as a rename does.
+ * @param document The document.
+ * @param text The text replaced.
+ * @param newText The text that replaces it.
+ * @returns The edit.
+ */
+function replaceEdit(document: EditableTextDocument, text: string, newText: string): vscode.WorkspaceEdit {
+	const start = document.getText().indexOf(text);
+	const edit = new vscode.WorkspaceEdit();
+
+	edit.replace(document.uri, new vscode.Range(document.positionAt(start), document.positionAt(start + text.length)), newText);
+
+	return edit;
+}
+
 describe('FormEditorEditHandler', () => {
 	afterEach(() => {
 		vi.restoreAllMocks();
@@ -62,6 +78,28 @@ describe('FormEditorEditHandler', () => {
 		expect(outcome).toEqual({ ok: true, version: 2 });
 		expect(document.getText()).toBe(`${PREAMBLE}ex:s ex:p "new" .\n`);
 		expect(context.getParseResult(document.getText())).toBeDefined();
+	});
+
+	it('applies an edit of the same version along with the request, as one workspace edit and so one undo step', async () => {
+		const { document, context } = setup('ex:s ex:p "old" .\n');
+		const applyEdit = vi.spyOn(vscode.workspace, 'applyEdit').mockImplementation(async edit => applyWorkspaceEditTo(edit, document));
+
+		const outcome = await new FormEditorEditHandler().handle(setValueRequest(1, 'new'), { document, context }, replaceEdit(document, 'ex:s', 'ex:t'));
+
+		expect(outcome).toEqual({ ok: true, version: 2, joined: true });
+		expect(applyEdit).toHaveBeenCalledOnce();
+		expect(document.getText()).toBe(`${PREAMBLE}ex:t ex:p "new" .\n`);
+	});
+
+	it('applies the request alone where the edit to go along with it touches the text the request changes', async () => {
+		const { document, context } = setup('ex:s ex:p "old" .\n');
+
+		applyEditsTo(document);
+
+		const outcome = await new FormEditorEditHandler().handle(setValueRequest(1, 'new'), { document, context }, replaceEdit(document, 'ex:p "old"', 'ex:p "other"'));
+
+		expect(outcome).toEqual({ ok: true, version: 2 });
+		expect(document.getText()).toBe(`${PREAMBLE}ex:s ex:p "new" .\n`);
 	});
 
 	it('reads the statements from the quad contexts the snapshot was built from', async () => {

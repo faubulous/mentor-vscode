@@ -31,6 +31,7 @@ import { registerResourceCardService } from '@src/utilities/mocks/resource-card-
 const EX = 'http://example.org/';
 const PREAMBLE = `@prefix ex: <${EX}> .\n\n`;
 const URI = 'file:///workspace/test.ttl';
+const RENAME_PROVIDER = 'vscode.executeDocumentRenameProvider';
 
 /**
  * A webview panel whose posted messages can be read and into which messages can be sent.
@@ -88,29 +89,87 @@ async function createSession(body: string, context?: IDocumentContext, services:
 }
 
 /**
- * Give a resource a new label through the form, and tell the local parts the label rule renamed it
- * to with Mentor's rename provider.
+ * What the label rule did when a resource was given a new label through the form.
+ */
+interface Relabelled {
+	/**
+	 * The local parts Mentor's rename provider was asked for.
+	 */
+	renamedTo: string[];
+
+	/**
+	 * The text of the document after the edit.
+	 */
+	text: string;
+
+	/**
+	 * How many workspace edits were applied, each one undo step.
+	 */
+	edits: number;
+
+	/**
+	 * The renames the webview was told of.
+	 */
+	renamed: Extract<FormEditorHostMessage, { id: 'ResourceRenamed' }>[];
+
+	/**
+	 * The messages of the status bar.
+	 */
+	status: string[];
+}
+
+/**
+ * Give a resource a new label through the form, with a rename provider that renames every
+ * prefixed name of the resource in the document, and tell what the label rule did.
  * @param body The statements, written after the prefix declarations.
  * @param localName The local name of the resource.
  * @param label The new label, which replaces the labels the resource has.
- * @returns The local parts asked for.
+ * @returns What the label rule did.
  */
-async function relabel(body: string, localName: string, label: ReturnType<typeof RdfDataFactory.literal>): Promise<string[]> {
+async function relabel(body: string, localName: string, label: ReturnType<typeof RdfDataFactory.literal>): Promise<Relabelled> {
 	const text = `@prefix owl: <${_OWL}> .\n@prefix rdfs: <${_RDFS}> .\n${body}`;
 	const context = createTurtleDocument(URI, RdfSyntax.Turtle);
 
 	context.predicates.label.push(RDFS.label);
 	context.parse(PREAMBLE + text);
 
-	const { session, document, receive } = await createSession(text, context);
-	const executeCommand = vi.spyOn(vscode.commands, 'executeCommand').mockResolvedValue(undefined);
-
-	vi.spyOn(vscode.workspace, 'applyEdit').mockImplementation(async edit => applyWorkspaceEditTo(edit, document));
+	const { session, document, posted, receive } = await createSession(text, context);
+	const executeCommand = vi.spyOn(vscode.commands, 'executeCommand').mockImplementation(async (command: string, ...args: unknown[]) => command === RENAME_PROVIDER ? _renameEditOf(document, localName, args[2] as string) : undefined);
+	const applyEdit = vi.spyOn(vscode.workspace, 'applyEdit').mockImplementation(async edit => applyWorkspaceEditTo(edit, document));
+	const setStatusBarMessage = vi.spyOn(vscode.window, 'setStatusBarMessage');
 
 	await receive({ id: 'Ready' });
 	await session.applyEdit('e1', 1, [{ op: 'setValues', subject: RdfDataFactory.namedNode(`${EX}${localName}`), predicate: RDFS.label, values: [{ kind: 'term', term: label }] }]);
 
-	return executeCommand.mock.calls.filter(call => call[0] === 'vscode.executeDocumentRenameProvider').map(call => call[3] as string);
+	return {
+		renamedTo: executeCommand.mock.calls.filter(call => call[0] === RENAME_PROVIDER).map(call => call[3] as string),
+		text: document.getText(),
+		edits: applyEdit.mock.calls.length,
+		renamed: postedOf(posted, 'ResourceRenamed'),
+		status: setStatusBarMessage.mock.calls.map(call => call[0])
+	};
+}
+
+/**
+ * The edit Mentor's rename provider gives for a resource: every prefixed name of it in the
+ * document gets the new local part.
+ * @param document The document.
+ * @param localName The local name of the resource.
+ * @param localPart The new local part.
+ * @returns The edit.
+ */
+function _renameEditOf(document: EditableTextDocument, localName: string, localPart: string): vscode.WorkspaceEdit {
+	const edit = new vscode.WorkspaceEdit();
+	const name = `ex:${localName}`;
+	const text = document.getText();
+
+	for (let offset = text.indexOf(name); offset >= 0; offset = text.indexOf(name, offset + name.length)) {
+		const start = offset + 'ex:'.length;
+
+		edit.replace(document.uri, new vscode.Range(document.positionAt(start), document.positionAt(start + localName.length)), localPart);
+	}
+
+	return edit;
 }
 
 /**
@@ -685,7 +744,7 @@ describe('FormEditorSession', () => {
 
 		expect(executeCommand).toHaveBeenCalledWith('vscode.executeDocumentRenameProvider', document.uri, new vscode.Position(2, 3), 'Oak');
 		expect(applyEdit).toHaveBeenCalledWith(edit);
-		expect(setStatusBarMessage).toHaveBeenCalledWith('Renamed: 2 references updated in 2 files.', expect.any(Number));
+		expect(setStatusBarMessage).toHaveBeenCalledWith('Renamed ex:A to ex:Oak: 2 references updated in 2 files.', expect.any(Number));
 		expect(postedOf(posted, 'ResourceRenamed')).toEqual([{ id: 'ResourceRenamed', resource: RdfDataFactory.namedNode(`${EX}A`), renamed: RdfDataFactory.namedNode(`${EX}Oak`) }]);
 	});
 
@@ -720,21 +779,49 @@ describe('FormEditorSession', () => {
 		expect(postedOf(posted, 'ResourceRenamed')).toEqual([]);
 	});
 
-	it('renames a class whose IRI was made from its label when the label changes, as the label rule does', async () => {
-		expect(await relabel('ex:AppleTree a owl:Class ; rdfs:label "Apple tree"@en .\n', 'AppleTree', RdfDataFactory.literal('Oak tree', 'en'))).toEqual(['OakTree']);
+	it('renames to an IRI the label row offers only where no resource is defined under it yet', async () => {
+		const { posted, receive } = await createSession('ex:A a ex:Class .\nex:B a ex:Class .\n');
+		const executeCommand = vi.spyOn(vscode.commands, 'executeCommand');
+		const showErrorMessage = vi.spyOn(vscode.window, 'showErrorMessage');
+
+		await receive({ id: 'Ready' });
+		await receive({ id: 'RenameResource', resource: RdfDataFactory.namedNode(`${EX}A`), iri: `${EX}B`, onlyIfFree: true });
+
+		expect(showErrorMessage).toHaveBeenCalledWith('ex:A cannot be renamed to ex:B: a resource is defined under that IRI already.');
+		expect(executeCommand).not.toHaveBeenCalledWith(RENAME_PROVIDER, expect.anything(), expect.anything(), expect.anything());
+		expect(postedOf(posted, 'ResourceRenamed')).toEqual([]);
 	});
 
-	it('renames a property in camelCase', async () => {
-		expect(await relabel('ex:hasPart a owl:ObjectProperty ; rdfs:label "has part"@en .\n', 'hasPart', RdfDataFactory.literal('has piece', 'en'))).toEqual(['hasPiece']);
+	it('names a new class after the label it is given, in the edit that gives the label, as one undo step', async () => {
+		const relabelled = await relabel('ex:NewResource a owl:Class .\n', 'NewResource', RdfDataFactory.literal('Apple tree', 'en'));
+
+		expect(relabelled.renamedTo).toEqual(['AppleTree']);
+		expect(relabelled.edits).toBe(1);
+		expect(relabelled.text).toContain('ex:AppleTree a owl:Class');
+		expect(relabelled.text).toContain('rdfs:label "Apple tree"@en');
+		expect(relabelled.renamed).toEqual([{ id: 'ResourceRenamed', resource: RdfDataFactory.namedNode(`${EX}NewResource`), renamed: RdfDataFactory.namedNode(`${EX}AppleTree`) }]);
+		expect(relabelled.status).toEqual(['Renamed ex:NewResource to ex:AppleTree: 1 reference updated.']);
 	});
 
-	it('leaves an IRI that was not made from the label, and a resource that is neither a class nor a property', async () => {
-		expect(await relabel('ex:A-HR a owl:Class ; rdfs:label "Ampere hour"@en .\n', 'A-HR', RdfDataFactory.literal('Ampere second', 'en'))).toEqual([]);
-		expect(await relabel('ex:Oak a ex:Tree ; rdfs:label "Oak"@en .\n', 'Oak', RdfDataFactory.literal('Birch', 'en'))).toEqual([]);
+	it('names a new property in camelCase, a numbered new resource alike', async () => {
+		expect((await relabel('ex:NewResource2 a owl:ObjectProperty .\n', 'NewResource2', RdfDataFactory.literal('has part', 'en'))).renamedTo).toEqual(['hasPart']);
 	});
 
-	it('leaves the IRI when a label of another language than the one shown changes', async () => {
-		expect(await relabel('ex:AppleTree a owl:Class ; rdfs:label "Apple tree"@en .\n', 'AppleTree', RdfDataFactory.literal('Apfelbaum', 'de'))).toEqual([]);
+	it('leaves an IRI that is in use when the label changes, and a new resource that is neither a class nor a property', async () => {
+		const relabelled = await relabel('ex:AppleTree a owl:Class ; rdfs:label "Apple tree"@en .\n', 'AppleTree', RdfDataFactory.literal('Oak tree', 'en'));
+
+		expect(relabelled.renamedTo).toEqual([]);
+		expect(relabelled.text).toContain('ex:AppleTree a owl:Class ; rdfs:label "Oak tree"@en');
+		expect(relabelled.renamed).toEqual([]);
+		expect((await relabel('ex:NewResource a ex:Tree .\n', 'NewResource', RdfDataFactory.literal('Oak', 'en'))).renamedTo).toEqual([]);
+	});
+
+	it('keeps the IRI of a new resource where a resource is defined under the IRI its label gives, and tells why', async () => {
+		const relabelled = await relabel('ex:AppleTree a owl:Class .\nex:NewResource a owl:Class .\n', 'NewResource', RdfDataFactory.literal('Apple tree', 'en'));
+
+		expect(relabelled.renamedTo).toEqual([]);
+		expect(relabelled.text).toContain('ex:NewResource a owl:Class');
+		expect(relabelled.status).toEqual(['ex:NewResource keeps its IRI: ex:AppleTree is already defined.']);
 	});
 
 	it('gives the statements of a blank node written inside a resource its card header', async () => {
