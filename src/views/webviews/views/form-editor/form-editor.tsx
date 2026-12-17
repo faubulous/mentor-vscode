@@ -21,6 +21,7 @@ import { FormEditorShortcuts } from './form-editor-shortcuts';
 import { useBusyResources } from './hooks/use-busy-resources';
 import { useDocumentHeaderDraft } from './hooks/use-document-header-draft';
 import { useFocusedBlock } from './hooks/use-focused-block';
+import { useFocusKeeper } from './hooks/use-focus-keeper';
 import { useFocusReport } from './hooks/use-focus-report';
 import { runFormEditorCommand } from './hooks/use-form-editor-command';
 import { DefinitionModifier } from './form-editor-command';
@@ -117,6 +118,7 @@ function FormEditor(): React.JSX.Element {
 	const routeUndo = useUndoRouting(scrollElement);
 
 	useKeyboardMode(rootElement);
+	useFocusKeeper(rootElement);
 	useDefinitionModifier(rootElement, definitionModifier);
 
 	const onMessage = useCallback((message: FormEditorMessages) => {
