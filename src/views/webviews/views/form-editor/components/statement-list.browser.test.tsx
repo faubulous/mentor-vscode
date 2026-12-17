@@ -918,16 +918,20 @@ it('moves from the start of the text of the values to the predicate of its row b
 		expect(row.querySelector('.statement-predicate')?.contains(document.activeElement)).toBe(true);
 	});
 
-	it('shows why a number does not fit its datatype under the value, its annotation and frame in the colour of errors, and writes nothing', async () => {
+	it('says under a number its datatype does not take that it is not written, and why, with its annotation and frame in the colour of errors', async () => {
 		const cardBody = withAnchors(createTestCardBody([createProperty('ex:count', [{ term: RdfDataFactory.literal('42', RdfDataFactory.namedNode(XSD.integer)), editable: true }])]));
 		const { host } = await renderList(cardBody);
 		const field = within(rows()[0]).getByLabelText('Value 1');
+		const literal = field.closest<HTMLElement>('.literal-field')!;
+
+		// The empty line of the problem, there to announce it as it appears, takes no room.
+		expect(literal.getBoundingClientRect().height).toBe(literal.querySelector('.literal-field-box')!.getBoundingClientRect().height);
 
 		await userEvent.click(field);
 		await userEvent.keyboard('{End}.5');
 		await runCommand('insertBelow');
 
-		const problem = within(rows()[0]).getByText('Not a valid integer — expected 42');
+		const problem = within(rows()[0]).getByText('Not written to the file: expected [+|-]digits.');
 		const annotation = within(rows()[0]).getByRole('button', { name: 'Datatype integer, change' });
 		const box = field.closest<HTMLElement>('.literal-field-box')!;
 

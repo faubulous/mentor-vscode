@@ -216,14 +216,17 @@ describe('StatementList, edited', () => {
 		expect(host.submitted).toEqual([]);
 	});
 
-	it('shows why a number does not fit its datatype under it, and puts the stored value back when the row is left', async () => {
+	it('says under a number its datatype does not take that it is not written, and why, keeps it when the row is left and reverts it on Escape', async () => {
 		const cardBody = withAnchors(createTestCardBody([createProperty('ex:count', [{ term: RdfDataFactory.literal('42', RdfDataFactory.namedNode(XSD.integer)), editable: true }])]));
 		const { host } = renderList(cardBody);
 		const field = within(rows()[0]).getByLabelText('Value 1') as HTMLInputElement;
+		const problem = (): string | null => rows()[0].querySelector('.literal-field-problem')?.textContent ?? null;
+
+		expect(problem()).toBe('');
 
 		typeInto(field, '4.5');
 
-		expect(within(rows()[0]).getByText('Not a valid integer — expected 42', { selector: '.literal-field-problem' })).toBeTruthy();
+		expect(problem()).toBe('Not written to the file: expected [+|-]digits.');
 		expect(field.closest('.literal-field')?.classList.contains('is-problem')).toBe(true);
 		expect(field.getAttribute('aria-invalid')).toBe('true');
 
@@ -231,7 +234,13 @@ describe('StatementList, edited', () => {
 		await leave(rows()[0]);
 
 		expect(host.submitted).toEqual([]);
+		expect(field.value).toBe('4.5');
+
+		fireEvent.keyDown(field, { key: 'Escape' });
+
 		expect(field.value).toBe('42');
+		expect(problem()).toBe('');
+		expect(host.submitted).toEqual([]);
 	});
 
 	it('suggests the datatype a focused plain string looks like a value of, and gives it the datatype only once Tab accepts it', async () => {

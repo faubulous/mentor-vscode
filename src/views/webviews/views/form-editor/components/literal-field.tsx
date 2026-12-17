@@ -233,7 +233,7 @@ export function LiteralField(props: LiteralFieldProps): React.JSX.Element {
 	return (
 		<span ref={fieldRef} className={classes.join(' ')} data-value-index={index} onFocus={() => setFocused(true)} onBlur={handleBlur} onContextMenu={menu.control.openOnContextMenu}>
 			<span className="literal-field-box input-field">{textOfField}</span>
-			{problem && <span id={problemId} className="literal-field-problem">{problem}</span>}
+			<span id={problemId} className="literal-field-problem" aria-live="polite">{problem}</span>
 			{picker.open && <LiteralAnnotationPicker picker={picker} listId={listId} />}
 			<Menu control={menu.control} label={`Actions for ${label}`} groups={getContextMenuGroups(menu.target, keyLabels)} />
 		</span>

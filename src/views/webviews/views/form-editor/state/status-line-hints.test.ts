@@ -24,6 +24,13 @@ describe('getStatusLineHints', () => {
 		expect(getStatusLineHints('namespace', KeyLabels.DEFAULT).map(hint => hint.text)).toEqual(['Next row', 'Next cell']);
 	});
 
+	it('tells how to revert a literal that is not written, and how to change its datatype', () => {
+		expect(getStatusLineHints('unwrittenLiteral', KeyLabels.DEFAULT).slice(0, 2)).toEqual([
+			{ keys: 'Esc', text: 'Revert' },
+			{ keys: FormEditorCommandShortcuts.openAnnotationPicker.label, text: 'Change datatype' }
+		]);
+	});
+
 	it('gives words alone where there is no key to press, and no hints for what has none', () => {
 		expect(getStatusLineHints('addProperty', KeyLabels.DEFAULT)[0]).toEqual({ text: 'Type to add a property' });
 		expect(getStatusLineHints('none', KeyLabels.DEFAULT)).toEqual([{ keys: 'Tab', text: 'Focus the view' }]);

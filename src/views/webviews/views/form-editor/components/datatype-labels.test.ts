@@ -14,9 +14,10 @@ describe('datatype labels', () => {
 		expect(getDatatypeName(RdfDataFactory.namedNode('http://example.org/units#celsius'), prefixedNameOf)).toBe('celsius');
 	});
 
-	it('says what a text of a datatype should be, where the datatype has a format', () => {
-		expect(getDatatypeProblem('date', XSD.date)).toBe('Not a valid date — expected YYYY-MM-DD');
-		expect(getDatatypeProblem('duration', XSD.duration)).toBe('Not a valid duration');
+	it('says that a text its datatype does not take is not written, and why', () => {
+		expect(getDatatypeProblem('date', XSD.date, '2020-13-45')).toBe('Not written to the file: there is no month 13.');
+		expect(getDatatypeProblem('byte', XSD.byte, '300')).toBe('Not written to the file: expected an integer from -128 to 127.');
+		expect(getDatatypeProblem('ex:code', 'http://example.org/code', 'a')).toBe('Not written to the file: not a valid ex:code.');
 	});
 
 	it('tags a literal by its language in standard form or by its datatype, and a plain string not at all', () => {

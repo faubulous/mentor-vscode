@@ -398,7 +398,9 @@ export class StatementDraft {
 	 * Carry the draft over to the statement as the document writes it now, after an edit was
 	 * applied: a value the document writes now is kept by its new anchor, found by its term, or for
 	 * a blank node, whose identifier the document gives anew, by its place among the blank nodes. A
-	 * value the document no longer writes becomes a term to be written again. A new blank node stays
+	 * value the document no longer writes becomes a term to be written again; a term typed in the
+	 * place of a written value keeps that value, by its new anchor, as the one it replaces, so
+	 * reverting it puts back what the document writes. A new blank node stays
 	 * as it is until an edit writing it was sent, and then counts among the blank nodes. The items of
 	 * a list are written as soon as they are edited, so a list takes the items the document writes.
 	 * @param stored The statement as the document writes it now.
@@ -425,7 +427,18 @@ export class StatementDraft {
 				return { kind: 'written', view: match };
 			}
 
-			return value.kind === 'term' && value.node ? { ...value, node: { ...value.node, sent: false } } : { kind: 'term', term };
+			if (value.kind === 'term' && value.node) {
+				return { ...value, node: { ...value.node, sent: false } };
+			}
+
+			const replaced = value.kind === 'term' ? value.replaces : undefined;
+			const replaces = replaced && available.find(view => !used.has(view) && view.term.equals(replaced.term));
+
+			if (replaces) {
+				used.add(replaces);
+			}
+
+			return { kind: 'term', term, replaces };
 		});
 
 		return new StatementDraft(stored.predicate ?? this.predicate, values);

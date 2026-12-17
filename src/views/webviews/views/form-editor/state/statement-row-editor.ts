@@ -718,9 +718,7 @@ export class StatementRowEditor implements EditWriter {
 	 * Write the values unless a literal does not fit its datatype, as Enter does.
 	 */
 	confirm(): void {
-		if (this.unfittingLiterals.size === 0) {
-			this._requestValues();
-		}
+		this._requestValues();
 	}
 
 	/**
@@ -736,11 +734,12 @@ export class StatementRowEditor implements EditWriter {
 	}
 
 	/**
-	 * Write the row as the focus leaves it: text typed for a new value is taken as one, literals
-	 * whose text their datatype does not take go back to what is stored, and text that reads as no
-	 * term stays with its problem shown rather than being lost. New blank nodes no type was chosen
-	 * for go, as do literals whose text was emptied. A row for a new statement left with nothing
-	 * typed is handed back to the card, which closes it.
+	 * Write the row as the focus leaves it: text typed for a new value is taken as one, and text
+	 * that reads as no term stays with its problem shown rather than being lost. Literals whose text
+	 * their datatype does not take stay as typed too, and keep the row from being written until they
+	 * are fixed or reverted. New blank nodes no type was chosen for go, as do literals whose text
+	 * was emptied. A row for a new statement left with nothing typed is handed back to the card,
+	 * which closes it.
 	 */
 	leave(): void {
 		const draft = this._state.draft.withoutUntypedNodes().withoutEmptiedLiterals();
@@ -753,6 +752,15 @@ export class StatementRowEditor implements EditWriter {
 
 		this._update(_leftPending(this._state, this._readPending()));
 		this._requestValues();
+	}
+
+	/**
+	 * Put a value back to what is stored, as Escape does in a literal its datatype does not take:
+	 * the value it replaces, or none where it replaces none.
+	 * @param index The index of the value.
+	 */
+	revertValue(index: number): void {
+		this._update(this._state.withDraft(_withValuesReverted(this._state.draft, new Set([index]))));
 	}
 
 	/**
@@ -846,12 +854,13 @@ export class StatementRowEditor implements EditWriter {
 
 	/**
 	 * Ask for the values to be written when they differ from what is stored, or for a new row,
-	 * once they state a statement.
+	 * once they state a statement. Nothing is asked for while a literal does not fit its datatype:
+	 * the row is written once it is fixed or reverted.
 	 */
 	private _requestValues(): void {
 		const draft = this._state.draft;
 
-		if (this.isNew ? !draft.isComplete : draft.hasSameValues(this._state.stored)) {
+		if (this.unfittingLiterals.size > 0 || (this.isNew ? !draft.isComplete : draft.hasSameValues(this._state.stored))) {
 			return;
 		}
 
@@ -972,11 +981,16 @@ export class StatementRowEditor implements EditWriter {
 	/**
 	 * Build the edit of the values, now that it can be sent. A new statement whose predicate the
 	 * card shows goes into the row of that predicate instead, since writing it on its own would
-	 * replace the values of the predicate.
+	 * replace the values of the predicate. A literal its datatype does not take, typed after the
+	 * write was asked for, holds the row back until it is fixed or reverted.
 	 * @returns The operation, or `undefined` when there is nothing to write here.
 	 */
 	private _valuesEdit(): EditOperation | undefined {
 		const draft = this._state.draft;
+
+		if (this.unfittingLiterals.size > 0) {
+			return undefined;
+		}
 
 		if (!this.isNew) {
 			const predicate = this._state.stored.predicate;
@@ -1114,8 +1128,7 @@ function _unfittingLiteralsOf(draft: StatementDraft): Set<number> {
 /**
  * The state of a row as the focus leaves it: the text typed for a new value is taken where it goes,
  * an emptied value edited in place goes, and text that reads as no term stays with its problem.
- * New blank nodes no type was chosen for go, as do literals whose text was emptied, and literals
- * whose text their datatype does not take go back to what is stored.
+ * New blank nodes no type was chosen for go, as do literals whose text was emptied.
  * @param state The state of the row.
  * @param reading What the text typed for a new value reads as; `undefined` when nothing was typed.
  * @returns The state that can be written.
@@ -1131,24 +1144,18 @@ function _leftPending(state: StatementRowState, reading: IriReading | undefined)
 		next = state.withPendingCleared(true);
 	}
 
-	return next.withDraft(_withUnfittingLiteralsReverted(next.draft.withoutUntypedNodes().withoutEmptiedLiterals()));
+	return next.withDraft(next.draft.withoutUntypedNodes().withoutEmptiedLiterals());
 }
 
 /**
- * Put every literal whose text its datatype does not take back to the value it replaces, or drop
- * it when it replaces none.
+ * Put values back to the values they replace, or drop those that replace none.
  * @param draft The draft.
- * @returns The draft that can be written.
+ * @param indexes The indexes of the values.
+ * @returns The draft with the values reverted.
  */
-function _withUnfittingLiteralsReverted(draft: StatementDraft): StatementDraft {
-	const unfitting = _unfittingLiteralsOf(draft);
-
-	if (unfitting.size === 0) {
-		return draft;
-	}
-
+function _withValuesReverted(draft: StatementDraft, indexes: ReadonlySet<number>): StatementDraft {
 	const values = draft.values.flatMap((value, index) => {
-		if (!unfitting.has(index) || value.kind !== 'term') {
+		if (!indexes.has(index) || value.kind !== 'term') {
 			return [value];
 		}
 

@@ -70,6 +70,14 @@ function resource(localName: string) {
 }
 
 /**
+ * A property of integers, each written at an anchor.
+ * @param values The text and the anchor of each integer.
+ */
+function integersOf(...values: [string, number][]): PredicateData {
+	return createProperty('ex:count', values.map(([text, anchor]) => ({ term: RdfDataFactory.literal(text, RdfDataFactory.namedNode(XSD.integer)), editable: true, anchor })));
+}
+
+/**
  * Make the data of a row.
  */
 function dataOf(property: PredicateData | undefined, overrides: Partial<StatementRowData> = {}): StatementRowData {
@@ -268,9 +276,8 @@ describe('StatementRowEditor', () => {
 		expect(editor.state.rejection).toBeUndefined();
 	});
 
-	it('puts a literal its datatype does not take back to the stored value when the row is left', () => {
-		const count: PredicateData = { ...createProperty('ex:count', [{ term: RdfDataFactory.literal('42', RdfDataFactory.namedNode(XSD.integer)), editable: true, anchor: 10 }]) };
-		const { editor, requested } = createEditor(count);
+	it('keeps a literal its datatype does not take in the form when the row is left, and writes nothing until it is reverted', () => {
+		const { editor, requested } = createEditor(integersOf(['42', 10]));
 
 		editor.inputLiteral(0, '4.5');
 
@@ -278,8 +285,78 @@ describe('StatementRowEditor', () => {
 
 		editor.leave();
 
-		expect(editor.state.dirty).toBe(false);
+		expect(editor.state.dirty).toBe(true);
+		expect(editor.state.draft.values[0]).toMatchObject({ kind: 'term', term: { value: '4.5' } });
 		expect(requested).toEqual([]);
+
+		editor.revertValue(0);
+
+		expect(editor.state.dirty).toBe(false);
+		expect(editor.unfittingLiterals.size).toBe(0);
+	});
+
+	it('puts a literal its datatype does not take back to the value it replaces after a new snapshot, by the new anchor of that value, and writes nothing', () => {
+		const { editor, requested } = createEditor(integersOf(['42', 10], ['7', 20]));
+
+		editor.inputLiteral(0, '4.5');
+		editor.leave();
+		editor.deliver(dataOf(integersOf(['42', 11], ['7', 21]), { version: 2 }));
+
+		expect(editor.state.draft.values[0]).toMatchObject({ kind: 'term', term: { value: '4.5' } });
+
+		editor.revertValue(0);
+
+		expect(editor.state.draft.values[0]).toMatchObject({ kind: 'written', view: { anchor: 11 } });
+		expect(editor.state.dirty).toBe(false);
+
+		editor.leave();
+
+		expect(requested).toEqual([]);
+	});
+
+	it.each([
+		['moving values', (editor: StatementRowEditor) => editor.moveValue(1, 0)],
+		['pasting values', (editor: StatementRowEditor) => editor.pasteValues([{ kind: 'term', term: RdfDataFactory.literal('9', RdfDataFactory.namedNode(XSD.integer)) }])],
+		['appending values', (editor: StatementRowEditor) => editor.appendValues([{ kind: 'term', term: RdfDataFactory.literal('9', RdfDataFactory.namedNode(XSD.integer)) }])],
+		['duplicating a value', (editor: StatementRowEditor) => editor.duplicateValue(1)]
+	])('writes nothing on %s while a literal its datatype does not take is kept, and all of it once the literal is fixed', (_name, change) => {
+		const { editor, requested } = createEditor(integersOf(['42', 10], ['7', 20]));
+
+		editor.inputLiteral(0, '4.5');
+		editor.leave();
+		change(editor);
+
+		expect(requested).toEqual([]);
+		expect(editor.takeEdit()).toBeUndefined();
+
+		editor.inputLiteral([...editor.unfittingLiterals][0], '5');
+		editor.leave();
+
+		expect(requested).toHaveLength(1);
+		expect(valuesOf(editor)).toContainEqual({ kind: 'term', term: RdfDataFactory.literal('5', RdfDataFactory.namedNode(XSD.integer)) });
+	});
+
+	it('builds no edit that writes a literal its datatype does not take, though a write was asked for before it was typed', () => {
+		const { editor, requested } = createEditor(integersOf(['42', 10], ['7', 20]));
+
+		editor.moveValue(1, 0);
+		editor.inputLiteral(1, '4.5');
+
+		expect(requested).toHaveLength(1);
+		expect(editor.takeEdit()).toBeUndefined();
+	});
+
+	it('removes a new literal its datatype does not take when it is reverted, as it replaces no value', () => {
+		const { editor } = createEditor(LABEL);
+
+		editor.inputMissingLiteral('', 'x');
+		editor.pickLiteralAnnotation(1, { datatype: XSD.integer });
+
+		expect(editor.unfittingLiterals).toEqual(new Set([1]));
+
+		editor.revertValue(1);
+
+		expect(editor.state.draft.values).toHaveLength(1);
 	});
 
 	it('claims the predicate a rename writes', () => {

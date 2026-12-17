@@ -28,6 +28,16 @@ describe('LiteralDatatypes', () => {
 		expect(LiteralDatatypes.fits('http://example.org/x', 'anything')).toBe(true);
 	});
 
+	it('tells why a text is no value of its datatype: the month or day a date lacks, else what is expected', () => {
+		expect(LiteralDatatypes.problemOf(XSD.date, '2020-13-45')).toBe('there is no month 13');
+		expect(LiteralDatatypes.problemOf(XSD.dateTime, '2020-00-01T10:00:00')).toBe('there is no month 00');
+		expect(LiteralDatatypes.problemOf(XSD.date, '2020-12-00')).toBe('there is no day 00');
+		expect(LiteralDatatypes.problemOf(XSD.date, '2021-02-29')).toBe('February 2021 has 28 days');
+		expect(LiteralDatatypes.problemOf(XSD.date, 'tomorrow')).toBe('expected [-]YYYY-MM-DD[Z|(+|-)hh:mm] with a day its month has');
+		expect(LiteralDatatypes.problemOf(XSD.unsignedByte, '300')).toBe('expected an integer from 0 to 255');
+		expect(LiteralDatatypes.problemOf('http://example.org/x', 'a')).toBeUndefined();
+	});
+
 	it('takes a date or a date and time only on a day its month has', () => {
 		expect(LiteralDatatypes.fits(XSD.date, '2019-04-05')).toBe(true);
 		expect(LiteralDatatypes.fits(XSD.date, '2019-04-05Z')).toBe(true);
