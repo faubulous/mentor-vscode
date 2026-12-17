@@ -121,6 +121,26 @@ describe('XsdDatatypeValidationLinter', () => {
 		});
 	});
 
+	describe('escape sequences', () => {
+		it.each([
+			['\\u0031', 'integer'],
+			['\\U00000031\\u0032', 'int'],
+			['a\\tb', 'string'],
+			['\\u0074rue', 'boolean']
+		])('decodes "%s" before checking it as xsd:%s', (lexicalForm, localName) => {
+			expect(lintXsdLiteral(linter, lexicalForm, localName)).toHaveLength(0);
+		});
+
+		it.each([
+			['a\\tb', 'token'],
+			['a\\nb', 'normalizedString'],
+			['\\u0020en', 'language'],
+			['\\UFFFFFFFF', 'integer']
+		])('reports "%s"^^xsd:%s, whose decoded lexical form is ill-typed', (lexicalForm, localName) => {
+			expect(lintXsdLiteral(linter, lexicalForm, localName)).toHaveLength(1);
+		});
+	});
+
 	describe('diagnostics', () => {
 		it('reports a warning over the literal', () => {
 			const diagnostics = lintXsdLiteral(linter, '1.5', 'integer');
