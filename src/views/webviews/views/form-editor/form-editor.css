@@ -70,7 +70,7 @@ body {
 	/* A card lies on the editor; a card of the list stands on a faint shade, a step from the editor towards the text, which its sticky title bar takes to cover what scrolls under it. */
 	--form-card-background: transparent;
 	--form-card-shade: color-mix(in srgb, var(--vscode-foreground) 3%, var(--vscode-editor-background));
-	/* The grey line around a card of the list, and between its rows and its footer. */
+	/* The grey line around a card of the list. */
 	--form-card-border: #252525;
 	--form-title-background: var(--vscode-editor-background);
 	/* The faint fill of the cell under the pointer in an open card. */
@@ -928,7 +928,7 @@ body {
 	--card-pad-x: var(--form-card-reach, 8px);
 	--card-pad-end: var(--form-card-reach, 8px);
 	--card-pad-y: 0px;
-	/* The height of the title bar and of the footer, their line centred in it. */
+	/* The height of the title bar, its line centred in it. */
 	--head-h: 32px;
 	/*
 	 * The room before the icon of the type, and the column of the icon up to the text edge: the
@@ -1197,8 +1197,8 @@ body {
 }
 
 /*
- * The IRI of an expanded card in its footer: the prefixed name, muted as the details of a card are,
- * a field taking its place where the resource can be renamed.
+ * The IRI of an expanded card in its title bar, in the size of a title: the prefixed name, muted as
+ * the details of a card are, a field taking its place where the resource can be renamed.
  * As text and as a field it is cut at its start, so the local name stays in view, and the title
  * tells it whole. A field has no measure of its text on its own, so a hidden copy of the text in
  * the same cell of a grid gives the IRI the width of its text, up to the room in the title bar; it
@@ -1270,37 +1270,9 @@ body {
 	flex: 0 1 auto;
 }
 
-/*
- * The footer of an expanded card holds the IRI on the text edge, after the button that opens it in
- * the column of the icon of the type. It is as high as the title bar, its line centred in it, under
- * the grey line of the card. It stays at the bottom of the view while the card scrolls past it, on
- * the shade of the card.
- */
-.resource-card-footer {
-	position: sticky;
-	bottom: 0;
-	z-index: 6;
-	display: flex;
-	align-items: center;
-	min-height: var(--head-h);
-	padding: 0 var(--card-pad-end) 0 calc(var(--card-pad-x) + var(--gutter));
-	border-top: 1px solid var(--form-card-border);
-	border-radius: 0 0 calc(var(--card-radius) - var(--card-border-width)) calc(var(--card-radius) - var(--card-border-width));
-	background: var(--card-surface);
-	line-height: var(--line-box);
-}
-
-/* The button that opens the IRI, or the room it leaves, in the column of the icon of the type. */
-.resource-card-footer-action {
-	flex: none;
-	width: var(--type-icon-size);
-	height: var(--type-icon-size);
-	margin-right: var(--type-icon-gap);
-}
-
-.icon-button.resource-card-footer-action {
-	width: var(--type-icon-size);
-	height: var(--type-icon-size);
+/* The IRI that names an expanded card, after its icon, in the size of the name of a collapsed card. */
+.resource-card-title-bar > .resource-card-iri {
+	font-size: var(--title-size);
 }
 
 /*
@@ -1571,7 +1543,7 @@ body {
 /*
  * The rows of a card stack in its body, their text on the text edge, each reaching out before it a
  * little, where its fill starts. No rail runs beside them: the shade of the card holds them. A
- * little room under the last row parts it from the footer.
+ * little room under the last row parts it from the edge of the card.
  */
 .statement-list {
 	position: relative;

@@ -21,7 +21,7 @@ export interface ResourceIriProps {
 }
 
 /**
- * The IRI of a resource, as the footer of an expanded card shows it: its prefixed name where the
+ * The IRI of a resource, as the title bar of an expanded card shows it: its prefixed name where the
  * document declares a prefix for its namespace, else the full IRI, as a field that renames the
  * resource where the document can be written, which holds the full IRI while it has the focus,
  * else as text, with the matches of the find of the form marked. A blank node shows its

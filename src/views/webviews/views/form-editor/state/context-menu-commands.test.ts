@@ -26,13 +26,13 @@ function labelsOf(target: ContextMenuTarget): string[][] {
 }
 
 describe('getContextMenuGroups', () => {
-	it('shows the commands of a card in the fixed order of groups, the inserts asking for a choice and Reveal in Editor above Remove', () => {
+	it('shows the commands of a card in the fixed order of groups, the inserts asking for a choice and Reveal in Editor and Open in Browser above Remove', () => {
 		expect(labelsOf(targetOf('card', [...CONTEXT_MENU_COMMANDS].reverse(), { expanded: true }))).toEqual([
 			['Go to Definition'],
 			['Collapse', 'Expand All', 'Collapse All'],
 			['Insert Above…', 'Insert Below…', 'Insert Resource', 'Insert Blank Node', 'Insert Comment', 'Move Up', 'Move Down'],
 			['Cut', 'Copy', 'Paste', 'Copy IRI'],
-			['Reveal in Editor'],
+			['Reveal in Editor', 'Open in Browser'],
 			['Remove']
 		]);
 	});
