@@ -1,5 +1,5 @@
 import { XSD, _XSD } from '@faubulous/mentor-rdf';
-import { IToken, RdfToken } from '@faubulous/mentor-rdf-parsers';
+import { IToken, RdfToken, unescapeRdfString } from '@faubulous/mentor-rdf-parsers';
 import { Diagnostic, DiagnosticSeverity } from 'vscode-languageserver-types';
 import { getIriFromToken, getUnquotedLiteralValue } from '@src/utilities';
 import { XsdLexicalSpace } from '@src/utilities/xsd-lexical-space';
@@ -60,8 +60,8 @@ const EXPECTED_LEXICAL_FORMS: ReadonlyMap<string, string> = new Map([
  * Validates XSD-typed literals against the lexical space of their datatype
  * ({@link XsdLexicalSpace.isIllTyped}).
  *
- * Operates on `DoubleCaret` tokens in the token stream and checks the literal before it against
- * the datatype after it.
+ * Operates on `DoubleCaret` tokens in the token stream and checks the literal before it, with its
+ * escape sequences decoded, against the datatype after it.
  */
 export class XsdDatatypeValidationLinter implements LintingProvider {
 	/**
@@ -80,8 +80,9 @@ export class XsdDatatypeValidationLinter implements LintingProvider {
 		const { positionAt, tokens, prefixes } = context;
 		const value = tokens[index - 1];
 		const datatype = getIriFromToken(prefixes, tokens[index + 1]);
+		const lexicalForm = unescapeRdfString(getUnquotedLiteralValue(value));
 
-		if (!datatype || !XsdLexicalSpace.isIllTyped(datatype, getUnquotedLiteralValue(value))) {
+		if (!datatype || !XsdLexicalSpace.isIllTyped(datatype, lexicalForm)) {
 			return [];
 		}
 
