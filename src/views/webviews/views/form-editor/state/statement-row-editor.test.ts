@@ -86,6 +86,7 @@ function createEditor(property: PredicateData | 'new' = LABEL, owner: Partial<St
 	const requested: EditWriter[] = [];
 	const editor = new StatementRowEditor(1, createEditingControllerStub(writer => requested.push(writer)), {
 		rowOf: () => undefined,
+		positionOf: (_predicate, position) => position,
 		submitted: () => undefined,
 		merged: () => undefined,
 		abandoned: () => undefined,

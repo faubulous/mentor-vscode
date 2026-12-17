@@ -1,8 +1,7 @@
 import { BlankNode, NamedNode } from '@rdfjs/types';
 import { RDF } from '@faubulous/mentor-rdf/ontologies';
 import { useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { ResourceCardBodyData } from '../form-editor-model';
+import { PropertyGroupData, ResourceCardBodyData } from '../form-editor-model';
 import { useRowReorder } from '../hooks/use-row-reorder';
 import { useStatementRows } from '../hooks/use-statement-rows';
 import { useFormEditorCommand } from '../hooks/use-form-editor-command';
@@ -12,10 +11,10 @@ import { useDraftTypeRow } from '../hooks/use-draft-type-row';
 import { IResourceDataService } from '../services/resource-data-service.interface';
 import { useFormEditorContext } from '../state/form-editor-context';
 import { LeadingRow, StatementRowEntry } from '../state/statement-rows';
+import { PropertyGroups } from '../state/property-groups';
 import { PropertyPosition } from '../state/property-position';
 import { getCommentTarget } from '../state/comment-editor';
 import { useResourceCardDraft } from '../state/resource-card-draft-context';
-import { useTypeRowSlot } from '../state/type-row-slot-context';
 import { CommentField } from './comment-field';
 import { CommentLine } from './comment-line';
 import { AddPropertyRow } from './add-property-row';
@@ -56,73 +55,77 @@ export interface StatementListProps {
 }
 
 /**
- * The row of the types leads the rows of every card, on every level.
+ * The row of the types leads its group in every card, on every level.
  */
 const TYPES_HEADER: RowHeader = { kind: 'types' };
 
 /**
- * The row of the types in the title bar of an expanded card of the list, whose predicate takes no
- * input there.
+ * The groups of a card where none are configured: one, in document order.
  */
-const TITLE_BAR_TYPES_HEADER: RowHeader = { kind: 'types', inTitleBar: true };
+const NO_GROUPS: readonly PropertyGroupData[] = [];
 
 /**
- * The type leads the rows of every card, written `a` while the resource has none.
+ * The type leads its group in every card, written `a` while the resource has none.
  */
 const TYPE_ROW: LeadingRow = { predicates: [RDF.type], predicateText: 'a' };
 
 /**
- * The statements of a card as rows, in document order, each with the comment lines written above
- * it, and the comment lines written after the last of them. Where the document can be written, the
+ * The statements of a card as rows, sorted into the groups the settings define, in document order
+ * within each group, each with the comment lines written above it, and the comment lines written
+ * after the last of them. A row that starts a group is set apart from the group before it. Where the document can be written, the
  * rows are edited in place, except those whose values cannot all be kept by their place, which
  * only read, and the property actions row ends the card. It and the menu and the keys of a row
  * insert a row for a new statement, at the end or above or below the row, with the focus in its
  * predicate; the row closes again when it is left with nothing typed, and Escape gives it up and
- * returns the focus to where it was asked for. The row of the label a card of the list is titled
- * by shows it in the size of a title. The types of the resource lead the rows as the row of
- * `type`, asking to choose one while there is none, in a nested card as in a card of the list; an
- * expanded card of the list draws that row in its title bar, where it takes part in the moves of
- * the focus as the first row. The list is drawn only while its card is open. The context menu of a row inserts, moves and removes
- * its property, and its grip moves it among the other rows. The menu of the card collapses and
+ * returns the focus to where it was asked for; its statement is written with the others of its
+ * group. The row of the label a card of the list is titled by leads its group and shows the label in
+ * the size of a title. The types of the resource lead their group as the row of `type`, asking to
+ * choose one while there is none, in a nested card as in a card of the list. The list is drawn only
+ * while its card is open. The context menu of a row inserts, moves and removes its property, and
+ * its grip moves it among the other rows of its group. The menu of the card collapses and
  * expands the nested cards all at once. Ctrl+↑ and Ctrl+↓ move the focus between the rows, in the
  * same column, and past the last row to the property actions row.
  * @param props The resource and where the list stands.
  * @returns The rows.
  */
 export function StatementList({ cardBody, stale = false, dataService, depth, visited }: StatementListProps): React.JSX.Element {
-	const { editing, readOnly, labelPredicates = [] } = useFormEditorContext();
+	const { editing, readOnly, labelPredicates = [], propertyGroups = NO_GROUPS } = useFormEditorContext();
 	const editable = !readOnly && editing !== undefined;
 	const nested = depth > 0;
 	const services = useStatementServices(cardBody, editable);
 	const draft = useResourceCardDraft();
-	const { entries, addRow: rowAdder } = useStatementRows({
+	// The label a card is titled by is shown in the size of a title; a nested card titles no row.
+	const titlePredicate = nested ? undefined : getLabelPredicateOf(cardBody.predicates, labelPredicates);
+	const titleIri = titlePredicate?.value;
+	// Without groups the rows keep the order of the document, led by the row of the types.
+	const groups = useMemo(() => propertyGroups.length > 0 ? new PropertyGroups(propertyGroups, titleIri ? [titleIri, RDF.type] : [RDF.type]) : undefined, [propertyGroups, titleIri]);
+	const { entries: rowEntries, addRow: rowAdder } = useStatementRows({
 		cardBody,
 		card: visited[0] ?? cardBody.subject,
 		leadingRow: TYPE_ROW,
+		groups,
 		version: dataService.version,
 		stale,
 		editing: editable ? editing : undefined,
 		services
 	});
 	const [focusedRowId, setFocusedRowId] = useState<number>();
-	const leadingEntry = _leadingEntryOf(entries, TYPE_ROW);
+	const leadingEntry = _leadingEntryOf(rowEntries, TYPE_ROW);
 	// A draft takes no other property until its type describes it.
 	const addRow = draft ? undefined : rowAdder;
 
 	useDraftTypeRow(draft, leadingEntry?.editor);
-	const rows = entries.filter(entry => entry !== leadingEntry);
-	// The label a card is titled by is shown in the size of a title; a nested card titles no row.
-	const titlePredicate = nested ? undefined : getLabelPredicateOf(cardBody.predicates, labelPredicates);
+	// Where the rows only read and the resource has no type, a row of no type stands where its group
+	// puts it.
+	const typeEntry = leadingEntry ?? { key: 'leading', isLeading: true };
+	const entries = leadingEntry ? rowEntries : _withTypeEntry(rowEntries, typeEntry, groups);
 	const listRef = useRef<HTMLDivElement>(null);
-	const { reorderOf, listDrop } = useRowReorder(rows, listRef);
+	const { reorderOf, listDrop } = useRowReorder(entries.filter(entry => entry !== typeEntry), listRef, groups);
+	const groupStarts = _groupStartsOf(entries, groups, typeEntry);
 	const [commentRequest, setCommentRequest] = useState<{ key: string; count: number }>();
 	const [endCommentAsked, setEndCommentAsked] = useState(false);
 	const insertOrigin = useRef<HTMLElement | null>(null);
 	const addPropertyActions = useAddPropertyActions(cardBody, dataService.version);
-	// The title bar of a card of the list holds the row of the types, which waits for it to be drawn.
-	const slot = useTypeRowSlot();
-	const typeRowSlot = nested ? undefined : slot;
-	const typeRowSlotRef = useMemo(() => ({ current: typeRowSlot ?? null }), [typeRowSlot]);
 
 	const insertProperty = (position: PropertyPosition | undefined, text = ''): void => {
 		const editor = addRow?.(position);
@@ -156,7 +159,7 @@ export function StatementList({ cardBody, stale = false, dataService, depth, vis
 	// A row for a new statement turned into a comment gives way to the comment of the row below it,
 	// or to the comment at the end of the card.
 	const askCommentBelow = (entry: StatementRowEntry): void => {
-		const below = rows.slice(rows.indexOf(entry) + 1).find(candidate => _writtenPredicateOf(candidate) !== undefined);
+		const below = entries.slice(entries.indexOf(entry) + 1).find(candidate => _writtenPredicateOf(candidate) !== undefined);
 
 		if (below) {
 			askComment(below);
@@ -166,14 +169,14 @@ export function StatementList({ cardBody, stale = false, dataService, depth, vis
 	};
 
 	/**
-	 * Insert a row for a new property above or below a row; below the leading row, it goes first.
-	 * @param entry The row, or `undefined` for the leading row where it has no entry yet.
+	 * Insert a row for a new property above or below a row.
+	 * @param entry The row.
 	 * @param placement Where the new row goes.
 	 */
-	const insertBeside = (entry: StatementRowEntry | undefined, placement: 'above' | 'below'): void => {
-		const index = entry ? rows.indexOf(entry) : -1;
+	const insertBeside = (entry: StatementRowEntry, placement: 'above' | 'below'): void => {
+		const index = entries.indexOf(entry);
 
-		insertProperty(_positionAt(rows, placement === 'above' && index >= 0 ? index : index + 1));
+		insertProperty(_positionAt(entries, placement === 'above' ? index : index + 1));
 	};
 
 	const runCommand = (command: FormEditorCommand, target: Element): boolean => {
@@ -187,34 +190,36 @@ export function StatementList({ cardBody, stale = false, dataService, depth, vis
 	};
 
 	useFormEditorCommand(listRef, runCommand);
-	useFormEditorCommand(typeRowSlotRef, runCommand);
 
-	const rowOf = (entry: StatementRowEntry | undefined, rowHeader?: RowHeader): React.JSX.Element => (
-		<StatementRow
-			key={entry?.key ?? 'leading'}
-			commentRequest={entry && commentRequest?.key === entry.key ? commentRequest.count : undefined}
-			onTypeComment={entry?.editor?.isNew && !rowHeader ? () => askCommentBelow(entry) : undefined}
-			onInsert={addRow && !entry?.editor?.isNew ? placement => insertBeside(entry === leadingEntry ? undefined : entry, placement) : undefined}
-			onInsertCancelled={cancelInsert}
-			property={entry?.property}
-			editor={entry?.editor}
-			inferredValues={entry?.inferredValues}
-			services={services}
-			autoFocus={entry?.editor !== undefined && entry.editor.id === focusedRowId}
-			header={rowHeader}
-			titled={titlePredicate !== undefined && entry?.property?.predicate.term.equals(titlePredicate) === true}
-			reorder={entry && !rowHeader ? reorderOf(entry) : undefined}
-			dataService={dataService}
-			depth={depth}
-			visited={visited}
-		/>
-	);
+	const rowOf = (entry: StatementRowEntry): React.JSX.Element => {
+		const rowHeader = entry === typeEntry ? TYPES_HEADER : undefined;
+
+		return (
+			<StatementRow
+				key={entry.key}
+				commentRequest={commentRequest?.key === entry.key ? commentRequest.count : undefined}
+				onTypeComment={entry.editor?.isNew && !rowHeader ? () => askCommentBelow(entry) : undefined}
+				onInsert={addRow && !entry.editor?.isNew ? placement => insertBeside(entry, placement) : undefined}
+				onInsertCancelled={cancelInsert}
+				property={entry.property}
+				editor={entry.editor}
+				inferredValues={entry.inferredValues}
+				services={services}
+				autoFocus={entry.editor !== undefined && entry.editor.id === focusedRowId}
+				header={rowHeader}
+				titled={titlePredicate !== undefined && entry.property?.predicate.term.equals(titlePredicate) === true}
+				groupStart={groupStarts.has(entry)}
+				reorder={rowHeader ? undefined : reorderOf(entry)}
+				dataService={dataService}
+				depth={depth}
+				visited={visited}
+			/>
+		);
+	};
 
 	return (
 		<div ref={listRef} className={`statement-list${editable ? ' is-editable' : ''}`} {...listDrop}>
-			{typeRowSlot === undefined && rowOf(leadingEntry, TYPES_HEADER)}
-			{typeRowSlot && createPortal(rowOf(leadingEntry, TITLE_BAR_TYPES_HEADER), typeRowSlot)}
-			{rows.map(entry => rowOf(entry))}
+			{entries.map(rowOf)}
 			{(cardBody.endComments || endCommentAsked) && (
 				<CommentLine className="statement-end-comment">
 					<CommentField
@@ -333,9 +338,74 @@ function _leadingEntryOf(entries: readonly StatementRowEntry[], leadingRow: Lead
 		return marked;
 	}
 
-	const predicateOf = (entry: StatementRowEntry): string | undefined => entry.property?.predicate.term.termType === 'NamedNode' ? entry.property.predicate.term.value : undefined;
-	const predicate = leadingRow.predicates.find(candidate => entries.some(entry => predicateOf(entry) === candidate));
+	const predicate = leadingRow.predicates.find(candidate => entries.some(entry => _predicateOf(entry) === candidate));
 
-	return predicate ? entries.find(entry => predicateOf(entry) === predicate) : undefined;
+	return predicate ? entries.find(entry => _predicateOf(entry) === predicate) : undefined;
 }
 
+
+/**
+ * The rows that start a group other than the first: those whose group differs from that of the row
+ * before them. A row for a new statement belongs to the group of the row before it.
+ * @param entries The rows, in the order shown.
+ * @param groups The groups of the card, if it has any.
+ * @param typeEntry The row of the types, which may stand for a type not written yet.
+ * @returns The rows that start a group.
+ */
+function _groupStartsOf(entries: readonly StatementRowEntry[], groups: PropertyGroups | undefined, typeEntry: StatementRowEntry): Set<StatementRowEntry> {
+	const starts = new Set<StatementRowEntry>();
+	let previous: number | undefined;
+
+	if (!groups) {
+		return starts;
+	}
+
+	for (const entry of entries) {
+		const predicate = entry === typeEntry ? RDF.type : _predicateOf(entry);
+
+		if (predicate === undefined) {
+			continue;
+		}
+
+		const group = groups.indexOf(predicate);
+
+		if (previous !== undefined && group !== previous) {
+			starts.add(entry);
+		}
+
+		previous = group;
+	}
+
+	return starts;
+}
+
+/**
+ * Put the row of the types among rows that do not hold it: before the first row of its own group,
+ * which it leads, or of a later one; first where the card has no groups.
+ * @param entries The rows, in the order shown.
+ * @param typeEntry The row of the types.
+ * @param groups The groups of the card, if it has any.
+ * @returns The rows with the row of the types.
+ */
+function _withTypeEntry(entries: readonly StatementRowEntry[], typeEntry: StatementRowEntry, groups: PropertyGroups | undefined): StatementRowEntry[] {
+	const group = groups?.indexOf(RDF.type) ?? 0;
+	const found = entries.findIndex(entry => {
+		const predicate = _predicateOf(entry);
+
+		return predicate !== undefined && (groups?.indexOf(predicate) ?? 0) >= group;
+	});
+	const index = found < 0 ? entries.length : found;
+
+	return [...entries.slice(0, index), typeEntry, ...entries.slice(index)];
+}
+
+/**
+ * The IRI of the predicate of a row.
+ * @param entry The row.
+ * @returns The IRI, or `undefined` for a row of a new statement.
+ */
+function _predicateOf(entry: StatementRowEntry): string | undefined {
+	const term = entry.property?.predicate.term;
+
+	return term?.termType === 'NamedNode' ? term.value : undefined;
+}

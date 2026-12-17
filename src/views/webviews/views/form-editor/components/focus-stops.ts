@@ -1,4 +1,3 @@
-import { getTypeRowSlotOf } from '../state/type-row-slot-context';
 import { RowColumn, getRowColumnOf, putCaretAtEnd } from './row-focus';
 
 /**
@@ -68,19 +67,13 @@ const SKIPPED_SELECTOR = '[hidden], .is-on-intent';
 const COLUMN_ATTRIBUTE = 'data-focus-column';
 
 /**
- * The stops of the focus in a card, in the order they are read: the row of the types first where
- * the title bar of the card holds it, nested cards in the gaps of the boxes that hold them, hidden
- * parts left out.
+ * The stops of the focus in a card, in the order they are read: nested cards in the gaps of the
+ * boxes that hold them, hidden parts left out.
  * @param root The list of the card.
  * @returns The stops, with the gaps of the boxes that are no stops.
  */
 export function collectFocusStops(root: Element): FocusStop[] {
 	const stops: FocusStop[] = [];
-	const typeRowSlot = getTypeRowSlotOf(root);
-
-	if (typeRowSlot) {
-		_collectInto(typeRowSlot, stops);
-	}
 
 	_collectInto(root, stops);
 

@@ -421,6 +421,7 @@ function FormEditor(): React.JSX.Element {
 		resources: snapshot?.resources,
 		labelPredicates: snapshot?.labelPredicates,
 		markdownPredicates: snapshot?.markdownPredicates,
+		propertyGroups: snapshot?.propertyGroups,
 		onRemoveResource: handleRemoveResource,
 		onRevealResource: handleRevealResource,
 		onOpenExternal: handleOpenExternal,

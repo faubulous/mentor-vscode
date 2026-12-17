@@ -2761,6 +2761,128 @@
               "http://schema.org/description"
             ],
             "markdownDescription": "The properties whose text values the form editor shows and edits as Markdown, by predicate IRI. Their plain and language-tagged strings are rendered formatted and edited with bold, italic, code, links and lists; values of other datatypes stay plain text."
+          },
+          "mentor.formEditor.propertyGroups": {
+            "type": "array",
+            "title": "Property Groups",
+            "items": {
+              "type": "object",
+              "required": [
+                "name"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "The name of the group."
+                },
+                "predicates": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The predicate IRIs of the group. An IRI ending in `#` or `/` takes every predicate of that namespace; a predicate named exactly wins over a namespace. Leave empty for the group that takes all other predicates."
+                }
+              }
+            },
+            "default": [
+              {
+                "name": "Naming",
+                "predicates": [
+                  "http://purl.org/dc/terms/title",
+                  "http://purl.org/dc/elements/1.1/title",
+                  "http://www.w3.org/2004/02/skos/core#prefLabel",
+                  "http://www.w3.org/2000/01/rdf-schema#label",
+                  "https://schema.org/name",
+                  "http://schema.org/name",
+                  "http://www.w3.org/ns/shacl#name",
+                  "http://www.w3.org/2004/02/skos/core#altLabel",
+                  "http://www.w3.org/2004/02/skos/core#hiddenLabel",
+                  "http://www.w3.org/2004/02/skos/core#notation",
+                  "http://www.w3.org/2004/02/skos/core#definition",
+                  "http://www.w3.org/2000/01/rdf-schema#comment",
+                  "http://www.w3.org/ns/shacl#description",
+                  "http://purl.org/dc/terms/description",
+                  "http://purl.org/dc/terms/abstract",
+                  "http://purl.org/dc/elements/1.1/description",
+                  "https://schema.org/description",
+                  "http://schema.org/description",
+                  "http://www.w3.org/2004/02/skos/core#example",
+                  "http://www.w3.org/2004/02/skos/core#note",
+                  "http://www.w3.org/2004/02/skos/core#scopeNote",
+                  "http://www.w3.org/2004/02/skos/core#historyNote",
+                  "http://www.w3.org/2004/02/skos/core#editorialNote",
+                  "http://www.w3.org/2004/02/skos/core#changeNote"
+                ]
+              },
+              {
+                "name": "Logic",
+                "predicates": [
+                  "http://www.w3.org/1999/02/22-rdf-syntax-ns#type",
+                  "http://www.w3.org/2000/01/rdf-schema#subClassOf",
+                  "http://www.w3.org/2000/01/rdf-schema#subPropertyOf",
+                  "http://www.w3.org/2000/01/rdf-schema#domain",
+                  "http://www.w3.org/2000/01/rdf-schema#range",
+                  "http://www.w3.org/2002/07/owl#",
+                  "http://www.w3.org/ns/shacl#",
+                  "http://www.w3.org/2004/02/skos/core#broader",
+                  "http://www.w3.org/2004/02/skos/core#narrower",
+                  "http://www.w3.org/2004/02/skos/core#related",
+                  "http://www.w3.org/2004/02/skos/core#broaderTransitive",
+                  "http://www.w3.org/2004/02/skos/core#narrowerTransitive",
+                  "http://www.w3.org/2004/02/skos/core#semanticRelation",
+                  "http://www.w3.org/2004/02/skos/core#broadMatch",
+                  "http://www.w3.org/2004/02/skos/core#narrowMatch",
+                  "http://www.w3.org/2004/02/skos/core#relatedMatch",
+                  "http://www.w3.org/2004/02/skos/core#exactMatch",
+                  "http://www.w3.org/2004/02/skos/core#closeMatch",
+                  "http://www.w3.org/2004/02/skos/core#mappingRelation",
+                  "http://www.w3.org/2004/02/skos/core#hasTopConcept",
+                  "http://www.w3.org/2004/02/skos/core#topConceptOf",
+                  "http://www.w3.org/2004/02/skos/core#member",
+                  "http://www.w3.org/2004/02/skos/core#memberList"
+                ]
+              },
+              {
+                "name": "Properties",
+                "predicates": []
+              },
+              {
+                "name": "Provenance",
+                "predicates": [
+                  "http://www.w3.org/2000/01/rdf-schema#isDefinedBy",
+                  "http://www.w3.org/2000/01/rdf-schema#seeAlso",
+                  "http://www.w3.org/2004/02/skos/core#inScheme",
+                  "http://www.w3.org/2002/07/owl#versionInfo",
+                  "http://www.w3.org/2002/07/owl#versionIRI",
+                  "http://www.w3.org/2002/07/owl#priorVersion",
+                  "http://www.w3.org/2002/07/owl#backwardCompatibleWith",
+                  "http://www.w3.org/2002/07/owl#incompatibleWith",
+                  "http://www.w3.org/2002/07/owl#imports",
+                  "http://www.w3.org/2002/07/owl#deprecated",
+                  "http://purl.org/dc/terms/creator",
+                  "http://purl.org/dc/terms/contributor",
+                  "http://purl.org/dc/terms/publisher",
+                  "http://purl.org/dc/terms/created",
+                  "http://purl.org/dc/terms/modified",
+                  "http://purl.org/dc/terms/issued",
+                  "http://purl.org/dc/terms/date",
+                  "http://purl.org/dc/terms/source",
+                  "http://purl.org/dc/terms/license",
+                  "http://purl.org/dc/terms/rights",
+                  "http://purl.org/dc/terms/rightsHolder",
+                  "http://purl.org/dc/terms/bibliographicCitation",
+                  "http://purl.org/dc/elements/1.1/creator",
+                  "http://purl.org/dc/elements/1.1/contributor",
+                  "http://purl.org/dc/elements/1.1/publisher",
+                  "http://purl.org/dc/elements/1.1/date",
+                  "http://purl.org/dc/elements/1.1/source",
+                  "http://purl.org/dc/elements/1.1/rights",
+                  "http://purl.org/vocab/vann/",
+                  "http://www.w3.org/ns/prov#"
+                ]
+              }
+            ],
+            "markdownDescription": "The groups the form editor sorts the rows of a card into, in the order shown. Within a group the rows keep the order of the file, except that the label a card is titled by leads its group and so does `rdf:type`. A predicate goes to the group that names it, else to the group that names the longest namespace of it, else to the group with no predicates. Without such a group, ungrouped rows come last. New properties are written next to the others of their group. An empty list shows the rows in file order."
           }
         }
       }

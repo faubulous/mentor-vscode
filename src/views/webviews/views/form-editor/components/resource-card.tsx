@@ -1,5 +1,4 @@
 import { BlankNode, NamedNode } from '@rdfjs/types';
-import { useState } from 'react';
 import { termToString } from 'rdf-string';
 import { ResourceCardHeaderData } from '../form-editor-model';
 import { DragHandle } from '../state/drag-handle';
@@ -94,16 +93,15 @@ export interface ResourceCardPlaceActions extends Pick<ContextMenuActions, 'inse
 }
 
 /**
- * One resource of the document as a card of the list, led by its header, which stays in view while
- * the card scrolls, and holds the row of the types while the card is expanded; the footer of an
- * expanded card holds its IRI and stays in view at the bottom while the card scrolls. Collapsed, the header shows the
- * types of the resource as pills and its label after them, and the description of the resource
- * follows under it as text; a click anywhere on the two expands the card, and the card is dragged
+ * One resource of the document as a card of the list, led by its header, which names the resource
+ * and stays in view while the card scrolls; the footer of an expanded card holds its IRI and stays
+ * in view at the bottom while the card scrolls. Collapsed, the description of the resource follows
+ * under the header as text; a click anywhere on the two expands the card, and the card is dragged
  * by either. In the one-line view of the form the card is the one line of its header, the
- * description muted after the label. Expanded, the card is its
- * statements: the row of its types in the header, then the others in the order the document writes
- * them, the label among them in the size of a title, ended by the property actions row and the
- * footer. The header asks
+ * description muted after the label. Expanded, the card is its statements, sorted into the groups
+ * of the card, in the order the document writes them within each, the label leading its group in
+ * the size of a title and the types theirs, ended by the property actions row and the footer. The
+ * header asks
  * the nested cards of the card to collapse or expand all at once. A right-click on the card
  * opens its ⋮ menu, unless a row or a nested card under the pointer opens its own.
  * @param props The resource and its state.
@@ -114,13 +112,12 @@ export function ResourceCard(props: ResourceCardProps): React.JSX.Element {
 	const { oneLine = false } = useFormEditorContext();
 	const { cardRef, cardBody, stale, revealed, draft, cardEvents, toggle, showsStatements, nestedCollapse, nestedActions, menu } = useResourceCard(props);
 	const showsOneLine = oneLine && !expanded;
-	const [typeRowSlot, setTypeRowSlot] = useState<HTMLElement | null>(null);
 
 	return (
 		<article ref={cardRef} aria-label={draft ? 'New resource' : undefined} onContextMenu={menu.openOnContextMenu} {...cardEvents} className={`resource-card${expanded ? ' is-expanded' : ''}${showsOneLine ? ' is-one-line' : ''}${revealed ? ' is-revealed' : ''}${draft ? ' is-draft' : ''}`} data-resource-id={termToString(cardHeader.subject)}>
-			<ResourceCardTitleBar cardHeader={cardHeader} expanded={expanded} onToggle={toggle} actions={draft ? {} : { ...placeActions, ...nestedActions }} menu={menu} drafted={draft !== undefined} labelled description={showsOneLine ? cardHeader.description : undefined} drag={draft ? undefined : titleBarDrag} typeRowSlotRef={setTypeRowSlot} />
+			<ResourceCardTitleBar cardHeader={cardHeader} expanded={expanded} onToggle={toggle} actions={draft ? {} : { ...placeActions, ...nestedActions }} menu={menu} drafted={draft !== undefined} labelled description={showsOneLine ? cardHeader.description : undefined} drag={draft ? undefined : titleBarDrag} />
 			{!expanded && !oneLine && cardHeader.description && <ResourceCardDefinition description={cardHeader.description} onToggle={() => _toggleFromItem(cardRef.current, toggle)} drag={draft ? undefined : titleBarDrag} />}
-			{showsStatements && <ResourceCardBody subject={cardHeader.subject} cardBody={cardBody} stale={stale} dataService={dataService} expanded={expanded} nestedCollapse={nestedCollapse} draft={draft} typeRowSlot={expanded ? typeRowSlot : undefined} />}
+			{showsStatements && <ResourceCardBody subject={cardHeader.subject} cardBody={cardBody} stale={stale} dataService={dataService} expanded={expanded} nestedCollapse={nestedCollapse} draft={draft} />}
 			{expanded && <ResourceCardFooter cardHeader={cardHeader} drafted={draft !== undefined} />}
 		</article>
 	);

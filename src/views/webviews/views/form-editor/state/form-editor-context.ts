@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react';
 import { BlankNode, NamedNode } from '@rdfjs/types';
-import { DocumentPosition, NamespaceData, ResourceListItemData } from '../form-editor-model';
+import { DocumentPosition, NamespaceData, PropertyGroupData, ResourceListItemData } from '../form-editor-model';
 import { ITermSearchService } from '../services/term-search-service.interface';
 import { IFormClipboardService } from '../services/form-clipboard-service.interface';
 import { IClassExpressionService } from '../services/class-expression-service.interface';
@@ -95,6 +95,11 @@ export interface FormEditorContextValue {
 	 * formatted text.
 	 */
 	markdownPredicates?: readonly NamedNode[];
+
+	/**
+	 * The groups the rows of a card are sorted into, as the settings define them.
+	 */
+	propertyGroups?: readonly PropertyGroupData[];
 
 	/**
 	 * Scroll to a resource, used by nested blank node placeholders.

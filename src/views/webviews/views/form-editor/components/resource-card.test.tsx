@@ -120,13 +120,13 @@ describe('ResourceCard', () => {
 		expect(onToggle).toHaveBeenCalledWith(TREE.subject);
 	});
 
-	it('holds the row of its types in the title bar of an expanded card, its label a row of the list, its IRI in the footer, and its expander collapses the card', async () => {
+	it('keeps the name of an expanded card in its title bar, its types and its label rows of the list, its IRI in the footer, and its expander collapses the card', async () => {
 		const { container, onToggle } = renderCard({}, true);
 		const labelRow = screen.getByRole('group', { name: 'rdfs:label' });
 
-		expect(container.querySelector('.resource-card-title-bar > .resource-card-type-slot > .statement-line')?.classList.contains('is-types-row')).toBe(true);
-		expect(container.querySelector('.resource-card-body .statement-list > .statement-line')).toBe(labelRow);
-		expect(container.querySelector('.resource-card-body .is-types-row')).toBeNull();
+		expect(container.querySelector('.resource-card-title-bar > .resource-card-label')?.textContent).toBe(TREE.label);
+		expect(container.querySelector('.resource-card-title-bar .statement-line')).toBeNull();
+		expect(container.querySelector('.resource-card-body .statement-list > .statement-line')?.classList.contains('is-types-row')).toBe(true);
 		expect(labelRow.textContent).toContain('Apple tree');
 		expect(container.querySelector('.resource-card-title-bar .card-usage')?.textContent).toBe('1 usage');
 		expect(container.querySelector('.resource-card-body + .resource-card-footer > .resource-card-iri')?.getAttribute('title')).toBe(TREE.subject.value);

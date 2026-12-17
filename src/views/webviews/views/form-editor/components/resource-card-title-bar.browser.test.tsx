@@ -39,13 +39,13 @@ function renderScrolledCard(expanded = true): HTMLElement {
 }
 
 describe('ResourceCardTitleBar, scrolled in a browser', () => {
-	it('keeps the row of the types of an expanded card in view in its title bar as it scrolls, and its IRI in the footer at the bottom of the view', async () => {
+	it('keeps the name of an expanded card in view in its title bar as it scrolls, and its IRI in the footer at the bottom of the view', async () => {
 		const scrollElement = renderScrolledCard();
 
-		await vi.waitFor(() => expect(document.querySelector('.resource-card-title-bar > .resource-card-type-slot > .statement-line.is-types-row')).not.toBeNull());
+		await vi.waitFor(() => expect(document.querySelector('.resource-card-body .statement-line.is-types-row')).not.toBeNull());
 
 		const titleBar = document.querySelector<HTMLElement>('.resource-card-title-bar')!;
-		const typeRow = titleBar.querySelector<HTMLElement>('.is-types-row')!;
+		const name = titleBar.querySelector<HTMLElement>('.resource-card-label')!;
 		const footer = document.querySelector<HTMLElement>('.resource-card-footer')!;
 		const view = scrollElement.getBoundingClientRect();
 
@@ -56,8 +56,8 @@ describe('ResourceCardTitleBar, scrolled in a browser', () => {
 
 		await vi.waitFor(() => expect(titleBar.getBoundingClientRect().top).toBe(view.top + 30));
 
-		expect(typeRow.getBoundingClientRect().top).toBeGreaterThanOrEqual(titleBar.getBoundingClientRect().top);
-		expect(typeRow.getBoundingClientRect().bottom).toBeLessThanOrEqual(titleBar.getBoundingClientRect().bottom);
+		expect(name.getBoundingClientRect().top).toBeGreaterThanOrEqual(titleBar.getBoundingClientRect().top);
+		expect(name.getBoundingClientRect().bottom).toBeLessThanOrEqual(titleBar.getBoundingClientRect().bottom);
 		expect(footer.getBoundingClientRect().bottom).toBe(view.bottom);
 	});
 

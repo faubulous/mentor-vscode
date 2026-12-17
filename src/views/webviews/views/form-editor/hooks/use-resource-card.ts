@@ -12,7 +12,6 @@ import { MenuControl, useMenu } from './use-menu';
 import { useResourceCardBody } from './use-resource-card-body';
 import { useResourceCardDraftState } from './use-resource-card-draft';
 import { ResourceCardDraft } from '../state/resource-card-draft-context';
-import { getTypeRowSlotOf } from '../state/type-row-slot-context';
 
 /**
  * The chevron of a card of the list.
@@ -31,10 +30,10 @@ const LABEL_ROW_SELECTOR = ':scope > .resource-card-body > .statement-list > .st
 
 /**
  * Where the focus goes once a card has collapsed or expanded: to its chevron, into its first row,
- * to the type of the card, to its last field, or into the value of the row it is titled by; all but
+ * to the predicate of its first row, to its last field, or into the value of the row it is titled by; all but
  * the chevron wait for the statements of the card.
  */
-type CardFocusRequest = 'chevron' | 'body' | 'type' | 'end' | 'label';
+type CardFocusRequest = 'chevron' | 'body' | 'predicate' | 'end' | 'label';
 
 /**
  * What a card of a resource is drawn with and acts by, however it is drawn: as a card of the list,
@@ -300,7 +299,8 @@ function _insertBeside(insert: (() => void) | undefined, addProperty: (() => voi
 
 /**
  * Move the focus of a card that collapsed or expanded: to its chevron, into the values of its first
- * row that takes it, else to its Add property row, to its type, or to its last field.
+ * row that takes it, else to its Add property row, to the predicate of its first row, or to its last
+ * field.
  * @param card The element of the card.
  * @param request Where the focus goes.
  * @returns Whether the focus is there, or `false` while the statements of the card are not drawn.
@@ -326,7 +326,7 @@ function _focusAfterToggle(card: HTMLElement, request: CardFocusRequest): boolea
 
 	const list = card.querySelector<HTMLElement>(LIST_SELECTOR);
 
-	return list !== null && focusCardEdge(list, request === 'end' ? -1 : 1, request === 'type' ? _typeColumnOf(list) : undefined);
+	return list !== null && focusCardEdge(list, request === 'end' ? -1 : 1, request === 'predicate' ? 'predicate' : undefined);
 }
 
 /**
@@ -388,9 +388,8 @@ interface CardEdgeContext {
  * Move the focus at the edges of a card, as the moves of the list of the card go on there: Ctrl+↑
  * from the first field to the chevron, Ctrl+↓ from the chevron of an expanded card into its first
  * field; Ctrl+→ on the chevron of a collapsed card expands it, and on that of an expanded card goes
- * on to its type, into the values of the row of the types where the title bar holds it; Ctrl+← on the
- * first predicate of the card, its type where it shows one, or in the row of the types in the title
- * bar, goes back to the chevron, and on the chevron of an expanded
+ * on to its first row; Ctrl+← on the first predicate of the card goes back to the chevron, and on
+ * the chevron of an expanded
  * card collapses it. What goes past a card
  * is left to the list of the cards.
  * @param command The command.
@@ -411,14 +410,14 @@ function _runEdgeCommand(command: FormEditorCommand, target: Element, context: C
 
 	switch (command) {
 		case 'focusPreviousRow':
-			return !!list && _holdsStop(list, target) && _focus(chevron);
+			return list?.contains(target) === true && _focus(chevron);
 		case 'focusNextRow':
 			return onChevron && expanded && !!list && focusCardEdge(list, 1);
 		case 'focusNextCell':
 			if (onChevron && !expanded) {
 				toggle();
 			} else if (onChevron) {
-				setFocusRequest('type');
+				setFocusRequest('predicate');
 			}
 
 			return onChevron;
@@ -428,51 +427,23 @@ function _runEdgeCommand(command: FormEditorCommand, target: Element, context: C
 				setFocusRequest('chevron');
 			}
 
-			return onChevron || (!!list && _isCardStartOf(list, target) && _focus(chevron));
+			return onChevron || (!!list && _isFirstPredicateOf(list, target) && _focus(chevron));
 		default:
 			return false;
 	}
 }
 
 /**
- * Indicate whether an element is where a card starts for Ctrl+←: in the row of the types where the
- * title bar of the card holds it, whose predicate takes no focus, else the predicate of the first
- * row of the list of the card, or a field in it.
+ * Indicate whether an element is the predicate of the first row of the list of a card, or a field
+ * in it.
  * @param list The list of the card.
  * @param target The element.
- * @returns `true` at the start of the card.
+ * @returns `true` for the first predicate of the card.
  */
-function _isCardStartOf(list: HTMLElement, target: Element): boolean {
-	const typeRowSlot = getTypeRowSlotOf(list);
-
-	if (typeRowSlot) {
-		return typeRowSlot.contains(target);
-	}
-
+function _isFirstPredicateOf(list: HTMLElement, target: Element): boolean {
 	const predicate = target.closest('.statement-predicate');
 
 	return predicate !== null && predicate.parentElement?.parentElement === getRowsOf(list)[0];
-}
-
-/**
- * The column the focus goes to the type of a card in: the values of the row of the types where
- * the title bar holds it, as its predicate takes no focus there, else the predicates.
- * @param list The list of the card.
- * @returns The column.
- */
-function _typeColumnOf(list: HTMLElement): 'predicate' | 'value' {
-	return getTypeRowSlotOf(list) ? 'value' : 'predicate';
-}
-
-/**
- * Indicate whether an element is in the rows of a card: in its list, or in the row of its types
- * where the title bar of the card holds it.
- * @param list The list of the card.
- * @param target The element.
- * @returns `true` for an element in the rows.
- */
-function _holdsStop(list: HTMLElement, target: Element): boolean {
-	return list.contains(target) || getTypeRowSlotOf(list)?.contains(target) === true;
 }
 
 /**

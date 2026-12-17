@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
 import { act, createEvent, fireEvent, screen, within } from '@testing-library/react';
-import { RDFS, XSD } from '@faubulous/mentor-rdf';
+import { RDF, RDFS, XSD } from '@faubulous/mentor-rdf';
 import { createEditingHostStub, EditingHostStub } from '@src/utilities/mocks/editing-host-fixtures';
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
 import { EXAMPLE_NAMESPACE, TEST_NAMESPACES, TEST_SUBJECT, createIriView, createListView, createLiteralView, createProperty, createSampleCardBody, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
 import { applyValueText, chooseContextMenuItem, pressKeys, renderWebview, runCommand, typeInto, typeValueText } from '@src/utilities/mocks/webview-test-utils';
 import { ClassExpressionServiceStub } from '@src/utilities/mocks/class-expression-service-stub';
-import { PredicateData, ResourceCardBodyData } from '../form-editor-model';
+import { PredicateData, PropertyGroupData, ResourceCardBodyData } from '../form-editor-model';
 import { EditingController } from '../state/editing-controller';
 import { FormEditorContext, FormEditorContextValue } from '../state/form-editor-context';
 import { getCommentEditingLabel } from './comment-field';
@@ -26,14 +26,16 @@ const SAMPLE = withAnchors(createSampleCardBody());
 
 /**
  * Render the statements about a resource, written through a controller over a recording host.
+ * @param cardBody The statements.
+ * @param propertyGroups The groups the rows are sorted into; none by default.
  */
-function renderList(cardBody: ResourceCardBodyData = SAMPLE) {
+function renderList(cardBody: ResourceCardBodyData = SAMPLE, propertyGroups: PropertyGroupData[] = []) {
 	const host = createEditingHostStub();
 	const editing = new EditingController(host);
 	const dataService = createResourceDataServiceStub([cardBody]);
 	const classExpressions = ClassExpressionServiceStub.of(cardBody);
 	const ui = (current: ResourceCardBodyData, stale = false) => (
-		<FormEditorContext.Provider value={{ readOnly: false, editing, namespaces: NAMESPACES, languageTags: {}, resources: [], classExpressions } satisfies FormEditorContextValue}>
+		<FormEditorContext.Provider value={{ readOnly: false, editing, namespaces: NAMESPACES, languageTags: {}, resources: [], classExpressions, propertyGroups } satisfies FormEditorContextValue}>
 			<StatementList cardBody={current} stale={stale} dataService={dataService} depth={0} visited={[current.subject]} />
 		</FormEditorContext.Provider>
 	);
@@ -571,6 +573,28 @@ describe('StatementList, moving rows', () => {
 		await move(rows()[0], 'moveUp');
 
 		expect(down.host.submitted.map(request => request.operations)).toEqual([[{ op: 'moveProperty', subject: TEST_SUBJECT, predicate: RDFS.label, target: RDFS.subClassOf, placement: 'after' }]]);
+	});
+
+	it('moves a row among the rows of its group only', async () => {
+		const cardBody = withAnchors(createTestCardBody([
+			...createSampleCardBody().predicates,
+			createProperty('rdfs:comment', [createLiteralView('A tree')]),
+			createProperty('rdfs:seeAlso', [createIriView('ex:A', 'A')])
+		]));
+		const { host } = renderList(cardBody, [
+			{ name: 'Naming', predicates: [RDFS.label, RDFS.comment] },
+			{ name: 'Logic', predicates: [RDF.type, RDFS.subClassOf] },
+			{ name: 'Properties', predicates: [] }
+		]);
+
+		expect(rowLabels()).toEqual(['rdfs:label', 'rdfs:comment', 'rdfs:subClassOf', 'rdfs:seeAlso']);
+
+		await move(rows()[1], 'moveDown');
+		await move(rows()[2], 'moveUp');
+		await move(rows()[3], 'moveUp');
+		await move(rows()[1], 'moveUp');
+
+		expect(host.submitted.map(request => request.operations)).toEqual([[{ op: 'moveProperty', subject: TEST_SUBJECT, predicate: RDFS.comment, target: RDFS.label, placement: 'before' }]]);
 	});
 
 	it('gives the focus back to the predicate once the moved row stands in its new place', async () => {

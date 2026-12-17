@@ -1,3 +1,4 @@
+import { PropertyPosition } from './property-position';
 import { StatementRowEditor } from './statement-row-editor';
 
 /**
@@ -12,6 +13,15 @@ export interface StatementRowOwner {
 	 * the card does not show the predicate.
 	 */
 	rowOf(predicate: string): StatementRowEditor | 'notEditable' | undefined;
+
+	/**
+	 * Where the first statement of a predicate is written: where a row for a new statement was
+	 * opened, next to a predicate of the same group, else with the others of its group.
+	 * @param predicate The IRI of the predicate.
+	 * @param position Where the row was opened, if it was opened next to another.
+	 * @returns The position, or `undefined` where the statement goes after the others.
+	 */
+	positionOf(predicate: string, position?: PropertyPosition): PropertyPosition | undefined;
 
 	/**
 	 * Note that a new statement was handed over from a row, which then shows it until the host

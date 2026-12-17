@@ -1023,7 +1023,7 @@ export class StatementRowEditor implements EditWriter {
 	private _setValues(predicate: string, draft: StatementDraft): EditOperation {
 		this._state = this._state.withDraft(draft.withNodesSent(true));
 
-		const position = this.isNew ? this._data.position : undefined;
+		const position = this.isNew ? this._owner.positionOf(predicate, this._data.position) : undefined;
 
 		return { op: 'setValues', subject: this._data.subject, predicate, values: draft.toStatementValues(), ...(position ? { position } : {}) };
 	}

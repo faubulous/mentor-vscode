@@ -1,4 +1,5 @@
 import { DragEvent, RefObject, useEffect, useRef, useState } from 'react';
+import { PropertyGroups } from '../state/property-groups';
 import { StatementRowEntry } from '../state/statement-rows';
 import { focusRowField } from '../components/row-focus';
 
@@ -130,20 +131,39 @@ interface FocusRequest {
  * card it goes first and over the Add property row it goes last, and a line marks the place;
  * Shift+↑ and Shift+↓ in a row move the row one place, and the element that had the focus keeps it
  * once the row stands in its new place. The rows
- * that only read can be moved next to, but not moved; a row for a new statement is neither. A move
- * that leaves the row where it is writes nothing. The rows of a nested card move among themselves.
- * @param rows The rows of the card, in the order shown, without the row that leads them.
+ * that only read can be moved next to, but not moved; a row for a new statement is neither, and
+ * neither is a row that leads its group, which stays first in it. A row moves among the rows of its
+ * group only: dragged past them, it drops at their end. A move that leaves the row where it is
+ * writes nothing. The rows of a nested card move among themselves.
+ * @param rows The rows of the card, in the order shown, without the row of the types.
  * @param listRef The element of the list, whose rows are its children.
+ * @param groups The groups of the card.
  * @returns How the rows and the list take part.
  */
-export function useRowReorder(rows: readonly StatementRowEntry[], listRef: RefObject<HTMLElement | null>): RowReordering {
+export function useRowReorder(rows: readonly StatementRowEntry[], listRef: RefObject<HTMLElement | null>, groups?: PropertyGroups): RowReordering {
 	const [dragged, setDragged] = useState<string>();
 	const [drop, setDrop] = useState<{ key: string; placement: Placement }>();
 	// The place the drop line shows, as of the last drag event, which a render may not have caught up with.
 	const shownDrop = useRef<{ key: string; placement: Placement }>(undefined);
 	const [focusRequest, setFocusRequest] = useState<FocusRequest>();
-	// Only rows the document writes have a place a move can take them from or to.
-	const placed = rows.filter(entry => _predicateOf(entry) !== undefined && entry.property?.values.some(value => !value.inferred) === true);
+	// Only rows the document writes have a place a move can take them from or to, but those that lead
+	// their group, which stay first whatever the document says.
+	const placed = rows.filter(entry => {
+		const predicate = _predicateOf(entry);
+
+		return predicate !== undefined && !groups?.isLeading(predicate) && entry.property?.values.some(value => !value.inferred) === true;
+	});
+
+	// The rows a row moves among: those of its group.
+	const peersOf = (entry: StatementRowEntry): StatementRowEntry[] => {
+		if (!groups) {
+			return placed;
+		}
+
+		const group = groups.indexOf(_predicateOf(entry)!);
+
+		return placed.filter(candidate => groups.indexOf(_predicateOf(candidate)!) === group);
+	};
 
 	// The moved row may lose the focus as it is put in its new place; the element that had it takes
 	// it back, else the predicate of the row.
@@ -170,18 +190,19 @@ export function useRowReorder(rows: readonly StatementRowEntry[], listRef: RefOb
 	}, [rows, focusRequest, listRef]);
 
 	const move = (entry: StatementRowEntry, target: StatementRowEntry, placement: Placement, byKeyboard: boolean): void => {
-		const from = placed.indexOf(entry);
+		const peers = peersOf(entry);
+		const from = peers.indexOf(entry);
 		const predicate = _predicateOf(entry);
 		const targetPredicate = _predicateOf(target);
 
-		if (!predicate || !targetPredicate || _indexAfterMove(from, placed.indexOf(target), placement) === from) {
+		if (!predicate || !targetPredicate || _indexAfterMove(from, peers.indexOf(target), placement) === from) {
 			return;
 		}
 
 		entry.editor?.moveProperty({ target: targetPredicate, placement });
 
 		if (byKeyboard) {
-			setFocusRequest({ predicate, index: from, focused: document.activeElement instanceof HTMLElement ? document.activeElement : null });
+			setFocusRequest({ predicate, index: rows.filter(candidate => _predicateOf(candidate) !== undefined).indexOf(entry), focused: document.activeElement instanceof HTMLElement ? document.activeElement : null });
 		}
 	};
 
@@ -206,14 +227,15 @@ export function useRowReorder(rows: readonly StatementRowEntry[], listRef: RefOb
 			return undefined;
 		}
 
-		const from = placed.indexOf(source);
-		const gap = _gapAt(_rowElementsOf(listRef.current, placed), clientY);
+		const peers = peersOf(source);
+		const from = peers.indexOf(source);
+		const gap = _gapAt(_rowElementsOf(listRef.current, peers), clientY);
 
 		if (gap === from || gap === from + 1) {
 			return undefined;
 		}
 
-		return gap < placed.length ? { entry: placed[gap], placement: 'before' } : { entry: placed[placed.length - 1], placement: 'after' };
+		return gap < peers.length ? { entry: peers[gap], placement: 'before' } : { entry: peers[peers.length - 1], placement: 'after' };
 	};
 
 	const listDrop: RowListDrop = dragged === undefined ? {} : {
@@ -254,17 +276,17 @@ export function useRowReorder(rows: readonly StatementRowEntry[], listRef: RefOb
 	};
 
 	const reorderOf = (entry: StatementRowEntry): RowReorder | undefined => {
-		const position = placed.indexOf(entry);
-
-		if (position < 0) {
+		if (!placed.includes(entry)) {
 			return undefined;
 		}
 
+		const peers = peersOf(entry);
+		const position = peers.indexOf(entry);
 		const movable = entry.editor !== undefined && !entry.editor.isNew;
 		const moves: RowMoves | undefined = movable
 			? {
-				onMoveUp: position > 0 ? () => move(entry, placed[position - 1], 'before', true) : undefined,
-				onMoveDown: position < placed.length - 1 ? () => move(entry, placed[position + 1], 'after', true) : undefined,
+				onMoveUp: position > 0 ? () => move(entry, peers[position - 1], 'before', true) : undefined,
+				onMoveDown: position < peers.length - 1 ? () => move(entry, peers[position + 1], 'after', true) : undefined,
 				onDragStart: event => {
 					_startDrag(event, _predicateOf(entry)!);
 					setDragged(entry.key);
