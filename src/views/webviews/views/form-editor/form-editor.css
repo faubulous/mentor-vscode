@@ -2264,9 +2264,22 @@ body {
 	color: var(--form-white);
 }
 
-/* A row that starts a group of the rows of a card stands apart from the group before it. */
+/*
+ * A row that starts a group of the rows of a card stands apart from the group before it, a hairline
+ * across the text of the rows in the middle of the room between them, as a menu separates its groups.
+ */
 .statement-line.is-group-start {
 	margin-top: calc(var(--row-min-h) / 2);
+}
+
+.statement-line.is-group-start::before {
+	content: '';
+	position: absolute;
+	top: calc(var(--row-min-h) / -4);
+	left: var(--row-reach);
+	right: var(--row-reach);
+	border-top: 1px solid var(--form-row-border);
+	pointer-events: none;
 }
 
 /* ---------- Edited statements ---------- */

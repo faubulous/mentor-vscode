@@ -73,14 +73,20 @@ describe('ResourceCard, the row of its types in a browser', () => {
 		expect(document.activeElement).toBe(box);
 	});
 
-	it('sets the groups of the rows apart, the label leading the card, the types the group under it and the rest the last group', async () => {
+	it('sets the groups of the rows apart by a hairline in the middle of the room between them, the label leading the card, the types the group under it and the rest the last group', async () => {
 		const { row, other } = await renderCard();
 		const label = document.querySelector<HTMLElement>('.statement-line.is-card-label')!;
 		const rows = Array.from(document.querySelectorAll<HTMLElement>('.resource-card-body .statement-list > .statement-line'));
+		const gap = row.getBoundingClientRect().top - label.getBoundingClientRect().bottom;
+		const hairline = getComputedStyle(row, '::before');
 
 		expect(rows).toEqual([label, row, other]);
-		expect(row.getBoundingClientRect().top - label.getBoundingClientRect().bottom).toBeGreaterThan(4);
-		expect(other.getBoundingClientRect().top - row.getBoundingClientRect().bottom).toBeGreaterThan(4);
+		expect(gap).toBeGreaterThan(4);
+		expect(other.getBoundingClientRect().top - row.getBoundingClientRect().bottom).toBeCloseTo(gap, 0);
+		expect(hairline.borderTopStyle).toBe('solid');
+		expect(hairline.borderTopWidth).toBe('1px');
+		expect(-2 * parseFloat(hairline.top)).toBeCloseTo(gap, 0);
+		expect(getComputedStyle(label, '::before').content).toBe('none');
 	});
 
 	it('frames the line under the pointer without a fill, the line of the caret in the focus colour with the focus, and no hint', async () => {
