@@ -268,7 +268,7 @@ describe('StatementRowEditor', () => {
 		expect(editor.state.rejection).toBeUndefined();
 	});
 
-	it('puts a literal its datatype does not take back to the stored value when the row is left', () => {
+	it('keeps a literal its datatype does not take in the form when the row is left, and writes nothing until it is reverted', () => {
 		const count: PredicateData = { ...createProperty('ex:count', [{ term: RdfDataFactory.literal('42', RdfDataFactory.namedNode(XSD.integer)), editable: true, anchor: 10 }]) };
 		const { editor, requested } = createEditor(count);
 
@@ -278,8 +278,27 @@ describe('StatementRowEditor', () => {
 
 		editor.leave();
 
-		expect(editor.state.dirty).toBe(false);
+		expect(editor.state.dirty).toBe(true);
+		expect(editor.state.draft.values[0]).toMatchObject({ kind: 'term', term: { value: '4.5' } });
 		expect(requested).toEqual([]);
+
+		editor.revertValue(0);
+
+		expect(editor.state.dirty).toBe(false);
+		expect(editor.unfittingLiterals.size).toBe(0);
+	});
+
+	it('removes a new literal its datatype does not take when it is reverted, as it replaces no value', () => {
+		const { editor } = createEditor(LABEL);
+
+		editor.inputMissingLiteral('', 'x');
+		editor.pickLiteralAnnotation(1, { datatype: XSD.integer });
+
+		expect(editor.unfittingLiterals).toEqual(new Set([1]));
+
+		editor.revertValue(1);
+
+		expect(editor.state.draft.values).toHaveLength(1);
 	});
 
 	it('claims the predicate a rename writes', () => {

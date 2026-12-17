@@ -2768,6 +2768,11 @@ body {
 	line-height: 18px;
 }
 
+/* The line stays while the text fits, so that a problem is announced as it appears, but takes no room. */
+.literal-field-problem:empty {
+	margin-top: 0;
+}
+
 /* A literal that does not fit keeps its frame in the colour of errors, under the pointer too. */
 .statement-cells .literal-field.is-problem > .literal-field-box.input-field {
 	--field-hover-frame: var(--form-error);

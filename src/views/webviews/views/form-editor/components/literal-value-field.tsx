@@ -45,9 +45,10 @@ export interface LiteralValueFieldProps {
 }
 
 /**
- * A literal value of an edited statement as its field. What is typed is written once typing rests;
- * Ctrl+Enter writes the row and goes on to the field of a new value, as Escape does without
- * writing; Backspace in an empty value removes it. A
+ * A literal value of an edited statement as its field. What is typed is written once typing rests,
+ * unless its datatype does not take it: then the field says that it is not written, and why, until
+ * the text is fixed or Escape reverts it. Ctrl+Enter writes the row and goes on to the field of a
+ * new value, as Escape does without writing; Backspace in an empty value removes it. A
  * plain string offers the datatype its text looks like a value of, unless its property takes
  * Markdown, whose text values are edited as formatted text.
  * @param props The value and its row.
@@ -77,7 +78,7 @@ export function LiteralValueField({ view, index, edited, markdown = false }: Lit
 			annotation={annotation}
 			current={term.language ? { language: term.language } : { datatype: datatype }}
 			placeholder={_placeholderOf(term)}
-			problem={term.value !== '' && editor.unfittingLiterals.has(index) ? getDatatypeProblem(annotation?.text ?? 'string', datatype) : undefined}
+			problem={term.value !== '' && editor.unfittingLiterals.has(index) ? getDatatypeProblem(annotation?.text ?? 'string', datatype, term.value) : undefined}
 			suggestion={suggested ? getSuggestedAnnotationData(RdfDataFactory.namedNode(suggested), prefixedNameOf) : undefined}
 			numeric={LiteralDatatypes.isNumeric(datatype)}
 			languages={services.languages}
@@ -92,7 +93,7 @@ export function LiteralValueField({ view, index, edited, markdown = false }: Lit
 				editor.confirm();
 				edited.focusNewValue();
 			}}
-			onLeave={edited.focusNewValue}
+			onLeave={() => _leave(edited, index)}
 			onRemove={() => _remove(edited, index)}
 			onAnnotationPick={selection => _pickAnnotation(edited, index, selection)}
 			onAcceptSuggestion={() => suggested && editor.pickLiteralAnnotation(index, { datatype: suggested })}
@@ -165,6 +166,20 @@ function _pickAnnotation(edited: EditedRow, index: number, selection: LiteralAnn
 	} else {
 		edited.editor.pickLiteralAnnotation(index, selection.annotation, selection.missingPrefix);
 	}
+}
+
+/**
+ * Leave a literal for the field of a new value, as Escape does: a text its datatype does not take,
+ * which is not written, goes back to what is stored first.
+ * @param edited The row.
+ * @param index The index of the value.
+ */
+function _leave(edited: EditedRow, index: number): void {
+	if (edited.editor.unfittingLiterals.has(index)) {
+		edited.editor.revertValue(index);
+	}
+
+	edited.focusNewValue();
 }
 
 /**

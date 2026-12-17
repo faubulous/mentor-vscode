@@ -3,6 +3,7 @@ import { _XSD, XSD } from '@faubulous/mentor-rdf/ontologies';
 import { getLocalPartAndQuery } from '@src/utilities/uri';
 import { NamespaceData } from '../form-editor-model';
 import { LanguageTags } from '@src/utilities/language-tags';
+import { LiteralDatatypes } from '@src/utilities/literal-datatypes';
 
 /**
  * Gives a datatype its prefixed name, where one is declared for its namespace.
@@ -30,8 +31,7 @@ export interface LiteralAnnotationData {
 }
 
 /**
- * The text a value of a datatype is written as, by example, shown in an empty value and in the
- * message for a text that does not fit.
+ * The text a value of a datatype is written as, by example, shown in an empty value.
  */
 const DATATYPE_FORMATS: ReadonlyMap<string, string> = new Map([
 	[XSD.string, 'Text'],
@@ -91,15 +91,15 @@ export function getDatatypeFormat(iri: string): string | undefined {
 }
 
 /**
- * Why a text does not fit a datatype, with the text it expects where there is one.
+ * What a literal whose text does not fit its datatype says under its field: that it is not written
+ * to the file, and why, in the words the warning in the text editor uses.
  * @param name The name of the datatype.
  * @param iri The IRI of the datatype.
- * @returns The message.
+ * @param text The text of the literal.
+ * @returns The message, such as `Not written to the file: there is no month 13.`
  */
-export function getDatatypeProblem(name: string, iri: string): string {
-	const format = getDatatypeFormat(iri);
-
-	return format ? `Not a valid ${name} — expected ${format}` : `Not a valid ${name}`;
+export function getDatatypeProblem(name: string, iri: string, text: string): string {
+	return `Not written to the file: ${LiteralDatatypes.problemOf(iri, text) ?? `not a valid ${name}`}.`;
 }
 
 /**

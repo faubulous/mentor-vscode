@@ -68,6 +68,12 @@ const HINTS: Readonly<Record<StatusLineFocus, readonly HintSource[]>> = {
 		{ commands: ['renameProperty'], text: 'Rename property' },
 		{ commands: ['focusPreviousRow', 'focusNextRow'], text: 'Next field' }
 	],
+	unwrittenLiteral: [
+		{ keys: 'Esc', text: 'Revert' },
+		{ commands: ['openAnnotationPicker'], text: 'Change datatype' },
+		{ commands: ['focusPreviousCell'], text: 'Property' },
+		{ commands: ['focusPreviousRow', 'focusNextRow'], text: 'Next field' }
+	],
 	addProperty: [
 		{ text: 'Type to add a property' },
 		{ commands: ['focusPreviousRow'], text: 'Back' }

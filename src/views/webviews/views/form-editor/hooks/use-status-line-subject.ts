@@ -150,7 +150,23 @@ function _focusOf(element: Element | null): StatusLineFocus | undefined {
 		return 'valueBox';
 	}
 
-	return element.closest('.literal-field') ? 'literal' : undefined;
+	return _literalFocusOf(element);
+}
+
+/**
+ * Tell what kind of literal has the focus: one whose text its datatype does not take, which is not
+ * written and can be reverted, or any other.
+ * @param element The element with the focus.
+ * @returns The kind, or `undefined` where the element is in no literal.
+ */
+function _literalFocusOf(element: Element): StatusLineFocus | undefined {
+	const literal = element.closest('.literal-field');
+
+	if (!literal) {
+		return undefined;
+	}
+
+	return literal.classList.contains('is-problem') ? 'unwrittenLiteral' : 'literal';
 }
 
 /**
