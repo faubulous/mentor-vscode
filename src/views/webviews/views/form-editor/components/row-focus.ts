@@ -1,5 +1,3 @@
-import { getTypeRowSlotOf } from '../state/type-row-slot-context';
-
 /**
  * The column of a row the focus is in: the field of the predicate, or the values.
  */
@@ -144,10 +142,7 @@ export function focusCardStart(card: HTMLElement): boolean {
 		return false;
 	}
 
-	const typeRowSlot = getTypeRowSlotOf(list);
-	const rows = [...(typeRowSlot ? getRowsOf(typeRowSlot) : []), ...getRowsOf(list)];
-
-	if (!rows.some(row => focusRowField(row, 'value'))) {
+	if (!getRowsOf(list).some(row => focusRowField(row, 'value'))) {
 		getAddPropertyFieldOf(list)?.focus();
 	}
 

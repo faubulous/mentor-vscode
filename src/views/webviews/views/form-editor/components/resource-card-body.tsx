@@ -3,7 +3,6 @@ import { ResourceCardBodyData } from '../form-editor-model';
 import { IResourceDataService } from '../services/resource-data-service.interface';
 import { NestedCardsCollapse, NestedCardsCollapseContext } from '../state/nested-cards-collapse-context';
 import { ResourceCardDraft, ResourceCardDraftContext } from '../state/resource-card-draft-context';
-import { TypeRowSlotContext } from '../state/type-row-slot-context';
 import { StatementList } from './statement-list';
 
 /**
@@ -45,12 +44,6 @@ export interface ResourceCardBodyProps {
 	 * The draft the rows belong to, while the document does not describe the resource yet.
 	 */
 	draft?: ResourceCardDraft;
-
-	/**
-	 * The place in the title bar that the row of the types is drawn in while the card is expanded:
-	 * `null` until the title bar is drawn; absent where the row leads the statements.
-	 */
-	typeRowSlot?: HTMLElement | null;
 }
 
 /**
@@ -59,17 +52,15 @@ export interface ResourceCardBodyProps {
  * @param props The statements and the state of the card.
  * @returns The body of the card.
  */
-export function ResourceCardBody({ subject, cardBody, stale, dataService, expanded, nestedCollapse, draft, typeRowSlot }: ResourceCardBodyProps): React.JSX.Element {
+export function ResourceCardBody({ subject, cardBody, stale, dataService, expanded, nestedCollapse, draft }: ResourceCardBodyProps): React.JSX.Element {
 	return (
 		<NestedCardsCollapseContext.Provider value={nestedCollapse}>
 			<ResourceCardDraftContext.Provider value={draft}>
-				<TypeRowSlotContext.Provider value={typeRowSlot}>
-					<div className="resource-card-body" hidden={!expanded}>
-						{cardBody
-							? <StatementList cardBody={cardBody} stale={stale} dataService={dataService} depth={0} visited={[subject]} />
-							: <div className="resource-form-loading">Loading…</div>}
-					</div>
-				</TypeRowSlotContext.Provider>
+				<div className="resource-card-body" hidden={!expanded}>
+					{cardBody
+						? <StatementList cardBody={cardBody} stale={stale} dataService={dataService} depth={0} visited={[subject]} />
+						: <div className="resource-form-loading">Loading…</div>}
+				</div>
 			</ResourceCardDraftContext.Provider>
 		</NestedCardsCollapseContext.Provider>
 	);

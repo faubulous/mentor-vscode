@@ -3,6 +3,7 @@ import { PredicateData, TermData } from '../form-editor-model';
 import { splitInferredValues } from '@src/services/resource/inferred-statements';
 import { TypedTermReader } from '../services/statement/typed-term-reader';
 import { IEditingController } from './editing-controller.interface';
+import { PropertyGroups } from './property-groups';
 import { PropertyPosition } from './property-position';
 import { StatementDraft } from './statement-draft';
 import { StatementRowData } from './statement-row-data';
@@ -87,6 +88,11 @@ export interface StatementRowsData {
 	 * Tells how the predicate of a property is written in its field.
 	 */
 	predicateTextOf: (property: PredicateData) => string;
+
+	/**
+	 * The groups the rows are sorted into; in document order without.
+	 */
+	groups?: PropertyGroups;
 }
 
 /**
@@ -117,8 +123,8 @@ export interface StatementRowsOptions {
 }
 
 /**
- * The statement rows of a card that can be written: a row per property, in document order, and
- * after them the rows for new statements, which Add property opens and which close again when they
+ * The statement rows of a card that can be written: a row per property, sorted into the groups of
+ * the card, in document order within them, and after them the rows for new statements, which Add property opens and which close again when they
  * are left with nothing typed. A row keeps its editor, and with it what was typed and the focus,
  * for as long as the card shows its predicate, found by the IRI of the predicate rather than by
  * its place; a row that wrote a new predicate or a new statement moves on to the property of that
@@ -228,18 +234,20 @@ export class StatementRows implements StatementRowOwner {
 
 		this._editors = this._editors.filter(editor => !unmatched.has(editor) || editor.isNew);
 
-		for (const editor of this._editors.filter(current => current.isNew && current !== this._leadingPlaceholder)) {
-			const position = this._positions.get(editor);
-
-			editor.deliver({ ...data, property: undefined, predicateText: editor.state.predicateText, position });
-			_insertAt(entries, { key: `row-${editor.id}`, editor }, position);
-		}
-
 		if (this._options.leadingRow) {
 			entries.unshift(leadingEntry ?? { ...this._leadingPlaceholderEntry(data, this._options.leadingRow), inferredValues: leadingInferred });
 		}
 
-		return entries;
+		const shown = data.groups?.sort(entries, entry => this._predicateOf(entry)) ?? entries;
+
+		for (const editor of this._editors.filter(current => current.isNew && current !== this._leadingPlaceholder)) {
+			const position = this._positions.get(editor);
+
+			editor.deliver({ ...data, property: undefined, predicateText: editor.state.predicateText, position });
+			_insertAt(shown, { key: `row-${editor.id}`, editor }, position);
+		}
+
+		return shown;
 	}
 
 	rowOf(predicate: string): StatementRowEditor | 'notEditable' | undefined {
@@ -248,6 +256,20 @@ export class StatementRows implements StatementRowOwner {
 		}
 
 		return this._editors.find(editor => !editor.isNew && editor.state.stored.predicate === predicate);
+	}
+
+	positionOf(predicate: string, position?: PropertyPosition): PropertyPosition | undefined {
+		const groups = this._data?.groups;
+
+		if (!groups || !this._data) {
+			return position;
+		}
+
+		const written = this._data.properties
+			.filter(property => property.predicate.term.termType === 'NamedNode' && property.values.some(value => !value.inferred))
+			.map(property => property.predicate.term.value);
+
+		return groups.resolvePosition(predicate, position, written);
 	}
 
 	submitted(): void {
@@ -335,6 +357,22 @@ export class StatementRows implements StatementRowOwner {
 		placeholder.deliver(placeholderData);
 
 		return { key: `row-${placeholder.id}`, editor: placeholder, isLeading: true };
+	}
+
+	/**
+	 * The predicate a row is sorted by: that of its property, or the one the row that stands in for
+	 * the leading property writes.
+	 * @param entry The row.
+	 * @returns The IRI of the predicate, or `undefined` for a row of no predicate.
+	 */
+	private _predicateOf(entry: StatementRowEntry): string | undefined {
+		const term = entry.property?.predicate.term;
+
+		if (term) {
+			return term.termType === 'NamedNode' ? term.value : undefined;
+		}
+
+		return entry.editor === this._leadingPlaceholder ? this._options.leadingRow?.predicates[0] : undefined;
 	}
 
 	/**

@@ -1276,40 +1276,6 @@ body {
 }
 
 /*
- * The row of the types of an expanded card after the icon, taking the room up to the usages: its
- * type on the text edge and its values on the column of the values, as the rows under it stand. Its
- * line is the line of the title bar, without the room above and under a row.
- */
-.resource-card-title-bar > .resource-card-type-slot {
-	--row-pad: 0px;
-	flex: 1 1 0;
-	display: flex;
-	flex-direction: column;
-	min-width: 0;
-	margin-left: calc(-1 * var(--row-reach));
-}
-
-/* The row of the types leaves its menu to the card, so its gutter would only lie over the icon. */
-.resource-card-type-slot > .statement-line > .row-gutter {
-	display: none;
-}
-
-/*
- * Only the values of the row of the types take the pointer: a press on its predicate, or past its
- * cells, is one on the title bar, which toggles and drags the card as its icon does.
- */
-.resource-card-type-slot,
-.resource-card-type-slot > .statement-line,
-.resource-card-type-slot > .statement-line > .statement-cells,
-.resource-card-type-slot > .statement-line > .statement-cells > .statement-predicate {
-	pointer-events: none;
-}
-
-.resource-card-type-slot > .statement-line > .statement-cells > :not(.statement-predicate) {
-	pointer-events: auto;
-}
-
-/*
  * The footer of an expanded card holds the IRI on the text edge, after the button that opens it in
  * the column of the icon of the type. It is as high as the title bar, its line centred in it, under
  * the edge of the card. It stays at the bottom of the view while the card scrolls past it, on
@@ -2282,13 +2248,13 @@ body {
 }
 
 /*
- * The row of the label a card is titled by shows the label in the size and weight of a title on
- * the line box of every row, with its annotation shown only while it is edited.
+ * The row of the label a card is titled by shows the label in the size and colour of the title, in
+ * the weight of the other rows, on the line box of every row, with its annotation shown only while
+ * it is edited.
  */
 .statement-line.is-card-label .literal-field-text {
 	font-size: var(--title-size);
-	font-weight: 600;
-	color: var(--form-white)
+	color: var(--form-white);
 }
 
 .statement-line.is-card-label .literal-field-annotation {
@@ -2302,7 +2268,26 @@ body {
 .statement-line.is-card-label .literal-text {
 	display: block;
 	font-size: var(--title-size);
-	font-weight: 600;
+	color: var(--form-white);
+}
+
+/*
+ * A row that starts a group of the rows of a card stands apart from the group before it, a hairline
+ * in the shade of the edge of the card across the text of the rows in the middle of the room between
+ * them, as a menu separates its groups.
+ */
+.statement-line.is-group-start {
+	margin-top: calc(var(--row-min-h) / 2);
+}
+
+.statement-line.is-group-start::before {
+	content: '';
+	position: absolute;
+	top: calc(var(--row-min-h) / -4);
+	left: var(--row-reach);
+	right: var(--row-reach);
+	border-top: 1px solid var(--form-card-border);
+	pointer-events: none;
 }
 
 /* ---------- Edited statements ---------- */
@@ -3295,8 +3280,7 @@ body {
 		display: none;
 	}
 
-	.resource-card:not(.is-nested) > .resource-card-body > .statement-list > .statement-line > .statement-cells,
-	.resource-card:not(.is-nested) > .resource-card-title-bar > .resource-card-type-slot > .statement-line > .statement-cells {
+	.resource-card:not(.is-nested) > .resource-card-body > .statement-list > .statement-line > .statement-cells {
 		grid-template-columns: minmax(0, 1fr);
 	}
 
@@ -3304,16 +3288,14 @@ body {
 	 * The predicate keeps the space of a row under it, so it stands a line apart from the values
 	 * under it, its field framed clear of them.
 	 */
-	.resource-card:not(.is-nested) > .resource-card-body > .statement-list > .statement-line > .statement-cells > .statement-predicate,
-	.resource-card:not(.is-nested) > .resource-card-title-bar > .resource-card-type-slot > .statement-line > .statement-cells > .statement-predicate {
+	.resource-card:not(.is-nested) > .resource-card-body > .statement-list > .statement-line > .statement-cells > .statement-predicate {
 		--row-pad: calc((var(--row-min-h) - var(--line-box) - 1px) / 2);
 		--predicate-field-reach: var(--form-field-text-inset);
 		padding-top: 0;
 		padding-bottom: calc(var(--row-pad) + 1px);
 	}
 
-	.resource-card:not(.is-nested) > .resource-card-body > .statement-list > .statement-line > .statement-cells > .statement-values,
-	.resource-card:not(.is-nested) > .resource-card-title-bar > .resource-card-type-slot > .statement-line > .statement-cells > .statement-values {
+	.resource-card:not(.is-nested) > .resource-card-body > .statement-list > .statement-line > .statement-cells > .statement-values {
 		grid-column: 1;
 	}
 }

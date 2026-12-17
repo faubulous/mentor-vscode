@@ -9,7 +9,7 @@ import { EXAMPLE_NAMESPACE, TEST_NAMESPACES, TEST_SUBJECT, createIriView, create
 import { applyValueText, renderWebview, typeValueText } from '@src/utilities/mocks/webview-test-utils';
 import { ClassExpressionServiceStub } from '@src/utilities/mocks/class-expression-service-stub';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
-import { PredicateData } from '../form-editor-model';
+import { PredicateData, PropertyGroupData } from '../form-editor-model';
 import { EditingController } from '../state/editing-controller';
 import { FormEditorContext, FormEditorContextValue } from '../state/form-editor-context';
 import { ResourceCard } from './resource-card';
@@ -20,8 +20,9 @@ const NAMESPACES = Object.entries(TEST_NAMESPACES).map(([prefix, iri]) => ({ pre
  * Render the card of a resource with the given properties, edited.
  * @param properties The properties of the resource.
  * @param expanded Whether the card is expanded.
+ * @param propertyGroups The groups the rows are sorted into; none by default.
  */
-function renderCard(properties: PredicateData[], expanded = true) {
+function renderCard(properties: PredicateData[], expanded = true, propertyGroups: PropertyGroupData[] = []) {
 	const host = createEditingHostStub();
 	const cardBody = withAnchors(createTestCardBody(properties));
 	const listItem = createResourceListItem('Oak', { subject: TEST_SUBJECT, types: createTypePills('Tree') });
@@ -32,6 +33,7 @@ function renderCard(properties: PredicateData[], expanded = true) {
 		languageTags: {},
 		resources: [],
 		labelPredicates: [RdfDataFactory.namedNode(RDFS.label)],
+		propertyGroups,
 		classExpressions: ClassExpressionServiceStub.of(cardBody)
 	};
 
@@ -54,7 +56,24 @@ const OAK = [
 ];
 
 /**
- * The row of the types the expanded card leads with.
+ * Groups of the label, of the type and of the rest, in that order.
+ */
+const GROUPS: PropertyGroupData[] = [
+	{ name: 'Naming', predicates: [RDFS.label] },
+	{ name: 'Logic', predicates: [RDF.type] },
+	{ name: 'Properties', predicates: [] }
+];
+
+/**
+ * The names of the rows of the list of the expanded card, in the order shown.
+ * @returns The names.
+ */
+function rowNames(): (string | null)[] {
+	return Array.from(document.querySelectorAll('.resource-card-body .statement-list > .statement-line')).map(row => row.getAttribute('aria-label'));
+}
+
+/**
+ * The row of the types of the expanded card.
  */
 function typesRow(): HTMLElement {
 	return screen.getByRole('group', { name: 'Type' });
@@ -68,19 +87,36 @@ describe('ResourceCard, its types', () => {
 		expect(titleBar.querySelector('.type-icon + .resource-card-label')?.textContent).toBe('Oak');
 	});
 
-	it('holds the row of its types, named type, in the title bar of an expanded card, after the icon, the others following in document order', () => {
+	it('leads the rows of an expanded card without groups with the row of its types, named type, the others following in document order, and keeps its name in the title bar', () => {
 		const { titleBar } = renderCard(OAK);
 		const types = typesRow();
-		const rows = Array.from(document.querySelectorAll('.resource-card-body .statement-list > .statement-line')).map(row => row.getAttribute('aria-label'));
 
 		expect(types.classList.contains('is-types-row')).toBe(true);
-		expect(types.parentElement?.parentElement).toBe(titleBar);
 		expect(types.querySelector('.statement-predicate')?.textContent).toBe('type');
 		expect(within(types).getByText('Tree').closest('.value-text-editor')).not.toBeNull();
-		expect(rows).toEqual(['ex:p', 'rdfs:label']);
-		// The label the card is titled by is shown in the size of a title, in its row.
+		expect(rowNames()).toEqual(['Type', 'ex:p', 'rdfs:label']);
+		expect(document.querySelector('.statement-line.is-group-start')).toBeNull();
+		// The label the card is titled by is shown in the size of a title, in its row, and names the card in its title bar.
 		expect(document.querySelector('.statement-line.is-card-label')?.getAttribute('aria-label')).toBe('rdfs:label');
-		expect(titleBar.querySelector('.resource-card-label')).toBeNull();
+		expect(titleBar.querySelector('.type-icon + .resource-card-label')?.textContent).toBe('Oak');
+		expect(titleBar.querySelector('.is-types-row')).toBeNull();
+	});
+
+	it('sorts the rows of an expanded card into its groups, the label leading its group and the row of the types its own, and sets apart the rows that start a group', () => {
+		renderCard([...OAK, createProperty('rdfs:comment', [createLiteralView('A tree.')])], true, [
+			{ name: 'Naming', predicates: [RDFS.comment, RDFS.label] },
+			...GROUPS.slice(1)
+		]);
+
+		expect(rowNames()).toEqual(['rdfs:label', 'rdfs:comment', 'Type', 'ex:p']);
+		expect(Array.from(document.querySelectorAll('.statement-line.is-group-start')).map(row => row.getAttribute('aria-label'))).toEqual(['Type', 'ex:p']);
+	});
+
+	it('puts the row of the types of a resource without one where its group stands, asking for the type', () => {
+		renderCard([createProperty('ex:p', [createIriView('ex:A', 'A')]), createProperty('rdfs:label', [createLiteralView('Oak')])], true, GROUPS);
+
+		expect(rowNames()).toEqual(['rdfs:label', 'Type', 'ex:p']);
+		expect(within(typesRow()).getByLabelText('Values')).not.toBeNull();
 	});
 
 	it('replaces the types by those typed into the text of the row, written as the text is applied', async () => {

@@ -131,4 +131,25 @@ export interface DocumentSnapshot {
 	 * formatted text.
 	 */
 	markdownPredicates: NamedNode[];
+
+	/**
+	 * The groups the rows of a card are sorted into, as the settings define them.
+	 */
+	propertyGroups: PropertyGroupData[];
+}
+
+/**
+ * A group the rows of a card are sorted into.
+ */
+export interface PropertyGroupData {
+	/**
+	 * The name of the group.
+	 */
+	name: string;
+
+	/**
+	 * The IRIs of the predicates of the group, an IRI ending in `#` or `/` taking every predicate of
+	 * that namespace; none for the group that takes the predicates no other group does.
+	 */
+	predicates: string[];
 }

@@ -7,15 +7,24 @@ import { PredicateData } from '../form-editor-model';
 import { TypedTermReader } from '../services/statement/typed-term-reader';
 import { StatementRowEntry, StatementRows, StatementRowsData } from './statement-rows';
 import { StatementRowEditor } from './statement-row-editor';
+import { PropertyGroups } from './property-groups';
 
 const reader = new TypedTermReader(TEST_NAMESPACES);
 const SAMPLE = withAnchors(createSampleCardBody()).predicates;
 
 /**
+ * The groups of the label and of the logic, which the type leads.
+ */
+const GROUPS = new PropertyGroups([
+	{ name: 'Naming', predicates: [RDFS.label, RDFS.comment] },
+	{ name: 'Logic', predicates: [RDF.type, RDFS.subClassOf] }
+], [RDF.type]);
+
+/**
  * Make the data of a card.
  */
-function dataOf(properties: readonly PredicateData[], version = 1): StatementRowsData {
-	return { subject: TEST_SUBJECT, card: TEST_SUBJECT, properties, version, stale: false, reader, predicateTextOf: property => property.predicate.prefixedName ?? '' };
+function dataOf(properties: readonly PredicateData[], version = 1, groups?: PropertyGroups): StatementRowsData {
+	return { subject: TEST_SUBJECT, card: TEST_SUBJECT, properties, version, stale: false, reader, predicateTextOf: property => property.predicate.prefixedName ?? '', groups };
 }
 
 /**
@@ -218,6 +227,45 @@ describe('StatementRows', () => {
 		expect(entries).toHaveLength(2);
 		expect(entries[0]).toMatchObject({ isLeading: true, inferredValues: [inferredType] });
 		expect(entries[0].editor?.state.stored.predicate).toBe(RDF.type);
+	});
+
+	it('sorts the rows into their groups, in document order within each, the type leading its group', () => {
+		const entries = createBoxRows().reconcile(dataOf([SAMPLE[2], SAMPLE[1], SAMPLE[0]], 1, GROUPS));
+
+		expect(entries.map(entry => [entry.property?.predicate.prefixedName ?? 'new', entry.isLeading === true])).toEqual([['rdfs:label', false], ['rdf:type', true], ['rdfs:subClassOf', false]]);
+	});
+
+	it('puts the row that stands in for a missing type where its group stands, and writes the type there', () => {
+		const rows = createBoxRows();
+		const entries = rows.reconcile(dataOf([SAMPLE[1], SAMPLE[2]], 1, GROUPS));
+		const placeholder = entries[1];
+
+		expect(placeholder.isLeading).toBe(true);
+		expect(placeholder.property).toBeUndefined();
+
+		placeholder.editor!.addValue(RdfDataFactory.namedNode(OWL.Class));
+		placeholder.editor!.leave();
+
+		expect(placeholder.editor!.takeEdit()).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDF.type, values: [{ kind: 'term', term: RdfDataFactory.namedNode(OWL.Class) }], position: { target: RDFS.subClassOf, placement: 'before' } }]);
+	});
+
+	it('writes the first statement of a predicate with the others of its group, unless it was asked for next to one of them', () => {
+		const rows = createRows();
+
+		rows.reconcile(dataOf(SAMPLE, 1, GROUPS));
+
+		expect(rows.positionOf(RDFS.comment)).toEqual({ target: RDFS.label, placement: 'after' });
+		expect(rows.positionOf(RDFS.comment, { target: RDFS.subClassOf, placement: 'after' })).toEqual({ target: RDFS.label, placement: 'after' });
+		expect(rows.positionOf(RDFS.comment, { target: RDFS.label, placement: 'before' })).toEqual({ target: RDFS.label, placement: 'before' });
+	});
+
+	it('writes the first statement of a predicate where it was asked for, or after the others, where the card has no groups', () => {
+		const rows = createRows();
+
+		rows.reconcile(dataOf(SAMPLE));
+
+		expect(rows.positionOf(RDFS.comment)).toBeUndefined();
+		expect(rows.positionOf(RDFS.comment, { target: RDFS.subClassOf, placement: 'after' })).toEqual({ target: RDFS.subClassOf, placement: 'after' });
 	});
 
 	it('leads the rows of a card of the list with its most preferred label, and stands in for a missing one', () => {

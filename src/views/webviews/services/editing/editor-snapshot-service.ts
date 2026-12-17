@@ -5,7 +5,7 @@ import { termToString } from 'rdf-string';
 import { ITokenizedDocumentContext } from '@src/services/document/document-context.interface';
 import { getFileName } from '@src/utilities/uri';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
-import { DocumentProblem, DocumentSnapshot, ReadOnlyReason, ResourceListItemData } from '@src/views/webviews/views/form-editor/form-editor-model';
+import { DocumentProblem, DocumentSnapshot, PropertyGroupData, ReadOnlyReason, ResourceListItemData } from '@src/views/webviews/views/form-editor/form-editor-model';
 import { ExternalDeclarationDetector } from './external-declaration-detector';
 import { ResourceIndex, ResourceIndexEntry, getEntry, typeIrisOf } from '@src/services/resource/resource-index';
 import { ResourceIndexBuilder } from '@src/services/resource/resource-index-builder';
@@ -71,6 +71,11 @@ export interface SnapshotInput {
 	 * The IRIs of the properties whose text values are Markdown, as the settings name them.
 	 */
 	markdownPredicates?: readonly string[];
+
+	/**
+	 * The groups the rows of a card are sorted into, as the settings define them.
+	 */
+	propertyGroups?: readonly PropertyGroupData[];
 }
 
 /**
@@ -132,7 +137,8 @@ export class EditorSnapshotService {
 				readOnly: this._input.readOnly,
 				problems: this._input.problems ?? [],
 				labelPredicates: context.predicates.label.map(predicate => RdfDataFactory.namedNode(predicate)),
-				markdownPredicates: (this._input.markdownPredicates ?? []).map(predicate => RdfDataFactory.namedNode(predicate))
+				markdownPredicates: (this._input.markdownPredicates ?? []).map(predicate => RdfDataFactory.namedNode(predicate)),
+				propertyGroups: (this._input.propertyGroups ?? []).map(group => ({ name: group.name, predicates: [...group.predicates] }))
 			}
 		};
 	}

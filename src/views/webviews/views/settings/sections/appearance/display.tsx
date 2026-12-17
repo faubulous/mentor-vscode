@@ -20,6 +20,10 @@ export const appearanceDisplaySection = {
 		'formEditor.markdownProperties',
 		'tooltips.revealScope'
 	],
+	// Claimed but not rendered: the groups of the rows of a card are configured via settings.json.
+	hiddenKeys: [
+		'formEditor.propertyGroups'
+	],
 } as const satisfies SettingsSectionDescriptor;
 
 /**

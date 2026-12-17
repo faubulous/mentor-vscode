@@ -38,7 +38,7 @@ import { TermCatalogueService } from '@src/services/vocabulary/term-catalogue-se
 import { EditOutcome, FormEditorEditHandler } from './form-editor-edit-handler';
 import { FormEditorHostMessage, FormEditorWebviewMessage } from './form-editor-messages';
 import { getFormReadOnlyReason } from './form-editor-read-only';
-import { DocumentProblem, DocumentSnapshot, ReadOnlyReason, ResourceCardBodyData, ResourceCardHeaderData } from './form-editor-model';
+import { DocumentProblem, DocumentSnapshot, PropertyGroupData, ReadOnlyReason, ResourceCardBodyData, ResourceCardHeaderData } from './form-editor-model';
 import { QuadContextCache } from './quad-context-cache';
 import { reviveTerms } from '@src/utilities/rdf-terms';
 
@@ -92,6 +92,11 @@ const SUPPORTED_SYNTAXES: ReadonlySet<RdfSyntax> = new Set([
  * Markdown.
  */
 const MARKDOWN_PROPERTIES_SETTING = 'markdownProperties';
+
+/**
+ * The setting of the form editor that groups the rows of a card.
+ */
+const PROPERTY_GROUPS_SETTING = 'propertyGroups';
 
 /**
  * The setting that tells which modifier adds cursors in the text editors of VS Code, which moves
@@ -821,7 +826,8 @@ export class FormEditorSession implements vscode.Disposable {
 			problems,
 			countUsages: iri => this._cards.countUsages(iri),
 			shownTypesOf: resource => this._cards.getShownTypes(context.graphs, resource),
-			markdownPredicates: getConfig('formEditor').get<string[]>(MARKDOWN_PROPERTIES_SETTING, [])
+			markdownPredicates: getConfig('formEditor').get<string[]>(MARKDOWN_PROPERTIES_SETTING, []),
+			propertyGroups: _propertyGroupsOf(getConfig('formEditor').get<unknown>(PROPERTY_GROUPS_SETTING, []))
 		}).build();
 
 		this._index = result.index;
@@ -1336,6 +1342,7 @@ export class FormEditorSession implements vscode.Disposable {
 			languageTags: {},
 			labelPredicates: [],
 			markdownPredicates: [],
+			propertyGroups: [],
 			readOnly,
 			problems: []
 		};
@@ -1426,4 +1433,30 @@ function _resolveIfRegistered<T>(token: ServiceToken): T | undefined {
  */
 function _definitionModifier(): DefinitionModifier {
 	return vscode.workspace.getConfiguration().get<string>(MULTI_CURSOR_MODIFIER_SETTING) === 'ctrlCmd' ? 'alt' : 'ctrlCmd';
+}
+
+/**
+ * Read the groups of the rows of a card from their setting, leaving out what is not a group: a
+ * group needs a name, and its predicates are IRIs.
+ * @param value The value of the setting.
+ * @returns The groups.
+ */
+function _propertyGroupsOf(value: unknown): PropertyGroupData[] {
+	if (!Array.isArray(value)) {
+		return [];
+	}
+
+	return value.flatMap((group: unknown) => {
+		if (typeof group !== 'object' || group === null) {
+			return [];
+		}
+
+		const { name, predicates } = group as { name?: unknown; predicates?: unknown };
+
+		if (typeof name !== 'string') {
+			return [];
+		}
+
+		return [{ name, predicates: Array.isArray(predicates) ? predicates.filter((predicate): predicate is string => typeof predicate === 'string') : [] }];
+	});
 }

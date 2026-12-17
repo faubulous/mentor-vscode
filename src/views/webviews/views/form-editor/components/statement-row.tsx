@@ -69,12 +69,6 @@ export interface RowHeader {
 	 * Tells the row of the types apart.
 	 */
 	kind: 'types';
-
-	/**
-	 * Whether the row stands in the title bar of its card, where its predicate takes no input: a
-	 * press on it is one on the title bar, which toggles and drags the card.
-	 */
-	inTitleBar?: boolean;
 }
 
 /**
@@ -142,6 +136,12 @@ export interface StatementRowProps extends StatementRowContext {
 	titled?: boolean;
 
 	/**
+	 * Whether the row starts a group of the rows of its card other than the first, which sets it
+	 * apart from the group before it.
+	 */
+	groupStart?: boolean;
+
+	/**
 	 * How the row moves among the rows of its card, where it takes part.
 	 */
 	reorder?: RowReorder;
@@ -189,7 +189,7 @@ interface ShownValue {
  * @param props The statement, its editor and where the row stands.
  * @returns The row.
  */
-export function StatementRow({ property, editor, inferredValues = [], services, autoFocus = false, commentRequest, onTypeComment, onInsert, onInsertCancelled, header, titled = false, reorder, ...context }: StatementRowProps): React.JSX.Element {
+export function StatementRow({ property, editor, inferredValues = [], services, autoFocus = false, commentRequest, onTypeComment, onInsert, onInsertCancelled, header, titled = false, groupStart = false, reorder, ...context }: StatementRowProps): React.JSX.Element {
 	const keyLabels = useKeyLabels();
 	const state = useRowEditorState(editor);
 	const rowRef = useRef<HTMLDivElement>(null);
@@ -355,7 +355,7 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 	return (
 		<div
 			ref={rowRef}
-			className={`statement-line is-${rowKind}-row${edited ? ' is-editable' : ''}${editor?.isNew && !header ? ' is-draft' : ''}${header ? ' is-types-row' : ''}${titled ? ' is-card-label' : ''}${reorder?.dragged ? ' is-dragged' : ''}${reorder?.dropPlacement ? ` is-drop-${reorder.dropPlacement}` : ''}${propertyComment ? ' has-comment' : ''}`}
+			className={`statement-line is-${rowKind}-row${edited ? ' is-editable' : ''}${editor?.isNew && !header ? ' is-draft' : ''}${header ? ' is-types-row' : ''}${titled ? ' is-card-label' : ''}${groupStart ? ' is-group-start' : ''}${reorder?.dragged ? ' is-dragged' : ''}${reorder?.dropPlacement ? ` is-drop-${reorder.dropPlacement}` : ''}${propertyComment ? ' has-comment' : ''}`}
 			role="group"
 			hidden={editor?.isRemoved}
 			aria-label={header ? 'Type' : editor?.isNew ? 'New statement' : label}
@@ -375,7 +375,7 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 			<NestedCardsCollapseContext.Provider value={nestedScope.value}>
 			<div className="statement-cells">
 				{reorder?.moves && <span className="row-handle"><RowGrip label={label} iconSize={16} {...reorder.moves} /></span>}
-				{header && _headerPredicate(header.inTitleBar === true)}
+				{header && _headerPredicate()}
 				{!header && (
 					<span
 						className={`statement-predicate${_isIriLabel(predicateView, label) ? ' is-iri' : ''}`}
@@ -629,18 +629,12 @@ function _focusNewValueField(row: HTMLElement | null): void {
 }
 
 /**
- * The predicate of the row of the types a card leads with: "type", as the other rows name theirs.
- * It only reads, but takes the focus, as Ctrl+↑ and Ctrl+↓ in the column of the predicates stop at
- * it. In the title bar of a card it takes no input at all: no focus and no tooltip, a press on it
- * being one on the title bar.
- * @param inTitleBar Whether the row stands in the title bar of its card.
+ * The predicate of the row of the types a card leads its group of logic with: "type", as the other
+ * rows name theirs. It only reads, but takes the focus, as Ctrl+↑ and Ctrl+↓ in the column of the
+ * predicates stop at it.
  * @returns The predicate cell.
  */
-function _headerPredicate(inTitleBar: boolean): React.JSX.Element {
-	if (inTitleBar) {
-		return <span className="statement-predicate">type</span>;
-	}
-
+function _headerPredicate(): React.JSX.Element {
 	const type = RdfDataFactory.namedNode(RDF.type);
 
 	return <span className="statement-predicate" tabIndex={-1} {...getResourceTooltipAttributes(type)} {...getStatusLineAttributes(type)}>type</span>;
