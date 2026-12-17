@@ -73,7 +73,7 @@ describe('ResourceCard, the row of its types in a browser', () => {
 		expect(document.activeElement).toBe(box);
 	});
 
-	it('sets the groups of the rows apart by a hairline in the middle of the room between them, the label leading the card, the types the group under it and the rest the last group', async () => {
+	it('sets the groups of the rows apart by a hairline in the shade of the edge of the card in the middle of the room between them, the label leading the card, the types the group under it and the rest the last group', async () => {
 		const { row, other } = await renderCard();
 		const label = document.querySelector<HTMLElement>('.statement-line.is-card-label')!;
 		const rows = Array.from(document.querySelectorAll<HTMLElement>('.resource-card-body .statement-list > .statement-line'));
@@ -85,6 +85,7 @@ describe('ResourceCard, the row of its types in a browser', () => {
 		expect(other.getBoundingClientRect().top - row.getBoundingClientRect().bottom).toBeCloseTo(gap, 0);
 		expect(hairline.borderTopStyle).toBe('solid');
 		expect(hairline.borderTopWidth).toBe('1px');
+		expect(hairline.borderTopColor).toBe(getComputedStyle(row.closest('.resource-card')!).borderTopColor);
 		expect(-2 * parseFloat(hairline.top)).toBeCloseTo(gap, 0);
 		expect(getComputedStyle(label, '::before').content).toBe('none');
 	});
