@@ -6,6 +6,7 @@ import { createEditingHostStub } from '@src/utilities/mocks/editing-host-fixture
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
 import { createResourceListItem } from '@src/utilities/mocks/resource-list-item-fixtures';
 import { createLiteralView, createProperty, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
+import { computedColorOf } from '@src/utilities/mocks/webview-test-utils';
 import { runFormEditorCommand } from '../hooks/use-form-editor-command';
 import { EditingController } from '../state/editing-controller';
 import { FormEditorContext } from '../state/form-editor-context';
@@ -14,9 +15,20 @@ import { ResourceCard } from './resource-card';
 const CARD_BODY = withAnchors(createTestCardBody([createProperty('rdfs:label', [createLiteralView('Tree')])]));
 
 /**
- * The colours of a theme of VS Code the bar of a row and the fill of a row are mixed from.
+ * The foreground of the theme the colours of the card are mixed from.
  */
-const THEME = { '--vscode-foreground': 'rgb(204, 204, 204)', '--vscode-editor-background': 'rgb(31, 31, 31)', '--vscode-list-hoverBackground': 'rgb(42, 45, 46)' } as React.CSSProperties;
+const FOREGROUND = 'rgb(204, 204, 204)';
+
+/**
+ * The background of the editor in the theme the colours of the card are mixed from.
+ */
+const EDITOR_BACKGROUND = 'rgb(31, 31, 31)';
+
+/**
+ * The colours of a theme of VS Code the edge of a card, the bar of a row and the fill of a row are
+ * mixed from.
+ */
+const THEME = { '--vscode-foreground': FOREGROUND, '--vscode-editor-background': EDITOR_BACKGROUND, '--vscode-list-hoverBackground': 'rgb(42, 45, 46)' } as React.CSSProperties;
 
 /**
  * A card that can be written, collapsed at first, expanding and collapsing by its chevron, on a page
@@ -55,7 +67,7 @@ describe('ResourceCard, its focus in a browser', () => {
 		expect(guide.content).toBe('none');
 	});
 
-	it('frames the card in grey, its footer under a grey line, one line of the IRI high, after a button in the column of the icon that opens the IRI', async () => {
+	it('frames the card and its footer in the edge of the theme, the footer one line of the IRI high, after a button in the column of the icon that opens the IRI', async () => {
 		const onOpenExternal = vi.fn();
 
 		render(<div className="form-editor" style={THEME}><Card onOpenExternal={onOpenExternal} /></div>);
@@ -69,9 +81,12 @@ describe('ResourceCard, its focus in a browser', () => {
 		const icon = card.querySelector<HTMLElement>('.resource-card-title-bar .type-icon')!;
 		const text = footer.querySelector<HTMLElement>('.resource-card-iri-text')!;
 
-		expect(getComputedStyle(card).borderTopColor).toBe('rgb(37, 37, 37)');
+		// The edge is a faint step from the editor towards the text, mixed from the colours of the theme.
+		const edge = computedColorOf(`color-mix(in srgb, ${FOREGROUND} 4%, ${EDITOR_BACKGROUND})`);
+
+		expect(getComputedStyle(card).borderTopColor).toBe(edge);
 		expect(getComputedStyle(card).borderLeftWidth).toBe('1px');
-		expect(getComputedStyle(footer).borderTopColor).toBe('rgb(37, 37, 37)');
+		expect(getComputedStyle(footer).borderTopColor).toBe(edge);
 		expect(Math.round(button.getBoundingClientRect().left)).toBe(Math.round(icon.getBoundingClientRect().left));
 		expect(Math.round(text.getBoundingClientRect().left)).toBe(Math.round(card.querySelector<HTMLElement>('.statement-line .statement-cells')!.getBoundingClientRect().left));
 

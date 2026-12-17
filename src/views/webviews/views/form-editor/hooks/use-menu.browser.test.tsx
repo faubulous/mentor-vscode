@@ -6,7 +6,8 @@ import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-dat
 import { createResourceListItem } from '@src/utilities/mocks/resource-list-item-fixtures';
 import { TEST_NAMESPACES, createLiteralView, createProperty, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
-import { coverPage, runCommand } from '@src/utilities/mocks/webview-test-utils';
+import { BlankNode } from '@rdfjs/types';
+import { coverPage, expectMenuUnder, runCommand } from '@src/utilities/mocks/webview-test-utils';
 import { EditingController } from '../state/editing-controller';
 import { FormEditorContext } from '../state/form-editor-context';
 import { ResourceCard } from '../components/resource-card';
@@ -15,17 +16,48 @@ const NAMESPACES = Object.entries(TEST_NAMESPACES).map(([prefix, iri]) => ({ pre
 
 
 /**
- * Render an expanded, edited card with a label and a blank node, whose nested card is expanded and
- * has rows of its own.
- * @returns The card and its nested card.
+ * A value of a row that is a blank node, shown as a nested card.
+ * @param node The blank node.
+ * @returns The value.
  */
-async function renderCard(): Promise<{ card: HTMLElement; nested: HTMLElement }> {
-	const node = RdfDataFactory.blankNode('b1');
-	const nodeCardBody = withAnchors({ subject: node, predicates: ['rdfs:label', 'rdfs:comment', 'rdfs:seeAlso'].map(predicate => createProperty(predicate, [createLiteralView(`value of ${predicate}`)])) });
-	const nodeSummary = createResourceListItem('b1', { subject: node });
+function nestedValueOf(node: BlankNode) {
+	return { term: node, editable: true, nested: { term: node, propertyCount: 3 } };
+}
+
+/**
+ * The body of the card of a blank node, with a label, a comment and a link, the link being a
+ * nested card of another blank node where one is given.
+ * @param node The blank node.
+ * @param innerNode The blank node the link goes to, if any.
+ * @returns The body.
+ */
+function nodeCardBodyOf(node: BlankNode, innerNode?: BlankNode) {
+	return withAnchors({
+		subject: node,
+		predicates: [
+			createProperty('rdfs:label', [createLiteralView('value of rdfs:label')]),
+			createProperty('rdfs:comment', [createLiteralView('value of rdfs:comment')]),
+			createProperty('rdfs:seeAlso', [innerNode ? nestedValueOf(innerNode) : createLiteralView('value of rdfs:seeAlso')])
+		]
+	});
+}
+
+/**
+ * Render an expanded, edited card with a label and blank nodes, whose nested cards are expanded and
+ * have rows of their own.
+ * @param nodeIds The identifiers of the blank nodes, one nested card each.
+ * @param innerNodeId The identifier of a blank node the first nested card links to, shown as a
+ * collapsed card nested in it, if any.
+ * @returns The card, its first nested card and all its nested cards.
+ */
+async function renderCard(nodeIds: readonly string[] = ['b1'], innerNodeId?: string): Promise<{ card: HTMLElement; nested: HTMLElement; nestedCards: HTMLElement[] }> {
+	const nodes = nodeIds.map(id => RdfDataFactory.blankNode(id));
+	const innerNodes = innerNodeId ? [RdfDataFactory.blankNode(innerNodeId)] : [];
+	const nodeCardBodies = [...nodes.map((node, index) => nodeCardBodyOf(node, index === 0 ? innerNodes[0] : undefined)), ...innerNodes.map(node => nodeCardBodyOf(node))];
+	const nodeSummaries = [...nodes, ...innerNodes].map(node => createResourceListItem(node.value, { subject: node }));
 	const cardBody = withAnchors(createTestCardBody([
 		createProperty('rdfs:label', [createLiteralView('Tree')]),
-		createProperty('rdfs:comment', [{ term: node, editable: true, nested: { term: node, propertyCount: 3 } }])
+		createProperty('rdfs:comment', nodes.map(nestedValueOf))
 	]));
 	const listItem = createResourceListItem('Tree', { subject: cardBody.subject });
 	const editing = new EditingController(createEditingHostStub());
@@ -35,7 +67,7 @@ async function renderCard(): Promise<{ card: HTMLElement; nested: HTMLElement }>
 			<FormEditorContext.Provider value={{ readOnly: false, editing, namespaces: NAMESPACES, languageTags: {}, resources: [], onRemoveResource: () => undefined }}>
 				<div className="form-editor-content">
 					<div className="form-block is-resource" style={{ width: 1000 }}>
-						<ResourceCard cardHeader={listItem} dataService={createResourceDataServiceStub([cardBody, nodeCardBody], [nodeSummary])} expanded onToggle={() => undefined} />
+						<ResourceCard cardHeader={listItem} dataService={createResourceDataServiceStub([cardBody, ...nodeCardBodies], nodeSummaries)} expanded onToggle={() => undefined} />
 					</div>
 				</div>
 			</FormEditorContext.Provider>
@@ -43,12 +75,14 @@ async function renderCard(): Promise<{ card: HTMLElement; nested: HTMLElement }>
 	);
 
 	const card = document.querySelector<HTMLElement>('.resource-card:not(.is-nested)')!;
-	const nested = card.querySelector<HTMLElement>('.resource-card.is-nested')!;
+	const nestedCards = Array.from(card.querySelectorAll<HTMLElement>('.resource-card.is-nested'));
 
-	await userEvent.click(within(nested).getByRole('button', { name: 'Expand' }));
-	await expect.poll(() => nested.querySelectorAll('.statement-line:not(.is-types-row)').length).toBe(3);
+	for (const nested of nestedCards) {
+		await userEvent.click(within(nested).getByRole('button', { name: 'Expand' }));
+		await expect.poll(() => nested.querySelectorAll('.statement-line:not(.is-types-row)').length).toBe(3);
+	}
 
-	return { card, nested };
+	return { card, nested: nestedCards[0], nestedCards };
 }
 
 /**
@@ -74,6 +108,15 @@ async function clickOn(target: HTMLElement, options: { button?: 'left' | 'right'
  */
 function expanderOf(card: HTMLElement): HTMLElement {
 	return card.querySelector<HTMLElement>(':scope > .resource-card-title-bar > .card-expander')!;
+}
+
+/**
+ * The expander of a nested card, which the menu of the nested card opens under by its key.
+ * @param nested The nested card.
+ * @returns The expander.
+ */
+function nestedExpanderOf(nested: HTMLElement): HTMLElement {
+	return nested.querySelector<HTMLElement>(':scope > .nested-card-title-bar .card-expander')!;
 }
 
 /**
@@ -175,13 +218,39 @@ describe('useMenu, in a browser', () => {
 		try {
 			const menu = openMenus()[0];
 			const box = menu.getBoundingClientRect();
-			const anchor = expanderOf(card).getBoundingClientRect();
 
-			expect(Math.abs(box.top - anchor.bottom)).toBeLessThanOrEqual(1);
-			expect(Math.abs(box.right - anchor.right)).toBeLessThanOrEqual(1);
+			expectMenuUnder(menu, expanderOf(card));
 			expect(menu.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2))).toBe(true);
 		} finally {
 			cover.remove();
+		}
+	});
+
+	it('opens the menu of a nested card by its key under its own expander, not under that of another nested card', async () => {
+		const { nestedCards } = await renderCard(['b1', 'b2']);
+		const [first, second] = nestedCards;
+		const expander = nestedExpanderOf(first);
+
+		await runCommand('openMenu', expander);
+		await expect.poll(openMenuNames).toEqual(['Actions for the node']);
+
+		expect(first.contains(openMenus()[0])).toBe(true);
+		expect(second.getBoundingClientRect().top).toBeGreaterThan(expander.getBoundingClientRect().bottom);
+		expectMenuUnder(openMenus()[0], expander);
+	});
+
+	it('opens the menus of a nested card and of a card nested in it each under its own expander', async () => {
+		const { nested } = await renderCard(['b1'], 'b2');
+		const inner = nested.querySelector<HTMLElement>('.resource-card.is-nested')!;
+
+		for (const card of [nested, inner]) {
+			await runCommand('openMenu', nestedExpanderOf(card));
+			await expect.poll(openMenuNames).toEqual(['Actions for the node']);
+
+			expectMenuUnder(openMenus()[0], nestedExpanderOf(card));
+
+			await act(async () => fireEvent.keyDown(openMenus()[0], { key: 'Escape' }));
+			await expect.poll(() => openMenus().length).toBe(0);
 		}
 	});
 

@@ -70,8 +70,8 @@ body {
 	/* A card lies on the editor; a card of the list stands on a faint shade, a step from the editor towards the text, which its sticky title bar takes to cover what scrolls under it. */
 	--form-card-background: transparent;
 	--form-card-shade: color-mix(in srgb, var(--vscode-foreground) 3%, var(--vscode-editor-background));
-	/* The grey line around a card of the list, and between its rows and its footer. */
-	--form-card-border: #252525;
+	/* The line around a card of the list, and between its rows and its footer: a faint step from the editor towards the text, as the shade is, in every theme. */
+	--form-card-border: color-mix(in srgb, var(--vscode-foreground) 4%, var(--vscode-editor-background));
 	--form-title-background: var(--vscode-editor-background);
 	/* The faint fill of the cell under the pointer in an open card. */
 	--form-cell-hover: color-mix(in srgb, var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.08)) 60%, transparent);
@@ -104,10 +104,14 @@ body {
 	--form-bright: color-mix(in srgb, var(--vscode-foreground) 60%, black);
 }
 
-/* In high-contrast themes the tints may resolve to transparent: the hairlines take the contrast border. */
+/*
+ * In high-contrast themes the tints may resolve to transparent, and the shade of a card does not
+ * set it apart: the hairlines and the edges of the cards take the contrast border.
+ */
 .vscode-high-contrast .form-editor,
 .vscode-high-contrast-light .form-editor {
 	--form-hairline: var(--vscode-contrastBorder);
+	--form-card-border: var(--vscode-contrastBorder);
 }
 
 /*
@@ -988,8 +992,9 @@ body {
 }
 
 /*
- * A card of the list is framed by a grey line, which stands outside the room before the icon and
- * after the expander, so the text of the card stays on the text edge of the form.
+ * A card of the list is framed by the edge of the theme, a faint step beyond the shade of the card
+ * (the contrast border in high contrast), which stands outside the room before the icon and after
+ * the expander, so the text of the card stays on the text edge of the form.
  */
 .form-block > .resource-card {
 	--card-surface: var(--form-card-shade);
@@ -1307,7 +1312,7 @@ body {
 /*
  * The footer of an expanded card holds the IRI on the text edge, after the button that opens it in
  * the column of the icon of the type. It is as high as the title bar, its line centred in it, under
- * the grey line of the card. It stays at the bottom of the view while the card scrolls past it, on
+ * the edge of the card. It stays at the bottom of the view while the card scrolls past it, on
  * the shade of the card.
  */
 .resource-card-footer {
@@ -1995,6 +2000,8 @@ body {
  */
 .resource-card.is-nested {
 	container: box / inline-size;
+	/* The menu of the box opens under its own expander, not under that of another box of the page. */
+	anchor-scope: --menu-button;
 	--card-radius: 4px;
 	--card-pad-y: 0px;
 	/* The room inside the box after its expander, and at the end and under its rows. */
@@ -3375,6 +3382,15 @@ body {
 :is(.comment-menu, .language-picker-menu, .view-dropdown-menu) {
 	anchor-name: --menu-button;
 	anchor-scope: --menu-button;
+}
+
+/* The ⋮ menu of the document header opens under its button, which its slot holds inline. */
+.document-header-tools > .resource-card-menu {
+	anchor-scope: --menu-button;
+}
+
+.document-header-tools > .resource-card-menu > .icon-button {
+	anchor-name: --menu-button;
 }
 
 .form-menu {

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { LANGUAGES, ONTOLOGY, ONTOLOGY_POSITION, renderDocumentView, SHORT_DESCRIPTION } from '@src/utilities/mocks/document-view-fixtures';
-import { runCommand } from '@src/utilities/mocks/webview-test-utils';
+import { expectMenuUnder, runCommand } from '@src/utilities/mocks/webview-test-utils';
 import { TEST_SUBJECT } from '@src/utilities/mocks/statement-fixtures';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 
@@ -205,6 +205,30 @@ describe('DocumentHeader, in a real browser', () => {
 		await userEvent.click(screen.getByText('Hide Inferred Statements'));
 
 		expect(onHideInferred).toHaveBeenCalledOnce();
+	});
+
+	it.each([
+		['the header', header],
+		['the running head', () => document.querySelector<HTMLElement>('.context-bar .document-header-title-row')!]
+	])('opens the ⋮ menu of %s under its button, ending where the button ends, while both show it and another element of the page is a menu anchor', async (_name, controlsOf) => {
+		renderDocumentView({ runningHead: true });
+
+		// Another anchor of the page, such as the expander of a nested card, which the menu must not open under.
+		const strayAnchor = document.body.appendChild(document.createElement('span'));
+
+		strayAnchor.style.cssText = 'position: absolute; top: 400px; left: 0; width: 16px; height: 16px; anchor-name: --menu-button';
+
+		try {
+			const button = within(controlsOf()).getByRole('button', { name: 'More actions' });
+
+			await userEvent.click(button);
+
+			const menu = within(button.closest<HTMLElement>('.resource-card-menu')!).getByRole('menu', { name: 'Actions for the document' });
+
+			expectMenuUnder(menu, button, 2);
+		} finally {
+			strayAnchor.remove();
+		}
 	});
 
 	it('sets its controls at the end of the title row: the view, the language, the settings button and the ⋮ menu, walked in that order by Tab', async () => {

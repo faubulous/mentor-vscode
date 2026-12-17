@@ -11,6 +11,7 @@ const THEME = `
 :root {
 	--vscode-font-family: sans-serif;
 	--vscode-font-size: 13px;
+	--vscode-editor-background: #1f1f1f;
 	--vscode-foreground: #cccccc;
 	--vscode-descriptionForeground: #9d9d9d;
 	--vscode-focusBorder: #0078d4;
