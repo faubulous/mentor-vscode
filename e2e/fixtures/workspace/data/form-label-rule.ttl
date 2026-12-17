@@ -4,3 +4,5 @@
 
 ex:AppleTree a owl:Class ;
     rdfs:label "Apple tree"@en .
+
+ex:NewResource a owl:Class .
