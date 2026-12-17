@@ -42,6 +42,17 @@ The developer friendly IDE for RDF knowledge graphs.
 
 ## News
 
+### Version 0.7.2: Security Updates and Bug Fixes
+- **Security:** the glob patterns of the workspace index and SHACL validation are matched with minimatch instead of picomatch, which has an unfixed denial-of-service advisory ([GHSA-fc5q-39xc-vjpf](https://github.com/advisories/GHSA-fc5q-39xc-vjpf)); minimatch and semver were updated for [GHSA-3924-r96c-gp9w](https://github.com/advisories/GHSA-3924-r96c-gp9w) and [GHSA-rfgr-cjwv-66j6](https://github.com/advisories/GHSA-rfgr-cjwv-66j6), and the build and test tools for critical advisories in vite and cross-spawn. Vulnerabilities can now be reported privately, as described in the [security policy](https://github.com/faubulous/mentor-vscode/blob/main/SECURITY.md)
+- A document with a syntax error keeps its valid statements: while a statement is typed, the rest of a Turtle, TriG, N-Triples or N-Quads document stays in the definitions tree, completion and hovers
+- XSD-typed literals are checked against the exact lexical spaces of XML Schema 1.1: `"1.5"^^xsd:integer`, `"12abc"^^xsd:int`, `"1e5"^^xsd:decimal` or `"2023-02-30"^^xsd:date` are now reported, while `"1"^^xsd:boolean`, `"INF"^^xsd:double` and escaped values such as `"\u0031"^^xsd:integer` no longer are; the warning names the expected form
+- Fixed triple-single-quoted literals (`'''…'''`) that contain an apostrophe being highlighted as code ([#224](https://github.com/faubulous/mentor-vscode/issues/224))
+- Fixed signed numbers such as `-3` in SPARQL `VALUES` blocks and as triple objects being reported as syntax errors ([mentor-rdf-parsers#22](https://github.com/faubulous/mentor-rdf-parsers/issues/22))
+- Fixed a stack overflow on large TriG graph blocks, SPARQL triple blocks and N3 formulas ([mentor-rdf-parsers#19](https://github.com/faubulous/mentor-rdf-parsers/issues/19))
+- Fixed the red background of invalid text fields in the settings and the SPARQL results toolbar cutting into their rounded corners
+- Updated mentor-rdf to 2.7.0, mentor-rdf-parsers to 2.7.0 and mentor-rdf-serializers to 1.12.0
+- Thank you, [@doga](https://github.com/doga), for reporting the literal highlighting bug, and [@cbnsndwch](https://github.com/cbnsndwch), for reporting and diagnosing the SPARQL number bug!
+
 ### Version 0.7.1: Referenced Classes and Properties in the Definitions Tree
 - Fixed classes and properties from other vocabularies missing from the top level of the definitions tree when the document annotates or declares them, e.g. a `prov:Location` that carries an `rdfs:comment`, or a `prov:Activity` declared as `owl:Class`; their sub classes and sub properties are listed below them again instead of at the top level ([mentor-rdf#38](https://github.com/faubulous/mentor-rdf/issues/38))
 - The definitions tree shows the top of a chain of referenced classes or properties that the document states, e.g. `prov:Entity` above `prov:Plan`, and lists a class or property with several super classes below each of them ([mentor-rdf#38](https://github.com/faubulous/mentor-rdf/issues/38))
