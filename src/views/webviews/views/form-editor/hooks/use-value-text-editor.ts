@@ -158,9 +158,8 @@ export interface ValueTextEditing {
  * separated by commas, on one line or in rows. A click places the caret and what is shown is what
  * is edited. Typing changes no colour, problem or layout; Enter applies the text in place, the
  * caret kept in its value, and Ctrl+Enter, Tab and leaving the editor apply it and move on; the text
- * is split into its values and read, the layout decided again. Escape reverts the text to what it
- * was when it took the focus or was applied last, and with nothing to revert leaves the editor for
- * the row. A text with problems is kept with them underlined and
+ * is split into its values and read, the layout decided again. Escape leaves the editor to its row,
+ * which leaves it to the card, the text being applied as on any leave. A text with problems is kept with them underlined and
  * nothing is written; an emptied text removes the values. In rows, a comma typed at the end of a
  * line opens a new line; `[` typed where a value is to start starts a blank node and `"` a
  * literal, where the row takes them. The name under the pointer goes to its definition by a click with the
@@ -189,8 +188,6 @@ export function useValueTextEditor(entries: readonly ValueTextEntry[], kind: Cla
 	const selectionRef = useRef<ValueTextSelection>({ anchor: 0, focus: 0 });
 	const typedRef = useRef(typed);
 	const entriesRef = useRef(entries);
-	const snapshotRef = useRef<TypedValueText | undefined>(undefined);
-	const revertingRef = useRef(false);
 	const writeRequestedRef = useRef(false);
 	const shown = typed ?? { ...written, problems: [], committed: true };
 	const rows = typed ? typed.text.includes('\n') : written.rows;
@@ -333,46 +330,6 @@ export function useValueTextEditor(entries: readonly ValueTextEntry[], kind: Cla
 		}
 	});
 
-	/**
-	 * Apply the text and keep the focus, so that Escape afterwards reverts to what was applied.
-	 */
-	const applyInPlace = async (): Promise<void> => {
-		if (await apply()) {
-			snapshotRef.current = typedRef.current;
-		}
-	};
-
-	/**
-	 * Revert the text to what it was when the editor took the focus or the text was applied last.
-	 * @returns Whether there was anything to revert.
-	 */
-	const revert = (): boolean => {
-		const snapshot = snapshotRef.current;
-
-		completions.setOpen(false);
-
-		if (shown.text === (snapshot ?? written).text) {
-			return false;
-		}
-
-		const length = (snapshot ?? written).text.length;
-
-		insertedRef.current = {};
-		selectionRef.current = { anchor: Math.min(selectionRef.current.anchor, length), focus: Math.min(selectionRef.current.focus, length) };
-		setTyped(snapshot);
-		reading.reset();
-
-		return true;
-	};
-
-	/**
-	 * Leave the editor for its row, writing nothing on the way.
-	 */
-	const leave = (): void => {
-		revertingRef.current = true;
-		rootRef.current?.closest<HTMLElement>('.statement-line')?.focus();
-	};
-
 	const turnIntoLiteral = async (annotation: LiteralAnnotation, missingPrefix?: PrefixProposal): Promise<void> => {
 		const before = typedRef.current ?? { ...written, problems: [], committed: true };
 		const value = getValueTextValueAt(before.text, selectionRef.current.focus);
@@ -467,7 +424,7 @@ export function useValueTextEditor(entries: readonly ValueTextEntry[], kind: Cla
 			return;
 		}
 
-		_handleEditorKey(event, { shown, rows, selection: selectionRef.current, applyInPlace, revert, leave, insert, openCompletions, goToDefinition: onGoToDefinition });
+		_handleEditorKey(event, { shown, rows, selection: selectionRef.current, apply, insert, openCompletions, goToDefinition: onGoToDefinition });
 	};
 
 	const openCompletions = (): void => {
@@ -515,8 +472,6 @@ export function useValueTextEditor(entries: readonly ValueTextEntry[], kind: Cla
 			onFocus: () => {
 				const root = rootRef.current;
 
-				snapshotRef.current = typedRef.current;
-
 				// The focus may come back with the caret where it stood, as from another part of VS Code,
 				// which moves no selection that would frame the line of the caret again.
 				if (root) {
@@ -528,13 +483,9 @@ export function useValueTextEditor(entries: readonly ValueTextEntry[], kind: Cla
 
 				completions.setOpen(false);
 
-				if (revertingRef.current) {
-					revertingRef.current = false;
-				} else {
-					const applying = apply();
+				const applying = apply();
 
-					draft?.holdWhile?.(applying);
-				}
+				draft?.holdWhile?.(applying);
 
 				// The line keeps its mark while the focus is beside the editor, as in the annotation picker, which the mark anchors.
 				if (root && !(event.relatedTarget instanceof Node && root.parentElement?.contains(event.relatedTarget))) {
@@ -579,24 +530,22 @@ interface EditorKeyContext {
 	shown: TypedValueText;
 	rows: boolean;
 	selection: ValueTextSelection;
-	applyInPlace: () => Promise<void>;
-	revert: () => boolean;
-	leave: () => void;
+	apply: () => Promise<boolean>;
 	insert: (text: string) => void;
 	openCompletions: () => void;
 	goToDefinition: ((iri: string) => void) | undefined;
 }
 
 /**
- * Handle a key of the editor: Enter applies the text and keeps the focus, Escape reverts it and
- * with nothing to revert leaves for the row, Shift+Enter breaks no line, Enter with a modifier goes
+ * Handle a key of the editor: Enter applies the text and keeps the focus, Escape goes on up to the
+ * row, which leaves the editor to the card, Shift+Enter breaks no line, Enter with a modifier goes
  * on up to the form as its command, a comma at the end of a line in rows opens a new line,
  * Ctrl+Space asks for completions and F12 goes to the definition of the name at the caret.
  * @param event The key event.
  * @param context What the keys act with.
  */
 function _handleEditorKey(event: KeyboardEvent<HTMLDivElement>, context: EditorKeyContext): void {
-	const { shown, rows, selection, applyInPlace, revert, leave, insert, openCompletions, goToDefinition } = context;
+	const { shown, rows, selection, apply, insert, openCompletions, goToDefinition } = context;
 	const plain = !event.ctrlKey && !event.metaKey && !event.altKey;
 
 	if (event.key === 'Enter' && plain) {
@@ -604,20 +553,13 @@ function _handleEditorKey(event: KeyboardEvent<HTMLDivElement>, context: EditorK
 		event.stopPropagation();
 
 		if (!event.shiftKey) {
-			void applyInPlace();
+			void apply();
 		}
 	} else if (event.key === 'Enter') {
 		// The command reaches the form by the key, which goes on up to the webview.
 		event.preventDefault();
 	} else if (event.key === 'Escape') {
 		event.preventDefault();
-
-		// With nothing to revert, the row gives up what else was typed into it, as Escape in any of its fields does.
-		if (revert()) {
-			event.stopPropagation();
-		} else {
-			leave();
-		}
 	} else if (event.key === ',' && plain && rows && selection.anchor === selection.focus && _atLineEnd(shown.text, selection.focus)) {
 		event.preventDefault();
 		insert(',\n');

@@ -92,7 +92,6 @@ export function LiteralValueField({ view, index, edited, markdown = false }: Lit
 				editor.confirm();
 				edited.focusNewValue();
 			}}
-			onLeave={edited.focusNewValue}
 			onRemove={() => _remove(edited, index)}
 			onAnnotationPick={selection => _pickAnnotation(edited, index, selection)}
 			onAcceptSuggestion={() => suggested && editor.pickLiteralAnnotation(index, { datatype: suggested })}

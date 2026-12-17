@@ -1,4 +1,4 @@
-import { focusRowField, getRowColumnOf, RowColumn } from './row-focus';
+import { focusCardExpander, focusRowField, getRowColumnOf, RowColumn } from './row-focus';
 
 /**
  * A row or a card around the element with the focus, which the focus can go back to when the
@@ -113,7 +113,7 @@ export function restoreFocusPlace(place: FocusPlaceData, root: HTMLElement): boo
 			continue;
 		}
 
-		if (element.matches('.statement-line') ? focusRowField(element, place.column) : _focusCardExpander(element)) {
+		if (element.matches('.statement-line') ? focusRowField(element, place.column) : focusCardExpander(element)) {
 			return true;
 		}
 	}
@@ -154,17 +154,6 @@ function _currentElementOf(holders: FocusHolderData[], index: number, root: HTML
 }
 
 /**
- * Move the focus to the expander of a card, not to one of a card nested in it.
- * @param card The card.
- * @returns Whether the expander took the focus.
- */
-function _focusCardExpander(card: HTMLElement): boolean {
-	const expander = Array.from(card.querySelectorAll<HTMLElement>('.card-expander')).find(element => element.closest('.resource-card') === card);
-
-	return _focus(expander);
-}
-
-/**
  * Move the focus to a block of the list: to the expander of its card, or to the text of a comment.
  * @param block The block.
  * @returns Whether the block took the focus.
@@ -173,7 +162,7 @@ function _focusBlock(block: HTMLElement | null): boolean {
 	const card = block?.querySelector<HTMLElement>('.resource-card');
 
 	if (card) {
-		return _focusCardExpander(card);
+		return focusCardExpander(card);
 	}
 
 	return _focus(block?.querySelector<HTMLElement>('.comment-body[tabindex="0"]'));

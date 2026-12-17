@@ -148,3 +148,40 @@ export function focusCardStart(card: HTMLElement): boolean {
 
 	return true;
 }
+
+/**
+ * Move the focus out of a field to the card it is in, as Escape leaves the editor of a cell for the
+ * cell in a notebook: to the expander of the card, the own one of a nested card inside a nested card.
+ * @param element The field, or any other element of the card.
+ * @returns Whether an expander took the focus; `false` outside of a card, or in one without an
+ * expander, as the header of the document.
+ */
+export function focusCardOf(element: Element): boolean {
+	const card = element.closest<HTMLElement>('.resource-card');
+
+	return card !== null && focusCardExpander(card);
+}
+
+/**
+ * Leave a field for the card it is in, as Escape does: the focus goes to the expander of the card,
+ * or to the row of the field in a card without an expander, as in the header of the document.
+ * @param element The field.
+ */
+export function leaveToCard(element: Element): void {
+	if (!focusCardOf(element)) {
+		element.closest<HTMLElement>('.statement-line')?.focus();
+	}
+}
+
+/**
+ * Move the focus to the expander of a card, not to one of a card nested in it.
+ * @param card The element of the card.
+ * @returns Whether the expander took the focus.
+ */
+export function focusCardExpander(card: HTMLElement): boolean {
+	const expander = Array.from(card.querySelectorAll<HTMLElement>('.card-expander')).find(element => element.closest('.resource-card') === card);
+
+	expander?.focus();
+
+	return expander !== undefined && document.activeElement === expander;
+}

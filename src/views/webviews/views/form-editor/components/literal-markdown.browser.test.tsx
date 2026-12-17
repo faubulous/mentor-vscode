@@ -158,7 +158,7 @@ describe('Literals of a property that takes Markdown, in a browser', () => {
 		expect(document.querySelector('.ProseMirror')).toBeNull();
 	});
 
-	it('goes on to the field of a new value with Ctrl+Enter, leaves the value for it with Escape, and removes an emptied value with Backspace', async () => {
+	it('goes on to the field of a new value with Ctrl+Enter, leaves the value for its row with Escape outside of a card, and removes an emptied value with Backspace', async () => {
 		const { host } = renderList();
 
 		await userEvent.click(commentText());
@@ -172,7 +172,7 @@ describe('Literals of a property that takes Markdown, in a browser', () => {
 		await editorText();
 		await userEvent.keyboard('{Escape}');
 
-		expect(document.activeElement).toBe(within(rowOf('rdfs:comment')).getByLabelText('Values'));
+		expect(document.activeElement).toBe(rowOf('rdfs:comment'));
 
 		await userEvent.click(commentText());
 		await editorText();

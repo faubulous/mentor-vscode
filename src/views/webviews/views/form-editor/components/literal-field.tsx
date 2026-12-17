@@ -97,11 +97,6 @@ export interface LiteralFieldProps {
 	onFinish: () => void;
 
 	/**
-	 * Called when the value is left for the field of a new value, as Escape does.
-	 */
-	onLeave: () => void;
-
-	/**
 	 * Called when an empty value is removed, as Backspace does.
 	 */
 	onRemove: () => void;
@@ -142,7 +137,7 @@ export interface LiteralFieldProps {
  */
 export function LiteralField(props: LiteralFieldProps): React.JSX.Element {
 	const keyLabels = useKeyLabels();
-	const { index, text, annotation, current, placeholder, problem, suggestion, numeric, languages, statement, markdown = false, offersResource, onInput, onFinish, onLeave, onRemove, onAnnotationPick, onAcceptSuggestion } = props;
+	const { index, text, annotation, current, placeholder, problem, suggestion, numeric, languages, statement, markdown = false, offersResource, onInput, onFinish, onRemove, onAnnotationPick, onAcceptSuggestion } = props;
 	const { filterText } = useFormEditorContext();
 	const [focused, setFocused] = useState(false);
 	const fieldRef = useRef<HTMLSpanElement>(null);
@@ -208,7 +203,7 @@ export function LiteralField(props: LiteralFieldProps): React.JSX.Element {
 	const textOfField = markdown
 		? (
 			<>
-				<MarkdownLiteralText label={label} text={text} placeholder={placeholder} highlight={filterText} textRef={markdownRef} onInput={onInput} onFinish={finishText} onLeave={onLeave} onRemove={onRemove} />
+				<MarkdownLiteralText label={label} text={text} placeholder={placeholder} highlight={filterText} textRef={markdownRef} onInput={onInput} onFinish={finishText} onRemove={onRemove} />
 				{annotationButton}
 			</>
 		)
@@ -244,8 +239,8 @@ export function LiteralField(props: LiteralFieldProps): React.JSX.Element {
  * Handle a key pressed in the text of a literal: Enter breaks the line, kept from the row, which
  * would go on to the next row, while Ctrl+Enter, which finishes the value as a command of the form,
  * and Alt+Enter, which adds a property after the row, type nothing; Tab accepts the suggested
- * datatype, where there is one; Backspace removes an empty value; Escape goes to the field of a new
- * value. The arrows are left to the text and, at its edges, to the form, which moves the focus.
+ * datatype, where there is one; Backspace removes an empty value; Escape goes on to the row, which
+ * leaves the field for the card. The arrows are left to the text and, at its edges, to the form, which moves the focus.
  * @param event The event.
  * @param props The literal and its callbacks.
  */
@@ -254,7 +249,7 @@ function _handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>, props: Litera
 		return;
 	}
 
-	const { text, suggestion, onLeave, onRemove, onAcceptSuggestion } = props;
+	const { text, suggestion, onRemove, onAcceptSuggestion } = props;
 
 	if (event.key === 'Tab' && !event.shiftKey && suggestion) {
 		event.preventDefault();
@@ -267,9 +262,5 @@ function _handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>, props: Litera
 	} else if (event.key === 'Backspace' && text === '') {
 		event.preventDefault();
 		onRemove();
-	} else if (event.key === 'Escape') {
-		event.preventDefault();
-		event.stopPropagation();
-		onLeave();
 	}
 }

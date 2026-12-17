@@ -178,11 +178,8 @@ export function CommentField({ target, className, label, autoFocus = false, onLe
 		onLeave?.();
 	};
 
+	// Escape writes the text as Ctrl+Enter does, and the comment keeps the focus, as a cell of a notebook does.
 	const finish = (how: MarkdownEditorFinish): void => {
-		if (how === 'cancel') {
-			editor.revert();
-		}
-
 		after.current = how === 'goOn' ? 'goOn' : 'focus';
 		close();
 	};

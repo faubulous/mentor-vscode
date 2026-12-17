@@ -51,7 +51,7 @@ export function MarkdownEditor({ text, label, onChange, onFinish }: MarkdownEdit
  */
 function _finishOf(event: KeyboardEvent): MarkdownEditorFinish | undefined {
 	if (event.key === 'Escape') {
-		return 'cancel';
+		return 'leave';
 	}
 
 	if (event.key !== 'Enter' || event.altKey) {

@@ -142,23 +142,18 @@ describe('ValueTextEditor', () => {
 		expect(host.submitted[0].operations).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.seeAlso, values: [{ kind: 'existing', anchor: CARD_BODY.predicates[0].values[0].anchor }, { kind: 'term', term: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}C`) }] }]);
 	});
 
-	it('reverts the text to what it was when it took the focus by Escape, writing nothing, and leaves for the row by Escape with nothing to revert', async () => {
+	it('keeps the text typed by Escape and writes it as the editor is left, the row keeping the focus outside of a card', async () => {
 		const { host, row } = renderValues();
 		const editor = editorOf(row);
-		const escape = () => act(async () => {
+
+		await typeValueText(editor, 'A');
+		await act(async () => {
 			fireEvent.keyDown(editor, { key: 'Escape' });
 		});
 
-		await typeValueText(editor, 'A');
-		await escape();
-
-		expect(editor.textContent).toBe('A, B');
-		expect(document.activeElement).toBe(editor);
-
-		await escape();
-
 		expect(document.activeElement).toBe(row);
-		expect(host.submitted).toEqual([]);
+		await waitFor(() => expect(host.submitted[0]?.operations[0]).toMatchObject({ op: 'setValues', predicate: RDFS.seeAlso }));
+		expect(editor.textContent).toBe('A');
 	});
 
 	it('applies the text by Ctrl+Enter, the command that adds a property elsewhere, and goes on to the values of the next row', async () => {

@@ -30,7 +30,7 @@ import { getLiteralAnnotation, getPrefixedNameIn, PrefixedNameOf } from './datat
 import { EditedRow } from './edited-row';
 import { RowActions } from './row-actions';
 import { Menu } from './menu';
-import { focusRowField, focusRowNeighbour } from './row-focus';
+import { focusCardOf, focusRowField, focusRowNeighbour } from './row-focus';
 import { PredicateField } from './predicate-field';
 import { PredicateAnnotations } from './predicate-annotations';
 import { CommentField } from './comment-field';
@@ -277,7 +277,10 @@ export function StatementRow({ property, editor, inferredValues = [], services, 
 			onTypeComment();
 		} else if (event.key === 'Escape') {
 			event.preventDefault();
-			_revert(editor, onInsertCancelled);
+
+			if (_leaveRow(event.currentTarget, event.target, editor, onInsertCancelled)) {
+				event.stopPropagation();
+			}
 		} else if (event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
 			editor?.confirm();
 			_moveOnAfterEnter(rowRef.current, event.target, editor);
@@ -497,19 +500,36 @@ function _runRowCommand(command: FormEditorCommand, target: Element, context: Ro
 }
 
 /**
- * Give up what was typed into a row, as Escape does; a row for a new statement goes, and the focus
- * goes back to where it was asked for.
+ * Leave a row by Escape, as a notebook leaves the editor of a cell for the cell: the focus goes to
+ * the card, and the row writes what was typed as on any leave; in a card without an expander, as
+ * in the header of the document, it goes to the row. A row for a new statement with nothing typed
+ * into it goes, and the focus goes back to where it was asked for.
+ * @param row The element of the row.
+ * @param target The element Escape was pressed in.
  * @param editor Edits the row.
  * @param onInsertCancelled Returns the focus to where the row was asked for.
+ * @returns Whether the focus left; `false` for Escape on a row that has the focus itself, which
+ * the card takes, as a draft card does to give itself up.
  */
-function _revert(editor: StatementRowEditor | undefined, onInsertCancelled: (() => void) | undefined): void {
-	const cancelled = editor?.isOpen === true;
-
-	editor?.revert();
-
-	if (cancelled) {
+function _leaveRow(row: HTMLElement, target: EventTarget, editor: StatementRowEditor | undefined, onInsertCancelled: (() => void) | undefined): boolean {
+	if (editor?.isBlank) {
+		editor.revert();
 		onInsertCancelled?.();
+
+		return true;
 	}
+
+	if (focusCardOf(row)) {
+		return true;
+	}
+
+	if (target === row) {
+		return false;
+	}
+
+	row.focus();
+
+	return true;
 }
 
 /**
