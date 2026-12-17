@@ -51,8 +51,10 @@ The developer friendly IDE for RDF knowledge graphs.
 - Fixed a stack overflow on large TriG graph blocks, SPARQL triple blocks and N3 formulas ([mentor-rdf-parsers#19](https://github.com/faubulous/mentor-rdf-parsers/issues/19))
 - Fixed the red background of invalid text fields in the settings and the SPARQL results toolbar cutting into their rounded corners
 - Fixed the OWL reasoner inferring a class to be a sub class of every anonymous union it is a member of: ontologies such as BFO repeat the same union in many restrictions, which gave a class many duplicate inferred super classes
-- Updated mentor-rdf to 2.8.1, mentor-rdf-parsers to 2.7.0 and mentor-rdf-serializers to 1.12.0
-- Thank you, [@doga](https://github.com/doga), for reporting the literal highlighting bug, and [@cbnsndwch](https://github.com/cbnsndwch), for reporting and diagnosing the SPARQL number bug!
+- Formatting no longer changes a document with syntax errors: it is left as it is ([mentor-rdf-serializers#13](https://github.com/faubulous/mentor-rdf-serializers/issues/13))
+- Fixed the formatter moving the punctuation after a line comment into the comment, e.g. a `.` or `{` on the line after `# comment` ([mentor-rdf-serializers#15](https://github.com/faubulous/mentor-rdf-serializers/issues/15))
+- Updated mentor-rdf to 2.8.1, mentor-rdf-parsers to 2.7.0 and mentor-rdf-serializers to 1.14.1
+- Thank you, [@doga](https://github.com/doga), for reporting the literal highlighting bug, [@cbnsndwch](https://github.com/cbnsndwch), for reporting and diagnosing the SPARQL number bug, and [@trackoor](https://github.com/trackoor), for reporting that mentor-rdf-serializers could not be imported in Node.js!
 
 ### Version 0.7.1: Referenced Classes and Properties in the Definitions Tree
 - Fixed classes and properties from other vocabularies missing from the top level of the definitions tree when the document annotates or declares them, e.g. a `prov:Location` that carries an `rdfs:comment`, or a `prov:Activity` declared as `owl:Class`; their sub classes and sub properties are listed below them again instead of at the top level ([mentor-rdf#38](https://github.com/faubulous/mentor-rdf/issues/38))
