@@ -222,7 +222,7 @@ describe('CommentField', () => {
 		const { host } = renderList(withAnchors(createTestCardBody([createProperty('rdfs:comment', [createLiteralView('x')]), label])));
 		const field = await open(screen.getByRole('group', { name: 'Comment on the property' }));
 
-		expect(field.getAttribute('aria-label')).toBe('Comment on the property, Markdown. Ctrl or Cmd plus Enter to finish, Esc to cancel.');
+		expect(field.getAttribute('aria-label')).toBe('Comment on the property, Markdown. Esc, or Ctrl or Cmd plus Enter, to finish.');
 
 		await act(async () => {
 			fireEvent.change(field, { target: { value: 'the common name' } });

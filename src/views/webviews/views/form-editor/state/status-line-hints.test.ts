@@ -14,7 +14,7 @@ describe('getStatusLineHints', () => {
 	});
 
 	it('writes the keys of two commands that differ only in their last key once, with both keys', () => {
-		expect(getStatusLineHints('cardChevron', KeyLabels.DEFAULT).map(hint => hint.keys)).toEqual(['Enter', 'Shift+F10', 'Ctrl+Alt+↑↓', 'Ctrl+Enter', 'Alt+↑↓']);
+		expect(getStatusLineHints('cardChevron', KeyLabels.DEFAULT).map(hint => hint.keys)).toEqual(['Enter', '↑↓', 'Space', 'Shift+F10', 'Ctrl+Enter', 'Alt+↑↓']);
 		expect(getStatusLineHints('nestedCardChevron', KeyLabels.DEFAULT).map(hint => hint.keys)).toContain('Ctrl+Shift+↑↓');
 	});
 

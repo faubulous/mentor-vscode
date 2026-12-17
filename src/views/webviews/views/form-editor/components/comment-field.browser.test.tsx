@@ -101,7 +101,7 @@ describe('CommentField, edited as formatted text', () => {
 
 		const text = await editorText();
 
-		expect(text.getAttribute('aria-label')).toBe('Comment, Markdown. Ctrl or Cmd plus Enter to finish, Esc to cancel.');
+		expect(text.getAttribute('aria-label')).toBe('Comment, Markdown. Esc, or Ctrl or Cmd plus Enter, to finish.');
 		expect(blockBoxesOf(text)).toEqual(before);
 
 		await userEvent.keyboard('X');
