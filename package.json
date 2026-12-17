@@ -262,12 +262,12 @@
       },
       {
         "command": "mentor.command.formEditor.moveUp",
-        "key": "shift+up",
+        "key": "alt+up",
         "when": "mentor.formEditor.focused"
       },
       {
         "command": "mentor.command.formEditor.moveDown",
-        "key": "shift+down",
+        "key": "alt+down",
         "when": "mentor.formEditor.focused"
       },
       {

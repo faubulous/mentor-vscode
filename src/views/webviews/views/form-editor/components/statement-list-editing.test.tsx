@@ -893,7 +893,7 @@ describe('StatementList, by its commands', () => {
 		expect(items).toEqual([
 			'Insert Above Ctrl+Shift+Enter',
 			'Insert Below Ctrl+Enter',
-			'Move Down Shift+↓',
+			'Move Down Alt+↓',
 			'Copy IRI',
 			'Remove Ctrl+Shift+K'
 		]);

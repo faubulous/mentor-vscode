@@ -129,7 +129,7 @@ interface FocusRequest {
  * Move the rows of a card by dragging their grips. A dragged row drops into the gap
  * between the rows nearest to the pointer anywhere over the list, so over the row that leads the
  * card it goes first and over the Add property row it goes last, and a line marks the place;
- * Shift+↑ and Shift+↓ in a row move the row one place, and the element that had the focus keeps it
+ * Alt+↑ and Alt+↓ in a row move the row one place, and the element that had the focus keeps it
  * once the row stands in its new place. The rows
  * that only read can be moved next to, but not moved; a row for a new statement is neither, and
  * neither is a row that leads its group, which stays first in it. A row moves among the rows of its

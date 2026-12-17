@@ -182,27 +182,28 @@ describe('handleMoveKey', () => {
 		return { event, kept: handleMoveKey(event) };
 	};
 
-	it('keeps Shift+↑ and Shift+↓ from selecting text in a row, where they move the row', () => {
+	it('keeps Alt+↑ and Alt+↓ from moving the caret in a row, where they move the row, and leaves Shift+↑ and Shift+↓ to the selection of text', () => {
 		document.body.innerHTML = '<div class="statement-list"><div class="statement-line"><textarea data-target></textarea></div></div>';
 
 		const field = document.querySelector<HTMLElement>('[data-target]')!;
 
 		for (const key of ['ArrowUp', 'ArrowDown']) {
-			const { event, kept } = pressOn(field, { key, shiftKey: true });
+			const { event, kept } = pressOn(field, { key, altKey: true });
 
 			expect(kept).toBe(true);
 			expect(event.defaultPrevented).toBe(true);
 		}
 
 		expect(pressOn(field, { key: 'ArrowUp' }).kept).toBe(false);
-		expect(pressOn(field, { key: 'ArrowUp', shiftKey: true, ctrlKey: true }).kept).toBe(false);
-		expect(pressOn(field, { key: 'ArrowLeft', shiftKey: true }).kept).toBe(false);
+		expect(pressOn(field, { key: 'ArrowUp', shiftKey: true }).kept).toBe(false);
+		expect(pressOn(field, { key: 'ArrowUp', altKey: true, ctrlKey: true }).kept).toBe(false);
+		expect(pressOn(field, { key: 'ArrowLeft', altKey: true }).kept).toBe(false);
 	});
 
-	it('leaves Shift+↑ and Shift+↓ to the menus and to what moves nothing, as the find of the form', () => {
+	it('leaves Alt+↑ and Alt+↓ to the menus and to what moves nothing, as the find of the form', () => {
 		document.body.innerHTML = '<div class="statement-list"><div role="menu"><button data-target>Item</button></div></div><div class="search-toolbar"><input id="find"></div>';
 
-		expect(pressOn(document.querySelector<HTMLElement>('[data-target]')!, { key: 'ArrowDown', shiftKey: true }).kept).toBe(false);
-		expect(pressOn(document.getElementById('find')!, { key: 'ArrowDown', shiftKey: true }).event.defaultPrevented).toBe(false);
+		expect(pressOn(document.querySelector<HTMLElement>('[data-target]')!, { key: 'ArrowDown', altKey: true }).kept).toBe(false);
+		expect(pressOn(document.getElementById('find')!, { key: 'ArrowDown', altKey: true }).event.defaultPrevented).toBe(false);
 	});
 });
