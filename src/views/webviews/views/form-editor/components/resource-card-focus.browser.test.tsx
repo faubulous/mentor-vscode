@@ -15,9 +15,20 @@ import { ResourceCard } from './resource-card';
 const CARD_BODY = withAnchors(createTestCardBody([createProperty('rdfs:label', [createLiteralView('Tree')])]));
 
 /**
- * The colours of a theme of VS Code the bar of a row and the fill of a row are mixed from.
+ * The foreground of the theme the colours of the card are mixed from.
  */
-const THEME = { '--vscode-foreground': 'rgb(204, 204, 204)', '--vscode-editor-background': 'rgb(31, 31, 31)', '--vscode-list-hoverBackground': 'rgb(42, 45, 46)' } as React.CSSProperties;
+const FOREGROUND = 'rgb(204, 204, 204)';
+
+/**
+ * The background of the editor in the theme the colours of the card are mixed from.
+ */
+const EDITOR_BACKGROUND = 'rgb(31, 31, 31)';
+
+/**
+ * The colours of a theme of VS Code the edge of a card, the bar of a row and the fill of a row are
+ * mixed from.
+ */
+const THEME = { '--vscode-foreground': FOREGROUND, '--vscode-editor-background': EDITOR_BACKGROUND, '--vscode-list-hoverBackground': 'rgb(42, 45, 46)' } as React.CSSProperties;
 
 /**
  * A card that can be written, collapsed at first, expanding and collapsing by its chevron, on a page
@@ -56,7 +67,7 @@ describe('ResourceCard, its focus in a browser', () => {
 		expect(guide.content).toBe('none');
 	});
 
-	it('frames the card in grey, its footer under a grey line, one line of the IRI high, after a button in the column of the icon that opens the IRI', async () => {
+	it('frames the card and its footer in the edge of the theme, the footer one line of the IRI high, after a button in the column of the icon that opens the IRI', async () => {
 		const onOpenExternal = vi.fn();
 
 		render(<div className="form-editor" style={THEME}><Card onOpenExternal={onOpenExternal} /></div>);
@@ -71,7 +82,7 @@ describe('ResourceCard, its focus in a browser', () => {
 		const text = footer.querySelector<HTMLElement>('.resource-card-iri-text')!;
 
 		// The edge is a faint step from the editor towards the text, mixed from the colours of the theme.
-		const edge = computedColorOf('color-mix(in srgb, rgb(204, 204, 204) 4%, rgb(31, 31, 31))');
+		const edge = computedColorOf(`color-mix(in srgb, ${FOREGROUND} 4%, ${EDITOR_BACKGROUND})`);
 
 		expect(getComputedStyle(card).borderTopColor).toBe(edge);
 		expect(getComputedStyle(card).borderLeftWidth).toBe('1px');

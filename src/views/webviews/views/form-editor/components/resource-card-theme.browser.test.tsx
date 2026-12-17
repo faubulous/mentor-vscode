@@ -8,13 +8,13 @@ import { FormEditorContext } from '../state/form-editor-context';
 import { ResourceCard } from './resource-card';
 
 /**
- * The colours of a VS Code theme the edge of a card reads, with the class VS Code gives the body.
+ * The colours of a VS Code theme the edge of a card reads, with the classes VS Code gives the body.
  */
 interface ThemeColors {
 	/**
 	 * The classes of the body in the theme.
 	 */
-	bodyClass: string;
+	bodyClassName: string;
 	/**
 	 * The background of the editor.
 	 */
@@ -30,38 +30,47 @@ interface ThemeColors {
 }
 
 /**
- * The default light and high-contrast themes of VS Code.
+ * The colours of a high-contrast theme, which always sets a contrast border.
  */
-const THEMES: Record<string, ThemeColors> = {
-	'Light Modern': { bodyClass: 'vscode-light', background: '#ffffff', foreground: '#3b3b3b' },
-	'Dark High Contrast': { bodyClass: 'vscode-high-contrast', background: '#000000', foreground: '#ffffff', contrastBorder: '#6fc3df' },
-	'Light High Contrast': { bodyClass: 'vscode-high-contrast vscode-high-contrast-light', background: '#ffffff', foreground: '#292929', contrastBorder: '#0f4a85' }
-};
-
-/**
- * Apply the colours of a theme to the page.
- * @param theme The colours of the theme.
- */
-function applyTheme(theme: ThemeColors): void {
-	document.body.className = theme.bodyClass;
-	document.documentElement.style.setProperty('--vscode-editor-background', theme.background);
-	document.documentElement.style.setProperty('--vscode-foreground', theme.foreground);
-
-	if (theme.contrastBorder) {
-		document.documentElement.style.setProperty('--vscode-contrastBorder', theme.contrastBorder);
-	}
+interface HighContrastColors extends ThemeColors {
+	/**
+	 * The contrast border.
+	 */
+	contrastBorder: string;
 }
 
 /**
- * Render a collapsed card of the list.
+ * The default dark theme of VS Code.
+ */
+const DARK_MODERN: ThemeColors = { bodyClassName: 'vscode-dark', background: '#1f1f1f', foreground: '#cccccc' };
+
+/**
+ * The default light theme of VS Code.
+ */
+const LIGHT_MODERN: ThemeColors = { bodyClassName: 'vscode-light', background: '#ffffff', foreground: '#3b3b3b' };
+
+/**
+ * The default high-contrast themes of VS Code, by name.
+ */
+const HIGH_CONTRAST_THEMES: Record<string, HighContrastColors> = {
+	'Dark High Contrast': { bodyClassName: 'vscode-high-contrast', background: '#000000', foreground: '#ffffff', contrastBorder: '#6fc3df' },
+	'Light High Contrast': { bodyClassName: 'vscode-high-contrast vscode-high-contrast-light', background: '#ffffff', foreground: '#292929', contrastBorder: '#0f4a85' }
+};
+
+/**
+ * Render a collapsed card of the list in the colours of a theme.
+ * @param theme The colours of the theme.
  * @returns The card.
  */
-function renderListCard(): HTMLElement {
+function renderListCard(theme: ThemeColors): HTMLElement {
 	const cardBody = withAnchors(createTestCardBody([createProperty('rdfs:label', [createLiteralView('Tree')])]));
 	const listItem = createResourceListItem('Tree', { subject: cardBody.subject });
+	const themeStyle = { '--vscode-editor-background': theme.background, '--vscode-foreground': theme.foreground, '--vscode-contrastBorder': theme.contrastBorder } as React.CSSProperties;
+
+	document.body.className = theme.bodyClassName;
 
 	render(
-		<div className="form-editor">
+		<div className="form-editor" style={themeStyle}>
 			<FormEditorContext.Provider value={{ readOnly: true, namespaces: [], languageTags: {} }}>
 				<div className="form-editor-content">
 					<div className="form-block is-resource" style={{ width: 600 }}>
@@ -73,6 +82,22 @@ function renderListCard(): HTMLElement {
 	);
 
 	return document.querySelector<HTMLElement>('.form-block > .resource-card')!;
+}
+
+/**
+ * How far the edge and the shade of a card of the list stand from the editor in a theme, as
+ * contrast ratios, rendering the card and clearing it again.
+ * @param theme The colours of the theme.
+ * @returns The contrast of the edge and that of the shade against the editor.
+ */
+function cardContrastsIn(theme: ThemeColors): { edge: number; shade: number } {
+	const card = getComputedStyle(renderListCard(theme));
+	const background = computedColorOf(theme.background);
+	const contrasts = { edge: contrastOf(card.borderTopColor, background), shade: contrastOf(card.backgroundColor, background) };
+
+	cleanup();
+
+	return contrasts;
 }
 
 /**
@@ -107,27 +132,22 @@ function contrastOf(first: string, second: string): number {
 afterEach(() => {
 	cleanup();
 	document.body.className = '';
-	document.documentElement.removeAttribute('style');
 });
 
 describe('ResourceCard, in the themes of VS Code', () => {
-	it('draws the edge of a card of the list a faint step from the editor in a light theme, as in a dark one', () => {
-		const theme = THEMES['Light Modern'];
+	it('draws the edge of a card of the list as far from the editor in a light theme as in a dark one, a faint step beyond the shade of the card', () => {
+		const dark = cardContrastsIn(DARK_MODERN);
+		const light = cardContrastsIn(LIGHT_MODERN);
 
-		applyTheme(theme);
-
-		const edge = getComputedStyle(renderListCard()).borderTopColor;
-
-		expect(contrastOf(edge, computedColorOf(theme.background))).toBeLessThan(1.2);
+		expect(dark.edge).toBeGreaterThan(dark.shade);
+		expect(light.edge).toBeGreaterThan(light.shade);
+		expect(light.edge).toBeLessThan(1.2);
+		expect(Math.abs(light.edge - dark.edge)).toBeLessThan(0.02);
 	});
 
-	it.each(['Dark High Contrast', 'Light High Contrast'])('draws the edge of a card of the list in the contrast border in %s', name => {
-		const theme = THEMES[name];
+	it.each(Object.entries(HIGH_CONTRAST_THEMES))('draws the edge of a card of the list in the contrast border in %s', (_name, theme) => {
+		const edge = getComputedStyle(renderListCard(theme)).borderTopColor;
 
-		applyTheme(theme);
-
-		const edge = getComputedStyle(renderListCard()).borderTopColor;
-
-		expect(edge).toBe(computedColorOf(theme.contrastBorder!));
+		expect(edge).toBe(computedColorOf(theme.contrastBorder));
 	});
 });

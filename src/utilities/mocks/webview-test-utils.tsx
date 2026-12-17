@@ -1,3 +1,4 @@
+import { expect } from 'vitest';
 import { ReactElement } from 'react';
 import { RenderResult, act, fireEvent, render, within } from '@testing-library/react';
 import { WebviewMessage } from '@src/views/webviews/webview-messaging';
@@ -322,6 +323,20 @@ export async function chooseContextMenuItem(target: HTMLElement, item: string): 
 	});
 
 	await _chooseOpenMenuItem(item);
+}
+
+/**
+ * Expect a menu to stand under the element it opens from, ending where that element ends.
+ * @param menu The menu.
+ * @param anchor The element the menu opens from, such as its button.
+ * @param tolerance How far an edge may be off, in CSS pixels.
+ */
+export function expectMenuUnder(menu: Element, anchor: Element, tolerance = 1): void {
+	const menuBox = menu.getBoundingClientRect();
+	const anchorBox = anchor.getBoundingClientRect();
+
+	expect(Math.abs(menuBox.top - anchorBox.bottom)).toBeLessThanOrEqual(tolerance);
+	expect(Math.abs(menuBox.right - anchorBox.right)).toBeLessThanOrEqual(tolerance);
 }
 
 /**

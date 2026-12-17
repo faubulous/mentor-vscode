@@ -992,8 +992,9 @@ body {
 }
 
 /*
- * A card of the list is framed by a grey line, which stands outside the room before the icon and
- * after the expander, so the text of the card stays on the text edge of the form.
+ * A card of the list is framed by the edge of the theme, a faint step beyond the shade of the card
+ * (the contrast border in high contrast), which stands outside the room before the icon and after
+ * the expander, so the text of the card stays on the text edge of the form.
  */
 .form-block > .resource-card {
 	--card-surface: var(--form-card-shade);
@@ -1311,7 +1312,7 @@ body {
 /*
  * The footer of an expanded card holds the IRI on the text edge, after the button that opens it in
  * the column of the icon of the type. It is as high as the title bar, its line centred in it, under
- * the grey line of the card. It stays at the bottom of the view while the card scrolls past it, on
+ * the edge of the card. It stays at the bottom of the view while the card scrolls past it, on
  * the shade of the card.
  */
 .resource-card-footer {
