@@ -4,6 +4,7 @@
  */
 export const CONTEXT_MENU_COMMANDS = [
 	'revealInEditor',
+	'openInBrowser',
 	'goToDefinition',
 	'toggle',
 	'expandAll',

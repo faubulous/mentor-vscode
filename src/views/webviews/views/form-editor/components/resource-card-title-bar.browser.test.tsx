@@ -39,18 +39,16 @@ function renderScrolledCard(expanded = true): HTMLElement {
 }
 
 describe('ResourceCardTitleBar, scrolled in a browser', () => {
-	it('keeps the name of an expanded card in view in its title bar as it scrolls, and its IRI in the footer at the bottom of the view', async () => {
+	it('keeps the IRI that names an expanded card in view in its title bar as it scrolls', async () => {
 		const scrollElement = renderScrolledCard();
 
 		await vi.waitFor(() => expect(document.querySelector('.resource-card-body .statement-line.is-types-row')).not.toBeNull());
 
 		const titleBar = document.querySelector<HTMLElement>('.resource-card-title-bar')!;
-		const name = titleBar.querySelector<HTMLElement>('.resource-card-label')!;
-		const footer = document.querySelector<HTMLElement>('.resource-card-footer')!;
+		const name = titleBar.querySelector<HTMLElement>('.resource-card-iri')!;
 		const view = scrollElement.getBoundingClientRect();
 
-		expect(footer.querySelector('.resource-card-iri')).not.toBeNull();
-		expect(footer.getBoundingClientRect().bottom).toBe(view.bottom);
+		expect(document.querySelector('.resource-card-footer')).toBeNull();
 
 		scrollElement.scrollTop = 200;
 
@@ -58,7 +56,6 @@ describe('ResourceCardTitleBar, scrolled in a browser', () => {
 
 		expect(name.getBoundingClientRect().top).toBeGreaterThanOrEqual(titleBar.getBoundingClientRect().top);
 		expect(name.getBoundingClientRect().bottom).toBeLessThanOrEqual(titleBar.getBoundingClientRect().bottom);
-		expect(footer.getBoundingClientRect().bottom).toBe(view.bottom);
 	});
 
 	it('keeps the title bar of an expanded card in view as it scrolls, and lets that of a collapsed card scroll with its box', () => {

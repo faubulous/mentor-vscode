@@ -6,7 +6,6 @@ import { useResourceCard } from '../hooks/use-resource-card';
 import { IResourceDataService } from '../services/resource-data-service.interface';
 import { ResourceCardBody } from './resource-card-body';
 import { ResourceCardDefinition } from './resource-card-definition';
-import { ResourceCardFooter } from './resource-card-footer';
 import { ContextMenuActions } from '../state/context-menu-target';
 import { ResourceCardTitleBar } from './resource-card-title-bar';
 import { useFormEditorContext } from '../state/form-editor-context';
@@ -94,16 +93,15 @@ export interface ResourceCardPlaceActions extends Pick<ContextMenuActions, 'inse
 
 /**
  * One resource of the document as a card of the list, led by its header, which names the resource
- * and stays in view while the card scrolls; the footer of an expanded card holds its IRI and stays
- * in view at the bottom while the card scrolls. Collapsed, the description of the resource follows
- * under the header as text; a click anywhere on the two expands the card, and the card is dragged
- * by either. In the one-line view of the form the card is the one line of its header, the
- * description muted after the label. Expanded, the card is its statements, sorted into the groups
- * of the card, in the order the document writes them within each, the label leading its group in
- * the size of a title and the types theirs, ended by the property actions row and the footer. The
- * header asks
- * the nested cards of the card to collapse or expand all at once. A right-click on the card
- * opens its ⋮ menu, unless a row or a nested card under the pointer opens its own.
+ * and stays in view while the card scrolls: by its label while the card is collapsed, by its IRI
+ * once it is expanded. Collapsed, the description of the resource follows under the header as
+ * text; a click anywhere on the two expands the card, and the card is dragged by either. In the
+ * one-line view of the form the card is the one line of its header, the description muted after
+ * the label. Expanded, the card is its statements, sorted into the groups of the card, in the order
+ * the document writes them within each, the label leading its group in the size of a title and the
+ * types theirs, ended by the property actions row. The header asks the nested cards of the card to
+ * collapse or expand all at once. A right-click on the card opens its menu, unless a row or a
+ * nested card under the pointer opens its own.
  * @param props The resource and its state.
  * @returns The card.
  */
@@ -118,7 +116,6 @@ export function ResourceCard(props: ResourceCardProps): React.JSX.Element {
 			<ResourceCardTitleBar cardHeader={cardHeader} expanded={expanded} onToggle={toggle} actions={draft ? {} : { ...placeActions, ...nestedActions }} menu={menu} drafted={draft !== undefined} labelled description={showsOneLine ? cardHeader.description : undefined} drag={draft ? undefined : titleBarDrag} />
 			{!expanded && !oneLine && cardHeader.description && <ResourceCardDefinition description={cardHeader.description} onToggle={() => _toggleFromItem(cardRef.current, toggle)} drag={draft ? undefined : titleBarDrag} />}
 			{showsStatements && <ResourceCardBody subject={cardHeader.subject} cardBody={cardBody} stale={stale} dataService={dataService} expanded={expanded} nestedCollapse={nestedCollapse} draft={draft} />}
-			{expanded && <ResourceCardFooter cardHeader={cardHeader} drafted={draft !== undefined} />}
 		</article>
 	);
 }

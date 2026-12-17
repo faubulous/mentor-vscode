@@ -43,7 +43,7 @@ const STRUCTURE_KINDS: readonly ContextMenuTargetKind[] = ['card', 'nestedCard',
 /**
  * The commands an inferred target keeps, as it only reads.
  */
-const READING_COMMANDS: readonly ContextMenuCommand[] = ['revealInEditor', 'goToDefinition', 'copy', 'copyIri'];
+const READING_COMMANDS: readonly ContextMenuCommand[] = ['revealInEditor', 'openInBrowser', 'goToDefinition', 'copy', 'copyIri'];
 
 /**
  * The key of a command of the form where the target is one of the given kinds, as VS Code binds it.
@@ -81,6 +81,7 @@ function _named(label: string): (target: ContextMenuTarget) => string {
  */
 export const ContextMenuCommands: Readonly<Record<ContextMenuCommand, ContextMenuCommandData>> = {
 	revealInEditor: { group: 'reveal', label: _named('Reveal in Editor') },
+	openInBrowser: { group: 'reveal', label: _named('Open in Browser') },
 	goToDefinition: { group: 'navigation', label: _named('Go to Definition') },
 	toggle: {
 		group: 'folding',
@@ -122,8 +123,8 @@ export const ContextMenuCommands: Readonly<Record<ContextMenuCommand, ContextMen
 };
 
 /**
- * The groups of commands, in the order every menu shows them: Reveal in Editor, which leaves the
- * form, comes last but for Remove.
+ * The groups of commands, in the order every menu shows them: Reveal in Editor and Open in Browser,
+ * which leave the form, come last but for Remove.
  */
 const GROUPS: readonly ContextMenuCommandData['group'][] = ['navigation', 'folding', 'insert', 'clipboard', 'reveal', 'remove'];
 

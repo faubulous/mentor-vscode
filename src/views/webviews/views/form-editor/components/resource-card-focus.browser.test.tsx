@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { act, render, within } from '@testing-library/react';
 import { useState } from 'react';
@@ -21,17 +21,17 @@ const THEME = { '--vscode-foreground': 'rgb(204, 204, 204)', '--vscode-editor-ba
 /**
  * A card that can be written, collapsed at first, expanding and collapsing by its chevron, on a page
  * without the context bar its title bar would stay under.
- * @param props Whether the resource can be renamed, which shows its IRI as a field, whether the
- * definition tree revealed it, and what opens an IRI outside the editor.
+ * @param props Whether the resource can be renamed, which shows its IRI as a field, and whether the
+ * definition tree revealed it.
  * @returns The card.
  */
-function Card({ renamable = false, revealed = false, onOpenExternal }: { renamable?: boolean; revealed?: boolean; onOpenExternal?: (iri: string) => void }): React.JSX.Element {
+function Card({ renamable = false, revealed = false }: { renamable?: boolean; revealed?: boolean }): React.JSX.Element {
 	const [expanded, setExpanded] = useState(false);
 	const onRenameResource = renamable ? () => { } : undefined;
 	const cardHeader = createResourceListItem('Tree', { subject: CARD_BODY.subject, localPart: renamable ? 'Tree' : undefined });
 
 	return (
-		<FormEditorContext.Provider value={{ readOnly: false, editing: new EditingController(createEditingHostStub()), namespaces: [], languageTags: {}, onRenameResource, onOpenExternal, revealedResource: revealed ? CARD_BODY.subject : undefined }}>
+		<FormEditorContext.Provider value={{ readOnly: false, editing: new EditingController(createEditingHostStub()), namespaces: [], languageTags: {}, onRenameResource, revealedResource: revealed ? CARD_BODY.subject : undefined }}>
 			<div className="form-editor-content" style={{ '--form-context-bar-height': '0px' } as React.CSSProperties}>
 				<div className="form-block is-resource" style={{ width: 600 }}>
 					<ResourceCard cardHeader={cardHeader} dataService={createResourceDataServiceStub([CARD_BODY])} expanded={expanded} onToggle={() => setExpanded(current => !current)} />
@@ -55,39 +55,31 @@ describe('ResourceCard, its focus in a browser', () => {
 		expect(guide.content).toBe('none');
 	});
 
-	it('frames the card in grey, its footer under a grey line, one line of the IRI high, after a button in the column of the icon that opens the IRI', async () => {
-		const onOpenExternal = vi.fn();
-
-		render(<div className="form-editor" style={THEME}><Card onOpenExternal={onOpenExternal} /></div>);
+	it('frames the card in grey and names it, expanded, by its IRI in the size of a title after the icon of the type, where the text of the rows starts, centred in the title bar', async () => {
+		render(<div className="form-editor" style={THEME}><Card /></div>);
 
 		const card = document.querySelector<HTMLElement>('.resource-card')!;
 
 		await userEvent.click(card.querySelector<HTMLElement>('.resource-card-title-bar .type-icon')!);
 
-		const footer = card.querySelector<HTMLElement>(':scope > .resource-card-footer')!;
-		const button = within(footer).getByRole('button', { name: 'Open in Browser' });
-		const icon = card.querySelector<HTMLElement>('.resource-card-title-bar .type-icon')!;
-		const text = footer.querySelector<HTMLElement>('.resource-card-iri-text')!;
+		const titleBar = card.querySelector<HTMLElement>(':scope > .resource-card-title-bar')!;
+		const text = titleBar.querySelector<HTMLElement>('.type-icon + .resource-card-iri .resource-card-iri-text')!;
 
 		expect(getComputedStyle(card).borderTopColor).toBe('rgb(37, 37, 37)');
 		expect(getComputedStyle(card).borderLeftWidth).toBe('1px');
-		expect(getComputedStyle(footer).borderTopColor).toBe('rgb(37, 37, 37)');
-		expect(Math.round(button.getBoundingClientRect().left)).toBe(Math.round(icon.getBoundingClientRect().left));
+		expect(card.querySelector('.resource-card-footer')).toBeNull();
+		expect(getComputedStyle(text).fontSize).toBe(getComputedStyle(text).getPropertyValue('--title-size').trim());
 		expect(Math.round(text.getBoundingClientRect().left)).toBe(Math.round(card.querySelector<HTMLElement>('.statement-line .statement-cells')!.getBoundingClientRect().left));
 
 		// The room above the text of the IRI is the room under it.
-		const footerBox = footer.getBoundingClientRect();
+		const barBox = titleBar.getBoundingClientRect();
 		const textBox = text.getBoundingClientRect();
 
-		expect(Math.round((textBox.top - footerBox.top - 1) - (footerBox.bottom - textBox.bottom))).toBe(0);
-
-		await userEvent.click(button);
-
-		expect(onOpenExternal).toHaveBeenCalledWith(CARD_BODY.subject.value);
+		expect(Math.abs((textBox.top - barBox.top) - (barBox.bottom - textBox.bottom))).toBeLessThanOrEqual(1);
 	});
 
-	it('makes the title bar of a collapsed card the whole card, and that of an expanded card as high as its footer, which follows the last row after a little room', async () => {
-		render(<div className="form-editor" style={THEME}><Card onOpenExternal={() => undefined} /></div>);
+	it('makes the title bar of a collapsed card the whole card, and that of an expanded card as high, the last row ending a little before the edge of the card', async () => {
+		render(<div className="form-editor" style={THEME}><Card /></div>);
 
 		const card = document.querySelector<HTMLElement>('.resource-card')!;
 		const titleBar = card.querySelector<HTMLElement>(':scope > .resource-card-title-bar')!;
@@ -97,17 +89,11 @@ describe('ResourceCard, its focus in a browser', () => {
 
 		await userEvent.click(titleBar.querySelector<HTMLElement>('.type-icon')!);
 
-		const footer = card.querySelector<HTMLElement>(':scope > .resource-card-footer')!;
-		const lastRow = card.querySelector<HTMLElement>(':scope > .resource-card-body .add-property-row')!;
-		const icon = titleBar.querySelector<HTMLElement>('.type-icon')!.getBoundingClientRect();
-		const linkIcon = footer.querySelector<HTMLElement>('vscode-icon')!.getBoundingClientRect();
+		const body = card.querySelector<HTMLElement>(':scope > .resource-card-body')!;
+		const lastRow = body.querySelector<HTMLElement>('.add-property-row')!;
 
 		expect(titleBar.getBoundingClientRect().height).toBe(32);
-		expect(footer.clientHeight).toBe(32);
-		expect(footer.getBoundingClientRect().top - lastRow.getBoundingClientRect().bottom).toBe(4);
-		// The icon of the footer is smaller than the icon of the type, on the same axis.
-		expect(linkIcon.width).toBe(12);
-		expect(linkIcon.left + linkIcon.width / 2).toBeCloseTo(icon.left + icon.width / 2, 0);
+		expect(body.getBoundingClientRect().bottom - lastRow.getBoundingClientRect().bottom).toBe(4);
 	});
 
 	it('frames a card the definition tree revealed over its sticky title bar, which would cover a frame of the card itself', async () => {
@@ -127,7 +113,7 @@ describe('ResourceCard, its focus in a browser', () => {
 		expect(parseInt(frame.zIndex)).toBeGreaterThan(parseInt(titleBar.zIndex));
 	});
 
-	it('makes the field of the IRI in the footer as wide as its prefixed name, which it shows whole and in the font of the interface', async () => {
+	it('makes the field of the IRI in the title bar as wide as its prefixed name, which it shows whole and in the font of the interface', async () => {
 		render(<div className="form-editor" style={THEME}><Card renamable /></div>);
 
 		const card = document.querySelector<HTMLElement>('.resource-card')!;

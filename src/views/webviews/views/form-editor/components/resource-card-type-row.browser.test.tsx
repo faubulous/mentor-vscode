@@ -149,14 +149,14 @@ describe('ResourceCard, the label it is titled by in a browser', () => {
 		expect(picker.top).toBeGreaterThanOrEqual(after.bottom);
 	});
 
-	it('names an expanded card in its title bar, and shows its label in the size and colour of that name, in the weight of the other rows', async () => {
+	it('names an expanded card by its IRI in its title bar, muted, and shows its label in its row in the size of that name, standing out from it, in the weight of the other rows', async () => {
 		const { other } = await renderCard();
-		const name = document.querySelector<HTMLElement>('.resource-card-title-bar > .resource-card-label')!;
+		const name = document.querySelector<HTMLElement>('.resource-card-title-bar > .resource-card-iri')!;
 		const text = document.querySelector<HTMLElement>('.statement-line.is-card-label .literal-field-text')!;
 
-		expect(name.textContent).toBe('Tree');
+		expect(name.textContent).toBe('ex:Tree');
 		expect(getComputedStyle(text).fontSize).toBe(getComputedStyle(name).fontSize);
-		expect(getComputedStyle(text).color).toBe(getComputedStyle(name).color);
+		expect(getComputedStyle(text).color).not.toBe(getComputedStyle(name).color);
 		expect(getComputedStyle(text).fontWeight).toBe(getComputedStyle(other.querySelector('.statement-predicate')!).fontWeight);
 	});
 

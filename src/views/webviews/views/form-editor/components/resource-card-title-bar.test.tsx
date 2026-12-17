@@ -119,12 +119,13 @@ describe('ResourceCardTitleBar', () => {
 		expect(container.querySelector('.type-icon')?.getAttribute('aria-label')).toBe('Tree');
 	});
 
-	it('names the resource by its label after the icon, collapsed and expanded, without an IRI or its types', () => {
+	it('names the resource by its label after the icon while collapsed, and by its prefixed name once expanded, without its types', () => {
 		const { container } = renderTitleBar(TREE, { readOnly: true });
 		const bar = container.querySelector<HTMLElement>('.resource-card-title-bar')!;
 
-		expect(bar.querySelector('.type-icon + .resource-card-label')?.textContent).toBe(TREE.label);
-		expect(bar.querySelector('.resource-card-iri')).toBeNull();
+		expect(bar.querySelector('.type-icon + .resource-card-iri')?.getAttribute('title')).toBe(TREE.subject.value);
+		expect(bar.querySelector('.resource-card-iri-text')?.textContent).toBe(TREE.prefixedName);
+		expect(bar.querySelector('.resource-card-label')).toBeNull();
 		expect(bar.querySelector('.statement-line')).toBeNull();
 
 		cleanup();
@@ -177,7 +178,7 @@ describe('ResourceCardTitleBar', () => {
 		const { container } = renderTitleBar();
 		const bar = container.querySelector('.resource-card-title-bar')!;
 
-		expect(Array.from(bar.children).map(child => child.className.split(' ')[0])).toEqual(['type-icon', 'resource-card-label', 'resource-card-title-end', 'icon-button']);
+		expect(Array.from(bar.children).map(child => child.className.split(' ')[0])).toEqual(['type-icon', 'resource-card-iri', 'resource-card-title-end', 'icon-button']);
 		expect(bar.querySelector('.card-expander vscode-icon')?.getAttribute('name')).toBe('chevron-up');
 		expect(bar.querySelector('.resource-card-title-end > .card-usage')?.textContent).toBe('2 usages');
 	});
@@ -240,6 +241,34 @@ describe('ResourceCardTitleBar', () => {
 			['Reveal in Editor'],
 			['Remove Ctrl+Shift+K']
 		]);
+	});
+
+	it('offers to open an IRI of the web in a browser, and no other IRI', async () => {
+		const onOpenExternal = vi.fn();
+		const { container } = renderTitleBar(TREE, { onOpenExternal });
+
+		expect((await itemsOf(container))[2]).toEqual(['Reveal in Editor', 'Open in Browser']);
+
+		await pick(container, 'Open in Browser');
+
+		expect(onOpenExternal).toHaveBeenCalledWith(TREE.subject.value);
+
+		cleanup();
+
+		const urn = renderTitleBar({ ...TREE, subject: RdfDataFactory.namedNode('urn:x:tree') }, { onOpenExternal }).container;
+
+		expect((await itemsOf(urn)).flat()).not.toContain('Open in Browser');
+	});
+
+	it('renames the resource in the field of the IRI of an expanded card, which neither toggles the card nor drags it', async () => {
+		const { container, onToggle } = renderTitleBar(TREE, { onRenameResource: vi.fn() });
+		const bar = container.querySelector<HTMLElement>('.resource-card-title-bar')!;
+		const field = bar.querySelector<HTMLElement>('.resource-card-iri-field')!;
+
+		await userEvent.click(field);
+
+		expect(onToggle).not.toHaveBeenCalled();
+		expect(bar.getAttribute('draggable')).toBe('false');
 	});
 
 	it('offers only to expand a collapsed blank node that is neither revealed nor written, and expands it from the menu', async () => {

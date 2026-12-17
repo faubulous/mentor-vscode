@@ -246,8 +246,8 @@ interface CardCommandContext {
 }
 
 /**
- * Act on a command run in a card where no row, nested card or comment took it: in its title bar
- * or its footer. Moves are kept by the card wherever it cannot move.
+ * Act on a command run in a card where no row, nested card or comment took it: in its title bar.
+ * Moves are kept by the card wherever it cannot move.
  * @param command The command.
  * @param context What the card acts with.
  * @returns Whether the card acted on the command.

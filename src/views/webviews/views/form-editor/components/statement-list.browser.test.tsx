@@ -17,7 +17,6 @@ import { FormEditorContext } from '../state/form-editor-context';
 import { handleArrowKey } from './arrow-key-navigation';
 import { getValueTextOf, getValueTextSelection } from './value-text-editable';
 import { TYPING_REST_MS } from '../hooks/use-write-on-typing-rest';
-import { ResourceCardFooter } from './resource-card-footer';
 import { ResourceCardTitleBar } from './resource-card-title-bar';
 import { StatementList } from './statement-list';
 import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
@@ -81,7 +80,7 @@ const NESTED_EDGE = 4;
 const NESTED_ICON_EDGE = 2;
 
 /**
- * Where the text of the IRI in the footer of an expanded card starts: on the content edge, as the
+ * Where the text of the IRI in the title bar of an expanded card starts: on the content edge, as the
  * rows do.
  */
 const IRI_EDGE = CONTENT_EDGE;
@@ -104,14 +103,14 @@ const MIXED = withAnchors(createTestCardBody([createProperty('ex:note', [createL
 const RESOURCES = [createResourceListItem('Plant', { label: 'Plant' }), createResourceListItem('Shrub', { label: 'Shrub' })];
 
 /**
- * The title bar of an expanded card.
+ * The title bar of an expanded card, which names the resource by its IRI.
  * @param props The resource.
  * @returns The title bar.
  */
 function ExpandedTitleBar({ cardHeader }: { cardHeader: ResourceCardHeaderData }): React.JSX.Element {
 	const menu = useMenu();
 
-	return <ResourceCardTitleBar cardHeader={cardHeader} expanded onToggle={() => undefined} actions={{}} menu={menu} />;
+	return <ResourceCardTitleBar cardHeader={cardHeader} expanded onToggle={() => undefined} actions={{}} menu={menu} labelled />;
 }
 
 /**
@@ -136,7 +135,6 @@ async function renderList(cardBody: ResourceCardBodyData = SAMPLE, others: Resou
 					<div className="resource-card-body">
 						<StatementList cardBody={current} dataService={dataService} depth={0} visited={[current.subject]} />
 					</div>
-					<ResourceCardFooter cardHeader={createResourceListItem('Tree', { subject: current.subject })} />
 				</article>
 			</FormEditorContext.Provider>
 			<button type="button" className="outside">Outside</button>
@@ -202,7 +200,7 @@ async function leaveList(): Promise<void> {
 }
 
 /**
- * Where the text of the IRI in the footer of a card starts, from the inside of the border of the card.
+ * Where the text of the IRI in the title bar of a card starts, from the inside of the border of the card.
  * @param card The card.
  * @returns The offset.
  */
@@ -1436,7 +1434,7 @@ it('moves from the start of the text of the values to the predicate of its row b
 		expect(rows().map(row => row.getBoundingClientRect().height)).toEqual([rowHeight, rowHeight]);
 	});
 
-	it('stacks the predicate of a row of a narrow card above its values, both at the content edge, the text of its IRI in the footer on the content edge too', async () => {
+	it('stacks the predicate of a row of a narrow card above its values, both at the content edge, the text of its IRI in the title bar on the content edge too', async () => {
 		await renderList(SAMPLE, [], RESOURCES, 500);
 
 		const card = document.querySelector<HTMLElement>('.resource-card')!;
@@ -1474,7 +1472,7 @@ it('moves from the start of the text of the values to the predicate of its row b
 		expect(leftOf(box) - leftOf(card) - card.clientLeft).toBe((width < 560 ? CONTENT_EDGE : VALUE_EDGE) - NESTED_EDGE);
 	});
 
-	it('puts the text of the predicates of a wide card and of the IRI in its footer at the content edge, and every kind of value at the edge of the value column', async () => {
+	it('puts the text of the predicates of a wide card and of the IRI in its title bar at the content edge, and every kind of value at the edge of the value column', async () => {
 		await renderList();
 
 		// Measured from the inside of the border of the card.
@@ -2377,13 +2375,13 @@ describe('StatementList, Ctrl+↑ and Ctrl+↓ through the fields in a browser',
 
 		expect(nestedField.getBoundingClientRect().height).toBeCloseTo(parseFloat(getComputedStyle(nestedField).getPropertyValue('--line-box')), 0);
 
-		// The rows are as high; the nested card ends at the room its box keeps under its rows, a card keeps some room after it, before its footer.
+		// The rows are as high; the nested card ends at the room its box keeps under its rows, a card keeps some room after it, before its edge.
 		const nestedRow = nestedField.closest<HTMLElement>('.add-property-row')!.getBoundingClientRect();
 		const cardRow = cardField.closest<HTMLElement>('.add-property-row')!.getBoundingClientRect();
 
 		expect(cardRow.height).toBe(nestedRow.height);
 		expect(Math.round(restrictionCard.getBoundingClientRect().bottom - nestedRow.bottom)).toBe(NESTED_EDGE);
-		expect(Math.round(card.querySelector<HTMLElement>(':scope > .resource-card-footer')!.getBoundingClientRect().top - cardRow.bottom)).toBe(4);
+		expect(Math.round(card.querySelector<HTMLElement>(':scope > .resource-card-body')!.getBoundingClientRect().bottom - cardRow.bottom)).toBe(4);
 
 		// With the focus, the underline of the field of the card shows over the border of the card.
 		const field = cardField.getBoundingClientRect();
