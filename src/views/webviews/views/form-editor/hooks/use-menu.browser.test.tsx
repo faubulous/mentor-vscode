@@ -15,17 +15,18 @@ const NAMESPACES = Object.entries(TEST_NAMESPACES).map(([prefix, iri]) => ({ pre
 
 
 /**
- * Render an expanded, edited card with a label and a blank node, whose nested card is expanded and
- * has rows of its own.
- * @returns The card and its nested card.
+ * Render an expanded, edited card with a label and blank nodes, whose nested cards are expanded and
+ * have rows of their own.
+ * @param nodeIds The identifiers of the blank nodes, one nested card each.
+ * @returns The card, its first nested card and all its nested cards.
  */
-async function renderCard(): Promise<{ card: HTMLElement; nested: HTMLElement }> {
-	const node = RdfDataFactory.blankNode('b1');
-	const nodeCardBody = withAnchors({ subject: node, predicates: ['rdfs:label', 'rdfs:comment', 'rdfs:seeAlso'].map(predicate => createProperty(predicate, [createLiteralView(`value of ${predicate}`)])) });
-	const nodeSummary = createResourceListItem('b1', { subject: node });
+async function renderCard(nodeIds: readonly string[] = ['b1']): Promise<{ card: HTMLElement; nested: HTMLElement; nestedCards: HTMLElement[] }> {
+	const nodes = nodeIds.map(id => RdfDataFactory.blankNode(id));
+	const nodeCardBodies = nodes.map(node => withAnchors({ subject: node, predicates: ['rdfs:label', 'rdfs:comment', 'rdfs:seeAlso'].map(predicate => createProperty(predicate, [createLiteralView(`value of ${predicate}`)])) }));
+	const nodeSummaries = nodes.map(node => createResourceListItem(node.value, { subject: node }));
 	const cardBody = withAnchors(createTestCardBody([
 		createProperty('rdfs:label', [createLiteralView('Tree')]),
-		createProperty('rdfs:comment', [{ term: node, editable: true, nested: { term: node, propertyCount: 3 } }])
+		createProperty('rdfs:comment', nodes.map(node => ({ term: node, editable: true, nested: { term: node, propertyCount: 3 } })))
 	]));
 	const listItem = createResourceListItem('Tree', { subject: cardBody.subject });
 	const editing = new EditingController(createEditingHostStub());
@@ -35,7 +36,7 @@ async function renderCard(): Promise<{ card: HTMLElement; nested: HTMLElement }>
 			<FormEditorContext.Provider value={{ readOnly: false, editing, namespaces: NAMESPACES, languageTags: {}, resources: [], onRemoveResource: () => undefined }}>
 				<div className="form-editor-content">
 					<div className="form-block is-resource" style={{ width: 1000 }}>
-						<ResourceCard cardHeader={listItem} dataService={createResourceDataServiceStub([cardBody, nodeCardBody], [nodeSummary])} expanded onToggle={() => undefined} />
+						<ResourceCard cardHeader={listItem} dataService={createResourceDataServiceStub([cardBody, ...nodeCardBodies], nodeSummaries)} expanded onToggle={() => undefined} />
 					</div>
 				</div>
 			</FormEditorContext.Provider>
@@ -43,12 +44,14 @@ async function renderCard(): Promise<{ card: HTMLElement; nested: HTMLElement }>
 	);
 
 	const card = document.querySelector<HTMLElement>('.resource-card:not(.is-nested)')!;
-	const nested = card.querySelector<HTMLElement>('.resource-card.is-nested')!;
+	const nestedCards = Array.from(card.querySelectorAll<HTMLElement>('.resource-card.is-nested'));
 
-	await userEvent.click(within(nested).getByRole('button', { name: 'Expand' }));
-	await expect.poll(() => nested.querySelectorAll('.statement-line:not(.is-types-row)').length).toBe(3);
+	for (const nested of nestedCards) {
+		await userEvent.click(within(nested).getByRole('button', { name: 'Expand' }));
+		await expect.poll(() => nested.querySelectorAll('.statement-line:not(.is-types-row)').length).toBe(3);
+	}
 
-	return { card, nested };
+	return { card, nested: nestedCards[0], nestedCards };
 }
 
 /**
@@ -183,6 +186,23 @@ describe('useMenu, in a browser', () => {
 		} finally {
 			cover.remove();
 		}
+	});
+
+	it('opens the menu of a nested card by its key under its own expander, not under that of another nested card', async () => {
+		const { nestedCards } = await renderCard(['b1', 'b2']);
+		const [first, second] = nestedCards;
+		const expander = first.querySelector<HTMLElement>(':scope > .nested-card-title-bar .card-expander')!;
+
+		await runCommand('openMenu', expander);
+		await expect.poll(openMenuNames).toEqual(['Actions for the node']);
+
+		const box = openMenus()[0].getBoundingClientRect();
+		const anchor = expander.getBoundingClientRect();
+
+		expect(first.contains(openMenus()[0])).toBe(true);
+		expect(second.getBoundingClientRect().top).toBeGreaterThan(anchor.bottom);
+		expect(Math.abs(box.top - anchor.bottom)).toBeLessThanOrEqual(1);
+		expect(Math.abs(box.right - anchor.right)).toBeLessThanOrEqual(1);
 	});
 
 	it.each([

@@ -207,6 +207,20 @@ describe('DocumentHeader, in a real browser', () => {
 		expect(onHideInferred).toHaveBeenCalledOnce();
 	});
 
+	it('opens its ⋮ menu under its button, ending where the button ends', async () => {
+		renderDocumentView();
+
+		const button = within(header()).getByRole('button', { name: 'More actions' });
+
+		await userEvent.click(button);
+
+		const bounds = screen.getByRole('menu', { name: 'Actions for the document' }).getBoundingClientRect();
+		const anchor = button.getBoundingClientRect();
+
+		expect(Math.abs(bounds.top - anchor.bottom)).toBeLessThanOrEqual(2);
+		expect(Math.abs(bounds.right - anchor.right)).toBeLessThanOrEqual(1);
+	});
+
 	it('sets its controls at the end of the title row: the view, the language, the settings button and the ⋮ menu, walked in that order by Tab', async () => {
 		renderDocumentView();
 

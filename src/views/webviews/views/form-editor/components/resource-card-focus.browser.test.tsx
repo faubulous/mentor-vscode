@@ -6,6 +6,7 @@ import { createEditingHostStub } from '@src/utilities/mocks/editing-host-fixture
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
 import { createResourceListItem } from '@src/utilities/mocks/resource-list-item-fixtures';
 import { createLiteralView, createProperty, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
+import { computedColorOf } from '@src/utilities/mocks/webview-test-utils';
 import { runFormEditorCommand } from '../hooks/use-form-editor-command';
 import { EditingController } from '../state/editing-controller';
 import { FormEditorContext } from '../state/form-editor-context';
@@ -69,9 +70,12 @@ describe('ResourceCard, its focus in a browser', () => {
 		const icon = card.querySelector<HTMLElement>('.resource-card-title-bar .type-icon')!;
 		const text = footer.querySelector<HTMLElement>('.resource-card-iri-text')!;
 
-		expect(getComputedStyle(card).borderTopColor).toBe('rgb(37, 37, 37)');
+		// The edge is a faint step from the editor towards the text, mixed from the colours of the theme.
+		const edge = computedColorOf('color-mix(in srgb, rgb(204, 204, 204) 4%, rgb(31, 31, 31))');
+
+		expect(getComputedStyle(card).borderTopColor).toBe(edge);
 		expect(getComputedStyle(card).borderLeftWidth).toBe('1px');
-		expect(getComputedStyle(footer).borderTopColor).toBe('rgb(37, 37, 37)');
+		expect(getComputedStyle(footer).borderTopColor).toBe(edge);
 		expect(Math.round(button.getBoundingClientRect().left)).toBe(Math.round(icon.getBoundingClientRect().left));
 		expect(Math.round(text.getBoundingClientRect().left)).toBe(Math.round(card.querySelector<HTMLElement>('.statement-line .statement-cells')!.getBoundingClientRect().left));
 

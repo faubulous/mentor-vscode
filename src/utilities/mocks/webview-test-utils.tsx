@@ -325,6 +325,24 @@ export async function chooseContextMenuItem(target: HTMLElement, item: string): 
 }
 
 /**
+ * A colour as the browser computes it, so that it compares with a computed style.
+ * @param color The colour, in any CSS notation, such as a `color-mix()` of theme colours.
+ * @returns The computed colour.
+ */
+export function computedColorOf(color: string): string {
+	const probe = document.createElement('span');
+
+	probe.style.color = color;
+	document.body.appendChild(probe);
+
+	const computed = getComputedStyle(probe).color;
+
+	probe.remove();
+
+	return computed;
+}
+
+/**
  * Choose an item of the menu that is open.
  * @param item The name of the item.
  */
