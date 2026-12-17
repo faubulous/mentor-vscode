@@ -15,13 +15,28 @@ const ARROW_COMMANDS: Readonly<Record<string, FormEditorCommand>> = {
 };
 
 /**
+ * The elements that stand for a block of the list as a whole, as a selected cell does in a notebook:
+ * the chevron of a card of the list, and a comment written between resources while it is at rest.
+ */
+export const BLOCK_STOP_SELECTOR = '.form-block > .resource-card .resource-card-chevron, .form-block.is-comment .comment-body[tabindex="0"]';
+
+/**
+ * The commands ↑ and ↓ run on an element that stands for a block, which go to the block before or
+ * after it, as ↑ and ↓ go between the cells of a notebook.
+ */
+const BLOCK_ARROW_COMMANDS: Readonly<Record<string, FormEditorCommand>> = {
+	ArrowUp: 'focusPreviousCard',
+	ArrowDown: 'focusNextCard'
+};
+
+/**
  * What keeps the arrows for itself, though it leaves them to the page: the menus, the annotation
  * picker, the link field of the toolbar of a Markdown text, and the find of the form.
  */
 const OWN_ARROWS_SELECTOR = '[role="menu"], .literal-annotation-picker, .markdown-toolbar-link, .search-toolbar';
 
 /**
- * What Shift+↑ and Shift+↓ move: the cards and comments of the list, and the rows of a card, the
+ * What Alt+↑ and Alt+↓ move: the cards and comments of the list, and the rows of a card, the
  * header of the form included.
  */
 const MOVABLE_SELECTOR = '.form-block, .statement-list';
@@ -42,13 +57,14 @@ type TextField = HTMLInputElement | HTMLTextAreaElement | HTMLElement;
  * has the focus, or where the focus is on an element without a caret, as a button or a value that only
  * reads: ↑ from the first line of the text and ↓ from the last to the previous or the next row, ← from
  * the start of the text to the predicate of its row and → from the end of a predicate to the values.
+ * On an element that stands for a block, ↑ and ↓ go to the block before or after it instead.
  * Inside the text, and where an element acted on the arrow already, the arrow is left alone.
  * @param event The key event.
  * @returns Whether the arrow moved the focus.
  */
 export function handleArrowKey(event: KeyboardEvent): boolean {
-	const command = ARROW_COMMANDS[event.key];
 	const target = event.target;
+	const command = (target instanceof Element && target.matches(BLOCK_STOP_SELECTOR) ? BLOCK_ARROW_COMMANDS[event.key] : undefined) ?? ARROW_COMMANDS[event.key];
 
 	if (!command || event.defaultPrevented || event.isComposing || _hasModifier(event) || !(target instanceof HTMLElement)) {
 		return false;
@@ -68,9 +84,9 @@ export function handleArrowKey(event: KeyboardEvent): boolean {
 }
 
 /**
- * Keep Shift+↑ and Shift+↓ from selecting text where they move the row or the card that holds the
- * focus: VS Code runs the move by its keybinding, and the text of the field keeps its caret. The
- * menus, the pickers and the find of the form keep the keys.
+ * Keep Alt+↑ and Alt+↓ from moving the caret where they move the row or the card that holds the
+ * focus, as they move lines in the editor: VS Code runs the move by its keybinding, and the text of
+ * the field keeps its caret. The menus, the pickers and the find of the form keep the keys.
  * @param event The key event.
  * @returns Whether the key is a move kept from the text.
  */

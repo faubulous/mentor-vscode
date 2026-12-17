@@ -123,7 +123,7 @@ describe('CommentField', () => {
 		expect(screen.getByText('About the file').closest('.comment-block')).not.toBeNull();
 	});
 
-	it('shows the comment of a property above its row, breaks its line on Enter without writing the row, and gives up what was typed on Escape', async () => {
+	it('shows the comment of a property above its row, breaks its line on Enter without writing the row, and writes what was typed on Escape, which leaves the focus on the comment', async () => {
 		const label = { ...createProperty('rdfs:label', [createLiteralView('Tree')]), comments: ['the name'] };
 		const { host } = renderList(withAnchors(createTestCardBody([createProperty('rdfs:comment', [createLiteralView('x')]), label])));
 		const rendered = screen.getByRole('group', { name: 'Comment on the property' });
@@ -145,9 +145,8 @@ describe('CommentField', () => {
 
 		const renderedAgain = screen.getByRole('group', { name: 'Comment on the property' });
 
-		expect(renderedAgain.textContent).toBe('the name');
 		expect(document.activeElement).toBe(renderedAgain);
-		expect(host.submitted).toEqual([]);
+		expect(host.submitted[0].operations).toEqual([{ op: 'setComment', at: { kind: 'property', subject: TEST_SUBJECT, predicate: RDFS.label }, lines: ['the common name'] }]);
 	});
 
 	it('writes a property comment, which Ctrl+Enter leaves with the focus on the comment', async () => {
@@ -223,7 +222,7 @@ describe('CommentField', () => {
 		const { host } = renderList(withAnchors(createTestCardBody([createProperty('rdfs:comment', [createLiteralView('x')]), label])));
 		const field = await open(screen.getByRole('group', { name: 'Comment on the property' }));
 
-		expect(field.getAttribute('aria-label')).toBe('Comment on the property, Markdown. Ctrl or Cmd plus Enter to finish, Esc to cancel.');
+		expect(field.getAttribute('aria-label')).toBe('Comment on the property, Markdown. Esc, or Ctrl or Cmd plus Enter, to finish.');
 
 		await act(async () => {
 			fireEvent.change(field, { target: { value: 'the common name' } });

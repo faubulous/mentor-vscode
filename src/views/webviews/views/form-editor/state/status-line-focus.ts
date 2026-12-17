@@ -8,6 +8,7 @@ export type StatusLineFocus =
 	| 'inferredPredicate'
 	| 'valueBox'
 	| 'literal'
+	| 'markdownLiteral'
 	| 'addProperty'
 	| 'newRow'
 	| 'insertionPoint'

@@ -21,6 +21,7 @@ import { FormEditorShortcuts } from './form-editor-shortcuts';
 import { useBusyResources } from './hooks/use-busy-resources';
 import { useDocumentHeaderDraft } from './hooks/use-document-header-draft';
 import { useFocusedBlock } from './hooks/use-focused-block';
+import { useFocusKeeper } from './hooks/use-focus-keeper';
 import { useFocusReport } from './hooks/use-focus-report';
 import { runFormEditorCommand } from './hooks/use-form-editor-command';
 import { DefinitionModifier } from './form-editor-command';
@@ -117,6 +118,7 @@ function FormEditor(): React.JSX.Element {
 	const routeUndo = useUndoRouting(scrollElement);
 
 	useKeyboardMode(rootElement);
+	useFocusKeeper(rootElement);
 	useDefinitionModifier(rootElement, definitionModifier);
 
 	const onMessage = useCallback((message: FormEditorMessages) => {
@@ -373,7 +375,7 @@ function FormEditor(): React.JSX.Element {
 
 	// Undo in a field undoes its typing, elsewhere the document; Ctrl+F opens the find of the form;
 	// the arrows move the focus between the rows and their cells at the edges of a text, and
-	// Shift+↑ and Shift+↓ move rows and cards without selecting text.
+	// Alt+↑ and Alt+↓ move rows and cards, as they move lines in the editor.
 	const handleKeyDown = useCallback((event: KeyboardEvent<HTMLDivElement>) => {
 		if (routeUndo(event) || handleArrowKey(event.nativeEvent) || handleMoveKey(event.nativeEvent)) {
 			return;

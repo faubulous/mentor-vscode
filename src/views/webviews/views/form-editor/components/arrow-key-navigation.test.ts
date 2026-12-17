@@ -54,6 +54,31 @@ describe('handleArrowKey', () => {
 		commands = [];
 	});
 
+	it('runs the commands that move between the blocks by ↑ and ↓ on the chevron of a card of the list and on a comment at rest, and those of the cells by ← and →', () => {
+		for (const html of [
+			'<div class="form-block is-resource"><article class="resource-card"><button class="resource-card-chevron" data-target>Chevron</button></article></div>',
+			'<div class="form-block is-comment"><div class="comment-body" tabindex="0" data-target>A comment</div></div>'
+		]) {
+			const target = focusedElement(html);
+
+			for (const key of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) {
+				press(target, key);
+			}
+
+			expect(commands).toEqual(['focusPreviousCard', 'focusNextCard', 'focusPreviousCell', 'focusNextCell']);
+			commands = [];
+		}
+	});
+
+	it('walks the rows by ↑ and ↓ on the chevron of a nested card, which stands for no block', () => {
+		const target = focusedElement('<div class="form-block is-resource"><article class="resource-card"><div class="resource-card is-nested"><button class="card-expander nested-card-chevron" data-target>Chevron</button></div></article></div>');
+
+		press(target, 'ArrowUp');
+		press(target, 'ArrowDown');
+
+		expect(commands).toEqual(['focusPreviousRow', 'focusNextRow']);
+	});
+
 	it('runs the commands that move between the rows and the cells from an element without a caret', () => {
 		const button = focusedElement('<button data-target>Chevron</button>');
 
@@ -157,27 +182,28 @@ describe('handleMoveKey', () => {
 		return { event, kept: handleMoveKey(event) };
 	};
 
-	it('keeps Shift+↑ and Shift+↓ from selecting text in a row, where they move the row', () => {
+	it('keeps Alt+↑ and Alt+↓ from moving the caret in a row, where they move the row, and leaves Shift+↑ and Shift+↓ to the selection of text', () => {
 		document.body.innerHTML = '<div class="statement-list"><div class="statement-line"><textarea data-target></textarea></div></div>';
 
 		const field = document.querySelector<HTMLElement>('[data-target]')!;
 
 		for (const key of ['ArrowUp', 'ArrowDown']) {
-			const { event, kept } = pressOn(field, { key, shiftKey: true });
+			const { event, kept } = pressOn(field, { key, altKey: true });
 
 			expect(kept).toBe(true);
 			expect(event.defaultPrevented).toBe(true);
 		}
 
 		expect(pressOn(field, { key: 'ArrowUp' }).kept).toBe(false);
-		expect(pressOn(field, { key: 'ArrowUp', shiftKey: true, ctrlKey: true }).kept).toBe(false);
-		expect(pressOn(field, { key: 'ArrowLeft', shiftKey: true }).kept).toBe(false);
+		expect(pressOn(field, { key: 'ArrowUp', shiftKey: true }).kept).toBe(false);
+		expect(pressOn(field, { key: 'ArrowUp', altKey: true, ctrlKey: true }).kept).toBe(false);
+		expect(pressOn(field, { key: 'ArrowLeft', altKey: true }).kept).toBe(false);
 	});
 
-	it('leaves Shift+↑ and Shift+↓ to the menus and to what moves nothing, as the find of the form', () => {
+	it('leaves Alt+↑ and Alt+↓ to the menus and to what moves nothing, as the find of the form', () => {
 		document.body.innerHTML = '<div class="statement-list"><div role="menu"><button data-target>Item</button></div></div><div class="search-toolbar"><input id="find"></div>';
 
-		expect(pressOn(document.querySelector<HTMLElement>('[data-target]')!, { key: 'ArrowDown', shiftKey: true }).kept).toBe(false);
-		expect(pressOn(document.getElementById('find')!, { key: 'ArrowDown', shiftKey: true }).event.defaultPrevented).toBe(false);
+		expect(pressOn(document.querySelector<HTMLElement>('[data-target]')!, { key: 'ArrowDown', altKey: true }).kept).toBe(false);
+		expect(pressOn(document.getElementById('find')!, { key: 'ArrowDown', altKey: true }).event.defaultPrevented).toBe(false);
 	});
 });

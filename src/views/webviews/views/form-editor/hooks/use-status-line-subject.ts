@@ -150,6 +150,10 @@ function _focusOf(element: Element | null): StatusLineFocus | undefined {
 		return 'valueBox';
 	}
 
+	if (element.closest('.literal-field.is-markdown')) {
+		return 'markdownLiteral';
+	}
+
 	return element.closest('.literal-field') ? 'literal' : undefined;
 }
 

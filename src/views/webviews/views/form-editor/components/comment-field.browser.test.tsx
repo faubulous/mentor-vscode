@@ -101,7 +101,7 @@ describe('CommentField, edited as formatted text', () => {
 
 		const text = await editorText();
 
-		expect(text.getAttribute('aria-label')).toBe('Comment, Markdown. Ctrl or Cmd plus Enter to finish, Esc to cancel.');
+		expect(text.getAttribute('aria-label')).toBe('Comment, Markdown. Esc, or Ctrl or Cmd plus Enter, to finish.');
 		expect(blockBoxesOf(text)).toEqual(before);
 
 		await userEvent.keyboard('X');
@@ -125,15 +125,15 @@ describe('CommentField, edited as formatted text', () => {
 		expect(host.submitted[0].operations).toEqual([{ op: 'setComment', at: ANCHOR, lines: ['start', '', '## Part', '', 'some **bold** text', '', '- item'] }]);
 	});
 
-	it('gives up what was typed on Escape, keeping the focus on the comment at rest', async () => {
+	it('writes what was typed on Escape, keeping the focus on the comment at rest', async () => {
 		const { host } = renderComment(['the text']);
 
 		await openAtEnd();
 		await userEvent.keyboard(' and more{Escape}');
 
-		expect(restingComment().textContent).toBe('the text');
+		expect(restingComment().textContent).toBe('the text and more');
 		expect(document.activeElement).toBe(restingComment());
-		expect(host.submitted).toEqual([]);
+		expect(host.submitted[0].operations).toEqual([{ op: 'setComment', at: ANCHOR, lines: ['the text and more'] }]);
 	});
 
 	it('writes what was typed as the focus leaves the comment', async () => {

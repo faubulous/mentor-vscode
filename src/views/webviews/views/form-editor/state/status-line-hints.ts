@@ -35,14 +35,17 @@ const ARROWS = ['↑', '↓', '←', '→'];
  */
 const HINTS: Readonly<Record<StatusLineFocus, readonly HintSource[]>> = {
 	cardChevron: [
-		{ keys: 'Enter', text: 'Expand or Collapse' },
+		{ keys: 'Enter', text: 'Edit' },
+		{ keys: '↑↓', text: 'Next block' },
+		{ keys: 'Space', text: 'Expand or Collapse' },
 		{ commands: ['openMenu'], text: 'Menu' },
-		{ commands: ['focusPreviousCard', 'focusNextCard'], text: 'Jump to card' },
 		{ commands: ['insertBelow'], text: 'Insert below' },
 		{ commands: ['moveUp', 'moveDown'], text: 'Move card' }
 	],
 	nestedCardChevron: [
-		{ keys: 'Enter', text: 'Expand or Collapse' },
+		{ keys: 'Enter', text: 'Edit' },
+		{ keys: 'Esc', text: 'Back to card' },
+		{ keys: 'Space', text: 'Expand or Collapse' },
 		{ commands: ['openMenu'], text: 'Menu' },
 		{ commands: ['focusBeforeNestedCard', 'focusAfterNestedCard'], text: 'Leave nested card' }
 	],
@@ -63,10 +66,19 @@ const HINTS: Readonly<Record<StatusLineFocus, readonly HintSource[]>> = {
 		{ commands: ['renameProperty'], text: 'Rename property' }
 	],
 	literal: [
+		{ keys: 'Enter', text: 'Done' },
+		{ keys: 'Esc', text: 'Back to card' },
+		{ keys: 'Shift+Enter', text: 'New line' },
 		{ commands: ['focusPreviousCell'], text: 'Property' },
 		{ commands: ['openMenu'], text: 'Menu' },
-		{ commands: ['renameProperty'], text: 'Rename property' },
-		{ commands: ['focusPreviousRow', 'focusNextRow'], text: 'Next field' }
+		{ commands: ['renameProperty'], text: 'Rename property' }
+	],
+	markdownLiteral: [
+		{ commands: ['insertBelow'], text: 'Done' },
+		{ keys: 'Esc', text: 'Back to card' },
+		{ keys: 'Shift+Enter', text: 'Done, next field' },
+		{ commands: ['focusPreviousCell'], text: 'Property' },
+		{ commands: ['openMenu'], text: 'Menu' }
 	],
 	addProperty: [
 		{ text: 'Type to add a property' },

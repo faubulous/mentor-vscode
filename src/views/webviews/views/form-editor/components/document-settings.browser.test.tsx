@@ -253,11 +253,15 @@ describe('DocumentSettings, in a real browser', () => {
 		expect(within(section('metadata')).queryByLabelText('Values')).not.toBeNull();
 	});
 
-	it('gives up the new resource on Escape, writing nothing, and offers Add property again', async () => {
+	it('leaves the field of the new resource for its row on Escape, and gives the resource up on Escape there, writing nothing, and offers Add property again', async () => {
 		const { host } = await renderSettings({ documentResource: null });
 
 		await userEvent.click(within(section('metadata')).getByRole('button', { name: 'Add property' }));
 		await waitFor(() => expect(document.activeElement).toBe(within(section('metadata')).getByLabelText('Values')));
+		await userEvent.keyboard('{Escape}');
+
+		expect(document.activeElement).toBe(within(section('metadata')).getByLabelText('Values').closest('.statement-line'));
+
 		await userEvent.keyboard('{Escape}');
 
 		expect(within(section('metadata')).queryByLabelText('Values')).toBeNull();

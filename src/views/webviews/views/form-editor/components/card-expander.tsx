@@ -1,4 +1,4 @@
-import { Ref } from 'react';
+import { KeyboardEvent, Ref } from 'react';
 
 /**
  * Properties of the {@link CardExpander} component.
@@ -45,4 +45,17 @@ export function CardExpander({ expanded, onToggle, className, tabbable, buttonRe
 			<vscode-icon name={expanded ? 'chevron-up' : 'chevron-down'} size={16}></vscode-icon>
 		</button>
 	);
+}
+
+/**
+ * Indicate whether a key is Enter without a modifier on the expander of a card, which goes into
+ * the card, as Enter goes into a cell of a notebook, instead of toggling it as a click does.
+ * @param event The key event.
+ * @param expander The expander of the card.
+ * @returns `true` for Enter on the expander.
+ */
+export function isEnterOnExpander(event: KeyboardEvent<HTMLElement>, expander: Element | null | undefined): boolean {
+	const plain = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
+
+	return event.key === 'Enter' && plain && expander !== null && expander !== undefined && event.target === expander;
 }

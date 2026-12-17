@@ -16,9 +16,10 @@ import { MarkdownToolbar } from './markdown-toolbar';
 export type MarkdownCaret = { x: number; y: number } | 'end';
 
 /**
- * How the editing of a text ends by a key: written as it is, given up, or written and gone on from.
+ * How the editing of a text ends by a key: written as it is, written and left for the block it
+ * stands in, or written and gone on from.
  */
-export type MarkdownEditorFinish = 'commit' | 'cancel' | 'goOn';
+export type MarkdownEditorFinish = 'commit' | 'leave' | 'goOn';
 
 /**
  * Properties of the {@link MarkdownEditor} component.
@@ -70,8 +71,8 @@ export interface MarkdownEditorProps {
 	onChange: (text: string) => void;
 
 	/**
-	 * Called as a key ends the editing: Ctrl+Enter writes the text, Escape gives it up, and
-	 * Shift+Enter writes it and goes on.
+	 * Called as a key ends the editing: Ctrl+Enter writes the text, Escape writes it and leaves it
+	 * for its block, as in a notebook, and Shift+Enter writes it and goes on.
 	 * @param finish How the editing ends.
 	 */
 	onFinish: (finish: MarkdownEditorFinish) => void;
@@ -296,14 +297,14 @@ function _placeCaret(view: EditorView, caret: MarkdownCaret): void {
 }
 
 /**
- * How a key ends the editing, if it does: Escape gives it up, Ctrl+Enter (⌘Enter) writes the text,
- * and Shift+Enter writes it and goes on.
+ * How a key ends the editing, if it does: Escape leaves it for the block, Ctrl+Enter (⌘Enter)
+ * writes the text, and Shift+Enter writes it and goes on.
  * @param event The key.
  * @returns How the editing ends, or `undefined` for another key.
  */
 function _finishOf(event: KeyboardEvent): MarkdownEditorFinish | undefined {
 	if (event.key === 'Escape') {
-		return 'cancel';
+		return 'leave';
 	}
 
 	if (event.key !== 'Enter' || event.altKey) {

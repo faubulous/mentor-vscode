@@ -101,7 +101,7 @@ export function NestedResourceCard({ nested, dataService, depth, visited, action
 	const cardRef = useRef<HTMLDivElement>(null);
 	const collapse = useNestedCollapse(true);
 	const scope = useNestedCollapseScope();
-	const runFoldCommand = useNestedCardKeys(cardRef, collapse);
+	const cardKeys = useNestedCardKeys(cardRef, collapse, cardBody);
 	const cardHeader = dataService.getCardHeader?.(nested.term);
 
 	// The keys that fold the card act from anywhere in it. Remove removes the node, Add comment above
@@ -109,7 +109,7 @@ export function NestedResourceCard({ nested, dataService, depth, visited, action
 	// its menu under its expander, while the focus is in the title bar of the card or in no row of
 	// it; a row acts on itself.
 	useFormEditorCommand(cardRef, (command, target) => {
-		if (runFoldCommand(command, target)) {
+		if (cardKeys.runCommand(command, target)) {
 			return true;
 		}
 
@@ -150,7 +150,7 @@ export function NestedResourceCard({ nested, dataService, depth, visited, action
 	const caption = open ? _captionOf(cardBody.leadingComments, { nested, visited, version: dataService.version }) : undefined;
 
 	return (
-		<div ref={cardRef} className={`resource-card is-nested${open ? ' is-open' : ''}`} data-resource-id={termToString(nested.term)} onContextMenu={cardBody ? menu.openOnContextMenu : undefined}>
+		<div ref={cardRef} className={`resource-card is-nested${open ? ' is-open' : ''}`} data-resource-id={termToString(nested.term)} onKeyDown={cardKeys.onKeyDown} onContextMenu={cardBody ? menu.openOnContextMenu : undefined}>
 			<NestedCardTitleBar term={nested.term} cardHeader={cardHeader} expanded={!collapse.value} onToggle={toggle} expanderRef={menu.buttonRef} drag={actions?.drag} />
 			{!collapse.value && !cardBody && <div className="resource-form-loading">Loading…</div>}
 			{caption && <div className="nested-card-caption">{caption}</div>}

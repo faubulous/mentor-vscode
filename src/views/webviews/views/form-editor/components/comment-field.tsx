@@ -17,7 +17,7 @@ import { RowError } from './row-error';
  * What the accessible name of a comment being edited adds to the name of the comment: how its text
  * is written and the keys that render it.
  */
-const EDITING_HINT = 'Markdown. Ctrl or Cmd plus Enter to finish, Esc to cancel.';
+const EDITING_HINT = 'Markdown. Esc, or Ctrl or Cmd plus Enter, to finish.';
 
 /**
  * The accessible name of a comment being edited: the name of the comment, how its text is written
@@ -178,11 +178,8 @@ export function CommentField({ target, className, label, autoFocus = false, onLe
 		onLeave?.();
 	};
 
+	// Escape writes the text as Ctrl+Enter does, and the comment keeps the focus, as a cell of a notebook does.
 	const finish = (how: MarkdownEditorFinish): void => {
-		if (how === 'cancel') {
-			editor.revert();
-		}
-
 		after.current = how === 'goOn' ? 'goOn' : 'focus';
 		close();
 	};

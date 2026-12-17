@@ -307,20 +307,29 @@ describe('StatementList, edited', () => {
 		expect(row.getAttribute('aria-label')).toBe('rdfs:comment');
 	});
 
-	it('goes on to the text of the values with Escape in a value, and gives up what was typed with Escape there', async () => {
+	it('leaves a value for its row with Escape, keeping what was typed, which the row writes as it is left', async () => {
 		const { host } = renderList();
 		const field = within(rows()[0]).getByLabelText('Value 1') as HTMLInputElement;
 
+		field.focus();
 		typeInto(field, 'Oak');
 		fireEvent.keyDown(field, { key: 'Escape' });
 
 		expect(field.value).toBe('Oak');
+		expect(document.activeElement).toBe(rows()[0]);
 
-		fireEvent.keyDown(within(rows()[0]).getByLabelText('Values'), { key: 'Escape' });
 		await leave(rows()[0]);
 
-		expect(field.value).toBe('Tree');
-		expect(host.submitted).toEqual([]);
+		expect(host.submitted[0].operations).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.label, values: [{ kind: 'term', term: RdfDataFactory.literal('Oak', 'en') }] }]);
+	});
+
+	it('closes a row for a new statement with one Escape while nothing is typed into it', async () => {
+		renderList();
+
+		await addProperty();
+		fireEvent.keyDown(within(rows()[2]).getByLabelText('Predicate'), { key: 'Escape' });
+
+		expect(rowLabels()).toEqual(['rdfs:label', 'rdfs:subClassOf']);
 	});
 
 	it('opens a row for a new statement with Add property, and closes it when it is left empty', async () => {
@@ -884,7 +893,7 @@ describe('StatementList, by its commands', () => {
 		expect(items).toEqual([
 			'Insert Above Ctrl+Shift+Enter',
 			'Insert Below Ctrl+Enter',
-			'Move Down Shift+↓',
+			'Move Down Alt+↓',
 			'Copy IRI',
 			'Remove Ctrl+Shift+K'
 		]);

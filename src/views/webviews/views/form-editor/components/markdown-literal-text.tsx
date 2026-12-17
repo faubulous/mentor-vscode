@@ -1,5 +1,6 @@
 import { FocusEvent, KeyboardEvent, MouseEvent, RefObject, useRef, useState } from 'react';
 import { MarkdownContent } from './markdown-content';
+import { leaveToCard } from './row-focus';
 import { MarkdownCaret, MarkdownEditor, MarkdownEditorFinish } from './markdown-editor';
 
 /**
@@ -42,11 +43,6 @@ export interface MarkdownLiteralTextProps {
 	onFinish: () => void;
 
 	/**
-	 * Called as Escape leaves the value.
-	 */
-	onLeave: () => void;
-
-	/**
 	 * Called as Backspace removes an empty value.
 	 */
 	onRemove: () => void;
@@ -63,7 +59,7 @@ export interface MarkdownLiteralTextProps {
  * @param props The text and what the editing reports.
  * @returns The text.
  */
-export function MarkdownLiteralText({ label, text, placeholder, highlight, textRef, onInput, onFinish, onLeave, onRemove }: MarkdownLiteralTextProps): React.JSX.Element {
+export function MarkdownLiteralText({ label, text, placeholder, highlight, textRef, onInput, onFinish, onRemove }: MarkdownLiteralTextProps): React.JSX.Element {
 	const [caret, setCaret] = useState<MarkdownCaret>();
 	const pressed = useRef<{ x: number; y: number }>(undefined);
 	const editing = caret !== undefined;
@@ -110,10 +106,10 @@ export function MarkdownLiteralText({ label, text, placeholder, highlight, textR
 	};
 
 	const finish = (how: MarkdownEditorFinish): void => {
-		if (how === 'cancel') {
-			onLeave();
-		} else {
+		if (how !== 'leave') {
 			onFinish();
+		} else if (textRef.current) {
+			leaveToCard(textRef.current);
 		}
 	};
 

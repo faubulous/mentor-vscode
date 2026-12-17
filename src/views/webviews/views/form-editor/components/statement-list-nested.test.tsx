@@ -177,6 +177,30 @@ describe('StatementList, with a blank node', () => {
 		expect(host.submitted).toEqual([]);
 	});
 
+	it('goes into the nested card by Enter on its expander, opening it and putting the focus into the first field of its values, and leaves it for its expander by Escape there, and for the card around it by Escape on the expander', async () => {
+		await renderCard(NODE_CARD_BODY, false);
+
+		const expander = within(nestedCard()).getByRole('button', { name: 'Expand' });
+
+		expander.focus();
+		await act(async () => {
+			fireEvent.keyDown(expander, { key: 'Enter' });
+		});
+
+		const field = document.activeElement as HTMLElement;
+
+		expect(nestedCard().contains(field)).toBe(true);
+		expect(field.closest('.statement-values')).not.toBeNull();
+
+		fireEvent.keyDown(field, { key: 'Escape' });
+
+		expect(document.activeElement).toBe(within(nestedCard()).getByRole('button', { name: 'Collapse' }));
+
+		fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+
+		expect(document.activeElement).toBe(cardRowOf('rdfs:comment'));
+	});
+
 	it('removes a row of the blank node with Remove of the menu of the row', async () => {
 		const { host } = await renderCard();
 

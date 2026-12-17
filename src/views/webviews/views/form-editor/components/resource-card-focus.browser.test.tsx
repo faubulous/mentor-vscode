@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { act, render, within } from '@testing-library/react';
 import { useState } from 'react';
-import { createEditingHostStub } from '@src/utilities/mocks/editing-host-fixtures';
+import { RDFS } from '@faubulous/mentor-rdf';
+import { createEditingHostStub, EditingHostStub } from '@src/utilities/mocks/editing-host-fixtures';
 import { createResourceDataServiceStub } from '@src/utilities/mocks/resource-data-service-fixtures';
 import { createResourceListItem } from '@src/utilities/mocks/resource-list-item-fixtures';
 import { createLiteralView, createProperty, createTestCardBody, withAnchors } from '@src/utilities/mocks/statement-fixtures';
+import { RdfDataFactory } from '@src/utilities/rdf-data-factory';
 import { runFormEditorCommand } from '../hooks/use-form-editor-command';
 import { EditingController } from '../state/editing-controller';
 import { FormEditorContext } from '../state/form-editor-context';
@@ -21,17 +23,17 @@ const THEME = { '--vscode-foreground': 'rgb(204, 204, 204)', '--vscode-editor-ba
 /**
  * A card that can be written, collapsed at first, expanding and collapsing by its chevron, on a page
  * without the context bar its title bar would stay under.
- * @param props Whether the resource can be renamed, which shows its IRI as a field, and whether the
- * definition tree revealed it.
+ * @param props Whether the resource can be renamed, which shows its IRI as a field, whether the
+ * definition tree revealed it, and the host the edits go to.
  * @returns The card.
  */
-function Card({ renamable = false, revealed = false }: { renamable?: boolean; revealed?: boolean }): React.JSX.Element {
+function Card({ renamable = false, revealed = false, host }: { renamable?: boolean; revealed?: boolean; host?: EditingHostStub }): React.JSX.Element {
 	const [expanded, setExpanded] = useState(false);
 	const onRenameResource = renamable ? () => { } : undefined;
 	const cardHeader = createResourceListItem('Tree', { subject: CARD_BODY.subject, localPart: renamable ? 'Tree' : undefined });
 
 	return (
-		<FormEditorContext.Provider value={{ readOnly: false, editing: new EditingController(createEditingHostStub()), namespaces: [], languageTags: {}, onRenameResource, revealedResource: revealed ? CARD_BODY.subject : undefined }}>
+		<FormEditorContext.Provider value={{ readOnly: false, editing: new EditingController(host ?? createEditingHostStub()), namespaces: [], languageTags: {}, labelPredicates: [RdfDataFactory.namedNode(RDFS.label)], onRenameResource, revealedResource: revealed ? CARD_BODY.subject : undefined }}>
 			<div className="form-editor-content" style={{ '--form-context-bar-height': '0px' } as React.CSSProperties}>
 				<div className="form-block is-resource" style={{ width: 600 }}>
 					<ResourceCard cardHeader={cardHeader} dataService={createResourceDataServiceStub([CARD_BODY])} expanded={expanded} onToggle={() => setExpanded(current => !current)} />
@@ -42,6 +44,43 @@ function Card({ renamable = false, revealed = false }: { renamable?: boolean; re
 }
 
 describe('ResourceCard, its focus in a browser', () => {
+	it('goes into the card by Enter on its expander, expanding it and putting the focus into its label, and keeps it expanded by Enter there again', async () => {
+		render(<div className="form-editor" style={THEME}><Card /></div>);
+
+		const card = document.querySelector<HTMLElement>('.resource-card')!;
+		const chevron = card.querySelector<HTMLElement>('.resource-card-chevron')!;
+
+		chevron.focus();
+		await userEvent.keyboard('{Enter}');
+
+		await vi.waitFor(() => expect(document.activeElement).toBe(within(card).getByLabelText('Value 1')));
+		expect(card.classList.contains('is-expanded')).toBe(true);
+
+		card.querySelector<HTMLElement>('.resource-card-chevron')!.focus();
+		await userEvent.keyboard('{Enter}');
+
+		await vi.waitFor(() => expect(document.activeElement).toBe(within(card).getByLabelText('Value 1')));
+		expect(card.classList.contains('is-expanded')).toBe(true);
+	});
+
+	it('leaves a field for the expander of the card by Escape, keeping the text typed, which is written as the field is left', async () => {
+		const host = createEditingHostStub();
+
+		render(<div className="form-editor" style={THEME}><Card host={host} /></div>);
+
+		const card = document.querySelector<HTMLElement>('.resource-card')!;
+
+		await userEvent.click(card.querySelector<HTMLElement>('.resource-card-chevron')!);
+
+		const field = within(card).getByLabelText('Value 1');
+
+		await userEvent.click(field);
+		await userEvent.keyboard('{Control>}a{/Control}Oak{Escape}');
+
+		expect(document.activeElement).toBe(card.querySelector('.resource-card-chevron'));
+		await vi.waitFor(() => expect(JSON.stringify(host.submitted)).toContain('"Oak"'));
+	});
+
 	it('shows the IRI of an expanded card muted, and draws no rail beside its rows', async () => {
 		render(<div className="form-editor" style={{ ...THEME, '--vscode-descriptionForeground': 'rgb(150, 150, 150)' } as React.CSSProperties}><Card /></div>);
 

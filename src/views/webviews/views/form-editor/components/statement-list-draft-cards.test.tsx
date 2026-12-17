@@ -115,7 +115,7 @@ describe('StatementList, with new blank nodes', () => {
 		}]]);
 	});
 
-	it('drops a new blank node without a type when the row is left, and on Escape, writing nothing', async () => {
+	it('drops a new blank node without a type when the row is left, also after Escape left the node for the row, writing no node', async () => {
 		const { host } = renderCard();
 		const row = rowOf('rdfs:seeAlso');
 
@@ -125,8 +125,12 @@ describe('StatementList, with new blank nodes', () => {
 
 		fireEvent.keyDown(within(await startNode(row)).getByLabelText('New value'), { key: 'Escape' });
 
+		expect(document.activeElement).toBe(row);
+
+		await leave(row);
+
 		expect(within(row).queryByRole('group', { name: 'New blank node' })).toBeNull();
-		expect(host.submitted).toEqual([]);
+		expect(host.submitted.flatMap(submission => submission.operations).flatMap(operation => 'values' in operation ? operation.values : [])).toEqual([]);
 	});
 
 	it('keeps the text of the values after a row of blank nodes only, as after any values, with no Add value', () => {

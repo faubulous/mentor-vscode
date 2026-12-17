@@ -262,7 +262,11 @@ export function Combobox<T>(props: ComboboxProps<T>): React.JSX.Element {
 
 				return;
 			case 'Escape':
-				if (shown) {
+				// The list of an empty field, which opened by itself, closes on the way out of the field.
+				if (shown && text.trim() === '') {
+					setOpen(false);
+					onKeyDown?.(event);
+				} else if (shown) {
 					event.preventDefault();
 					event.stopPropagation();
 					setOpen(false);
