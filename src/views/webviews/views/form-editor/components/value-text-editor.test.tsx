@@ -132,14 +132,18 @@ describe('ValueTextEditor', () => {
 		expect(editor.querySelector(`[data-iri="${EXAMPLE_NAMESPACE}C"]`)?.textContent).toBe('ex:C');
 	});
 
-	it('applies the text by Enter, keeping the focus in the editor', async () => {
-		const { host, row } = renderValues();
+	it('applies the text by Enter and goes on to the values of the next row', async () => {
+		const cardBody = withAnchors(createTestCardBody([
+			createProperty('rdfs:seeAlso', [createIriView('ex:A', 'A'), createIriView('ex:B', 'B')]),
+			createProperty('rdfs:label', [createLiteralView('Tree', 'en')])
+		]));
+		const { host, row } = renderValues({ cardBody });
 		const editor = editorOf(row);
 
 		await enterValueText(editor, 'A, ex:C');
 
-		expect(document.activeElement).toBe(editor);
-		expect(host.submitted[0].operations).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.seeAlso, values: [{ kind: 'existing', anchor: CARD_BODY.predicates[0].values[0].anchor }, { kind: 'term', term: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}C`) }] }]);
+		await waitFor(() => expect(document.activeElement?.closest('.statement-line')?.getAttribute('aria-label')).toBe('rdfs:label'));
+		expect(host.submitted[0].operations).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.seeAlso, values: [{ kind: 'existing', anchor: cardBody.predicates[0].values[0].anchor }, { kind: 'term', term: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}C`) }] }]);
 	});
 
 	it('keeps the text typed by Escape and writes it as the editor is left, the row keeping the focus outside of a card', async () => {

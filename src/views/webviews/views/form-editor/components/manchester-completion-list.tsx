@@ -69,7 +69,7 @@ export function ManchesterCompletionList({ id, items, active, onActivate, onPick
 
 /**
  * Handle a key the open list of completions takes: the arrows move among the items, Enter and Tab
- * pick the item the arrows stand on and Escape closes the list.
+ * pick the item the arrows stand on, Tab letting the focus move on, and Escape closes the list.
  * @param event The key event.
  * @param items The items.
  * @param active The index of the item the arrows stand on.
@@ -91,9 +91,14 @@ export function handleCompletionListKey(event: KeyboardEvent<HTMLElement>, items
 			setActive((active - 1 + items.length) % items.length);
 			break;
 		case 'Enter':
-		case 'Tab':
 			pick(items[active] ?? items[0]);
 			break;
+		case 'Tab':
+			// Tab takes the highlighted item, as in the suggestions of VS Code, and moves the focus on.
+			pick(items[active] ?? items[0]);
+			event.stopPropagation();
+
+			return true;
 		case 'Escape':
 			close();
 			break;

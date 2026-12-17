@@ -236,8 +236,9 @@ export function LiteralField(props: LiteralFieldProps): React.JSX.Element {
 }
 
 /**
- * Handle a key pressed in the text of a literal: Enter breaks the line, kept from the row, which
- * would go on to the next row, while Ctrl+Enter, which finishes the value as a command of the form,
+ * Handle a key pressed in the text of a literal: Enter goes on up to the row, which writes the value
+ * and goes on to the next row, and Shift+Enter breaks the line, kept from the row, while Ctrl+Enter,
+ * which finishes the value as a command of the form,
  * and Alt+Enter, which adds a property after the row, type nothing; Tab accepts the suggested
  * datatype, where there is one; Backspace removes an empty value; Escape goes on to the row, which
  * leaves the field for the card. The arrows are left to the text and, at its edges, to the form, which moves the focus.
@@ -257,8 +258,11 @@ function _handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>, props: Litera
 	} else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey || event.altKey)) {
 		// The command reaches the form by the key, which goes on up to the webview.
 		event.preventDefault();
-	} else if (event.key === 'Enter') {
+	} else if (event.key === 'Enter' && event.shiftKey) {
 		event.stopPropagation();
+	} else if (event.key === 'Enter') {
+		// The row writes the value and goes on to the next row.
+		event.preventDefault();
 	} else if (event.key === 'Backspace' && text === '') {
 		event.preventDefault();
 		onRemove();

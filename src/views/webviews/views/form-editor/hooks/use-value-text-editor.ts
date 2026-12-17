@@ -156,8 +156,8 @@ export interface ValueTextEditing {
 /**
  * Drive the editor of the text of the values of a row: the values in the Manchester syntax,
  * separated by commas, on one line or in rows. A click places the caret and what is shown is what
- * is edited. Typing changes no colour, problem or layout; Enter applies the text in place, the
- * caret kept in its value, and Ctrl+Enter, Tab and leaving the editor apply it and move on; the text
+ * is edited. Typing changes no colour, problem or layout; Enter and Ctrl+Enter apply the text and go
+ * on to the next row, and Tab and leaving the editor apply it as the focus moves on; the text
  * is split into its values and read, the layout decided again. Escape leaves the editor to its row,
  * which leaves it to the card, the text being applied as on any leave. A text with problems is kept with them underlined and
  * nothing is written; an emptied text removes the values. In rows, a comma typed at the end of a
@@ -357,17 +357,22 @@ export function useValueTextEditor(entries: readonly ValueTextEntry[], kind: Cla
 		}
 	};
 
-	// The key that adds a property elsewhere applies the text and goes on to the values of the next row, as Ctrl+↓ does.
+	/**
+	 * Apply the text and go on to the values of the next row, as Ctrl+↓ does, once it is applied.
+	 */
+	const finish = async (): Promise<void> => {
+		if (await apply() && rootRef.current) {
+			runFormEditorCommand('focusNextRow', rootRef.current);
+		}
+	};
+
+	// The key that adds a property elsewhere finishes the text, as Enter does.
 	useFormEditorCommand(rootRef, (command, target) => {
 		if (command !== 'insertBelow' || target !== rootRef.current) {
 			return false;
 		}
 
-		void apply().then(applied => {
-			if (applied && rootRef.current) {
-				runFormEditorCommand('focusNextRow', rootRef.current);
-			}
-		});
+		void finish();
 
 		return true;
 	});
@@ -424,7 +429,7 @@ export function useValueTextEditor(entries: readonly ValueTextEntry[], kind: Cla
 			return;
 		}
 
-		_handleEditorKey(event, { shown, rows, selection: selectionRef.current, apply, insert, openCompletions, goToDefinition: onGoToDefinition });
+		_handleEditorKey(event, { shown, rows, selection: selectionRef.current, finish, insert, openCompletions, goToDefinition: onGoToDefinition });
 	};
 
 	const openCompletions = (): void => {
@@ -530,14 +535,14 @@ interface EditorKeyContext {
 	shown: TypedValueText;
 	rows: boolean;
 	selection: ValueTextSelection;
-	apply: () => Promise<boolean>;
+	finish: () => Promise<void>;
 	insert: (text: string) => void;
 	openCompletions: () => void;
 	goToDefinition: ((iri: string) => void) | undefined;
 }
 
 /**
- * Handle a key of the editor: Enter applies the text and keeps the focus, Escape goes on up to the
+ * Handle a key of the editor: Enter applies the text and goes on to the next row, Escape goes on up to the
  * row, which leaves the editor to the card, Shift+Enter breaks no line, Enter with a modifier goes
  * on up to the form as its command, a comma at the end of a line in rows opens a new line,
  * Ctrl+Space asks for completions and F12 goes to the definition of the name at the caret.
@@ -545,7 +550,7 @@ interface EditorKeyContext {
  * @param context What the keys act with.
  */
 function _handleEditorKey(event: KeyboardEvent<HTMLDivElement>, context: EditorKeyContext): void {
-	const { shown, rows, selection, apply, insert, openCompletions, goToDefinition } = context;
+	const { shown, rows, selection, finish, insert, openCompletions, goToDefinition } = context;
 	const plain = !event.ctrlKey && !event.metaKey && !event.altKey;
 
 	if (event.key === 'Enter' && plain) {
@@ -553,7 +558,7 @@ function _handleEditorKey(event: KeyboardEvent<HTMLDivElement>, context: EditorK
 		event.stopPropagation();
 
 		if (!event.shiftKey) {
-			void apply();
+			void finish();
 		}
 	} else if (event.key === 'Enter') {
 		// The command reaches the form by the key, which goes on up to the webview.

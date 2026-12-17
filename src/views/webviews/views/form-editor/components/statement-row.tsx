@@ -182,7 +182,8 @@ interface ShownValue {
  * cards, Insert Above and Below, the moves, the clipboard, Copy IRI of its predicate, Reveal in
  * Editor and Remove. A header row without
  * a value asks for it with a link that turns into the input in place. The row is written when the
- * focus leaves it or Enter is pressed in a literal; Escape gives up what was typed. Keys pressed in the
+ * focus leaves it or Enter is pressed in a literal; Escape leaves it for its card, keeping what was
+ * typed, and closes a row for a new statement with nothing typed into it. Keys pressed in the
  * rows of a blank node shown in the row are theirs. While the form shows one language, the
  * literals of the others are left out, and an edited row whose literals lack the language has an
  * empty field for it.

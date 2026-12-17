@@ -343,8 +343,26 @@ describe('StatementList, edited in a browser', () => {
 		await userEvent.keyboard('{Enter}');
 
 		await expect.poll(() => host.submitted.length).toBe(1);
-		expect(document.activeElement).toBe(valuesOf(row));
+		await expect.poll(() => document.activeElement?.closest('.add-property-row')).not.toBeNull();
 		expect(valueTextOf(row)).toBe(`Thing, <${EXAMPLE_NAMESPACE}Shrub>`);
+		expect(host.submitted[0].operations).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.subClassOf, values: [{ kind: 'existing', anchor: SAMPLE.predicates[2].values[0].anchor }, { kind: 'term', term: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}Shrub`) }] }]);
+	});
+
+	it('takes the highlighted resource by Tab and moves the focus on, writing the text', async () => {
+		const resources = [createTermOption(`${EXAMPLE_NAMESPACE}Shrub`, 'Shrub')];
+		const termSearch = createTermSearchStub({ resource: resources });
+		const { host } = await renderList(SAMPLE, [], RESOURCES, 1000, termSearch);
+		const row = rows()[1];
+
+		await userEvent.click(valuesOf(row));
+		await userEvent.keyboard('{End}, shr');
+
+		await expect.poll(() => optionLabelsOf(row)).toEqual(['Shrub']);
+
+		await userEvent.keyboard('{Tab}');
+
+		expect(document.activeElement).not.toBe(valuesOf(row));
+		await expect.poll(() => host.submitted.length).toBe(1);
 		expect(host.submitted[0].operations).toEqual([{ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.subClassOf, values: [{ kind: 'existing', anchor: SAMPLE.predicates[2].values[0].anchor }, { kind: 'term', term: RdfDataFactory.namedNode(`${EXAMPLE_NAMESPACE}Shrub`) }] }]);
 	});
 
@@ -1063,12 +1081,24 @@ it('moves from the start of the text of the values to the predicate of its row b
 		expect(Math.abs((box.right - annotationBox.right) - (box.bottom - annotationBox.bottom))).toBeLessThanOrEqual(1.5);
 	});
 
-	it('breaks the line with Enter and Shift+Enter, goes on to the field of a new value with Ctrl+Enter, and removes an emptied value with Backspace', async () => {
+	it('writes the value of a literal with Enter and goes on to the next row', async () => {
 		const { host } = await renderList();
 		const field = within(rows()[0]).getByLabelText('Value 1') as HTMLTextAreaElement;
 
 		await userEvent.click(field);
-		await userEvent.keyboard('{End}{Enter}top{Shift>}{Enter}{/Shift}end');
+		await userEvent.keyboard('{End} tall{Enter}');
+
+		expect(field.value).toBe('Tree tall');
+		await expect.poll(() => document.activeElement?.closest('.statement-line')).toBe(rows()[1]);
+		expect(host.submitted[0].operations[0]).toEqual({ op: 'setValues', subject: TEST_SUBJECT, predicate: RDFS.label, values: [{ kind: 'term', term: RdfDataFactory.literal('Tree tall', 'en') }] });
+	});
+
+	it('breaks the line with Shift+Enter, goes on to the field of a new value with Ctrl+Enter, and removes an emptied value with Backspace', async () => {
+		const { host } = await renderList();
+		const field = within(rows()[0]).getByLabelText('Value 1') as HTMLTextAreaElement;
+
+		await userEvent.click(field);
+		await userEvent.keyboard('{End}{Shift>}{Enter}{/Shift}top{Shift>}{Enter}{/Shift}end');
 
 		expect(field.value).toBe('Tree\ntop\nend');
 		expect(document.activeElement).toBe(field);
