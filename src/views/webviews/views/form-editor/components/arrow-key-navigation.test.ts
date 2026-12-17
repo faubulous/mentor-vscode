@@ -54,6 +54,31 @@ describe('handleArrowKey', () => {
 		commands = [];
 	});
 
+	it('runs the commands that move between the blocks by ↑ and ↓ on the chevron of a card of the list and on a comment at rest, and those of the cells by ← and →', () => {
+		for (const html of [
+			'<div class="form-block is-resource"><article class="resource-card"><button class="resource-card-chevron" data-target>Chevron</button></article></div>',
+			'<div class="form-block is-comment"><div class="comment-body" tabindex="0" data-target>A comment</div></div>'
+		]) {
+			const target = focusedElement(html);
+
+			for (const key of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) {
+				press(target, key);
+			}
+
+			expect(commands).toEqual(['focusPreviousCard', 'focusNextCard', 'focusPreviousCell', 'focusNextCell']);
+			commands = [];
+		}
+	});
+
+	it('walks the rows by ↑ and ↓ on the chevron of a nested card, which stands for no block', () => {
+		const target = focusedElement('<div class="form-block is-resource"><article class="resource-card"><div class="resource-card is-nested"><button class="card-expander nested-card-chevron" data-target>Chevron</button></div></article></div>');
+
+		press(target, 'ArrowUp');
+		press(target, 'ArrowDown');
+
+		expect(commands).toEqual(['focusPreviousRow', 'focusNextRow']);
+	});
+
 	it('runs the commands that move between the rows and the cells from an element without a caret', () => {
 		const button = focusedElement('<button data-target>Chevron</button>');
 

@@ -44,6 +44,25 @@ function Card({ renamable = false, revealed = false, host }: { renamable?: boole
 }
 
 describe('ResourceCard, its focus in a browser', () => {
+	it('goes into the card by Enter on its expander, expanding it and putting the focus into its label, and keeps it expanded by Enter there again', async () => {
+		render(<div className="form-editor" style={THEME}><Card /></div>);
+
+		const card = document.querySelector<HTMLElement>('.resource-card')!;
+		const chevron = card.querySelector<HTMLElement>('.resource-card-chevron')!;
+
+		chevron.focus();
+		await userEvent.keyboard('{Enter}');
+
+		await vi.waitFor(() => expect(document.activeElement).toBe(within(card).getByLabelText('Value 1')));
+		expect(card.classList.contains('is-expanded')).toBe(true);
+
+		card.querySelector<HTMLElement>('.resource-card-chevron')!.focus();
+		await userEvent.keyboard('{Enter}');
+
+		await vi.waitFor(() => expect(document.activeElement).toBe(within(card).getByLabelText('Value 1')));
+		expect(card.classList.contains('is-expanded')).toBe(true);
+	});
+
 	it('leaves a field for the expander of the card by Escape, keeping the text typed, which is written as the field is left', async () => {
 		const host = createEditingHostStub();
 

@@ -1,12 +1,35 @@
-import { RefObject, useEffect, useState } from 'react';
+import { KeyboardEvent, RefObject, useEffect, useState } from 'react';
+import { isEnterOnExpander } from '../components/card-expander';
+import { focusCardEdge } from '../components/focus-stops';
 import { FormEditorCommand } from '../form-editor-command';
 import { NestedCollapse } from './use-nested-collapse';
 
 /**
  * Where the focus goes once the keys collapsed, expanded or entered a nested card: to its expander,
- * or to the type its row of types starts with.
+ * to the type its row of types starts with, or to the first field of its values.
  */
-type CardFocus = 'expander' | 'type';
+type CardFocus = 'expander' | 'type' | 'values';
+
+/**
+ * The list of the rows of a nested card, drawn once the card is open and its statements are there.
+ */
+const LIST_SELECTOR = ':scope > .statement-list';
+
+/**
+ * How the keys act on a nested card.
+ */
+export interface NestedCardKeys {
+	/**
+	 * Acts on a command run in the card; `true` where it did.
+	 */
+	runCommand: (command: FormEditorCommand, target: Element) => boolean;
+
+	/**
+	 * Goes into the card on Enter on its expander, as Enter goes into a cell of a notebook: the card
+	 * opens where it is collapsed, and the first field of its values takes the focus.
+	 */
+	onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
+}
 
 /**
  * The expander of a nested card, in its own title bar.
@@ -25,12 +48,14 @@ const TYPE_SELECTOR = ':scope > .statement-list > .statement-line.is-types-row >
  * and on the expander of an expanded card collapses it, the expander keeping the focus.
  * Ctrl+Shift+[ and Ctrl+Shift+] from anywhere in the card fold the innermost card around the focus,
  * and Ctrl+Shift+[ on a card that is collapsed already is left to the card around it, which folds
- * one level out. The other keys are left to the rows and the list the focus moves in.
+ * one level out. Enter on the expander goes into the card. The other keys are left to the rows and
+ * the list the focus moves in.
  * @param cardRef Holds the nested card.
  * @param collapse Whether the card is collapsed, and what toggles it.
- * @returns Acts on a command run in the card; `true` where it did.
+ * @param drawn The statements the card draws, which the first field of its values waits for.
+ * @returns How the keys act on the card.
  */
-export function useNestedCardKeys(cardRef: RefObject<HTMLElement | null>, collapse: NestedCollapse): (command: FormEditorCommand, target: Element) => boolean {
+export function useNestedCardKeys(cardRef: RefObject<HTMLElement | null>, collapse: NestedCollapse, drawn: unknown): NestedCardKeys {
 	const [request, setRequest] = useState<CardFocus>();
 
 	// The focus goes where it was asked once the card shows as asked.
@@ -39,11 +64,38 @@ export function useNestedCardKeys(cardRef: RefObject<HTMLElement | null>, collap
 			return;
 		}
 
-		cardRef.current?.querySelector<HTMLElement>(request === 'expander' ? EXPANDER_SELECTOR : TYPE_SELECTOR)?.focus();
-		setRequest(undefined);
-	}, [request, collapse.value, cardRef]);
+		if (request === 'values') {
+			const list = cardRef.current?.querySelector<HTMLElement>(LIST_SELECTOR);
 
-	return (command: FormEditorCommand, target: Element): boolean => {
+			// The card opens before its statements are drawn.
+			if (!list) {
+				return;
+			}
+
+			focusCardEdge(list, 1, 'value');
+		} else {
+			cardRef.current?.querySelector<HTMLElement>(request === 'expander' ? EXPANDER_SELECTOR : TYPE_SELECTOR)?.focus();
+		}
+
+		setRequest(undefined);
+	}, [request, collapse.value, cardRef, drawn]);
+
+	const onKeyDown = (event: KeyboardEvent<HTMLElement>): void => {
+		if (!isEnterOnExpander(event, cardRef.current?.querySelector(EXPANDER_SELECTOR))) {
+			return;
+		}
+
+		event.preventDefault();
+		event.stopPropagation();
+
+		if (collapse.value) {
+			collapse.toggle();
+		}
+
+		setRequest('values');
+	};
+
+	const runCommand = (command: FormEditorCommand, target: Element): boolean => {
 		if (command === 'collapseCard' || command === 'expandCard') {
 			return _fold(command === 'collapseCard', collapse, setRequest);
 		}
@@ -74,6 +126,8 @@ export function useNestedCardKeys(cardRef: RefObject<HTMLElement | null>, collap
 
 		return false;
 	};
+
+	return { runCommand, onKeyDown };
 }
 
 /**

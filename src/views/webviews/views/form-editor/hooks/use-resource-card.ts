@@ -1,7 +1,8 @@
-import { Dispatch, RefObject, SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Dispatch, KeyboardEvent, RefObject, SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CardFocusPlace, ResourceCardPlaceActions, ResourceCardProps } from '../components/resource-card';
 import { focusCardEdge } from '../components/focus-stops';
 import { focusCardStart, getRowsOf } from '../components/row-focus';
+import { isEnterOnExpander } from '../components/card-expander';
 import { FormEditorCommand } from '../form-editor-command';
 import { ResourceCardBodyData } from '../form-editor-model';
 import { useFormEditorContext } from '../state/form-editor-context';
@@ -217,7 +218,24 @@ export function useResourceCard(props: ResourceCardProps, { keepsStatements = fa
 		return _runCardCommand(command, { menu, addProperty, removeResource, placeActions: draft ? undefined : placeActions });
 	});
 
-	return { cardRef, cardBody, stale, revealed, draft, cardEvents: { onBlur, onKeyDown }, toggle, showsStatements, nestedCollapse, nestedActions, menu, addProperty };
+	// Enter on the chevron goes into the card, as Enter goes into a cell of a notebook: the card
+	// expands where it is collapsed, and its label takes the focus.
+	const handleKeyDown = (event: KeyboardEvent<HTMLElement>): void => {
+		if (isEnterOnExpander(event, cardRef.current?.querySelector(CHEVRON_SELECTOR))) {
+			event.preventDefault();
+			event.stopPropagation();
+
+			if (!expanded) {
+				toggle();
+			}
+
+			setFocusRequest('label');
+		} else {
+			onKeyDown?.(event);
+		}
+	};
+
+	return { cardRef, cardBody, stale, revealed, draft, cardEvents: { onBlur, onKeyDown: handleKeyDown }, toggle, showsStatements, nestedCollapse, nestedActions, menu, addProperty };
 }
 
 /**

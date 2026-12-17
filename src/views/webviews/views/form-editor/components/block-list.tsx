@@ -17,6 +17,7 @@ import { useFormEditorCommand } from '../hooks/use-form-editor-command';
 import { useInsertionPointActions } from '../hooks/use-insertion-point-actions';
 import { useCardDrag } from '../hooks/use-card-drag';
 import { FormEditorCommand } from '../form-editor-command';
+import { BLOCK_STOP_SELECTOR } from './arrow-key-navigation';
 import { BlockListSkeleton } from './block-list-skeleton';
 import { CommentBlock } from './comment-block';
 import { CommentField } from './comment-field';
@@ -32,7 +33,8 @@ const PREFETCH_MARGIN = 15;
 
 /**
  * The commands that move the focus to the start of another card, by their direction: Ctrl+Alt+↑ and
- * Ctrl+Alt+↓.
+ * Ctrl+Alt+↓. On the chevron of a card or on a comment at rest, as ↑ and ↓ there, they move to the
+ * block before or after it instead.
  */
 const CARD_MOVES: Partial<Record<FormEditorCommand, 1 | -1>> = {
 	focusPreviousCard: -1,
@@ -160,6 +162,12 @@ export function BlockList({ blocks: formBlocks, dataService, scrollElement, card
 		const from = _stopOf(target, blocks, endRef.current);
 		const cardStep = CARD_MOVES[command];
 		const stopStep = STOP_MOVES[command];
+
+		if (cardStep && from?.kind === 'block' && target.matches(BLOCK_STOP_SELECTOR)) {
+			stopFocus.focusBlock(from.index + cardStep);
+
+			return true;
+		}
 
 		if (cardStep) {
 			const index = from === undefined ? -1 : from.kind === 'gap' && cardStep > 0 ? from.index - 1 : from.index;
@@ -328,6 +336,13 @@ interface StopFocus {
 	focusStop: (stop: BlockStop, step: 1 | -1) => void;
 
 	/**
+	 * Scrolls a block into view and puts the focus on what stands for it once it is drawn: the
+	 * chevron of a card, or a comment at rest.
+	 * @param index The index of the block; nothing happens past the ends of the list.
+	 */
+	focusBlock: (index: number) => void;
+
+	/**
 	 * Called once the card took the focus.
 	 */
 	onFocusTaken: () => void;
@@ -370,6 +385,17 @@ function useStopFocus(blocks: readonly FormBlock[], scrollToIndex: (index: numbe
 		}
 	}, [blocks, scrollToIndex, focusCard]);
 
+	const focusBlock = useCallback((index: number) => {
+		const block = blocks[index];
+
+		if (block?.kind === 'resource') {
+			focusCard(index, 'chevron');
+		} else if (block) {
+			scrollToIndex(index);
+			setStopRequest({ kind: 'comment', key: block.id });
+		}
+	}, [blocks, scrollToIndex, focusCard]);
+
 	// The stop takes the focus once the list has drawn it, which it may not have done at once.
 	useLayoutEffect(() => {
 		const element = stopRequest && _stopElementOf(stopRequest, listRef.current, endRef.current);
@@ -380,7 +406,7 @@ function useStopFocus(blocks: readonly FormBlock[], scrollToIndex: (index: numbe
 		}
 	}, [stopRequest, drawn, listRef, endRef]);
 
-	return { blockId: cardRequest?.blockId, place: cardRequest?.place ?? 'start', focusCard, focusStop, onFocusTaken };
+	return { blockId: cardRequest?.blockId, place: cardRequest?.place ?? 'start', focusCard, focusStop, focusBlock, onFocusTaken };
 }
 
 /**

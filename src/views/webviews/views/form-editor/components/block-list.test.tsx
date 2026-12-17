@@ -404,18 +404,26 @@ describe('BlockList', () => {
 			expect(host.submitted).toEqual([]);
 		});
 
-		it('moves the focus to the next and the previous card by their commands, skipping the comments between them', async () => {
+		it('moves the focus block by block by the commands of ↑ and ↓ on the chevron of a card and on a comment at rest', async () => {
 			const { blocks } = await renderEditable();
-			const chevronOf = (id: string) => document.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(id)}"] .resource-card-chevron`)!;
+			const stopOf = (index: number) => document.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(blocks[index].id)}"] :is(.resource-card-chevron, .comment-body[tabindex="0"])`)!;
+			const last = blocks.length - 1;
 
-			await act(async () => chevronOf(blocks[1].id).focus());
+			expect(blocks.map(block => block.kind)).toEqual(['comment', 'resource', 'resource', 'comment']);
+
+			await act(async () => stopOf(2).focus());
 			await runCommand('focusNextCard');
 
-			expect(document.activeElement).toBe(chevronOf(blocks[2].id));
+			expect(document.activeElement).toBe(stopOf(last));
 
 			await runCommand('focusPreviousCard');
 
-			expect(document.activeElement).toBe(chevronOf(blocks[1].id));
+			expect(document.activeElement).toBe(stopOf(2));
+
+			await runCommand('focusPreviousCard');
+			await runCommand('focusPreviousCard');
+
+			expect(document.activeElement).toBe(stopOf(0));
 		});
 
 		it('walks Ctrl+↑ and Ctrl+↓ from the fields of a card to its chevron and on over the insertion point to the cards around it, where Ctrl+← collapses a card and Ctrl+→ expands it, then goes on to its first row', async () => {
