@@ -196,20 +196,13 @@ function _missingDateOf(text: string): string | undefined {
 
 /**
  * Indicate whether the day a date names exists in its month, as the 29th of February does in a leap
- * year only. A text that names no date passes, as the lexical rules judge it.
+ * year only, judged as {@link _missingDateOf} judges it. A text that names no date passes, as the
+ * lexical rules judge it.
  * @param text The text of a date, or of a date and time.
  * @returns `true` when the day exists.
  */
 function _hasExistingDay(text: string): boolean {
-	const match = DATE_START.exec(text);
-
-	if (!match) {
-		return true;
-	}
-
-	const [year, month, day] = [Number(match[1]) * (text.startsWith('-') ? -1 : 1), Number(match[2]), Number(match[3])];
-
-	return day <= _daysInMonth(year, month);
+	return _missingDateOf(text) === undefined;
 }
 
 /**

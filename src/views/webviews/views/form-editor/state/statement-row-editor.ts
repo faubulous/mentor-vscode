@@ -718,9 +718,7 @@ export class StatementRowEditor implements EditWriter {
 	 * Write the values unless a literal does not fit its datatype, as Enter does.
 	 */
 	confirm(): void {
-		if (this.unfittingLiterals.size === 0) {
-			this._requestValues();
-		}
+		this._requestValues();
 	}
 
 	/**
@@ -753,10 +751,7 @@ export class StatementRowEditor implements EditWriter {
 		}
 
 		this._update(_leftPending(this._state, this._readPending()));
-
-		if (this.unfittingLiterals.size === 0) {
-			this._requestValues();
-		}
+		this._requestValues();
 	}
 
 	/**
@@ -859,12 +854,13 @@ export class StatementRowEditor implements EditWriter {
 
 	/**
 	 * Ask for the values to be written when they differ from what is stored, or for a new row,
-	 * once they state a statement.
+	 * once they state a statement. Nothing is asked for while a literal does not fit its datatype:
+	 * the row is written once it is fixed or reverted.
 	 */
 	private _requestValues(): void {
 		const draft = this._state.draft;
 
-		if (this.isNew ? !draft.isComplete : draft.hasSameValues(this._state.stored)) {
+		if (this.unfittingLiterals.size > 0 || (this.isNew ? !draft.isComplete : draft.hasSameValues(this._state.stored))) {
 			return;
 		}
 
@@ -985,11 +981,16 @@ export class StatementRowEditor implements EditWriter {
 	/**
 	 * Build the edit of the values, now that it can be sent. A new statement whose predicate the
 	 * card shows goes into the row of that predicate instead, since writing it on its own would
-	 * replace the values of the predicate.
+	 * replace the values of the predicate. A literal its datatype does not take, typed after the
+	 * write was asked for, holds the row back until it is fixed or reverted.
 	 * @returns The operation, or `undefined` when there is nothing to write here.
 	 */
 	private _valuesEdit(): EditOperation | undefined {
 		const draft = this._state.draft;
+
+		if (this.unfittingLiterals.size > 0) {
+			return undefined;
+		}
 
 		if (!this.isNew) {
 			const predicate = this._state.stored.predicate;
