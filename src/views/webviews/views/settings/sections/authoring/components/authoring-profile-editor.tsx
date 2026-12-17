@@ -4,16 +4,16 @@ import { useStylesheet } from '@src/views/webviews/hooks';
 import { isUserShapeUri, isValidPathKey, isWorkspaceShapeUri, requiresWorkspaceScope } from '@src/services/validation/shacl-validation-configuration';
 import { useSettingsItemDraft } from '../../../hooks/use-settings-item-draft';
 import { ModalSettingsItemEditor } from '../../../components/modal-settings-item-editor';
-import { ValidationProfileView, VALIDATION_STYLESHEET_ID } from '../shared';
-import { ValidationShapeGraphList } from './validation-shape-graph-list';
-import { ValidationProfileDraftCounts, ValidationProfilePathsEditor } from './validation-profile-paths-editor';
-import stylesheet from '../validation.css';
+import { AuthoringProfileView, AUTHORING_STYLESHEET_ID } from '../shared';
+import { ShapeGraphList } from './shape-graph-list';
+import { AuthoringProfileDraftCounts, AuthoringProfilePathsEditor } from './authoring-profile-paths-editor';
+import stylesheet from '../authoring.css';
 
-export interface ValidationProfileEditorProps {
+export interface AuthoringProfileEditorProps {
 	/**
 	 * The profile being edited. For a new profile this is a blank draft not yet persisted.
 	 */
-	profile: ValidationProfileView;
+	profile: AuthoringProfileView;
 
 	/**
 	 * Whether this is a brand-new (unsaved) profile — hides the Delete action.
@@ -48,7 +48,7 @@ export interface ValidationProfileEditorProps {
 	/**
 	 * Live aggregate counts for the edited draft's path lists.
 	 */
-	draftCounts: ValidationProfileDraftCounts;
+	draftCounts: AuthoringProfileDraftCounts;
 
 	/**
 	 * Requests the aggregate counts for the draft's path lists.
@@ -76,9 +76,9 @@ export interface ValidationProfileEditorProps {
 	 */
 	hasWorkspace?: boolean;
 
-	onSave: (originalId: string, originalScope: ConfigurationScope, profile: ValidationProfileView) => void;
+	onSave: (originalId: string, originalScope: ConfigurationScope, profile: AuthoringProfileView) => void;
 
-	onDelete: (profile: ValidationProfileView) => void;
+	onDelete: (profile: AuthoringProfileView) => void;
 
 	onDirtyChange: (dirty: boolean) => void;
 }
@@ -107,7 +107,7 @@ function cleanPaths(paths: readonly string[]): string[] {
  * offered; ones already assigned (e.g. after a scope switch) stay visible with
  * a non-blocking hint so they can be unchecked.
  */
-export function ValidationProfileEditor({
+export function AuthoringProfileEditor({
 	profile,
 	isNew,
 	existingNames,
@@ -124,8 +124,8 @@ export function ValidationProfileEditor({
 	onSave,
 	onDelete,
 	onDirtyChange,
-}: ValidationProfileEditorProps) {
-	useStylesheet(VALIDATION_STYLESHEET_ID, stylesheet);
+}: AuthoringProfileEditorProps) {
+	useStylesheet(AUTHORING_STYLESHEET_ID, stylesheet);
 
 	const { draft, setDraft, canSave, activeTab, tabsRef } = useSettingsItemDraft(profile, {
 		onDirtyChange,
@@ -174,7 +174,7 @@ export function ValidationProfileEditor({
 
 	return (
 		<ModalSettingsItemEditor
-			className="validation-profile-editor"
+			className="authoring-profile-editor"
 			scope={draft.scope}
 			onScopeChange={(scope) => setDraft(d => ({ ...d, scope }))}
 			showScope={true}
@@ -240,7 +240,7 @@ export function ValidationProfileEditor({
 
 				<vscode-tab-panel>
 					<section>
-						<ValidationShapeGraphList
+						<ShapeGraphList
 							key={profile.id}
 							selected={draft.shapes}
 							candidates={visibleCandidates}
@@ -271,7 +271,7 @@ export function ValidationProfileEditor({
 
 				<vscode-tab-panel>
 					<section>
-						<ValidationProfilePathsEditor
+						<AuthoringProfilePathsEditor
 							includeFiles={draft.includeFiles}
 							excludeFiles={draft.excludeFiles}
 							onIncludeChange={(next) => setDraft(d => ({ ...d, includeFiles: next }))}

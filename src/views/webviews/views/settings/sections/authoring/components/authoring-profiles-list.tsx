@@ -4,11 +4,11 @@ import { ValidationPreset } from '@src/services/validation/preset-definitions';
 import { SectionHeader } from '@src/views/webviews/components/section-header';
 import { SettingsList, SettingsListSection } from '../../../components/settings-list';
 import { SettingsListItem } from '../../../components/settings-list-item';
-import { ValidationProfileView } from '../shared';
-import { ValidationProfileListItem } from './validation-profile-list-item';
+import { AuthoringProfileView } from '../shared';
+import { AuthoringProfileListItem } from './authoring-profile-list-item';
 
-export interface ValidationProfilesListProps {
-	profiles: ValidationProfileView[];
+export interface AuthoringProfilesListProps {
+	profiles: AuthoringProfileView[];
 
 	/**
 	 * Built-in templates offered as one-click starting points.
@@ -38,7 +38,7 @@ export interface ValidationProfilesListProps {
 	 */
 	onCreate: (scope: ConfigurationScope) => void;
 
-	onEdit: (profile: ValidationProfileView) => void;
+	onEdit: (profile: AuthoringProfileView) => void;
 
 	/**
 	 * Creates a profile from a built-in template, copying its shapes into the
@@ -56,15 +56,15 @@ export interface ValidationProfilesListProps {
 	 * Runs SHACL validation for the profile's matched files. Omitted (and the
 	 * validate button hidden) when SHACL validation is disabled.
 	 */
-	onValidate?: (profile: ValidationProfileView) => void;
+	onValidate?: (profile: AuthoringProfileView) => void;
 
-	onDelete: (profile: ValidationProfileView) => void;
+	onDelete: (profile: AuthoringProfileView) => void;
 }
 
 /**
  * Stable per-row id — an id may appear in both the user and workspace scopes.
  */
-const profileKey = (profile: ValidationProfileView) => `${profile.scope}:${profile.id}`;
+const profileKey = (profile: AuthoringProfileView) => `${profile.scope}:${profile.id}`;
 
 /**
  * Lists the defined SHACL validation profiles, grouped by where they are stored
@@ -73,7 +73,7 @@ const profileKey = (profile: ValidationProfileView) => `${profile.scope}:${profi
  * edits happen in the modal opened from a row; clicking a preset opens the
  * New Profile dialog pre-filled from it.
  */
-export function ValidationProfilesList({ profiles, presets, brokenProfiles, matchCounts, excludedCounts, hasWorkspace, onCreate, onEdit, onUsePreset, onEditPreset, onValidate, onDelete }: ValidationProfilesListProps) {
+export function AuthoringProfilesList({ profiles, presets, brokenProfiles, matchCounts, excludedCounts, hasWorkspace, onCreate, onEdit, onUsePreset, onEditPreset, onValidate, onDelete }: AuthoringProfilesListProps) {
 	const workspaceProfiles = profiles.filter(p => p.scope === ConfigurationScope.Workspace);
 	const userProfiles = profiles.filter(p => p.scope !== ConfigurationScope.Workspace);
 
@@ -88,7 +88,7 @@ export function ValidationProfilesList({ profiles, presets, brokenProfiles, matc
 	// section. Workspace profiles are shared via version control; user profiles
 	// are available in every workspace and synced via Settings Sync, referencing
 	// only portable shapes (built-in graphs and user shape files).
-	const sections: SettingsListSection<ValidationProfileView>[] = [
+	const sections: SettingsListSection<AuthoringProfileView>[] = [
 		...(hasWorkspace ? [{
 			title: 'Workspace',
 			description: 'Profiles are kept in the workspace settings (.vscode/settings.json), which can be shared via version control.',
@@ -128,7 +128,7 @@ export function ValidationProfilesList({ profiles, presets, brokenProfiles, matc
 									: `Open a workspace folder to create a profile from ${preset.name} (the shapes are copied into the workspace)`}
 								subline={(
 									<div className="settings-item-meta">
-										<span className="validation-profile-description">{preset.description}</span>
+										<span className="authoring-profile-description">{preset.description}</span>
 									</div>
 								)}
 								actions={(
@@ -146,11 +146,11 @@ export function ValidationProfilesList({ profiles, presets, brokenProfiles, matc
 				</section>
 			)}
 
-			<SettingsList<ValidationProfileView>
+			<SettingsList<AuthoringProfileView>
 				sections={sections}
 				getItemId={profileKey}
 				renderItem={(profile, navProps) => (
-					<ValidationProfileListItem
+					<AuthoringProfileListItem
 						profile={profile}
 						missingShapes={brokenProfiles[profile.id]}
 						matchCount={matchCounts[profile.id]}

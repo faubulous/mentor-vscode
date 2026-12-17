@@ -894,7 +894,7 @@ describe('ShaclSettingsSyncService.handleFileDeletes', () => {
 			expect.stringContaining('core'),
 			'Manage Profiles'
 		);
-		expect(vscode.commands.executeCommand).toHaveBeenCalledWith('mentor.command.openSettings', 'validation.profiles');
+		expect(vscode.commands.executeCommand).toHaveBeenCalledWith('mentor.command.openSettings', 'authoring.profiles');
 	});
 
 	it('ignores deletions of files outside the workspace', async () => {

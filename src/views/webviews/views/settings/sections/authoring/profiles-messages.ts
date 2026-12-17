@@ -5,7 +5,7 @@ import type { ScopeKey } from '@src/utilities/config-scope';
  * Messages exchanged between the Validation > Profiles settings section and its
  * host controller.
  */
-export type ValidationProfilesMessages =
+export type AuthoringProfilesMessages =
 	| { id: 'GetShapeCandidates' }
 	| { id: 'GetShapeCandidatesResult'; candidates: string[] }
 	| { id: 'GetValidationHealth' }

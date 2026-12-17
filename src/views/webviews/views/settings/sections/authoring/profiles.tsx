@@ -16,17 +16,17 @@ import { SettingsWorkspaceContext } from '../../components/setting-context';
 import { MENTOR_SETTINGS_SOURCE } from '../../settings-types';
 import { useScopedSettingValue } from '../../hooks/use-scoped-setting-value';
 import type { SettingsSectionDescriptor } from '../../settings-section-descriptor';
-import { ValidationProfilesList } from './components/validation-profiles-list';
-import { ValidationProfileEditor } from './components/validation-profile-editor';
-import { ValidationProfilesMessages } from './profiles-messages';
-import { ValidationProfileView, VALIDATION_STYLESHEET_ID } from './shared';
+import { AuthoringProfilesList } from './components/authoring-profiles-list';
+import { AuthoringProfileEditor } from './components/authoring-profile-editor';
+import { AuthoringProfilesMessages } from './profiles-messages';
+import { AuthoringProfileView, AUTHORING_STYLESHEET_ID } from './shared';
 import { PRESET_DEFAULT_PATHS, VALIDATION_PRESETS, type ValidationPreset } from '@src/services/validation/preset-definitions';
-import stylesheet from './validation.css';
+import stylesheet from './authoring.css';
 
-export const validationProfilesSection = {
-	id: 'validation.profiles',
-	label: 'Authoring Profiles',
-	component: ValidationProfilesSection,
+export const authoringProfilesSection = {
+	id: 'authoring.profiles',
+	label: 'Profiles',
+	component: AuthoringProfilesSection,
 	defaultScope: 'workspace',
 	keys: [
 		`${AUTHORING_PROFILES_SECTION}.${AUTHORING_PROFILES_KEY}`,
@@ -39,7 +39,7 @@ export const validationProfilesSection = {
 	],
 } as const satisfies SettingsSectionDescriptor;
 
-const PROFILES_KEY = validationProfilesSection.keys[0];
+const PROFILES_KEY = authoringProfilesSection.keys[0];
 
 /**
  * Reads a per-scope authoring profile map from the section state.
@@ -61,7 +61,7 @@ function isEmptyProfiles(value: AuthoringProfiles): boolean {
 function toProfileViews(
 	profiles: AuthoringProfiles,
 	scope: ConfigurationScope
-): ValidationProfileView[] {
+): AuthoringProfileView[] {
 	return Object.entries(profiles).map(([id, profile]) => ({
 		id,
 		name: profile?.name ?? '',
@@ -82,7 +82,7 @@ function toProfileViews(
  * the canonical `workspace:///` URIs of the frozen copies the host wrote into
  * the workspace.
  */
-export function presetToDraft(preset: ValidationPreset, scope: ConfigurationScope, shapes: string[]): ValidationProfileView {
+export function presetToDraft(preset: ValidationPreset, scope: ConfigurationScope, shapes: string[]): AuthoringProfileView {
 	return {
 		id: '',
 		name: '',
@@ -104,7 +104,7 @@ export type ProfileEditorMode = 'create' | 'edit';
 /**
  * Serializes a profile view into the stored profile value (omitting empty fields).
  */
-export function toProfileValue(profile: ValidationProfileView): ShaclValidationProfile {
+export function toProfileValue(profile: AuthoringProfileView): ShaclValidationProfile {
 	const name = profile.name.trim();
 	const description = profile.description.trim();
 
@@ -131,7 +131,7 @@ export function applyProfileSave(options: {
 	mode: ProfileEditorMode;
 	originalId: string;
 	originalScope: ConfigurationScope;
-	next: ValidationProfileView;
+	next: AuthoringProfileView;
 	userProfiles: Record<string, ShaclValidationProfile>;
 	workspaceProfiles: Record<string, ShaclValidationProfile>;
 }): { user: Record<string, ShaclValidationProfile>; workspace: Record<string, ShaclValidationProfile> } {
@@ -182,8 +182,8 @@ const positivePreviewKey = (profileId: string) => `positive:${profileId}`;
 const DRAFT_TARGET_KEY = 'draft:target';
 const DRAFT_POSITIVE_KEY = 'draft:positive';
 
-function ValidationProfilesSection({ settings, setScope }: SettingsSectionProps) {
-	useStylesheet(VALIDATION_STYLESHEET_ID, stylesheet);
+function AuthoringProfilesSection({ settings, setScope }: SettingsSectionProps) {
+	useStylesheet(AUTHORING_STYLESHEET_ID, stylesheet);
 
 	const hasWorkspace = useContext(SettingsWorkspaceContext);
 
@@ -218,7 +218,7 @@ function ValidationProfilesSection({ settings, setScope }: SettingsSectionProps)
 	const [candidates, setCandidates] = useState<string[]>([]);
 	const [broken, setBroken] = useState<ShaclBrokenReferences>({ profiles: {} });
 	const [matchPreviews, setMatchPreviews] = useState<Record<string, { count: number; sample: string[] }>>({});
-	const [editing, setEditing] = useState<ValidationProfileView | undefined>(undefined);
+	const [editing, setEditing] = useState<AuthoringProfileView | undefined>(undefined);
 	const [editorMode, setEditorMode] = useState<ProfileEditorMode>('edit');
 	const [editorDirty, setEditorDirty] = useState(false);
 
@@ -232,13 +232,13 @@ function ValidationProfilesSection({ settings, setScope }: SettingsSectionProps)
 
 	// Lets the once-bound message handler post follow-up messages (the messaging
 	// object is created after the handler).
-	const messagingRef = useRef<{ postMessage: (message: ValidationProfilesMessages) => void } | undefined>(undefined);
+	const messagingRef = useRef<{ postMessage: (message: AuthoringProfilesMessages) => void } | undefined>(undefined);
 
 	// The preset awaiting a shapes-copy result from the host, keyed by preset
 	// id, so the editor can be opened once the workspace copies are written.
 	const pendingPresetRef = useRef<Record<string, { preset: ValidationPreset; scope: ConfigurationScope }>>({});
 
-	const handleMessage = useCallback((message: ValidationProfilesMessages) => {
+	const handleMessage = useCallback((message: AuthoringProfilesMessages) => {
 		switch (message.id) {
 			case 'GetShapeCandidatesResult':
 				setCandidates(message.candidates);
@@ -314,7 +314,7 @@ function ValidationProfilesSection({ settings, setScope }: SettingsSectionProps)
 		}
 	}, [commit, userRef, workspaceRef]);
 
-	const messaging = useScopedWebviewMessaging<ValidationProfilesMessages>('validation.profiles', handleMessage);
+	const messaging = useScopedWebviewMessaging<AuthoringProfilesMessages>('authoring.profiles', handleMessage);
 	messagingRef.current = messaging;
 
 	useEffect(() => {
@@ -323,12 +323,12 @@ function ValidationProfilesSection({ settings, setScope }: SettingsSectionProps)
 	}, [messaging]);
 
 	// Refresh the health report whenever the settings value changes.
-	const validationUserValue = settings[PROFILES_KEY]?.userValue;
-	const validationWorkspaceValue = settings[PROFILES_KEY]?.workspaceValue;
+	const profilesUserValue = settings[PROFILES_KEY]?.userValue;
+	const profilesWorkspaceValue = settings[PROFILES_KEY]?.workspaceValue;
 
 	useEffect(() => {
 		messaging?.postMessage({ id: 'GetValidationHealth' });
-	}, [messaging, validationUserValue, validationWorkspaceValue]);
+	}, [messaging, profilesUserValue, profilesWorkspaceValue]);
 
 	// Keep the per-row matching-file counts current. Profiles with exclusions
 	// additionally get a positives-only count, whose difference to the target
@@ -466,7 +466,7 @@ function ValidationProfilesSection({ settings, setScope }: SettingsSectionProps)
 		});
 	};
 
-	const handleEdit = (profile: ValidationProfileView) => {
+	const handleEdit = (profile: AuthoringProfileView) => {
 		setEditorMode('edit');
 		// Seed the editable name with the id fallback so profiles stored without a
 		// name field show their effective name; saving persists it explicitly.
@@ -496,7 +496,7 @@ function ValidationProfilesSection({ settings, setScope }: SettingsSectionProps)
 		messaging?.postMessage({ id: 'OpenPresetShapeGraph', presetId: preset.id });
 	};
 
-	const handleSave = (originalId: string, originalScope: ConfigurationScope, next: ValidationProfileView) => {
+	const handleSave = (originalId: string, originalScope: ConfigurationScope, next: AuthoringProfileView) => {
 		const result = applyProfileSave({
 			mode: editorMode,
 			originalId,
@@ -511,11 +511,11 @@ function ValidationProfilesSection({ settings, setScope }: SettingsSectionProps)
 		closeEditor();
 	};
 
-	const handleValidate = (profile: ValidationProfileView) => {
+	const handleValidate = (profile: AuthoringProfileView) => {
 		messaging?.postMessage({ id: 'ValidateProfile', profileId: profile.id });
 	};
 
-	const handleDelete = (profile: ValidationProfileView) => {
+	const handleDelete = (profile: AuthoringProfileView) => {
 		messaging?.postMessage({
 			id: 'DeleteValidationProfile',
 			profileId: profile.id,
@@ -556,7 +556,7 @@ function ValidationProfilesSection({ settings, setScope }: SettingsSectionProps)
 	return (
 		<div>
 			<SectionHeader
-				title={validationProfilesSection.label}
+				title={authoringProfilesSection.label}
 				variant="title"
 				description={'Named sets of SHACL shape files, each applied to the workspace paths it defines. '
 					+ 'The shapes say how matching documents are validated and authored. '
@@ -564,7 +564,7 @@ function ValidationProfilesSection({ settings, setScope }: SettingsSectionProps)
 					+ 'Without a profile, no documents are validated.'}
 			/>
 
-			<ValidationProfilesList
+			<AuthoringProfilesList
 				profiles={profiles}
 				presets={VALIDATION_PRESETS}
 				brokenProfiles={broken.profiles}
@@ -589,7 +589,7 @@ function ValidationProfilesSection({ settings, setScope }: SettingsSectionProps)
 				hideCloseButton
 			>
 				{editing && (
-					<ValidationProfileEditor
+					<AuthoringProfileEditor
 						profile={editing}
 						isNew={editorMode === 'create'}
 						existingNames={otherNames}

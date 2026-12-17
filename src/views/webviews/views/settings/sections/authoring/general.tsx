@@ -8,12 +8,12 @@ import { useBulkScopeMenuItems } from '../../hooks/use-bulk-scope-menu-items';
 import { useSettingRowProps } from '../../hooks/use-setting-row-props';
 import type { SettingsSectionDescriptor } from '../../settings-section-descriptor';
 import { ValidationDashboard } from './components/validation-dashboard';
-import { ValidationGeneralMessages, ValidationStatsView } from './general-messages';
+import { AuthoringGeneralMessages, ValidationStatsView } from './general-messages';
 
-export const validationGeneralSection = {
-	id: 'validation.general',
+export const authoringGeneralSection = {
+	id: 'authoring.general',
 	label: 'General',
-	component: ValidationGeneralSection,
+	component: AuthoringGeneralSection,
 	defaultScope: 'workspace',
 	keys: [
 		'shacl.enabled',
@@ -29,7 +29,7 @@ export const validationGeneralSection = {
 	],
 } as const satisfies SettingsSectionDescriptor;
 
-function ValidationGeneralSection({ settings, onUpdate, setScope, onBulkScope }: SettingsSectionProps) {
+function AuthoringGeneralSection({ settings, onUpdate, setScope, onBulkScope }: SettingsSectionProps) {
 	const rowProps = useSettingRowProps(MENTOR_SETTINGS_SOURCE, settings, setScope);
 	const menuItems = useBulkScopeMenuItems(MENTOR_SETTINGS_SOURCE, ['shacl.enabled', 'shacl.maxGraphSize', 'shacl.shapesFolder'], settings, onBulkScope);
 
@@ -40,7 +40,7 @@ function ValidationGeneralSection({ settings, onUpdate, setScope, onBulkScope }:
 	const [stats, setStats] = useState<ValidationStatsView>();
 	const [validating, setValidating] = useState(false);
 
-	const handleMessage = useCallback((message: ValidationGeneralMessages) => {
+	const handleMessage = useCallback((message: AuthoringGeneralMessages) => {
 		if (message.id === 'ValidationStatsResult' || message.id === 'ValidationStatsChanged') {
 			setStats(message.stats);
 
@@ -50,7 +50,7 @@ function ValidationGeneralSection({ settings, onUpdate, setScope, onBulkScope }:
 		}
 	}, []);
 
-	const messaging = useScopedWebviewMessaging<ValidationGeneralMessages>('validation.general', handleMessage);
+	const messaging = useScopedWebviewMessaging<AuthoringGeneralMessages>('authoring.general', handleMessage);
 
 	useEffect(() => {
 		messaging?.postMessage({ id: 'GetValidationStats' });
@@ -71,7 +71,7 @@ function ValidationGeneralSection({ settings, onUpdate, setScope, onBulkScope }:
 
 	return (
 		<div>
-			<SectionHeader title={validationGeneralSection.label} menuItems={menuItems} variant="title" />
+			<SectionHeader title={authoringGeneralSection.label} menuItems={menuItems} variant="title" />
 			<ValidationDashboard stats={stats} />
 			<div className="stats-dashboard-actions">
 				<vscode-toolbar-button

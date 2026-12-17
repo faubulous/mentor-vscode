@@ -1,6 +1,6 @@
 /* Profile description shown first in a list row's subline; takes the remaining
    width and is truncated with an ellipsis when long. */
-.settings-item-subline .validation-profile-description {
+.settings-item-subline .authoring-profile-description {
 	flex: 1 1 auto;
 	min-width: 0;
 	overflow: hidden;
@@ -10,7 +10,7 @@
 
 /* Shape/target/excluded counts, right-aligned after the description. Warnings
    are rendered by the shared settings-item status message (settings-panel.css). */
-.settings-item-subline .validation-profile-stats {
+.settings-item-subline .authoring-profile-stats {
 	display: inline-flex;
 	flex-direction: row;
 	align-items: baseline;
@@ -19,17 +19,17 @@
 	margin-left: auto;
 }
 
-.modal-form.validation-profile-editor .validation-default-toggle {
+.modal-form.authoring-profile-editor .validation-default-toggle {
 	margin-top: var(--mentor-space-3);
 }
 
-.modal-form.validation-profile-editor .validation-description-input {
+.modal-form.authoring-profile-editor .validation-description-input {
 	width: 100%;
 	resize: vertical;
 }
 
 /* The two auto-validation checkboxes in the profile editor's General tab. */
-.modal-form.validation-profile-editor .validation-auto-options {
+.modal-form.authoring-profile-editor .validation-auto-options {
 	display: flex;
 	flex-direction: column;
 	gap: var(--mentor-space-2);

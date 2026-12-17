@@ -4,8 +4,8 @@ import { ConnectionEditorMessages } from './sections/query/connection-editor-mes
 import { ConnectionsListMessages } from './sections/query/connections-list-messages';
 import { StoresSectionMessages } from './sections/query/stores-messages';
 import { IndexingMessages } from './sections/workspace/indexing-messages';
-import { ValidationGeneralMessages } from './sections/validation/general-messages';
-import { ValidationProfilesMessages } from './sections/validation/profiles-messages';
+import { AuthoringGeneralMessages } from './sections/authoring/general-messages';
+import { AuthoringProfilesMessages } from './sections/authoring/profiles-messages';
 
 /**
  * Messages routed between a settings section webview component and its section
@@ -17,8 +17,8 @@ export type SettingsSectionMessages =
 	| ({ section: 'query.connections' } & (ConnectionsListMessages | ConnectionEditorMessages))
 	| ({ section: 'query.stores' } & StoresSectionMessages)
 	| ({ section: 'workspace.indexing' } & IndexingMessages)
-	| ({ section: 'validation.general' } & ValidationGeneralMessages)
-	| ({ section: 'validation.profiles' } & ValidationProfilesMessages);
+	| ({ section: 'authoring.general' } & AuthoringGeneralMessages)
+	| ({ section: 'authoring.profiles' } & AuthoringProfilesMessages);
 
 /**
  * Messages exchanged between the settings panel webview and the extension.

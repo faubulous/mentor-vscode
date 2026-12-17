@@ -2,7 +2,7 @@ import * as React from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useVscodeElementRef } from '@src/views/webviews/hooks';
 
-export interface ValidationShapeGraphListProps {
+export interface ShapeGraphListProps {
 	/**
 	 * The shape graph URIs currently selected for the profile.
 	 */
@@ -54,7 +54,7 @@ type ShapeFilterMode = 'assigned' | 'all';
  * URI — the scheme distinguishes workspace file graphs (`workspace:///…`) from
  * built-in vocabulary graphs (`http…`).
  */
-export function ValidationShapeGraphList({ selected, candidates, missingShapes, onChange, onOpen, onCreateShape, readOnly }: ValidationShapeGraphListProps) {
+export function ShapeGraphList({ selected, candidates, missingShapes, onChange, onOpen, onCreateShape, readOnly }: ShapeGraphListProps) {
 	// Start on the full list when nothing is assigned yet so graphs can be added.
 	const [mode, setMode] = useState<ShapeFilterMode>(selected.length === 0 ? 'all' : 'assigned');
 	const [filter, setFilter] = useState('');

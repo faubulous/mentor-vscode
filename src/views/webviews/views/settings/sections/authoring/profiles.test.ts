@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { ConfigurationScope } from '@src/utilities/config-scope';
 import { VALIDATION_PRESETS } from '@src/services/validation/preset-definitions';
 import { applyProfileSave, presetToDraft, toProfileValue } from './profiles';
-import { ValidationProfileView } from './shared';
+import { AuthoringProfileView } from './shared';
 
-function view(overrides: Partial<ValidationProfileView> = {}): ValidationProfileView {
+function view(overrides: Partial<AuthoringProfileView> = {}): AuthoringProfileView {
 	return {
 		id: '',
 		name: 'Core',

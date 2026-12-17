@@ -2,10 +2,10 @@ import * as React from 'react';
 import { ListItemNavProps } from '../../../hooks/use-list-keyboard-navigation';
 import { SettingsListItem } from '../../../components/settings-list-item';
 import { SettingsItemDescription } from '../../../components/settings-item-description';
-import { ValidationProfileView } from '../shared';
+import { AuthoringProfileView } from '../shared';
 
-export interface ValidationProfileListItemProps {
-	profile: ValidationProfileView;
+export interface AuthoringProfileListItemProps {
+	profile: AuthoringProfileView;
 
 	/**
 	 * Missing shape file URIs, if the profile has broken references.
@@ -24,15 +24,15 @@ export interface ValidationProfileListItemProps {
 
 	navProps?: ListItemNavProps;
 
-	onEdit: (profile: ValidationProfileView) => void;
+	onEdit: (profile: AuthoringProfileView) => void;
 
 	/**
 	 * Runs SHACL validation for the profile's matched files. Omitted (and the
 	 * validate button hidden) when SHACL validation is disabled.
 	 */
-	onValidate?: (profile: ValidationProfileView) => void;
+	onValidate?: (profile: AuthoringProfileView) => void;
 
-	onDelete: (profile: ValidationProfileView) => void;
+	onDelete: (profile: AuthoringProfileView) => void;
 }
 
 /**
@@ -41,7 +41,7 @@ export interface ValidationProfileListItemProps {
  * target and excluded file counts, and a warning when the profile has no
  * shape graphs or references missing graphs.
  */
-export function ValidationProfileListItem({ profile, missingShapes, matchCount, excludedCount, navProps, onEdit, onValidate, onDelete }: ValidationProfileListItemProps) {
+export function AuthoringProfileListItem({ profile, missingShapes, matchCount, excludedCount, navProps, onEdit, onValidate, onDelete }: AuthoringProfileListItemProps) {
 	const displayName = profile.name.trim() || profile.id;
 	const shapeCount = profile.shapes.length;
 	const missingCount = missingShapes?.length ?? 0;
@@ -53,8 +53,8 @@ export function ValidationProfileListItem({ profile, missingShapes, matchCount, 
 
 	const subline = (
 		<div className="settings-item-meta">
-			<SettingsItemDescription text={profile.description} className="validation-profile-description" />
-			<span className="validation-profile-stats">
+			<SettingsItemDescription text={profile.description} className="authoring-profile-description" />
+			<span className="authoring-profile-stats">
 				{(profile.validateOnStartup || profile.validateOnChange) && (
 					<span>{[profile.validateOnStartup && 'startup', profile.validateOnChange && 'on change'].filter(Boolean).join(', ')}</span>
 				)}

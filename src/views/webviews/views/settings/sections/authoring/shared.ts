@@ -4,12 +4,12 @@ import { ConfigurationScope } from '@src/utilities/config-scope';
  * The stylesheet id under which `validation.css` is injected once per document,
  * shared by every component of the validation section.
  */
-export const VALIDATION_STYLESHEET_ID = 'validation-styles';
+export const AUTHORING_STYLESHEET_ID = 'authoring-styles';
 
 /**
  * A single validation profile as edited in the settings UI.
  */
-export interface ValidationProfileView {
+export interface AuthoringProfileView {
 	/**
 	 * The stable profile id (its key in the settings object); empty for a new, unsaved profile.
 	 */

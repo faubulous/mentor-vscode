@@ -7,7 +7,7 @@ import { SettingsSectionController } from '../../settings-section-controller';
 import { SettingsSectionMessages } from '../../settings-panel-messages';
 import { ValidationStatsView } from './general-messages';
 
-const SECTION_ID = 'validation.general' satisfies SettingsSectionId;
+const SECTION_ID = 'authoring.general' satisfies SettingsSectionId;
 
 /**
  * Section controller for the Validation > General settings section. Surfaces
@@ -15,7 +15,7 @@ const SECTION_ID = 'validation.general' satisfies SettingsSectionId;
  * count, duration) to the dashboard and proxies the show-log / validate actions
  * to the corresponding Mentor commands. Mirrors the indexing section controller.
  */
-export class ValidationGeneralSectionController implements SettingsSectionController {
+export class AuthoringGeneralSectionController implements SettingsSectionController {
 	readonly id: SettingsSectionId = SECTION_ID;
 
 	private _post: (message: SettingsSectionMessages) => void = () => { };

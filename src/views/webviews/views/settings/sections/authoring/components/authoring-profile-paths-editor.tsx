@@ -11,7 +11,7 @@ const PATH_SUGGESTIONS = ['**/*', '**/*.ttl', '**/*.(ttl|n3)'];
 /**
  * Live file counts for the profile draft as a whole.
  */
-export interface ValidationProfileDraftCounts {
+export interface AuthoringProfileDraftCounts {
 	/**
 	 * Files the profile applies to (includes minus excludes); undefined while loading.
 	 */
@@ -24,7 +24,7 @@ export interface ValidationProfileDraftCounts {
 	excluded?: number;
 }
 
-export interface ValidationProfilePathsEditorProps {
+export interface AuthoringProfilePathsEditorProps {
 	/**
 	 * Glob/path patterns the profile applies to.
 	 */
@@ -52,7 +52,7 @@ export interface ValidationProfilePathsEditorProps {
 	/**
 	 * Live counts for the draft as a whole, shown as the summary line.
 	 */
-	draftCounts: ValidationProfileDraftCounts;
+	draftCounts: AuthoringProfileDraftCounts;
 
 	/**
 	 * Requests the draft's aggregate counts for the given lists.
@@ -249,7 +249,7 @@ function PathListSection({ label, placeholder, entries, onChange, addValue, onAd
  * counting only committed entries would report the unexcluded total next to an
  * exclusion that visibly matches files.
  */
-export function ValidationProfilePathsEditor({ includeFiles, excludeFiles, onIncludeChange, onExcludeChange, entryCounts, onRequestEntryCount, draftCounts, onRequestDraftCounts, onEditEntry }: ValidationProfilePathsEditorProps) {
+export function AuthoringProfilePathsEditor({ includeFiles, excludeFiles, onIncludeChange, onExcludeChange, entryCounts, onRequestEntryCount, draftCounts, onRequestDraftCounts, onEditEntry }: AuthoringProfilePathsEditorProps) {
 	const [pendingInclude, setPendingInclude] = useState('');
 	const [pendingExclude, setPendingExclude] = useState('');
 
@@ -321,7 +321,7 @@ interface ValidationProfilePathsSummaryProps {
 
 	hasExcludes: boolean;
 
-	counts: ValidationProfileDraftCounts;
+	counts: AuthoringProfileDraftCounts;
 }
 
 /**

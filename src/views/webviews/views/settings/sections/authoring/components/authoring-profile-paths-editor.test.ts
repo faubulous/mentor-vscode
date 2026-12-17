@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('vscode', () => import('@src/utilities/mocks/vscode'));
 
-import { toValidEntries } from './validation-profile-paths-editor';
+import { toValidEntries } from './authoring-profile-paths-editor';
 
 /**
  * The path lists the match counts are requested for combine the committed

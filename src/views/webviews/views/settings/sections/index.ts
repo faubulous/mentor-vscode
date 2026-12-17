@@ -4,12 +4,12 @@ import type { SettingsSectionDescriptor } from '../settings-section-descriptor';
 
 import { appearanceDisplaySection } from './appearance/display';
 import { appearanceDefinitionsTreeSection } from './appearance/definitions-tree';
+import { authoringGeneralSection } from './authoring/general';
+import { authoringProfilesSection } from './authoring/profiles';
 import { editorGeneralSection } from './editor/general';
 import { editorTemplatesSection } from './editor/templates';
 import { editorFormattingSection } from './editor/formatting';
 import { editorSortingSection } from './editor/sorting';
-import { validationGeneralSection } from './validation/general';
-import { validationProfilesSection } from './validation/profiles';
 import { queryGeneralSection } from './query/general';
 import { queryStoresSection } from './query/stores';
 import { queryConnectionsSection } from './query/connections';
@@ -33,6 +33,14 @@ export const SETTINGS_GROUPS = [
 		],
 	},
 	{
+		id: 'authoring',
+		label: 'Authoring',
+		sections: [
+			authoringGeneralSection,
+			authoringProfilesSection,
+		],
+	},
+	{
 		id: 'editor',
 		label: 'Editor',
 		sections: [
@@ -49,14 +57,6 @@ export const SETTINGS_GROUPS = [
 			queryGeneralSection,
 			queryConnectionsSection,
 			queryStoresSection,
-		],
-	},
-	{
-		id: 'validation',
-		label: 'Validation',
-		sections: [
-			validationGeneralSection,
-			validationProfilesSection,
 		],
 	},
 	{

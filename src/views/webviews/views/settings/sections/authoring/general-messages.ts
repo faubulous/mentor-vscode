@@ -47,7 +47,7 @@ export interface ValidationStatsView {
  * Messages exchanged between the Validation > General settings section and its
  * host controller.
  */
-export type ValidationGeneralMessages =
+export type AuthoringGeneralMessages =
 	| { id: 'GetValidationStats' }
 	| { id: 'ValidationStatsResult'; stats: ValidationStatsView }
 	| { id: 'ValidationStatsChanged'; stats: ValidationStatsView }

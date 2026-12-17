@@ -4,7 +4,7 @@ import { container } from 'tsyringe';
 import { ServiceToken } from '@src/services/tokens';
 import { WorkspaceUri } from '@src/providers/workspace-uri';
 import { createMockTextEditor } from '@src/utilities/mocks/factories';
-import { ValidationProfilesSectionController } from '@src/views/webviews/views/settings/sections/validation/profiles-controller';
+import { AuthoringProfilesSectionController } from '@src/views/webviews/views/settings/sections/authoring/profiles-controller';
 
 vi.mock('vscode', () => import('@src/utilities/mocks/vscode'));
 
@@ -65,7 +65,7 @@ function setup(files: string[] = [], cells: { notebook: string; slug: string }[]
 		return {};
 	});
 
-	const controller = new ValidationProfilesSectionController();
+	const controller = new AuthoringProfilesSectionController();
 	const post = vi.fn();
 	(controller as any)._post = post;
 
@@ -73,7 +73,7 @@ function setup(files: string[] = [], cells: { notebook: string; slug: string }[]
 }
 
 const deleteMessage = {
-	section: 'validation.profiles',
+	section: 'authoring.profiles',
 	id: 'DeleteValidationProfile',
 	profileId: 'core',
 	name: 'Core',
@@ -109,7 +109,7 @@ function createQuickPickMock(scenario: (quickPick: any, handlers: {
 	return quickPick;
 }
 
-describe('ValidationProfilesSectionController', () => {
+describe('AuthoringProfilesSectionController', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 	});
@@ -117,7 +117,7 @@ describe('ValidationProfilesSectionController', () => {
 	it('answers GetShapeCandidates with the shape graphs of the store', async () => {
 		const { controller, post } = setup();
 
-		const handled = await controller.handleMessage({ section: 'validation.profiles', id: 'GetShapeCandidates' } as any);
+		const handled = await controller.handleMessage({ section: 'authoring.profiles', id: 'GetShapeCandidates' } as any);
 
 		expect(handled).toBe(true);
 		expect(post).toHaveBeenCalledWith(expect.objectContaining({
@@ -131,7 +131,7 @@ describe('ValidationProfilesSectionController', () => {
 		// its graph is absent from the store — it must be offered regardless.
 		const { controller, post } = setup([], [], ['shapes/drafted.ttl']);
 
-		await controller.handleMessage({ section: 'validation.profiles', id: 'GetShapeCandidates' } as any);
+		await controller.handleMessage({ section: 'authoring.profiles', id: 'GetShapeCandidates' } as any);
 
 		expect(post).toHaveBeenCalledWith(expect.objectContaining({
 			id: 'GetShapeCandidatesResult',
@@ -142,7 +142,7 @@ describe('ValidationProfilesSectionController', () => {
 	it('answers GetValidationHealth with the broken references', async () => {
 		const { controller, post, validationService } = setup();
 
-		const handled = await controller.handleMessage({ section: 'validation.profiles', id: 'GetValidationHealth' } as any);
+		const handled = await controller.handleMessage({ section: 'authoring.profiles', id: 'GetValidationHealth' } as any);
 
 		expect(handled).toBe(true);
 		expect(validationService.checkShaclProfiles).toHaveBeenCalledOnce();
@@ -158,7 +158,7 @@ describe('ValidationProfilesSectionController', () => {
 		]);
 
 		const handled = await controller.handleMessage({
-			section: 'validation.profiles',
+			section: 'authoring.profiles',
 			id: 'GetProfileMatchPreview',
 			key: 'core',
 			includeFiles: ['models/*'],
@@ -178,7 +178,7 @@ describe('ValidationProfilesSectionController', () => {
 		const { controller, post } = setup(['a.ttl', 'b.ttl', 'c.ttl', 'd.ttl', 'scratch.ttl']);
 
 		await controller.handleMessage({
-			section: 'validation.profiles',
+			section: 'authoring.profiles',
 			id: 'GetProfileMatchPreview',
 			key: 'draft:new',
 			includeFiles: ['**/*'],
@@ -198,7 +198,7 @@ describe('ValidationProfilesSectionController', () => {
 		);
 
 		await controller.handleMessage({
-			section: 'validation.profiles',
+			section: 'authoring.profiles',
 			id: 'GetProfileMatchPreview',
 			key: 'core',
 			includeFiles: ['nb.mnb#cell-1'],
@@ -219,7 +219,7 @@ describe('ValidationProfilesSectionController', () => {
 		);
 
 		await controller.handleMessage({
-			section: 'validation.profiles',
+			section: 'authoring.profiles',
 			id: 'GetProfileMatchPreview',
 			key: 'core',
 			includeFiles: ['nb.mnb'],
@@ -252,7 +252,7 @@ describe('ValidationProfilesSectionController', () => {
 		(vscode.window as any).createQuickPick = vi.fn(() => quickPick);
 
 		const handled = await controller.handleMessage({
-			section: 'validation.profiles',
+			section: 'authoring.profiles',
 			id: 'EditPathPattern',
 			pattern: 'models/*',
 		} as any);
@@ -275,7 +275,7 @@ describe('ValidationProfilesSectionController', () => {
 		(vscode.window as any).createQuickPick = vi.fn(() => quickPick);
 
 		await controller.handleMessage({
-			section: 'validation.profiles',
+			section: 'authoring.profiles',
 			id: 'EditPathPattern',
 			pattern: 'models/*',
 		} as any);
@@ -302,7 +302,7 @@ describe('ValidationProfilesSectionController', () => {
 		(vscode.window as any).createQuickPick = vi.fn(() => quickPick);
 
 		await controller.handleMessage({
-			section: 'validation.profiles',
+			section: 'authoring.profiles',
 			id: 'EditPathPattern',
 			pattern: 'other/*',
 		} as any);
@@ -318,7 +318,7 @@ describe('ValidationProfilesSectionController', () => {
 		(vscode.window as any).createQuickPick = vi.fn(() => quickPick);
 
 		await controller.handleMessage({
-			section: 'validation.profiles',
+			section: 'authoring.profiles',
 			id: 'EditPathPattern',
 			pattern: 'models/*',
 		} as any);
@@ -337,7 +337,7 @@ describe('ValidationProfilesSectionController', () => {
 		const show = vi.spyOn(vscode.window, 'showTextDocument').mockResolvedValue(createMockTextEditor());
 
 		const handled = await controller.handleMessage({
-			section: 'validation.profiles',
+			section: 'authoring.profiles',
 			id: 'OpenShapeGraph',
 			uri: 'workspace:///shapes/core.ttl',
 		} as any);
@@ -354,7 +354,7 @@ describe('ValidationProfilesSectionController', () => {
 		(vscode.commands as any).executeCommand = vi.fn(async () => undefined);
 
 		const handled = await controller.handleMessage({
-			section: 'validation.profiles',
+			section: 'authoring.profiles',
 			id: 'OpenShapeGraph',
 			uri: 'http://www.w3.org/ns/shacl#',
 		} as any);
@@ -374,7 +374,7 @@ describe('ValidationProfilesSectionController', () => {
 		const warn = vi.spyOn(vscode.window, 'showWarningMessage').mockResolvedValue(undefined);
 
 		await controller.handleMessage({
-			section: 'validation.profiles',
+			section: 'authoring.profiles',
 			id: 'OpenShapeGraph',
 			uri: 'workspace:///shapes/core.ttl',
 		} as any);
@@ -408,7 +408,7 @@ describe('ValidationProfilesSectionController', () => {
 	it('ignores unknown messages', async () => {
 		const { controller, post } = setup();
 
-		const handled = await controller.handleMessage({ section: 'validation.profiles', id: 'SomethingElse' } as any);
+		const handled = await controller.handleMessage({ section: 'authoring.profiles', id: 'SomethingElse' } as any);
 
 		expect(handled).toBe(false);
 		expect(post).not.toHaveBeenCalled();
@@ -421,7 +421,7 @@ describe('ValidationProfilesSectionController', () => {
 			shapeGraphService.getOrphanedUserShapeFiles.mockReturnValue(['shapes/test.ttl']);
 			const warn = vi.spyOn(vscode.window, 'showWarningMessage').mockResolvedValue(undefined);
 
-			const pending = controller.handleMessage({ section: 'validation.profiles', id: 'CheckOrphanedShapes' } as any);
+			const pending = controller.handleMessage({ section: 'authoring.profiles', id: 'CheckOrphanedShapes' } as any);
 			// No mentor.authoring.profiles change fires (a pure create/abandon), so the
 			// prompt waits out the settle timeout before reading the orphans.
 			await vi.advanceTimersByTimeAsync(1500);
@@ -440,7 +440,7 @@ describe('ValidationProfilesSectionController', () => {
 			shapeGraphService.getOrphanedUserShapeFiles.mockReturnValue([]);
 			const warn = vi.spyOn(vscode.window, 'showWarningMessage').mockResolvedValue(undefined);
 
-			const pending = controller.handleMessage({ section: 'validation.profiles', id: 'CheckOrphanedShapes' } as any);
+			const pending = controller.handleMessage({ section: 'authoring.profiles', id: 'CheckOrphanedShapes' } as any);
 			await vi.advanceTimersByTimeAsync(1500);
 			await pending;
 

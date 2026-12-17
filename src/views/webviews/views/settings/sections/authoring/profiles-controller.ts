@@ -20,7 +20,7 @@ import { confirmSettingsItemDeletion } from '../../confirm-settings-item-deletio
 import { showPatternEditor } from '../../show-pattern-editor';
 import { getErrorMessage } from '@src/utilities/error';
 
-const SECTION_ID = 'validation.profiles' satisfies SettingsSectionId;
+const SECTION_ID = 'authoring.profiles' satisfies SettingsSectionId;
 
 /**
  * How many matching file paths are sent back with a match preview.
@@ -37,7 +37,7 @@ const MATCH_PREVIEW_SAMPLE_SIZE = 3;
  * the extension host — the webview performs the actual settings write,
  * mirroring the stores section.
  */
-export class ValidationProfilesSectionController implements SettingsSectionController {
+export class AuthoringProfilesSectionController implements SettingsSectionController {
 	readonly id: SettingsSectionId = SECTION_ID;
 
 	private _post: (message: SettingsSectionMessages) => void = () => { };
