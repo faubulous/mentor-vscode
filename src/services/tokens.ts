@@ -63,6 +63,10 @@ export enum ServiceToken {
 	 * Service that checks the IRIs of documents against the IRI shapes of their authoring profiles.
 	 */
 	IriShapeService = "IriShapeService",
+	/**
+	 * Service that finds the focus nodes the shapes of a shape graph validate.
+	 */
+	ShapeTargetService = "ShapeTargetService",
 	/** Settings-backed virtual file store for user-scoped files (mentor.files). */
 	UserFileStore = "UserFileStore",
 	/** Service for updating workspace: URI references across all indexed documents on rename. */

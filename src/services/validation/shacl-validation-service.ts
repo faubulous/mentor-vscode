@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import type { Term } from '@rdfjs/types';
 import { Store } from '@faubulous/mentor-rdf';
 import { QuadContext } from '@faubulous/mentor-rdf-parsers';
 import { TurtleDocument } from '@src/languages/turtle/turtle-document';
@@ -387,6 +388,34 @@ export class ShaclValidationService implements vscode.Disposable {
 	 */
 	getEffectiveShapeGraphs(documentUri: vscode.Uri): string[] {
 		return resolveEffectiveShapeGraphs(this.getValidationSettings(), this.getDocumentLocation(documentUri), this.getRdfExtensions());
+	}
+
+	/**
+	 * Resolves the focus nodes a shape validates in a document, against the same
+	 * shape graphs and data graph as a validation run of the document.
+	 * @param context The document.
+	 * @param shape The shape, as a term of one of the document's effective shape graphs.
+	 * @returns The distinct focus nodes, or none when no profile applies to the document.
+	 */
+	async resolveFocusNodes(context: IDocumentContext, shape: Term): Promise<Term[]> {
+		const shapeGraphUris = this.getEffectiveShapeGraphs(context.uri);
+
+		if (shapeGraphUris.length === 0) {
+			return [];
+		}
+
+		await this._shapeGraphs?.ensureLoaded(shapeGraphUris);
+
+		return this._engine.resolveFocusNodes(shapeGraphUris, shape, this._store.getDataset(context.graphs, false));
+	}
+
+	/**
+	 * Whether automatic validation skips a document because its data graph exceeds
+	 * `mentor.shacl.maxGraphSize`. Explicit validation commands validate it anyway.
+	 * @param context The document.
+	 */
+	exceedsMaxGraphSize(context: IDocumentContext): boolean {
+		return this._batchRunner.exceedsGraphSizeLimit(context, this._batchRunner.getMaxGraphSize());
 	}
 
 	/**

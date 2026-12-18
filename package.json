@@ -968,6 +968,11 @@
         "category": "Mentor"
       },
       {
+        "command": "mentor.command.showShapeTargets",
+        "title": "Show Shape Targets",
+        "category": "Mentor"
+      },
+      {
         "command": "mentor.command.validateDocument",
         "title": "Validate Document using SHACL",
         "icon": "$(run-coverage)",
@@ -1339,6 +1344,10 @@
         },
         {
           "command": "mentor.command.renameToConformingIri",
+          "when": "false"
+        },
+        {
+          "command": "mentor.command.showShapeTargets",
           "when": "false"
         }
       ],

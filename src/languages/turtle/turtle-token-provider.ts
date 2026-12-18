@@ -7,6 +7,7 @@ import { IPrefixLookupService, IPresetDocumentService } from '@src/services/docu
 import { IWorkspaceIndexerService, IWorkspaceRenameService } from '@src/services/core';
 import { ShaclValidationService } from '@src/services/validation/shacl-validation-service';
 import { IriShapeService } from '@src/services/validation/iri-shape-service';
+import { ShapeTargetService } from '@src/services/validation/shape-target-service';
 import { ISparqlConnectionRegistry, IDocumentConnectionService } from '@src/languages/sparql/services';
 import {
 	ResourceReferenceProvider,
@@ -23,6 +24,7 @@ import {
 	TurtleRenameProvider,
 	TurtleCodeFormattingProvider,
 	TurtleValidationCodeLensProvider,
+	TurtleShapeTargetCodeLensProvider,
 	TurtleConnectionCodeLensProvider
 } from '@src/languages/turtle/providers';
 import {
@@ -47,6 +49,7 @@ export class TurtleTokenProvider {
 	private readonly _renameProvider: TurtleRenameProvider;
 	private readonly _formattingProvider: TurtleCodeFormattingProvider;
 	private readonly _validationCodelensProvider: TurtleValidationCodeLensProvider;
+	private readonly _shapeTargetCodelensProvider: TurtleShapeTargetCodeLensProvider;
 	private readonly _connectionCodelensProvider: TurtleConnectionCodeLensProvider;
 
 	constructor() {
@@ -60,6 +63,7 @@ export class TurtleTokenProvider {
 		const documentConnectionService = container.resolve<IDocumentConnectionService>(ServiceToken.DocumentConnectionService);
 		const renameService = container.resolve<IWorkspaceRenameService>(ServiceToken.WorkspaceRenameService);
 		const iriShapes = container.resolve<IriShapeService>(ServiceToken.IriShapeService);
+		const shapeTargets = container.resolve<ShapeTargetService>(ServiceToken.ShapeTargetService);
 
 		this._codeActionsProvider = new TurtleCodeActionsProvider(contextService, iriShapes);
 		this._codelensProvider = new TurtleUsageCodeLensProvider(contextService, workspaceIndexer, vocabulary);
@@ -72,6 +76,7 @@ export class TurtleTokenProvider {
 		this._renameProvider = new TurtleRenameProvider(contextService, renameService);
 		this._formattingProvider = new TurtleCodeFormattingProvider();
 		this._validationCodelensProvider = new TurtleValidationCodeLensProvider(contextService, workspaceIndexer, validationService);
+		this._shapeTargetCodelensProvider = new TurtleShapeTargetCodeLensProvider(contextService, shapeTargets);
 		this._connectionCodelensProvider = new TurtleConnectionCodeLensProvider(connectionRegistry, documentConnectionService);
 
 		// Self-register with the extension context for automatic disposal
@@ -115,6 +120,7 @@ export class TurtleTokenProvider {
 			// Note: Load same-line code lenses in inverted order of appearance.
 			vscode.languages.registerCodeLensProvider({ language }, this._connectionCodelensProvider),
 			vscode.languages.registerCodeLensProvider({ language }, this._validationCodelensProvider),
+			vscode.languages.registerCodeLensProvider({ language }, this._shapeTargetCodelensProvider),
 			vscode.languages.registerCodeLensProvider({ language }, this._notebookSlugCodelensProvider),
 		]
 	}

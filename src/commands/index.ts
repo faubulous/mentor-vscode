@@ -73,6 +73,7 @@ export { showAnnotatedLabels } from './definition-tree/show-annotated-labels';
 export { showIndividualTypes } from './definition-tree/show-individual-types';
 export { showIndexStatus } from './workspace/show-index-status';
 export { showSparqlPanel } from './sparql/show-sparql-panel';
+export { showShapeTargets } from './validation/show-shape-targets';
 export { showValidationLog } from './validation/show-validation-log';
 export { showPropertyTypes } from './definition-tree/show-property-types';
 export { showShapeReferences } from './definition-tree/show-shape-references';

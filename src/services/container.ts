@@ -35,6 +35,7 @@ import { AuthoringProfilesMigration, ShaclValidationProfilesMigration, ShaclVali
 import { ShaclValidationService } from '@src/services/validation/shacl-validation-service';
 import { ShapeGraphService } from '@src/services/validation/shape-graph-service';
 import { IriShapeService } from '@src/services/validation/iri-shape-service';
+import { ShapeTargetService } from '@src/services/validation/shape-target-service';
 import { ShapeReferenceRegistryService } from '@src/services/validation/shape-reference-registry-service';
 import { SettingsFileStore } from './core/settings-file-store';
 import { ReferenceUpdateService } from '@src/services/core/reference-update-service';
@@ -178,6 +179,11 @@ export function configureServiceContainer(context: vscode.ExtensionContext): voi
 	const iriShapeService = new IriShapeService(store, vocabularyRepository, documentContextService, shaclValidationService, shapeGraphService, shaclProfileSettingsService);
 	container.registerInstance(ServiceToken.IriShapeService, iriShapeService);
 	context.subscriptions.push(iriShapeService);
+
+	// Finds the focus nodes of shapes for the shape target code lenses.
+	const shapeTargetService = new ShapeTargetService(store, documentContextService, workspaceIndexerService, workspaceFileService, shaclValidationService, shapeGraphService);
+	container.registerInstance(ServiceToken.ShapeTargetService, shapeTargetService);
+	context.subscriptions.push(shapeTargetService);
 
 	// The linting service self-registers with the extension context for disposal.
 	new DocumentLintingService(context, vocabularyRepository, documentFactory, workspaceIndexerService, documentContextService, iriShapeService);
