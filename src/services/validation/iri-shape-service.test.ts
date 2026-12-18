@@ -230,7 +230,7 @@ describe('IriShapeService', () => {
 
 		expect(results).toHaveLength(1);
 		expect(results[0]).toMatchObject({
-			code: 'iri-nonconforming',
+			code: 'NonconformingIri',
 			severity: SH.Warning,
 			expected: 'https://example.org/plant#WaterPump',
 		});
@@ -288,7 +288,7 @@ describe('IriShapeService', () => {
 		const results = await service.validateDocument(createContext());
 
 		expect(results).toHaveLength(1);
-		expect(results[0]).toMatchObject({ code: 'iri-collision', severity: SH.Violation });
+		expect(results[0]).toMatchObject({ code: 'IriCollision', severity: SH.Violation });
 	});
 
 	test('reports a collision when the expected IRI is described in the document by statements the shapes do not read', async () => {
@@ -298,7 +298,7 @@ describe('IriShapeService', () => {
 
 		const results = await service.validateDocument(createContext());
 
-		expect(results.map(result => result.code)).toEqual(['iri-collision']);
+		expect(results.map(result => result.code)).toEqual(['IriCollision']);
 	});
 
 	test('gives the problems in the IRI shapes of a shape graph a profile uses', async () => {
@@ -307,7 +307,7 @@ describe('IriShapeService', () => {
 
 		const problems = await service.getShapeProblems(createContext(SHAPE_GRAPH, {}));
 
-		expect(problems.map(problem => problem.code)).toEqual(['iri-template-invalid']);
+		expect(problems.map(problem => problem.code)).toEqual(['InvalidIriTemplate']);
 	});
 
 	test('gives no problems for a document that no profile uses as a shape graph', async () => {

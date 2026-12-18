@@ -438,6 +438,7 @@ export class DocumentLintingService implements vscode.Disposable {
 		const diagnostic = new vscode.Diagnostic(this._toVscodeRange(range), result.message, ShaclDiagnosticsMapper.getDiagnosticSeverity(result.severity));
 
 		diagnostic.code = result.code;
+		diagnostic.source = 'Mentor';
 
 		return diagnostic;
 	}
@@ -452,6 +453,7 @@ export class DocumentLintingService implements vscode.Disposable {
 		const diagnostic = new vscode.Diagnostic(this._toVscodeRange(range), problem.message, vscode.DiagnosticSeverity.Error);
 
 		diagnostic.code = problem.code;
+		diagnostic.source = 'Mentor';
 
 		return diagnostic;
 	}

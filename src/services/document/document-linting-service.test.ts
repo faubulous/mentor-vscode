@@ -220,12 +220,13 @@ describe('DocumentLintingService IRI shapes', () => {
 
 	it('publishes a validation result at the first place its resource is described', async () => {
 		const { published } = await setup([
-			{ code: 'iri-nonconforming', focusNode: { value: 'https://example.org/plant#Pump' }, severity: SH.Warning, message: 'Should be :WaterPump.' },
+			{ code: 'NonconformingIri', focusNode: { value: 'https://example.org/plant#Pump' }, severity: SH.Warning, message: 'Should be :WaterPump.' },
 		]);
 
 		const [diagnostic] = published();
 
-		expect(diagnostic.code).toBe('iri-nonconforming');
+		expect(diagnostic.code).toBe('NonconformingIri');
+		expect(diagnostic.source).toBe('Mentor');
 		expect(diagnostic.message).toBe('Should be :WaterPump.');
 		expect(diagnostic.severity).toBe(vscode.DiagnosticSeverity.Warning);
 		expect(diagnostic.range.start.line).toBe(4);
@@ -233,7 +234,7 @@ describe('DocumentLintingService IRI shapes', () => {
 
 	it('publishes a validation result about the document at its start, with its severity', async () => {
 		const { published } = await setup([
-			{ code: 'iri-collision', severity: SH.Violation, message: 'Taken.' },
+			{ code: 'IriCollision', severity: SH.Violation, message: 'Taken.' },
 		]);
 
 		const [diagnostic] = published();
@@ -244,12 +245,13 @@ describe('DocumentLintingService IRI shapes', () => {
 
 	it('publishes the problems in the IRI shapes of a shape graph as errors', async () => {
 		const { published } = await setup([], [
-			{ code: 'iri-template-invalid', focusNode: 'https://example.org/plant#Pump', message: 'Bad template.' },
+			{ code: 'InvalidIriTemplate', focusNode: 'https://example.org/plant#Pump', message: 'Bad template.' },
 		]);
 
 		const [diagnostic] = published();
 
-		expect(diagnostic.code).toBe('iri-template-invalid');
+		expect(diagnostic.code).toBe('InvalidIriTemplate');
+		expect(diagnostic.source).toBe('Mentor');
 		expect(diagnostic.severity).toBe(vscode.DiagnosticSeverity.Error);
 	});
 

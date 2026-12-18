@@ -53,7 +53,7 @@ export class TurtleCodeActionsProvider extends TurtleFeatureProvider implements 
 	 * @returns An array of code actions.
 	 */
 	private _provideConformingIriActions(document: vscode.TextDocument, actionContext: vscode.CodeActionContext): vscode.CodeAction[] {
-		const diagnostics = actionContext.diagnostics.filter(d => d.code === 'iri-nonconforming');
+		const diagnostics = actionContext.diagnostics.filter(d => d.code === 'NonconformingIri');
 
 		if (diagnostics.length === 0 || !this._iriResults) {
 			return [];
@@ -71,7 +71,7 @@ export class TurtleCodeActionsProvider extends TurtleFeatureProvider implements 
 			const iri = validationResult.focusNode?.value;
 			const expected = validationResult.expected;
 
-			if (validationResult.code !== 'iri-nonconforming' || !iri || !expected || Uri.getNamespaceIri(iri) !== Uri.getNamespaceIri(expected)) {
+			if (validationResult.code !== 'NonconformingIri' || !iri || !expected || Uri.getNamespaceIri(iri) !== Uri.getNamespaceIri(expected)) {
 				continue;
 			}
 

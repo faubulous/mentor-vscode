@@ -451,13 +451,13 @@ describe('TurtleCodeActionsProvider', () => {
                 };
 
                 const results = {
-                    getValidationResults: () => [{ code: 'iri-nonconforming', focusNode: { value: PUMP }, severity: SH.Warning, message: '', expected }],
+                    getValidationResults: () => [{ code: 'NonconformingIri', focusNode: { value: PUMP }, severity: SH.Warning, message: '', expected }],
                 };
 
                 return new TurtleCodeActionsProvider(contextService as any, results as any);
             }
 
-            const diagnostic = { code: 'iri-nonconforming', range: subjectRange, message: '' };
+            const diagnostic = { code: 'NonconformingIri', range: subjectRange, message: '' };
 
             it('offers a rename to the expected IRI in the same namespace', async () => {
                 const provider = createProvider('https://example.org/plant#WaterPump');
