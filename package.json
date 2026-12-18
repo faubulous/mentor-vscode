@@ -35,7 +35,7 @@
     "vocabulary"
   ],
   "icon": "media/icons/mentor.png",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "publisher": "faubulous",
   "private": false,
   "license": "GPL-3.0",
@@ -124,9 +124,9 @@
   },
   "dependencies": {
     "@comunica/query-sparql": "^5.4.1",
-    "@faubulous/mentor-rdf": "^2.7.0",
+    "@faubulous/mentor-rdf": "^2.8.1",
     "@faubulous/mentor-rdf-parsers": "^2.7.0",
-    "@faubulous/mentor-rdf-serializers": "^1.12.0",
+    "@faubulous/mentor-rdf-serializers": "^1.14.1",
     "asynciterator": "^3.10.0",
     "minimatch": "^11.0.9",
     "rdf-data-factory": "^2.1.0",
