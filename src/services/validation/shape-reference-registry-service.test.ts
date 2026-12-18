@@ -44,8 +44,8 @@ beforeEach(() => {
 				return { globalValue: filesValue };
 			}
 
-			if (full === 'mentor.authoring.profiles') {
-				return { globalValue: undefined, workspaceValue: workspaceValidation?.profiles };
+			if (full === 'mentor.shacl.validation') {
+				return { globalValue: undefined, workspaceValue: workspaceValidation };
 			}
 
 			return undefined;

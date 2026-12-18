@@ -123,7 +123,7 @@ export class TurtleValidationCodeLensProvider implements vscode.CodeLensProvider
 					+ (displayNames.length > 3 ? ` +${displayNames.length - 3}` : '');
 
 				title = `$(checklist)\u00A0Validation: ${names}`;
-				tooltip = `Applied authoring profiles: ${displayNames.join(', ')}`
+				tooltip = `Applied validation profiles: ${displayNames.join(', ')}`
 					+ (state.effectiveShapes.length > 0
 						? `\n\nShape files:\n\n${state.effectiveShapes.map(shapeFile => `- ${shapeFile}`).join('\n')}`
 						: '')

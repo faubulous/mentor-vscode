@@ -16,7 +16,7 @@ import { IDocumentContext } from '@src/services/document/document-context.interf
 import { DocumentLoadedStatements } from '@src/services/document/document-loaded-statements';
 import { getPrefixDefinitions, PrefixMap } from '@src/utilities/tokens';
 import { ShaclProfileSettingsService } from './shacl-profile-settings-service';
-import { AUTHORING_PROFILES_SETTING, getAllReferencedShapeUris } from './shacl-validation-configuration';
+import { SHACL_VALIDATION_SETTING, getAllReferencedShapeUris } from './shacl-validation-configuration';
 import { ShapeGraphService } from './shape-graph-service';
 
 /**
@@ -158,7 +158,7 @@ export class IriShapeService implements vscode.Disposable {
 			this._onDidChangeShapes,
 			this._shapeGraphs.onDidChangeShapeGraphs(() => this._onDidChangeShapes.fire()),
 			vscode.workspace.onDidChangeConfiguration(e => {
-				if (e.affectsConfiguration(AUTHORING_PROFILES_SETTING)) {
+				if (e.affectsConfiguration(SHACL_VALIDATION_SETTING)) {
 					this._onDidChangeShapes.fire();
 				}
 			})

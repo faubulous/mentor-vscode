@@ -5,11 +5,9 @@ import { useStylesheet, useScopedWebviewMessaging } from '@src/views/webviews/ho
 import { ConfigurationScope, scopeToKey } from '@src/utilities/config-scope';
 import {
 	generateProfileId,
-	AUTHORING_PROFILES_KEY,
-	AUTHORING_PROFILES_SECTION,
-	type AuthoringProfiles,
 	type ShaclBrokenReferences,
 	type ShaclValidationProfile,
+	type ShaclValidationSettings,
 } from '@src/services/validation/shacl-validation-configuration';
 import { SettingsSectionProps } from '../../settings-section-props';
 import { SettingsWorkspaceContext } from '../../components/setting-context';
@@ -29,7 +27,7 @@ export const authoringProfilesSection = {
 	component: AuthoringProfilesSection,
 	defaultScope: 'workspace',
 	keys: [
-		`${AUTHORING_PROFILES_SECTION}.${AUTHORING_PROFILES_KEY}`,
+		'shacl.validation',
 	],
 	// User shape files are stored under this key (as `shapes/…` paths in the
 	// generic user file map); the section manages them through the profile editor
@@ -42,27 +40,27 @@ export const authoringProfilesSection = {
 const PROFILES_KEY = authoringProfilesSection.keys[0];
 
 /**
- * Reads a per-scope authoring profile map from the section state.
+ * Reads a per-scope SHACL validation settings object from the section state.
  */
-function readProfiles(value: unknown): AuthoringProfiles {
-	return (value && typeof value === 'object' ? value : {}) as AuthoringProfiles;
+function readSettings(value: unknown): ShaclValidationSettings {
+	return (value && typeof value === 'object' ? value : {}) as ShaclValidationSettings;
 }
 
 /**
- * Whether a profile map holds no profiles.
+ * Whether a settings object holds no profiles.
  */
-function isEmptyProfiles(value: AuthoringProfiles): boolean {
-	return Object.keys(value).length === 0;
+function isEmptySettings(value: ShaclValidationSettings): boolean {
+	return !value.profiles || Object.keys(value.profiles).length === 0;
 }
 
 /**
  * Projects a single scope's settings object into profile views tagged with that scope.
  */
 function toProfileViews(
-	profiles: AuthoringProfiles,
+	settings: ShaclValidationSettings,
 	scope: ConfigurationScope
 ): AuthoringProfileView[] {
-	return Object.entries(profiles).map(([id, profile]) => ({
+	return Object.entries(settings.profiles ?? {}).map(([id, profile]) => ({
 		id,
 		name: profile?.name ?? '',
 		shapes: [...(profile?.shapes ?? [])],
@@ -191,13 +189,13 @@ function AuthoringProfilesSection({ settings, setScope }: SettingsSectionProps) 
 	// user scope (portable profiles referencing only built-in graphs and user
 	// shapes, synced via Settings Sync). The shared hook owns the
 	// read/diff/write mechanics (clearing a scope that ends up empty).
-	const { userValue, workspaceValue, userRef, workspaceRef, commit } = useScopedSettingValue<AuthoringProfiles>({
+	const { userValue, workspaceValue, userRef, workspaceRef, commit } = useScopedSettingValue<ShaclValidationSettings>({
 		source: MENTOR_SETTINGS_SOURCE,
 		key: PROFILES_KEY,
 		settings,
 		setScope,
-		read: readProfiles,
-		isEmpty: isEmptyProfiles,
+		read: readSettings,
+		isEmpty: isEmptySettings,
 	});
 
 	const profiles = useMemo(() => {
@@ -281,8 +279,8 @@ function AuthoringProfilesSection({ settings, setScope }: SettingsSectionProps) 
 				// Nothing references profiles, so no other entry needs rewriting.
 				const { profileId, scope } = message;
 
-				const userProfiles = { ...userRef.current };
-				const workspaceProfiles = { ...workspaceRef.current };
+				const userProfiles = { ...(userRef.current.profiles ?? {}) };
+				const workspaceProfiles = { ...(workspaceRef.current.profiles ?? {}) };
 
 				if (scope === 'user') {
 					delete userProfiles[profileId];
@@ -290,7 +288,10 @@ function AuthoringProfilesSection({ settings, setScope }: SettingsSectionProps) 
 					delete workspaceProfiles[profileId];
 				}
 
-				commit(userProfiles, workspaceProfiles);
+				commit(
+					Object.keys(userProfiles).length > 0 ? { ...userRef.current, profiles: userProfiles } : {},
+					Object.keys(workspaceProfiles).length > 0 ? { ...workspaceRef.current, profiles: workspaceProfiles } : {}
+				);
 
 				setEditing(prev => (prev?.id === profileId && scopeToKey(prev.scope) === scope) ? undefined : prev);
 				setEditorDirty(false);
@@ -502,11 +503,14 @@ function AuthoringProfilesSection({ settings, setScope }: SettingsSectionProps) 
 			originalId,
 			originalScope,
 			next,
-			userProfiles: userRef.current,
-			workspaceProfiles: workspaceRef.current,
+			userProfiles: userRef.current.profiles ?? {},
+			workspaceProfiles: workspaceRef.current.profiles ?? {},
 		});
 
-		commit(result.user, result.workspace);
+		commit(
+			Object.keys(result.user).length > 0 ? { ...userRef.current, profiles: result.user } : {},
+			Object.keys(result.workspace).length > 0 ? { ...workspaceRef.current, profiles: result.workspace } : {}
+		);
 
 		closeEditor();
 	};
@@ -559,7 +563,6 @@ function AuthoringProfilesSection({ settings, setScope }: SettingsSectionProps) 
 				title={authoringProfilesSection.label}
 				variant="title"
 				description={'Named sets of SHACL shape files, each applied to the workspace paths it defines. '
-					+ 'The shapes say how matching documents are validated and authored. '
 					+ 'The shapes of all profiles matching a document are combined. '
 					+ 'Without a profile, no documents are validated.'}
 			/>

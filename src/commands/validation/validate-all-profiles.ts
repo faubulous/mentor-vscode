@@ -36,6 +36,6 @@ export const validateAllProfiles = {
 		// regardless of size (skipLargeGraphs: false).
 		const summary = await validationService.validateAllProfiles(fileService.files, { skipLargeGraphs: false });
 
-		await reportProfileValidation(summary, 'SHACL validation: no files are covered by an authoring profile.');
+		await reportProfileValidation(summary, 'SHACL validation: no files are covered by a validation profile.');
 	}
 };

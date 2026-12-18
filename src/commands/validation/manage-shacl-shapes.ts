@@ -60,7 +60,7 @@ type ShapeSourceType = 'profiles' | 'files';
 
 const MANAGE_PROFILES_BUTTON: vscode.QuickInputButton = {
 	iconPath: new vscode.ThemeIcon('gear'),
-	tooltip: 'Manage authoring profiles…'
+	tooltip: 'Manage validation profiles…'
 };
 
 const SELECT_FILES_BUTTON: vscode.QuickInputButton = {
@@ -109,8 +109,8 @@ function showProfilePicker(
 	});
 
 	const quickPick = vscode.window.createQuickPick<ProfilePickItem>();
-	quickPick.title = 'Authoring Profiles';
-	quickPick.placeholder = 'Select the authoring profiles to apply to this document:';
+	quickPick.title = 'SHACL Validation Profiles';
+	quickPick.placeholder = 'Select the validation profiles to apply to this document:';
 	quickPick.canSelectMany = true;
 	quickPick.items = items;
 	quickPick.selectedItems = items.filter(item => item.picked);

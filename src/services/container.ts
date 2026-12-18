@@ -31,7 +31,7 @@ import { TurtlePrefixDefinitionService } from '@src/languages/turtle/services/tu
 import { TurtleDeprecationService } from '@src/languages/turtle/services/turtle-deprecation-service';
 import { SparqlPrefixDefinitionService } from '@src/languages/sparql/services/sparql-prefix-definition-service';
 import { ShaclProfileSettingsService } from '@src/services/validation/shacl-profile-settings-service';
-import { AuthoringProfilesMigration, ShaclValidationProfilesMigration, ShaclValidationScopeMigration } from '@src/services/validation/migrations';
+import { ShaclValidationProfilesMigration, ShaclValidationScopeMigration } from '@src/services/validation/migrations';
 import { ShaclValidationService } from '@src/services/validation/shacl-validation-service';
 import { ShapeGraphService } from '@src/services/validation/shape-graph-service';
 import { IriShapeService } from '@src/services/validation/iri-shape-service';
@@ -273,7 +273,6 @@ export function configureServiceContainer(context: vscode.ExtensionContext): voi
 		new DocumentQueryTemplateMigration(),
 		new ShaclValidationProfilesMigration(),
 		new ShaclValidationScopeMigration(),
-		new AuthoringProfilesMigration(),
 	]);
 	container.registerInstance(ServiceToken.SettingsMigrationService, settingsMigrationService);
 }

@@ -5,7 +5,7 @@ import { IWorkspaceFileService, IWorkspaceIndexerService } from '@src/services/c
 import { IDocumentContextService } from '@src/services/document';
 import { IDocumentContext } from '@src/services/document/document-context.interface';
 import { RdfDataFactory } from '@src/utilities/rdf';
-import { AUTHORING_PROFILES_SETTING, getAllReferencedShapeUris } from './shacl-validation-configuration';
+import { SHACL_VALIDATION_SETTING, getAllReferencedShapeUris } from './shacl-validation-configuration';
 import { ShaclValidationService } from './shacl-validation-service';
 import { ShapeGraphService } from './shape-graph-service';
 import { DocumentShape } from './document-shape';
@@ -56,7 +56,7 @@ export class ShapeTargetService implements vscode.Disposable {
 			_contextService.onDidChangeDocumentContext(() => this._invalidate()),
 			shapeGraphService.onDidChangeShapeGraphs(() => this._invalidate()),
 			vscode.workspace.onDidChangeConfiguration(e => {
-				if (e.affectsConfiguration(AUTHORING_PROFILES_SETTING) || e.affectsConfiguration('mentor.shacl.maxGraphSize')) {
+				if (e.affectsConfiguration(SHACL_VALIDATION_SETTING) || e.affectsConfiguration('mentor.shacl.maxGraphSize')) {
 					this._invalidate();
 				}
 			})

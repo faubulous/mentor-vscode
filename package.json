@@ -2066,65 +2066,73 @@
               "unmatchedSort": "alphabetical"
             }
           },
-          "mentor.authoring.profiles": {
+          "mentor.shacl.validation": {
             "type": "object",
-            "title": "Authoring Profiles",
-            "description": "Named, self-contained authoring profiles keyed by a stable identifier. Each profile bundles a set of SHACL shape graphs with the workspace paths it applies to; the shapes of all profiles matching a document are combined. The shapes define how matching documents are validated and authored. The key is auto-generated from the name when a profile is created via the settings UI (slugified, disambiguated with a numeric suffix on collision) and never changes on rename. Replaces 'mentor.shacl.validation', which is migrated automatically.",
-            "additionalProperties": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "name": {
-                  "type": "string",
-                  "description": "Display name. Falls back to the profile's key when omitted."
+            "title": "SHACL Validation Configuration",
+            "description": "Named, self-contained SHACL validation profiles. Each profile bundles a set of shape graphs with the workspace paths it applies to; the shapes of all profiles matching a document are combined.",
+            "properties": {
+              "profiles": {
+                "type": "object",
+                "description": "Named SHACL validation profiles keyed by a stable identifier. The key is auto-generated from the name when a profile is created via the settings UI (slugified, disambiguated with a numeric suffix on collision) and never changes on rename.",
+                "additionalProperties": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "description": "Display name. Falls back to the profile's key when omitted."
+                    },
+                    "shapes": {
+                      "type": "array",
+                      "description": "SHACL shape graphs, referenced by graph URI. Workspace files are addressed by their canonical 'workspace:///' URI, user shape files by their 'user:///' URI, built-in vocabulary graphs by their namespace URI (e.g. 'http://www.w3.org/ns/shacl#').",
+                      "items": {
+                        "type": "string"
+                      },
+                      "default": []
+                    },
+                    "includeFiles": {
+                      "type": "array",
+                      "description": "Workspace-relative paths this profile applies to: glob patterns (e.g. 'ontologies/*' or '**/*.ttl') or exact file paths (e.g. 'models/data.ttl'). Entries whose last segment has no file extension automatically match only the currently-recognized RDF file extensions. A '#<cell-slug>' suffix (itself glob-capable) targets specific notebook cells.",
+                      "items": {
+                        "type": "string"
+                      },
+                      "default": []
+                    },
+                    "excludeFiles": {
+                      "type": "array",
+                      "description": "Workspace-relative paths excluded from the profile, in the same pattern form as 'includeFiles'.",
+                      "items": {
+                        "type": "string"
+                      },
+                      "default": []
+                    },
+                    "description": {
+                      "type": "string",
+                      "description": "Optional human-readable description of the profile."
+                    },
+                    "validateOnStartup": {
+                      "type": "boolean",
+                      "description": "Automatically validate this profile's matched files after the workspace finishes indexing.",
+                      "default": false
+                    },
+                    "validateOnChange": {
+                      "type": "boolean",
+                      "description": "Automatically re-validate a matched document against this profile as you edit, once it is free of syntax errors.",
+                      "default": false
+                    }
+                  }
                 },
-                "shapes": {
-                  "type": "array",
-                  "description": "SHACL shape graphs, referenced by graph URI. Workspace files are addressed by their canonical 'workspace:///' URI, user shape files by their 'user:///' URI, built-in vocabulary graphs by their namespace URI (e.g. 'http://www.w3.org/ns/shacl#').",
-                  "items": {
-                    "type": "string"
-                  },
-                  "default": []
-                },
-                "includeFiles": {
-                  "type": "array",
-                  "description": "Workspace-relative paths this profile applies to: glob patterns (e.g. 'ontologies/*' or '**/*.ttl') or exact file paths (e.g. 'models/data.ttl'). Entries whose last segment has no file extension automatically match only the currently-recognized RDF file extensions. A '#<cell-slug>' suffix (itself glob-capable) targets specific notebook cells.",
-                  "items": {
-                    "type": "string"
-                  },
-                  "default": []
-                },
-                "excludeFiles": {
-                  "type": "array",
-                  "description": "Workspace-relative paths excluded from the profile, in the same pattern form as 'includeFiles'.",
-                  "items": {
-                    "type": "string"
-                  },
-                  "default": []
-                },
-                "description": {
-                  "type": "string",
-                  "description": "Optional human-readable description of the profile."
-                },
-                "validateOnStartup": {
-                  "type": "boolean",
-                  "description": "Automatically validate this profile's matched files after the workspace finishes indexing.",
-                  "default": false
-                },
-                "validateOnChange": {
-                  "type": "boolean",
-                  "description": "Automatically re-validate a matched document against this profile as you edit, once it is free of syntax errors.",
-                  "default": false
-                }
+                "default": {}
               }
             },
+            "additionalProperties": false,
             "default": {}
           },
           "mentor.files": {
             "type": "object",
             "scope": "application",
             "title": "User Files",
-            "description": "User-scoped virtual files stored in the settings and addressed as 'user:///<path>'. Each key is a slash-delimited virtual path (e.g. 'shapes/my-shapes.ttl'); nested folders are derived from the path. Managed by Mentor (e.g. SHACL shapes created from the authoring profile editor); the content is stored gzip-compressed and synced via Settings Sync.",
+            "description": "User-scoped virtual files stored in the settings and addressed as 'user:///<path>'. Each key is a slash-delimited virtual path (e.g. 'shapes/my-shapes.ttl'); nested folders are derived from the path. Managed by Mentor (e.g. SHACL shapes created from the validation profile editor); the content is stored gzip-compressed and synced via Settings Sync.",
             "additionalProperties": {
               "type": "object",
               "additionalProperties": false,
@@ -2165,7 +2173,7 @@
                       }
                     }
                   },
-                  "description": "Managed by Mentor: workspaces whose authoring profiles reference this file. Used to protect the file from being offered for deletion in other workspaces."
+                  "description": "Managed by Mentor: workspaces whose validation profiles reference this file. Used to protect the file from being offered for deletion in other workspaces."
                 }
               }
             },
@@ -2193,7 +2201,7 @@
           "mentor.shacl.shapesFolder": {
             "type": "string",
             "title": "Shapes Folder",
-            "description": "Workspace-relative folder where a copy of the built-in SHACL shapes is written when an authoring profile is created from a template. Keeping the shapes in the workspace freezes them against future changes to Mentor's bundled shapes and lets you edit and version-control them.",
+            "description": "Workspace-relative folder where a copy of the built-in SHACL shapes is written when a validation profile is created from a template. Keeping the shapes in the workspace freezes them against future changes to Mentor's bundled shapes and lets you edit and version-control them.",
             "default": ".mentor/shapes"
           },
           "mentor.formatting.common.maxLineWidth": {

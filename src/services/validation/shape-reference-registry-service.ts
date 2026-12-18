@@ -3,12 +3,12 @@ import { SettingsFileStore, WorkspaceReference } from '@src/services/core';
 import { UserUri } from '@src/providers/user-uri';
 import { WorkspaceIdentity, workspaceIdentity } from '@src/utilities/vscode/workspace';
 import { ShaclProfileSettingsService } from './shacl-profile-settings-service';
-import { AUTHORING_PROFILES_SETTING, getAllReferencedShapeUris } from './shacl-validation-configuration';
+import { getAllReferencedShapeUris } from './shacl-validation-configuration';
 
 /**
  * Keeps the cross-workspace reference registry of user shape files up to date.
  *
- * `mentor.authoring.profiles` profiles carry no workspace identity, so a user shape
+ * `mentor.shacl.validation` profiles carry no workspace identity, so a user shape
  * referenced only by *another* workspace's workspace-scoped profile is invisible
  * to that other workspace's orphan detection and could be deleted by accident.
  * This service records, in the synced `mentor.files` entry, the workspaces whose
@@ -27,10 +27,10 @@ export class ShapeReferenceRegistryService implements vscode.Disposable {
 		private readonly _profileSettings: ShaclProfileSettingsService,
 		private readonly _workspace: WorkspaceIdentity = workspaceIdentity
 	) {
-		// A profile save writes mentor.authoring.profiles, so this keeps the current
+		// A profile save writes mentor.shacl.validation, so this keeps the current
 		// workspace's contribution to the registry accurate as profiles change.
 		this._disposables.push(vscode.workspace.onDidChangeConfiguration(e => {
-			if (e.affectsConfiguration(AUTHORING_PROFILES_SETTING)) {
+			if (e.affectsConfiguration('mentor.shacl.validation')) {
 				void this.reconcile();
 			}
 		}));

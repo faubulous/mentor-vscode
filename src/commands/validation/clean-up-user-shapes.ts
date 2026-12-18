@@ -21,7 +21,7 @@ export const cleanUpUserShapes = {
 		const unreferenced = shapeGraphService.getUnreferencedUserShapeFiles();
 
 		if (unreferenced.length === 0) {
-			vscode.window.showInformationMessage('All user shape files are referenced by authoring profiles.');
+			vscode.window.showInformationMessage('All user shape files are referenced by validation profiles.');
 			return;
 		}
 

@@ -3,7 +3,7 @@
  *
  * A preset is a ready-made starting point for a validation profile: a named
  * set of bundled shape graphs with a description. Presets are defined in code
- * (not in `mentor.authoring.profiles`) and are never active on their own — the
+ * (not in `mentor.shacl.validation`) and are never active on their own — the
  * settings UI instantiates a preset into an ordinary, editable profile.
  *
  * This module is intentionally free of `vscode`, `@faubulous/mentor-rdf` and

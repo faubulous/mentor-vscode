@@ -149,9 +149,9 @@ export class ShaclValidationService implements vscode.Disposable {
 			const brokenProfiles = Object.keys(broken.profiles);
 
 			this._presenter.setConfigurationError(brokenProfiles.length > 0
-				? 'Some authoring profiles reference missing shape graphs. '
+				? 'Some SHACL validation profiles reference missing shape graphs. '
 				+ `Affected profiles: ${brokenProfiles.join(', ')}.`
-				+ '\nClick to manage the authoring profiles.'
+				+ '\nClick to manage the validation profiles.'
 				: undefined);
 		}, uris => this._shapeGraphs?.ensureLoaded(uris) ?? Promise.resolve(),
 			uri => this._shapeGraphs?.hasShapeSource(uri) ?? false);
