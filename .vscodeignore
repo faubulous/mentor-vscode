@@ -24,7 +24,10 @@ out/**
 **/*.spec.ts
 
 # Dev tooling / editor / CI config
+# `.*` matches the files at the top level only, not the files in a dot-folder
+# such as .impeccable, so `.*/**` excludes those.
 .*
+.*/**
 .github/**
 .claude/**
 .vscode/**
