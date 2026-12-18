@@ -124,7 +124,7 @@
   },
   "dependencies": {
     "@comunica/query-sparql": "^5.4.1",
-    "@faubulous/mentor-rdf": "^2.8.1",
+    "@faubulous/mentor-rdf": "^2.9.0",
     "@faubulous/mentor-rdf-parsers": "^2.7.0",
     "@faubulous/mentor-rdf-serializers": "^1.14.1",
     "asynciterator": "^3.10.0",
