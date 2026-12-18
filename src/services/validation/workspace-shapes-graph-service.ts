@@ -136,7 +136,11 @@ export class WorkspaceShapesGraphService implements vscode.Disposable {
 			return location !== undefined && resolver.appliesTo(location, document);
 		});
 
-		return { shapesGraphs, excludedShapes: resolver.getExcludedShapes(document) };
+		return {
+			shapesGraphs,
+			excludedShapes: resolver.getExcludedShapes(document),
+			suppressions: resolver.getSuppressions(document),
+		};
 	}
 
 	/**

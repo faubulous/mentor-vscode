@@ -2,13 +2,16 @@ import * as vscode from 'vscode';
 import type { Quad } from '@rdfjs/types';
 import {
 	IncrementalIriValidator,
+	IriShape,
 	IriValidationResult,
 	IriShapeProblem,
 	IriShapeReader,
 	IriShapeSet,
+	SH,
 	SHX,
 	Store,
 } from '@faubulous/mentor-rdf';
+import { ValidationSuppression } from '@src/services/core/configuration/validation-suppression';
 import { IDocumentContextService } from '@src/services/document/document-context-service.interface';
 import { IDocumentContext } from '@src/services/document/document-context.interface';
 import { DocumentLoadedStatements } from '@src/services/document/document-loaded-statements';
@@ -143,8 +146,9 @@ export class IriShapeService implements vscode.Disposable {
 	/**
 	 * Validates the IRIs of a document against the IRI shapes of the shapes graphs that apply to it.
 	 * @param context The context of the document; its statements must be loaded.
-	 * @returns The results; none when no applying shapes graph names IRIs, and none for a document
-	 * that is excluded as data.
+	 * @returns The results, less those the repository configuration suppresses and with the
+	 * severities it overrides; none when no applying shapes graph names IRIs, and none for a
+	 * document that is excluded as data.
 	 */
 	async validateDocument(context: IDocumentContext): Promise<readonly IriValidationResult[]> {
 		const key = context.uri.toString();
@@ -162,7 +166,7 @@ export class IriShapeService implements vscode.Disposable {
 
 		this._workspaceGraph = new WorkspaceGraph(this._store, this._workspaceShapes.getWorkspaceGraphs(), context.graphs);
 
-		const results = this._getValidator(context, shapes, loaded).validate();
+		const results = applySuppressions(this._getValidator(context, shapes, loaded).validate(), applying?.suppressions ?? []);
 
 		this._results.set(key, results);
 
@@ -363,4 +367,52 @@ function* withoutExcludedShapes(statements: Iterable<Quad>, excludedShapes: Read
 			yield quad;
 		}
 	}
+}
+
+/**
+ * Leaves out the results that a result suppression names, and gives the others the severity of the
+ * last severity override of their shape. IRI results are keyed by their code in place of a
+ * constraint component and have no path.
+ * @param results The results of a validation.
+ * @param suppressions The suppressions that concern the document.
+ */
+function applySuppressions(results: readonly IriValidationResult[], suppressions: readonly ValidationSuppression[]): readonly IriValidationResult[] {
+	if (suppressions.length === 0) {
+		return results;
+	}
+
+	const output: IriValidationResult[] = [];
+
+	for (const result of results) {
+		let severity: string | undefined;
+		let isSuppressed = false;
+
+		for (const suppression of suppressions) {
+			if (!isFromShape(result.sourceShape, suppression.shape)) {
+				continue;
+			}
+
+			if (suppression.kind === 'severity') {
+				severity = SH[suppression.severity];
+			} else if (suppression.focusNode === result.focusNode?.value && suppression.constraint === result.code && suppression.path === undefined) {
+				isSuppressed = true;
+			}
+		}
+
+		if (!isSuppressed) {
+			output.push(severity ? { ...result, severity } : result);
+		}
+	}
+
+	return output;
+}
+
+/**
+ * Whether a result comes from a shape: its IRI shape, or a node shape that holds it. An IRI shape
+ * that is a blank node is named through its node shape.
+ * @param shape The IRI shape of the result.
+ * @param shapeIri The IRI of the shape.
+ */
+function isFromShape(shape: IriShape | undefined, shapeIri: string): boolean {
+	return shape !== undefined && (shape.id === shapeIri || shape.nodeShapes.includes(shapeIri));
 }

@@ -63,6 +63,16 @@ describe('ValidationScopeResolver', () => {
 		expect([...resolver.getExcludedShapes({ path: 'plant.ttl' })]).toEqual([]);
 	});
 
+	test('gives the result suppressions and the severity overrides that concern a file', () => {
+		const resultSuppression = { kind: 'result' as const, focusNode: 'https://example.org/plant#Pump', shape: SHAPE, constraint: 'NonconformingIri' };
+		const everywhere = { kind: 'severity' as const, shape: SHAPE, severity: 'Info' as const };
+		const vendor = { kind: 'severity' as const, shape: SHAPE, severity: 'Violation' as const, files: ['vendor/**'] };
+		const resolver = createResolver({ suppressions: [resultSuppression, everywhere, vendor] });
+
+		expect(resolver.getSuppressions({ path: 'vendor/plant.ttl' })).toEqual([resultSuppression, everywhere, vendor]);
+		expect(resolver.getSuppressions({ path: 'plant.ttl' })).toEqual([resultSuppression, everywhere]);
+	});
+
 	test('tells which files are excluded as data', () => {
 		const resolver = createResolver({ exclusions: [{ kind: 'data', data: ['archive/**'] }] });
 

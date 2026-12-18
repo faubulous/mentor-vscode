@@ -3,12 +3,15 @@ import * as vscode from 'vscode';
 import { IncrementalIriValidator, SH, Store } from '@faubulous/mentor-rdf';
 import { IriShapeService } from '@src/services/validation/iri-shape-service';
 import { replaceGraphQuads } from '@src/utilities/rdf';
+import { ValidationSuppression } from '@src/services/core/configuration/validation-suppression';
 
 const SHAPE_GRAPH = 'workspace:///shapes/core.ttl';
 
 const DOCUMENT_GRAPH = 'workspace:///ontology.ttl';
 
 const OTHER_GRAPH = 'workspace:///other.ttl';
+
+const CLASS_SHAPE = 'https://example.org/shapes#ClassShape';
 
 const SHAPES = `
 PREFIX shx: <https://w3id.org/mentor-vscode/shacl/1.0#>
@@ -80,6 +83,11 @@ interface ServiceOptions {
 	 * The graphs of the workspace graph; all graphs of the test when not given.
 	 */
 	workspaceGraphs?: string[];
+
+	/**
+	 * The suppressions that concern the document.
+	 */
+	suppressions?: ValidationSuppression[];
 }
 
 /**
@@ -100,7 +108,7 @@ function createService(options: ServiceOptions = {}) {
 	const workspaceShapes = {
 		getShapesGraphs: () => options.workspaceShapesGraphs ?? [SHAPE_GRAPH],
 		getWorkspaceGraphs: () => new Set(options.workspaceGraphs ?? [SHAPE_GRAPH, DOCUMENT_GRAPH, OTHER_GRAPH]),
-		getApplyingShapes: () => applyingShapesGraphs ? { shapesGraphs: applyingShapesGraphs, excludedShapes: new Set(options.excludedShapes ?? []) } : undefined,
+		getApplyingShapes: () => applyingShapesGraphs ? { shapesGraphs: applyingShapesGraphs, excludedShapes: new Set(options.excludedShapes ?? []), suppressions: options.suppressions ?? [] } : undefined,
 		onDidChange: () => ({ dispose: () => undefined }),
 	};
 
@@ -323,6 +331,29 @@ describe('IriShapeService', () => {
 
 		expect(await service.validateDocument(createContext())).toEqual([]);
 		expect(await createService({ shapes }).service.validateDocument(createContext())).toHaveLength(1);
+	});
+
+	test('leaves out a result that a result suppression names', async () => {
+		const suppression = { kind: 'result' as const, focusNode: 'https://example.org/plant#Pump', shape: CLASS_SHAPE, constraint: 'NonconformingIri' };
+
+		expect(await createService({ suppressions: [suppression] }).service.validateDocument(createContext())).toEqual([]);
+		expect(await createService({ suppressions: [{ ...suppression, constraint: 'IriCollision' }] }).service.validateDocument(createContext())).toHaveLength(1);
+		expect(await createService({ suppressions: [{ ...suppression, focusNode: 'https://example.org/plant#Valve' }] }).service.validateDocument(createContext())).toHaveLength(1);
+	});
+
+	test('gives a result the severity of the last severity override of its shape', async () => {
+		const { service } = createService({
+			suppressions: [
+				{ kind: 'severity', shape: CLASS_SHAPE, severity: 'Violation' },
+				{ kind: 'severity', shape: CLASS_SHAPE, severity: 'Info' },
+				{ kind: 'severity', shape: 'https://example.org/shapes#OtherShape', severity: 'Violation' },
+			],
+		});
+
+		const results = await service.validateDocument(createContext());
+
+		expect(results.map(result => result.severity)).toEqual([SH.Info]);
+		expect(service.getValidationResults(createContext().uri.toString())).toEqual(results);
 	});
 
 	test('reads the prefixes of the templates from the document context of the shapes graph', async () => {

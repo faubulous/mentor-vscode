@@ -92,20 +92,23 @@ describe('WorkspaceShapesGraphService', () => {
 	test('applies every shapes graph to a document when the configuration is empty', () => {
 		const { service } = createService();
 
-		expect(service.getApplyingShapes(createContext(ONTOLOGY))).toEqual({ shapesGraphs: [CORE_SHAPES, TAXONOMY_SHAPES], excludedShapes: new Set() });
+		expect(service.getApplyingShapes(createContext(ONTOLOGY))).toEqual({ shapesGraphs: [CORE_SHAPES, TAXONOMY_SHAPES], excludedShapes: new Set(), suppressions: [] });
 	});
 
-	test('applies the shapes graphs the scopes and exclusions leave to a document', () => {
+	test('applies the shapes graphs, exclusions and suppressions the configuration gives a document', () => {
 		const { service, configure } = createService();
+		const override = { kind: 'severity' as const, shape: 'https://example.org/shapes#ClassShape', severity: 'Info' as const, files: ['ontologies/**'] };
 
 		configure({
 			scopes: [{ shapes: ['shapes/taxonomy.ttl'], files: ['taxonomy/**'] }],
 			exclusions: [{ kind: 'shape', shape: 'https://example.org/shapes#ClassShape', files: ['ontologies/**'] }],
+			suppressions: [override, { ...override, files: ['taxonomy/**'] }],
 		});
 
 		expect(service.getApplyingShapes(createContext(ONTOLOGY))).toEqual({
 			shapesGraphs: [CORE_SHAPES],
 			excludedShapes: new Set(['https://example.org/shapes#ClassShape']),
+			suppressions: [override],
 		});
 	});
 

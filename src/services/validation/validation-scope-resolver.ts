@@ -1,4 +1,5 @@
 import { ValidationConfiguration } from '@src/services/core/configuration/validation-configuration';
+import { ValidationSuppression } from '@src/services/core/configuration/validation-suppression';
 import { ShaclDocumentLocation, matchesPathKey } from './shacl-validation-configuration';
 
 /**
@@ -50,6 +51,19 @@ export class ValidationScopeResolver {
 		}
 
 		return result;
+	}
+
+	/**
+	 * Gives the suppressions that concern a document: every result suppression, since it names its
+	 * focus node, and the severity overrides without files or with files that match the document.
+	 * @param document The location of the document.
+	 */
+	getSuppressions(document: ShaclDocumentLocation): ValidationSuppression[] {
+		return this._configuration.suppressions.filter(suppression =>
+			suppression.kind === 'result' ||
+			suppression.files === undefined ||
+			this._matchesAny(suppression.files, document)
+		);
 	}
 
 	/**
