@@ -37,6 +37,7 @@ import { ShapeGraphService } from '@src/services/validation/shape-graph-service'
 import { IriShapeService } from '@src/services/validation/iri-shape-service';
 import { ShapeTargetService } from '@src/services/validation/shape-target-service';
 import { ShapeReferenceRegistryService } from '@src/services/validation/shape-reference-registry-service';
+import { RepositoryConfigurationService } from './core/configuration/repository-configuration-service';
 import { SettingsFileStore } from './core/settings-file-store';
 import { ReferenceUpdateService } from '@src/services/core/reference-update-service';
 import { WorkspaceRenameService } from './core/workspace-rename-service';
@@ -101,6 +102,11 @@ export function configureServiceContainer(context: vscode.ExtensionContext): voi
 
 	const workspaceService = new WorkspaceService();
 	container.registerInstance(ServiceToken.WorkspaceService, workspaceService);
+
+	// The repository configuration (.mentor/config.json), read once the workspace root is known.
+	const repositoryConfigurationService = new RepositoryConfigurationService();
+	container.registerInstance(ServiceToken.RepositoryConfigurationService, repositoryConfigurationService);
+	context.subscriptions.push(repositoryConfigurationService);
 
 	const workspaceFileService = new WorkspaceFileService(documentFactory);
 	container.registerInstance(ServiceToken.WorkspaceFileService, workspaceFileService);

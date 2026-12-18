@@ -1,0 +1,143 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://w3id.org/mentor-vscode/config/schema.json",
+  "title": "Mentor repository configuration",
+  "description": "The configuration of a repository for Mentor, kept in .mentor/config.json at the workspace root so that the editor and CI read the same. Keys are added or deprecated, never renamed or removed; a key a version of Mentor does not know is reported and ignored.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "index": {
+      "type": "object",
+      "description": "Which files Mentor indexes. Not read yet: until the index settings move into this file, Mentor reads them from the mentor.index.* settings.",
+      "additionalProperties": false,
+      "properties": {
+        "excludeFiles": { "$ref": "#/definitions/globs", "description": "Files left out of the index, as globs relative to the workspace root." },
+        "includeFiles": { "$ref": "#/definitions/globs", "description": "Files added to the index, as globs relative to the workspace root." },
+        "useGitIgnore": { "type": "boolean", "description": "Whether files ignored by .gitignore are left out of the index." },
+        "maxFileSize": { "type": "integer", "minimum": 1, "description": "The largest file, in bytes, that is indexed." }
+      }
+    },
+    "validation": {
+      "type": "object",
+      "description": "Where shapes apply and which results are accepted. Every shapes graph in the workspace applies to every file, unless a scope restricts it or an exclusion removes it.",
+      "additionalProperties": false,
+      "properties": {
+        "maxFileStatements": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 50000,
+          "description": "The most asserted statements a file may have to get results of its own. A larger file still contributes its statements to the workspace graph."
+        },
+        "scopes": {
+          "type": "array",
+          "description": "Restrict shapes graphs to some files.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["shapes", "files"],
+            "properties": {
+              "shapes": { "$ref": "#/definitions/globs", "description": "The shapes graphs, as paths or globs relative to the workspace root." },
+              "files": { "$ref": "#/definitions/globs", "description": "The files they apply to, as globs relative to the workspace root." },
+              "reason": { "$ref": "#/definitions/reason" }
+            }
+          }
+        },
+        "exclusions": {
+          "type": "array",
+          "description": "Stop shapes graphs or single shapes from applying to some files, or leave files out of the workspace graph as data.",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "description": "Stop shapes graphs from applying to some files; \"files\": [\"**\"] switches them off.",
+                "additionalProperties": false,
+                "required": ["shapes", "files"],
+                "properties": {
+                  "shapes": { "$ref": "#/definitions/globs", "description": "The shapes graphs, as paths or globs relative to the workspace root." },
+                  "files": { "$ref": "#/definitions/globs", "description": "The files they no longer apply to." },
+                  "reason": { "$ref": "#/definitions/reason" }
+                }
+              },
+              {
+                "type": "object",
+                "description": "Stop one named shape from applying to some files.",
+                "additionalProperties": false,
+                "required": ["shape", "files"],
+                "properties": {
+                  "shape": { "$ref": "#/definitions/iri", "description": "The IRI of the node shape or property shape." },
+                  "files": { "$ref": "#/definitions/globs", "description": "The files it no longer applies to." },
+                  "reason": { "$ref": "#/definitions/reason" }
+                }
+              },
+              {
+                "type": "object",
+                "description": "Leave files out of the workspace graph as data. They stay indexed for editing, are not validated and do not count for collisions and counters.",
+                "additionalProperties": false,
+                "required": ["data"],
+                "properties": {
+                  "data": { "$ref": "#/definitions/globs", "description": "The files, as globs relative to the workspace root." },
+                  "reason": { "$ref": "#/definitions/reason" }
+                }
+              }
+            ]
+          }
+        },
+        "suppressions": {
+          "type": "array",
+          "description": "Accept single results, or report the results of a shape at another severity.",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "description": "Accept one result.",
+                "additionalProperties": false,
+                "required": ["focusNode", "shape", "constraint"],
+                "properties": {
+                  "focusNode": { "$ref": "#/definitions/iri", "description": "The IRI of the focus node." },
+                  "shape": { "$ref": "#/definitions/iri", "description": "The IRI of the shape that reported the result." },
+                  "constraint": {
+                    "type": "string",
+                    "pattern": "^(sh:[A-Z][A-Za-z]*ConstraintComponent|[A-Z][A-Za-z]+)$",
+                    "description": "The constraint component by its sh: name, such as sh:MinCountConstraintComponent, or the code of an IRI or value result, such as NonconformingIri."
+                  },
+                  "path": { "type": "string", "description": "The path of the result, where it has one." },
+                  "reason": { "$ref": "#/definitions/reason" }
+                }
+              },
+              {
+                "type": "object",
+                "description": "Report the results of a shape at another severity, optionally only in some files.",
+                "additionalProperties": false,
+                "required": ["shape", "severity"],
+                "properties": {
+                  "shape": { "$ref": "#/definitions/iri", "description": "The IRI of the shape." },
+                  "severity": { "enum": ["Violation", "Warning", "Info"], "description": "The severity its results are reported at." },
+                  "files": { "$ref": "#/definitions/globs", "description": "The files the override holds for; all files when absent." },
+                  "reason": { "$ref": "#/definitions/reason" }
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "globs": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "iri": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:[^\\s<>\"{}|\\\\^`]+$"
+    },
+    "reason": {
+      "type": "string",
+      "description": "Why the entry exists, for the people who read the configuration."
+    }
+  }
+}

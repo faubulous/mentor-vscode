@@ -22,6 +22,8 @@ export enum ServiceToken {
 	WorkspaceIndexerService = "WorkspaceIndexerService",
 	/** Service for discovering workspace files. */
 	WorkspaceFileService = "WorkspaceFileService",
+	/** Service that reads the repository configuration from .mentor/config.json. */
+	RepositoryConfigurationService = "RepositoryConfigurationService",
 	/** Service for secure credential storage. */
 	CredentialStorageService = "CredentialStorageService",
 	/** Service for managing SPARQL connections. */
