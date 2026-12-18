@@ -1,7 +1,10 @@
 import * as vscode from 'vscode';
-import { IriValidationResult, Uri } from "@faubulous/mentor-rdf";
+import { IriValidationResult, SH, Uri } from "@faubulous/mentor-rdf";
 import { RdfToken, IToken } from '@faubulous/mentor-rdf-parsers';
+import { WorkspaceUri } from '@src/providers/workspace-uri';
 import { IDocumentContextService } from '@src/services/document';
+import { IDocumentContext } from '@src/services/document/document-context.interface';
+import { ResultShape } from '@src/services/validation/result-shape';
 import { TurtleDocument } from '@src/languages/turtle/turtle-document';
 import { TurtleFeatureProvider } from '@src/languages/turtle/turtle-feature-provider';
 import { getIriFromIriReference, getIriFromPrefixedName, getNamespaceDefinition, getTokenAtPosition, getTokenPosition } from '@src/utilities';
@@ -17,6 +20,47 @@ export interface IriValidationResultSource {
 	 * @param documentUri The document URI.
 	 */
 	getValidationResults(documentUri: string): readonly IriValidationResult[];
+
+	/**
+	 * Gives the named shape a result comes from and the shapes graph that states it.
+	 * @param result A result of the last validation of a document.
+	 */
+	getResultShape(result: IriValidationResult): ResultShape | undefined;
+}
+
+/**
+ * A result of the last IRI validation of a document, with the diagnostic that shows it.
+ */
+interface DiagnosedResult {
+	/**
+	 * The context of the document.
+	 */
+	readonly context: IDocumentContext;
+
+	/**
+	 * The result.
+	 */
+	readonly result: IriValidationResult;
+
+	/**
+	 * The diagnostic.
+	 */
+	readonly diagnostic: vscode.Diagnostic;
+}
+
+/**
+ * The files a quick fix excludes a shape or a shapes graph from, with how its title names them.
+ */
+interface ExclusionReach {
+	/**
+	 * How the title of the quick fix names the files.
+	 */
+	readonly label: string;
+
+	/**
+	 * The files, as globs relative to the workspace root.
+	 */
+	readonly files: string[];
 }
 
 /**
@@ -40,20 +84,20 @@ export class TurtleCodeActionsProvider extends TurtleFeatureProvider implements 
 			...this._provideRefactoringActions(document, range, actionContext),
 			...this._provideInlineBlankNodesActions(document),
 			...this._provideFixMissingPrefixesActions(document, actionContext),
-			...this._provideConformingIriActions(document, actionContext)
+			...this._provideConformingIriActions(document, actionContext),
+			...this._provideConfigurationActions(document, actionContext)
 		];
 	}
 
 	/**
-	 * Get quick fixes that rename a resource to the IRI its IRI shape gives it, or replace it by
-	 * that IRI and keep the old one as deprecated. Only an IRI in the same namespace is offered:
-	 * the rename replaces the local part.
+	 * Pairs the results of the last IRI validation of a document with the diagnostics in the action
+	 * context that show them: those with the code of the result at the place it is shown.
 	 * @param document An RDF document.
 	 * @param actionContext The action context with the diagnostics at the range.
-	 * @returns An array of code actions.
+	 * @param code The code of the results to pair; all codes when not given.
 	 */
-	private _provideConformingIriActions(document: vscode.TextDocument, actionContext: vscode.CodeActionContext): vscode.CodeAction[] {
-		const diagnostics = actionContext.diagnostics.filter(d => d.code === 'NonconformingIri');
+	private _getDiagnosedResults(document: vscode.TextDocument, actionContext: vscode.CodeActionContext, code?: string): DiagnosedResult[] {
+		const diagnostics = actionContext.diagnostics.filter(d => code === undefined || d.code === code);
 
 		if (diagnostics.length === 0 || !this._iriResults) {
 			return [];
@@ -65,24 +109,41 @@ export class TurtleCodeActionsProvider extends TurtleFeatureProvider implements 
 			return [];
 		}
 
-		const result: vscode.CodeAction[] = [];
+		const result: DiagnosedResult[] = [];
 
 		for (const validationResult of this._iriResults.getValidationResults(document.uri.toString())) {
+			const range = validationResult.focusNode ? context.subjects.first(validationResult.focusNode.value) : undefined;
+			const start = range?.start ?? { line: 0, character: 0 };
+			const diagnostic = diagnostics.find(d => d.code === validationResult.code && d.range.start.line === start.line && d.range.start.character === start.character);
+
+			if (diagnostic && (range || !validationResult.focusNode)) {
+				result.push({ context, result: validationResult, diagnostic });
+			}
+		}
+
+		return result;
+	}
+
+	/**
+	 * Get quick fixes that rename a resource to the IRI its IRI shape gives it, or replace it by
+	 * that IRI and keep the old one as deprecated. Only an IRI in the same namespace is offered:
+	 * the rename replaces the local part.
+	 * @param document An RDF document.
+	 * @param actionContext The action context with the diagnostics at the range.
+	 * @returns An array of code actions.
+	 */
+	private _provideConformingIriActions(document: vscode.TextDocument, actionContext: vscode.CodeActionContext): vscode.CodeAction[] {
+		const result: vscode.CodeAction[] = [];
+
+		for (const { context, result: validationResult, diagnostic } of this._getDiagnosedResults(document, actionContext, 'NonconformingIri')) {
 			const iri = validationResult.focusNode?.value;
 			const expected = validationResult.expected;
 
-			if (validationResult.code !== 'NonconformingIri' || !iri || !expected || Uri.getNamespaceIri(iri) !== Uri.getNamespaceIri(expected)) {
+			if (!iri || !expected || Uri.getNamespaceIri(iri) !== Uri.getNamespaceIri(expected)) {
 				continue;
 			}
 
-			const range = context.subjects.first(iri);
-			const diagnostic = range ? diagnostics.find(d => d.range.start.line === range.start.line && d.range.start.character === range.start.character) : undefined;
-
-			if (!range || !diagnostic) {
-				continue;
-			}
-
-			const position = new vscode.Position(range.start.line, range.start.character);
+			const position = diagnostic.range.start;
 			const displayIri = this._toDisplayIri(context.namespaces, expected);
 			const commandArguments = [document.uri, position, iri, expected];
 
@@ -93,6 +154,64 @@ export class TurtleCodeActionsProvider extends TurtleFeatureProvider implements 
 		}
 
 		return result;
+	}
+
+	/**
+	 * Get quick fixes that write an entry into `.mentor/config.json` for an IRI result: suppress
+	 * the result, lower the severity of its shape, or exclude its shape or its shapes graph from
+	 * the document's file or folder, or the shapes graph from the workspace.
+	 * @param document An RDF document.
+	 * @param actionContext The action context with the diagnostics at the range.
+	 * @returns An array of code actions.
+	 */
+	private _provideConfigurationActions(document: vscode.TextDocument, actionContext: vscode.CodeActionContext): vscode.CodeAction[] {
+		const result: vscode.CodeAction[] = [];
+
+		for (const diagnosed of this._getDiagnosedResults(document, actionContext)) {
+			const shape = this._iriResults?.getResultShape(diagnosed.result);
+
+			if (shape) {
+				result.push(...this._createConfigurationActions(diagnosed, shape));
+			}
+		}
+
+		return result;
+	}
+
+	/**
+	 * Create the quick fixes that write an entry into `.mentor/config.json` for one result.
+	 * @param diagnosed The result, its diagnostic and the context of its document.
+	 * @param resultShape The named shape of the result and its shapes graph.
+	 */
+	private _createConfigurationActions({ context, result, diagnostic }: DiagnosedResult, resultShape: ResultShape): vscode.CodeAction[] {
+		const { shape, shapesGraph } = resultShape;
+		const shapeLabel = this._toDisplayIri(context.namespaces, shape);
+		const shapesGraphPath = toWorkspacePath(shapesGraph);
+		const documentReaches = getDocumentReaches(toWorkspacePath(context.graphIri));
+		const addEntry = (title: string, section: 'exclusions' | 'suppressions', entry: object) =>
+			this._createCommandAction(title, 'mentor.command.addValidationConfigurationEntry', [section, entry], diagnostic, false);
+
+		const actions: vscode.CodeAction[] = [];
+
+		if (result.focusNode) {
+			actions.push(addEntry('Suppress this result', 'suppressions', { focusNode: result.focusNode.value, shape, constraint: result.code }));
+		}
+
+		if (result.severity !== SH.Info) {
+			actions.push(this._createCommandAction(`Lower the severity of ${shapeLabel}…`, 'mentor.command.lowerShapeSeverity', [shape, shapeLabel, result.severity], diagnostic, false));
+		}
+
+		for (const reach of documentReaches) {
+			actions.push(addEntry(`Exclude ${shapeLabel} from ${reach.label}`, 'exclusions', { shape, files: reach.files }));
+		}
+
+		if (shapesGraphPath) {
+			for (const reach of [...documentReaches, { label: 'the workspace', files: ['**'] }]) {
+				actions.push(addEntry(`Exclude ${shapesGraphPath} from ${reach.label}`, 'exclusions', { shapes: [shapesGraphPath], files: reach.files }));
+			}
+		}
+
+		return actions;
 	}
 
 	/**
@@ -446,4 +565,35 @@ export class TurtleCodeActionsProvider extends TurtleFeatureProvider implements 
 		return result;
 	}
 
+}
+/**
+ * Gives the path of a workspace graph relative to the workspace root, without the slug of a
+ * notebook cell.
+ * @param graphIri The graph IRI.
+ * @returns The path; none for a graph outside the workspace.
+ */
+function toWorkspacePath(graphIri: vscode.Uri | string): string | undefined {
+	const uri = typeof graphIri === 'string' ? vscode.Uri.parse(graphIri) : graphIri;
+
+	return uri.scheme === WorkspaceUri.uriScheme ? WorkspaceUri.toWorkspaceUri(uri)?.relativePath : undefined;
+}
+
+/**
+ * Gives the files a quick fix can exclude from: the document's file, and its folder unless the
+ * file is at the workspace root.
+ * @param documentPath The path of the document relative to the workspace root.
+ */
+function getDocumentReaches(documentPath: string | undefined): ExclusionReach[] {
+	if (!documentPath) {
+		return [];
+	}
+
+	const folder = documentPath.substring(0, documentPath.lastIndexOf('/'));
+	const reaches = [{ label: 'this file', files: [documentPath] }];
+
+	if (folder) {
+		reaches.push({ label: 'this folder', files: [`${folder}/**`] });
+	}
+
+	return reaches;
 }

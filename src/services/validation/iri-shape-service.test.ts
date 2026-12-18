@@ -356,6 +356,29 @@ describe('IriShapeService', () => {
 		expect(service.getValidationResults(createContext().uri.toString())).toEqual(results);
 	});
 
+	test('names the node shape and the shapes graph a result comes from', async () => {
+		const { service } = createService();
+		const [result] = await service.validateDocument(createContext());
+
+		expect(service.getResultShape(result)).toEqual({ shape: CLASS_SHAPE, shapesGraph: SHAPE_GRAPH });
+	});
+
+	test('names a named IRI shape when only blank node shapes hold it', async () => {
+		const shapes = SHAPES.replace(':ClassShape a sh:NodeShape', '[] a sh:NodeShape').replace('shx:iri [ a shx:IriShape ;', 'shx:iri :ClassIri .\n:ClassIri a shx:IriShape ;').replace('" ] .', '" .');
+		const { service } = createService({ shapes });
+		const [result] = await service.validateDocument(createContext());
+
+		expect(service.getResultShape(result)).toEqual({ shape: 'https://example.org/shapes#ClassIri', shapesGraph: SHAPE_GRAPH });
+	});
+
+	test('names no shape when only blank nodes name it', async () => {
+		const shapes = SHAPES.replace(':ClassShape a sh:NodeShape', '[] a sh:NodeShape');
+		const { service } = createService({ shapes });
+		const [result] = await service.validateDocument(createContext());
+
+		expect(service.getResultShape(result)).toBeUndefined();
+	});
+
 	test('reads the prefixes of the templates from the document context of the shapes graph', async () => {
 		const { service } = createService();
 

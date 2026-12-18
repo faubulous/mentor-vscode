@@ -1,5 +1,6 @@
 export { reindexWorkspace } from './workspace/reindex-workspace';
 export { addActiveEditorToNotebook } from './notebook/add-active-editor-to-notebook';
+export { addValidationConfigurationEntry } from './validation/add-validation-configuration-entry';
 export { cancelSparqlQueryExecution } from './sparql/cancel-sparql-query-execution';
 export { cancelValidation } from './validation/cancel-validation';
 export { clearQueryHistory } from './sparql/clear-query-history';
@@ -52,6 +53,7 @@ export { implementPrefixForIri } from './document/implement-prefix-for-iri';
 export { inlineBlankNodes } from './document/inline-blank-nodes';
 export { listGraphs } from './sparql/list-graphs';
 export { loginMicrosoftAuthProvider } from './login-microsoft-auth-provider';
+export { lowerShapeSeverity } from './validation/lower-shape-severity';
 export { manageShaclShapes } from './validation/manage-shacl-shapes';
 export { manageSparqlConnections } from './sparql/manage-sparql-connections';
 export { openDocument } from './document/open-document';

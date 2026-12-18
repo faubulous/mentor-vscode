@@ -16,6 +16,7 @@ import { IDocumentContextService } from '@src/services/document/document-context
 import { IDocumentContext } from '@src/services/document/document-context.interface';
 import { DocumentLoadedStatements } from '@src/services/document/document-loaded-statements';
 import { PrefixMap } from '@src/utilities/tokens';
+import { ResultShape } from './result-shape';
 import { WorkspaceGraph } from './workspace-graph';
 import { WorkspaceShapesGraphService } from './workspace-shapes-graph-service';
 
@@ -23,6 +24,11 @@ import { WorkspaceShapesGraphService } from './workspace-shapes-graph-service';
  * The IRI shapes read from one shapes graph, with the state of the graph they were read in.
  */
 interface ShapeGraphReport {
+	/**
+	 * The URI of the shapes graph.
+	 */
+	readonly graphUri: string;
+
 	/**
 	 * The version of the graph in the store, the prefixes its templates were read with and the
 	 * shapes that were left out.
@@ -230,6 +236,42 @@ export class IriShapeService implements vscode.Disposable {
 	}
 
 	/**
+	 * Gives the named shape a result comes from and the shapes graph that states it: the first
+	 * named node shape that holds its IRI shape, else the IRI shape when it is named.
+	 * @param result A result of the last validation of a document.
+	 * @returns The shape; none when the result has no shape, or only blank nodes name it.
+	 */
+	getResultShape(result: IriValidationResult): ResultShape | undefined {
+		const sourceShape = result.sourceShape;
+		const report = sourceShape ? [...this._shapeGraphReports.values()].find(r => r.shapes.shapes.includes(sourceShape)) : undefined;
+
+		if (!sourceShape || !report) {
+			return undefined;
+		}
+
+		const nodeShape = sourceShape.nodeShapes.find(term => this._isNamedInIriLink(report.graphUri, term, 'subject'));
+		const shape = nodeShape ?? (this._isNamedInIriLink(report.graphUri, sourceShape.id, 'object') ? sourceShape.id : undefined);
+
+		return shape ? { shape, shapesGraph: report.graphUri } : undefined;
+	}
+
+	/**
+	 * Whether a named node is the subject or the object of a `shx:iri` statement of a graph, which
+	 * tells a named shape from a blank node with the same label.
+	 * @param graphUri The shapes graph URI.
+	 * @param iri The IRI.
+	 * @param position Where the IRI stands in the statement.
+	 */
+	private _isNamedInIriLink(graphUri: string, iri: string, position: 'subject' | 'object'): boolean {
+		const term = this._store.dataFactory.namedNode(iri);
+		const predicate = this._store.dataFactory.namedNode(SHX.iri);
+
+		return position === 'subject'
+			? this._store.any(graphUri, term, predicate, null, false)
+			: this._store.any(graphUri, null, predicate, term, false);
+	}
+
+	/**
 	 * Forgets the results of a document, e.g. when it is closed.
 	 * @param documentUri The document URI.
 	 */
@@ -302,7 +344,7 @@ export class IriShapeService implements vscode.Disposable {
 
 		const statements = this._store.matchAll(graphUri, null, null, null, false);
 		const { shapes, problems } = IriShapeReader.read(excludedShapes.size > 0 ? withoutExcludedShapes(statements, excludedShapes) : statements, prefixes);
-		const report = { signature, shapes, problems };
+		const report = { graphUri, signature, shapes, problems };
 
 		this._shapeGraphReports.set(key, report);
 
