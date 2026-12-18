@@ -35,6 +35,7 @@ import { ShaclValidationProfilesMigration, ShaclValidationScopeMigration } from 
 import { ShaclValidationService } from '@src/services/validation/shacl-validation-service';
 import { ShapeGraphService } from '@src/services/validation/shape-graph-service';
 import { IriShapeService } from '@src/services/validation/iri-shape-service';
+import { WorkspaceShapesGraphService } from '@src/services/validation/workspace-shapes-graph-service';
 import { ShapeTargetService } from '@src/services/validation/shape-target-service';
 import { ShapeReferenceRegistryService } from '@src/services/validation/shape-reference-registry-service';
 import { RepositoryConfigurationService } from './core/configuration/repository-configuration-service';
@@ -181,8 +182,13 @@ export function configureServiceContainer(context: vscode.ExtensionContext): voi
 
 	context.subscriptions.push(userFileStore, shapeGraphService);
 
-	// Checks the IRIs of documents against the IRI shapes of their authoring profiles.
-	const iriShapeService = new IriShapeService(store, vocabularyRepository, documentContextService, shaclValidationService, shapeGraphService, shaclProfileSettingsService);
+	// Finds the shapes graphs of the workspace and where they apply, as .mentor/config.json says.
+	const workspaceShapesGraphService = new WorkspaceShapesGraphService(store, documentContextService, repositoryConfigurationService, workspaceIndexerService, documentFactory);
+	container.registerInstance(ServiceToken.WorkspaceShapesGraphService, workspaceShapesGraphService);
+	context.subscriptions.push(workspaceShapesGraphService);
+
+	// Checks the IRIs of documents against the IRI shapes of the shapes graphs that apply to them.
+	const iriShapeService = new IriShapeService(store, vocabularyRepository, documentContextService, workspaceShapesGraphService);
 	container.registerInstance(ServiceToken.IriShapeService, iriShapeService);
 	context.subscriptions.push(iriShapeService);
 

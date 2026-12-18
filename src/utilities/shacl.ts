@@ -37,3 +37,21 @@ export function getShapeGraphCandidates(store: Store): string[] {
 
 	return result;
 }
+
+/**
+ * Whether the asserted statements of a graph contain at least one shape as SHACL Core defines it:
+ * a node typed `sh:NodeShape` or `sh:PropertyShape`, the subject of a target predicate or of
+ * `sh:path`, or a value of `sh:property` or `sh:node`. Inferred statements never count, so a
+ * vocabulary whose reasoner infers shape types is no shapes graph.
+ * @param store The store.
+ * @param graphUri The graph URI.
+ */
+export function isShapesGraph(store: Store, graphUri: string): boolean {
+	if (store.any(graphUri, null, rdf.type, sh.NodeShape, false) || store.any(graphUri, null, rdf.type, sh.PropertyShape, false)) {
+		return true;
+	}
+
+	const predicates = [sh.targetClass, sh.targetNode, sh.targetSubjectsOf, sh.targetObjectsOf, sh.path, sh.property, sh.node];
+
+	return predicates.some(predicate => store.any(graphUri, null, predicate, null, false));
+}

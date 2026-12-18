@@ -32,10 +32,56 @@ PREFIX : <https://example.org/plant#>
 `;
 
 /**
- * Builds the service over a real store holding the shape graph and the document, with doubles for
- * the services it reads the profiles and shape sources from.
+ * The prefixes the shapes graph declares, as its document context holds them.
  */
-function createService(options: { shapes?: string; document?: string; shapeGraphs?: string[]; referenced?: string[]; other?: string } = {}) {
+const SHAPE_PREFIXES = {
+	shx: 'https://w3id.org/mentor-vscode/shacl/1.0#',
+	owl: 'http://www.w3.org/2002/07/owl#',
+	rdfs: 'http://www.w3.org/2000/01/rdf-schema#',
+	sh: 'http://www.w3.org/ns/shacl#',
+	'': 'https://example.org/shapes#',
+};
+
+/**
+ * The options of the service under test.
+ */
+interface ServiceOptions {
+	/**
+	 * The text of the shapes graph.
+	 */
+	shapes?: string;
+
+	/**
+	 * The text of the document.
+	 */
+	document?: string;
+
+	/**
+	 * The shapes graphs that apply to the document; none when it is excluded as data.
+	 */
+	applyingShapesGraphs?: string[] | null;
+
+	/**
+	 * The shapes excluded from the document.
+	 */
+	excludedShapes?: string[];
+
+	/**
+	 * The shapes graphs of the workspace.
+	 */
+	workspaceShapesGraphs?: string[];
+
+	/**
+	 * The text of another graph of the workspace.
+	 */
+	other?: string;
+}
+
+/**
+ * Builds the service over a real store holding the shapes graph and the document, with a double
+ * for the service it learns the shapes graphs of the workspace and where they apply from.
+ */
+function createService(options: ServiceOptions = {}) {
 	const store = new Store();
 
 	store.loadTurtle(options.shapes ?? SHAPES, SHAPE_GRAPH, false);
@@ -45,20 +91,17 @@ function createService(options: { shapes?: string; document?: string; shapeGraph
 		store.loadTurtle(options.other, OTHER_GRAPH, false);
 	}
 
-	const readShapeSource = vi.fn(async () => options.shapes ?? SHAPES);
-	const shapeGraphs = {
-		ensureLoaded: vi.fn(async () => undefined),
-		readShapeSource,
-		onDidChangeShapeGraphs: () => ({ dispose: () => undefined }),
+	const applyingShapesGraphs = options.applyingShapesGraphs === undefined ? [SHAPE_GRAPH] : options.applyingShapesGraphs;
+	const workspaceShapes = {
+		getShapesGraphs: () => options.workspaceShapesGraphs ?? [SHAPE_GRAPH],
+		getApplyingShapes: () => applyingShapesGraphs ? { shapesGraphs: applyingShapesGraphs, excludedShapes: new Set(options.excludedShapes ?? []) } : undefined,
+		onDidChange: () => ({ dispose: () => undefined }),
 	};
 
-	const resolver = { getEffectiveShapeGraphs: () => options.shapeGraphs ?? [SHAPE_GRAPH] };
-	const profileSettings = { getMergedSettings: () => ({ profiles: { core: { shapes: options.referenced ?? [SHAPE_GRAPH] } } }) };
-	const contextService = { contexts: {} };
+	const contextService = { contexts: { 'file:///w/shapes/core.ttl': { graphs: [SHAPE_GRAPH], namespaces: SHAPE_PREFIXES } } };
+	const service = new IriShapeService(store, new VocabularyRepository(store), contextService as any, workspaceShapes as any);
 
-	const service = new IriShapeService(store, new VocabularyRepository(store), contextService as any, resolver, shapeGraphs as any, profileSettings as any);
-
-	return { service, store, readShapeSource };
+	return { service, store };
 }
 
 /**
@@ -157,8 +200,8 @@ describe('IriShapeService', () => {
 		expect(getDocumentReads(matchAll)).not.toEqual([]);
 	});
 
-	test('releases the statements the last load parsed when no profile matches the document', async () => {
-		const { service } = createService({ shapeGraphs: [] });
+	test('releases the statements the last load parsed when no shapes graph applies to the document', async () => {
+		const { service } = createService({ applyingShapesGraphs: [] });
 		const context = createContext();
 
 		await service.validateDocument(context);
@@ -208,19 +251,19 @@ describe('IriShapeService', () => {
 		expect(results).toEqual([]);
 	});
 
-	test('keeps the shapes of several shape graphs together while the graphs do not change', async () => {
+	test('keeps the shapes of several shapes graphs together while the graphs do not change', async () => {
 		const { service, store } = createService();
 		const other = 'workspace:///shapes/other.ttl';
 
 		store.loadTurtle(SHAPES.replace(':ClassShape', ':OtherShape'), other, false);
 
-		const first = await service.getShapes([SHAPE_GRAPH, other]);
+		const first = service.getShapes([SHAPE_GRAPH, other]);
 
-		expect(await service.getShapes([SHAPE_GRAPH, other])).toBe(first);
+		expect(service.getShapes([SHAPE_GRAPH, other])).toBe(first);
 
 		store.loadTurtle(SHAPES, other, false);
 
-		expect(await service.getShapes([SHAPE_GRAPH, other])).not.toBe(first);
+		expect(service.getShapes([SHAPE_GRAPH, other])).not.toBe(first);
 	});
 
 	test('reports an IRI that does not follow its IRI shape, with the expected IRI', async () => {
@@ -250,32 +293,51 @@ describe('IriShapeService', () => {
 		expect(service.getValidationResults(context.uri.toString())).toHaveLength(0);
 	});
 
-	test('checks nothing when no profile matches the document', async () => {
-		const { service } = createService({ shapeGraphs: [] });
+	test('checks nothing when no shapes graph applies to the document', async () => {
+		const { service } = createService({ applyingShapesGraphs: [] });
 
 		expect(await service.validateDocument(createContext())).toEqual([]);
 	});
 
-	test('reads the prefixes of the templates from the source of a shape graph without a document', async () => {
-		const { service, readShapeSource } = createService();
+	test('checks nothing in a document that is excluded as data', async () => {
+		const { service } = createService({ applyingShapesGraphs: null });
 
-		await service.validateDocument(createContext());
-
-		expect(readShapeSource).toHaveBeenCalledWith(SHAPE_GRAPH);
+		expect(await service.validateDocument(createContext())).toEqual([]);
 	});
 
-	test('reads a shape graph once per version', async () => {
-		const { service, store, readShapeSource } = createService();
+	test('leaves out the IRI shape of a node shape that is excluded from the document', async () => {
+		const { service } = createService({ excludedShapes: ['https://example.org/shapes#ClassShape'] });
 
-		const first = await service.getShapes([SHAPE_GRAPH]);
-		const second = await service.getShapes([SHAPE_GRAPH]);
+		expect(await service.validateDocument(createContext())).toEqual([]);
+	});
+
+	test('leaves out an IRI shape that is excluded from the document by its own IRI', async () => {
+		const shapes = SHAPES.replace('shx:iri [ a shx:IriShape ;', 'shx:iri :ClassIri .\n:ClassIri a shx:IriShape ;').replace('" ] .', '" .');
+		const { service } = createService({ shapes, excludedShapes: ['https://example.org/shapes#ClassIri'] });
+
+		expect(await service.validateDocument(createContext())).toEqual([]);
+		expect(await createService({ shapes }).service.validateDocument(createContext())).toHaveLength(1);
+	});
+
+	test('reads the prefixes of the templates from the document context of the shapes graph', async () => {
+		const { service } = createService();
+
+		const results = await service.validateDocument(createContext());
+
+		expect(results.map(result => result.expected)).toEqual(['https://example.org/plant#WaterPump']);
+	});
+
+	test('reads a shapes graph once per version', () => {
+		const { service, store } = createService();
+
+		const first = service.getShapes([SHAPE_GRAPH]);
+		const second = service.getShapes([SHAPE_GRAPH]);
 
 		expect(second).toBe(first);
-		expect(readShapeSource).toHaveBeenCalledTimes(1);
 
 		store.loadTurtle(SHAPES + '\n:Extra a sh:NodeShape .', SHAPE_GRAPH, false);
 
-		const third = await service.getShapes([SHAPE_GRAPH]);
+		const third = service.getShapes([SHAPE_GRAPH]);
 
 		expect(third).not.toBe(first);
 	});
@@ -301,7 +363,7 @@ describe('IriShapeService', () => {
 		expect(results.map(result => result.code)).toEqual(['IriCollision']);
 	});
 
-	test('gives the problems in the IRI shapes of a shape graph a profile uses', async () => {
+	test('gives the problems in the IRI shapes of a document that is a shapes graph', async () => {
 		const shapes = SHAPES.replace('{rdfs:label|pascal}', '{rdfs:label|unknown}');
 		const { service } = createService({ shapes });
 
@@ -310,9 +372,9 @@ describe('IriShapeService', () => {
 		expect(problems.map(problem => problem.code)).toEqual(['InvalidIriTemplate']);
 	});
 
-	test('gives no problems for a document that no profile uses as a shape graph', async () => {
+	test('gives no problems for a document that is not a shapes graph', async () => {
 		const shapes = SHAPES.replace('{rdfs:label|pascal}', '{rdfs:label|unknown}');
-		const { service } = createService({ shapes, referenced: [] });
+		const { service } = createService({ shapes, workspaceShapesGraphs: [] });
 
 		expect(await service.getShapeProblems(createContext(SHAPE_GRAPH, {}))).toEqual([]);
 	});

@@ -62,9 +62,14 @@ export enum ServiceToken {
 	/** Service that loads the bundled preset and user shape graphs into the store. */
 	ShapeGraphService = "ShapeGraphService",
 	/**
-	 * Service that checks the IRIs of documents against the IRI shapes of their authoring profiles.
+	 * Service that checks the IRIs of documents against the IRI shapes of the shapes graphs that
+	 * apply to them.
 	 */
 	IriShapeService = "IriShapeService",
+	/**
+	 * Service that finds the shapes graphs of the workspace and where they apply.
+	 */
+	WorkspaceShapesGraphService = "WorkspaceShapesGraphService",
 	/**
 	 * Service that finds the focus nodes the shapes of a shape graph validate.
 	 */

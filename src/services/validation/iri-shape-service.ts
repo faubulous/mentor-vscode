@@ -6,25 +6,23 @@ import {
 	IriShapeProblem,
 	IriShapeReader,
 	IriShapeSet,
+	SHX,
 	Store,
 	VocabularyRepository,
 } from '@faubulous/mentor-rdf';
-import { RdfSyntax } from '@faubulous/mentor-rdf-parsers';
-import { ParserFactory } from '@src/languages/parser-factory';
 import { IDocumentContextService } from '@src/services/document/document-context-service.interface';
 import { IDocumentContext } from '@src/services/document/document-context.interface';
 import { DocumentLoadedStatements } from '@src/services/document/document-loaded-statements';
-import { getPrefixDefinitions, PrefixMap } from '@src/utilities/tokens';
-import { ShaclProfileSettingsService } from './shacl-profile-settings-service';
-import { SHACL_VALIDATION_SETTING, getAllReferencedShapeUris } from './shacl-validation-configuration';
-import { ShapeGraphService } from './shape-graph-service';
+import { PrefixMap } from '@src/utilities/tokens';
+import { WorkspaceShapesGraphService } from './workspace-shapes-graph-service';
 
 /**
- * The IRI shapes read from one shape graph, with the state of the graph they were read in.
+ * The IRI shapes read from one shapes graph, with the state of the graph they were read in.
  */
 interface ShapeGraphReport {
 	/**
-	 * The version of the graph in the store and the prefixes its templates were read with.
+	 * The version of the graph in the store, the prefixes its templates were read with and the
+	 * shapes that were left out.
 	 */
 	readonly signature: string;
 
@@ -81,21 +79,10 @@ interface MergedShapes {
 }
 
 /**
- * Finds the shape graphs that apply to a document, as the authoring profiles that match it say.
- */
-export interface ShapeGraphResolver {
-	/**
-	 * Gives the URIs of the shape graphs of the profiles that match a document.
-	 * @param documentUri The document.
-	 */
-	getEffectiveShapeGraphs(documentUri: vscode.Uri): string[];
-}
-
-/**
- * Validates the IRIs of documents against the IRI shapes (`shx:iri`) of the authoring profiles that
- * match them.
+ * Validates the IRIs of documents against the IRI shapes (`shx:iri`) of the shapes graphs of the
+ * workspace that apply to them, less the shapes the repository configuration excludes.
  *
- * The shapes of a shape graph are read once per version of the graph in the store and kept, so a
+ * The shapes of a shapes graph are read once per version of the graph in the store and kept, so a
  * validation never parses a template. The first validation of a document indexes the statements
  * its last load parsed, when its context kept them, or else reads them from the store: only those
  * with the predicates the shapes read, through the predicate index of the store. Later validations
@@ -105,15 +92,9 @@ export interface ShapeGraphResolver {
  */
 export class IriShapeService implements vscode.Disposable {
 	/**
-	 * The IRI shapes per shape graph URI.
+	 * The IRI shapes per shapes graph URI and excluded shapes.
 	 */
 	private readonly _shapeGraphReports = new Map<string, ShapeGraphReport>();
-
-	/**
-	 * The prefixes read from the sources of shape graphs that have no document context, with the
-	 * version of the graph they were read for.
-	 */
-	private readonly _sourcePrefixes = new Map<string, { version: number; prefixes: PrefixMap }>();
 
 	/**
 	 * The results of the last validation of each document, by document URI.
@@ -126,7 +107,7 @@ export class IriShapeService implements vscode.Disposable {
 	private readonly _validations = new Map<string, DocumentValidation>();
 
 	/**
-	 * The shapes of several shape graphs together, by their URIs, so that the shapes of a document
+	 * The shapes of several shapes graphs together, by their URIs and excluded shapes, so that the shapes of a document
 	 * stay the same object as long as the graphs do not change.
 	 */
 	private readonly _mergedShapes = new Map<string, MergedShapes>();
@@ -139,8 +120,8 @@ export class IriShapeService implements vscode.Disposable {
 	private readonly _onDidChangeShapes = new vscode.EventEmitter<void>();
 
 	/**
-	 * Fires when the authoring profiles or the shape graphs change, so that the IRIs of open
-	 * documents need to be validated again.
+	 * Fires when the repository configuration or the shapes graphs change, so that the IRIs of
+	 * open documents need to be validated again.
 	 */
 	readonly onDidChangeShapes = this._onDidChangeShapes.event;
 
@@ -150,32 +131,27 @@ export class IriShapeService implements vscode.Disposable {
 		private readonly _store: Store,
 		private readonly _vocabulary: VocabularyRepository,
 		private readonly _contextService: IDocumentContextService,
-		private readonly _resolver: ShapeGraphResolver,
-		private readonly _shapeGraphs: ShapeGraphService,
-		private readonly _profileSettings: ShaclProfileSettingsService
+		private readonly _workspaceShapes: WorkspaceShapesGraphService
 	) {
 		this._disposables.push(
 			this._onDidChangeShapes,
-			this._shapeGraphs.onDidChangeShapeGraphs(() => this._onDidChangeShapes.fire()),
-			vscode.workspace.onDidChangeConfiguration(e => {
-				if (e.affectsConfiguration(SHACL_VALIDATION_SETTING)) {
-					this._onDidChangeShapes.fire();
-				}
-			})
+			this._workspaceShapes.onDidChange(() => this._onDidChangeShapes.fire())
 		);
 	}
 
 	/**
-	 * Validates the IRIs of a document against the IRI shapes of the profiles that match it.
+	 * Validates the IRIs of a document against the IRI shapes of the shapes graphs that apply to it.
 	 * @param context The context of the document; its statements must be loaded.
-	 * @returns The results; none when no matching profile names IRIs.
+	 * @returns The results; none when no applying shapes graph names IRIs, and none for a document
+	 * that is excluded as data.
 	 */
 	async validateDocument(context: IDocumentContext): Promise<readonly IriValidationResult[]> {
 		const key = context.uri.toString();
 
 		// Taken first, so that they are released whether they are used or not.
 		const loaded = context.takeLoadedStatements();
-		const shapes = await this.getShapes(this._resolver.getEffectiveShapeGraphs(context.uri));
+		const applying = this._workspaceShapes.getApplyingShapes(context);
+		const shapes = this.getShapes(applying?.shapesGraphs ?? [], applying?.excludedShapes);
 
 		if (shapes.isEmpty) {
 			this.clearValidationResults(key);
@@ -258,24 +234,23 @@ export class IriShapeService implements vscode.Disposable {
 	}
 
 	/**
-	 * Gives the IRI shapes of shape graphs, loading graphs that are not in the store yet.
-	 * @param shapeGraphUris The shape graph URIs.
+	 * Gives the IRI shapes of shapes graphs.
+	 * @param shapeGraphUris The shapes graph URIs.
+	 * @param excludedShapes The IRIs of the node shapes, property shapes and IRI shapes to leave out.
 	 * @returns The shapes of all graphs together.
 	 */
-	async getShapes(shapeGraphUris: readonly string[]): Promise<IriShapeSet> {
+	getShapes(shapeGraphUris: readonly string[], excludedShapes: ReadonlySet<string> = new Set()): IriShapeSet {
 		if (shapeGraphUris.length === 0) {
 			return new IriShapeSet([]);
 		}
 
-		await this._shapeGraphs.ensureLoaded(shapeGraphUris);
-
-		const parts = (await Promise.all(shapeGraphUris.map(uri => this._readShapeGraph(uri)))).map(report => report.shapes);
+		const parts = shapeGraphUris.map(uri => this._readShapeGraph(uri, excludedShapes).shapes);
 
 		if (parts.length === 1) {
 			return parts[0];
 		}
 
-		const key = shapeGraphUris.join('\n');
+		const key = `${shapeGraphUris.join('\n')}\n${getExclusionKey(excludedShapes)}`;
 		const merged = this._mergedShapes.get(key);
 
 		if (merged && merged.parts.length === parts.length && merged.parts.every((part, index) => part === parts[index])) {
@@ -290,66 +265,54 @@ export class IriShapeService implements vscode.Disposable {
 	}
 
 	/**
-	 * Gives the problems in the IRI shapes of a document that is a shape graph of an authoring
-	 * profile.
+	 * Gives the problems in the IRI shapes of a document that is a shapes graph.
 	 * @param context The context of the document.
-	 * @returns The problems; none when no profile uses the document as a shape graph.
+	 * @returns The problems; none when the document holds no shapes.
 	 */
 	async getShapeProblems(context: IDocumentContext): Promise<readonly IriShapeProblem[]> {
-		const referenced = new Set(getAllReferencedShapeUris(this._profileSettings.getMergedSettings()));
-		const graphUris = context.graphs.filter(graph => referenced.has(graph));
-		const reports = await Promise.all(graphUris.map(graph => this._readShapeGraph(graph)));
+		const shapesGraphs = new Set(this._workspaceShapes.getShapesGraphs());
 
-		return reports.flatMap(report => report.problems);
+		return context.graphs
+			.filter(graph => shapesGraphs.has(graph))
+			.flatMap(graph => this._readShapeGraph(graph, new Set()).problems);
 	}
 
 	/**
-	 * Reads the IRI shapes of a shape graph, or gives those read before for the same version.
-	 * @param graphUri The shape graph URI.
+	 * Reads the IRI shapes of a shapes graph, or gives those read before for the same version and
+	 * excluded shapes.
+	 * @param graphUri The shapes graph URI.
+	 * @param excludedShapes The IRIs of the shapes to leave out.
 	 */
-	private async _readShapeGraph(graphUri: string): Promise<ShapeGraphReport> {
+	private _readShapeGraph(graphUri: string, excludedShapes: ReadonlySet<string>): ShapeGraphReport {
 		const version = this._store.getGraphVersion(graphUri);
-		const prefixes = await this._getShapeGraphPrefixes(graphUri, version);
+		const prefixes = this._getShapeGraphPrefixes(graphUri);
+		const exclusionKey = getExclusionKey(excludedShapes);
 		const signature = `${version}\n${JSON.stringify(prefixes)}`;
-		const cached = this._shapeGraphReports.get(graphUri);
+		const key = `${graphUri}\n${exclusionKey}`;
+		const cached = this._shapeGraphReports.get(key);
 
 		if (cached?.signature === signature) {
 			return cached;
 		}
 
-		const { shapes, problems } = IriShapeReader.read(this._store.matchAll(graphUri, null, null, null, false), prefixes);
+		const statements = this._store.matchAll(graphUri, null, null, null, false);
+		const { shapes, problems } = IriShapeReader.read(excludedShapes.size > 0 ? withoutExcludedShapes(statements, excludedShapes) : statements, prefixes);
 		const report = { signature, shapes, problems };
 
-		this._shapeGraphReports.set(graphUri, report);
+		this._shapeGraphReports.set(key, report);
 
 		return report;
 	}
 
 	/**
-	 * Gives the prefixes declared where a shape graph is written, which the paths in its templates
-	 * use: those of its document context, or those read from its source.
-	 * @param graphUri The shape graph URI.
-	 * @param version The version of the graph in the store.
+	 * Gives the prefixes declared where a shapes graph is written, which the paths in its templates
+	 * use: those of its document context.
+	 * @param graphUri The shapes graph URI.
 	 */
-	private async _getShapeGraphPrefixes(graphUri: string, version: number): Promise<PrefixMap> {
+	private _getShapeGraphPrefixes(graphUri: string): PrefixMap {
 		const context = Object.values(this._contextService.contexts).find(c => c.graphs.includes(graphUri));
 
-		if (context) {
-			return context.namespaces;
-		}
-
-		const cached = this._sourcePrefixes.get(graphUri);
-
-		if (cached?.version === version) {
-			return cached.prefixes;
-		}
-
-		const source = await this._shapeGraphs.readShapeSource(graphUri);
-		const prefixes = source ? getPrefixDefinitions(ParserFactory.getLexer(RdfSyntax.Turtle).tokenize(source).tokens) : {};
-
-		this._sourcePrefixes.set(graphUri, { version, prefixes });
-
-		return prefixes;
+		return context?.namespaces ?? {};
 	}
 
 	/**
@@ -385,9 +348,33 @@ export class IriShapeService implements vscode.Disposable {
 		}
 
 		this._shapeGraphReports.clear();
-		this._sourcePrefixes.clear();
 		this._results.clear();
 		this._validations.clear();
 		this._mergedShapes.clear();
+	}
+}
+
+/**
+ * Gives the key of a set of excluded shapes, the same for the same shapes in any order.
+ * @param excludedShapes The IRIs of the excluded shapes.
+ */
+function getExclusionKey(excludedShapes: ReadonlySet<string>): string {
+	return [...excludedShapes].sort().join(' ');
+}
+
+/**
+ * Leaves out the `shx:iri` statements of excluded shapes: those of an excluded node shape or
+ * property shape, and those that name an excluded IRI shape. An IRI shape that is a blank node is
+ * excluded through the shape that holds it.
+ * @param statements The statements of a shapes graph.
+ * @param excludedShapes The IRIs of the excluded shapes.
+ */
+function* withoutExcludedShapes(statements: Iterable<Quad>, excludedShapes: ReadonlySet<string>): Generator<Quad> {
+	for (const quad of statements) {
+		const isExcluded = quad.predicate.value === SHX.iri && (excludedShapes.has(quad.subject.value) || excludedShapes.has(quad.object.value));
+
+		if (!isExcluded) {
+			yield quad;
+		}
 	}
 }

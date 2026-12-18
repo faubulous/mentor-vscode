@@ -126,7 +126,8 @@ export class DocumentLintingService implements vscode.Disposable {
 		this._disposables.push(vscode.workspace.onDidCloseNotebookDocument((notebook) => this._onNotebookClosed(notebook)));
 		this._disposables.push(vscode.workspace.onDidChangeNotebookDocument((e) => this._onNotebookChanged(e)));
 
-		// The IRIs of all open documents are checked again when the profiles or their shapes change.
+		// The IRIs of all open documents are checked again when the repository configuration or the
+		// shapes graphs change.
 		if (this._iriShapes) {
 			this._disposables.push(this._iriShapes.onDidChangeShapes(() => {
 				this._lintedStates.clear();
@@ -407,8 +408,8 @@ export class DocumentLintingService implements vscode.Disposable {
 	}
 
 	/**
-	 * Get diagnostics for IRIs that do not follow the IRI shapes of the authoring profiles that
-	 * match the document, and for problems in the IRI shapes of a document that is a shape graph.
+	 * Get diagnostics for IRIs that do not follow the IRI shapes of the shapes graphs that apply to
+	 * the document, and for problems in the IRI shapes of a document that is a shapes graph.
 	 * @param context The document context; its statements are loaded.
 	 */
 	private async _getIriShapeDiagnostics(context: IDocumentContext): Promise<vscode.Diagnostic[]> {
