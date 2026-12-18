@@ -43,25 +43,22 @@ The developer friendly IDE for RDF knowledge graphs.
 ## News
 
 ### Version 0.7.2: Security Updates and Bug Fixes
-- **Security:** the glob patterns of the workspace index and SHACL validation are matched with minimatch instead of picomatch, which has an unfixed denial-of-service advisory ([GHSA-fc5q-39xc-vjpf](https://github.com/advisories/GHSA-fc5q-39xc-vjpf)); minimatch and semver were updated for [GHSA-3924-r96c-gp9w](https://github.com/advisories/GHSA-3924-r96c-gp9w) and [GHSA-rfgr-cjwv-66j6](https://github.com/advisories/GHSA-rfgr-cjwv-66j6), and the build and test tools for critical advisories in vite and cross-spawn. Vulnerabilities can now be reported privately, as described in the [security policy](https://github.com/faubulous/mentor-vscode/blob/main/SECURITY.md)
-- A document with a syntax error keeps its valid statements: while a statement is typed, the rest of a Turtle, TriG, N-Triples or N-Quads document stays in the definitions tree, completion and hovers
-- XSD-typed literals are checked against the exact lexical spaces of XML Schema 1.1: `"1.5"^^xsd:integer`, `"12abc"^^xsd:int`, `"1e5"^^xsd:decimal` or `"2023-02-30"^^xsd:date` are now reported, while `"1"^^xsd:boolean`, `"INF"^^xsd:double` and escaped values such as `"\u0031"^^xsd:integer` no longer are; the warning names the expected form
-- Fixed triple-single-quoted literals (`'''…'''`) that contain an apostrophe being highlighted as code ([#224](https://github.com/faubulous/mentor-vscode/issues/224))
-- Fixed signed numbers such as `-3` in SPARQL `VALUES` blocks and as triple objects being reported as syntax errors ([mentor-rdf-parsers#22](https://github.com/faubulous/mentor-rdf-parsers/issues/22))
-- Fixed a stack overflow on large TriG graph blocks, SPARQL triple blocks and N3 formulas ([mentor-rdf-parsers#19](https://github.com/faubulous/mentor-rdf-parsers/issues/19))
-- Fixed the red background of invalid text fields in the settings and the SPARQL results toolbar cutting into their rounded corners
-- Fixed the OWL reasoner inferring a class to be a sub class of every anonymous union it is a member of: ontologies such as BFO repeat the same union in many restrictions, which gave a class many duplicate inferred super classes
-- Formatting no longer changes a document with syntax errors: it is left as it is ([mentor-rdf-serializers#13](https://github.com/faubulous/mentor-rdf-serializers/issues/13))
-- Fixed the formatter moving the punctuation after a line comment into the comment, e.g. a `.` or `{` on the line after `# comment` ([mentor-rdf-serializers#15](https://github.com/faubulous/mentor-rdf-serializers/issues/15))
-- Updated mentor-rdf to 2.8.1, mentor-rdf-parsers to 2.7.0 and mentor-rdf-serializers to 1.14.1
-- Thank you, [@doga](https://github.com/doga), for reporting the literal highlighting bug, [@cbnsndwch](https://github.com/cbnsndwch), for reporting and diagnosing the SPARQL number bug, and [@trackoor](https://github.com/trackoor), for reporting that mentor-rdf-serializers could not be imported in Node.js!
+*December 18, 2026*
 
-### Version 0.7.1: Referenced Classes and Properties in the Definitions Tree
-- Fixed classes and properties from other vocabularies missing from the top level of the definitions tree when the document annotates or declares them, e.g. a `prov:Location` that carries an `rdfs:comment`, or a `prov:Activity` declared as `owl:Class`; their sub classes and sub properties are listed below them again instead of at the top level ([mentor-rdf#38](https://github.com/faubulous/mentor-rdf/issues/38))
-- The definitions tree shows the top of a chain of referenced classes or properties that the document states, e.g. `prov:Entity` above `prov:Plan`, and lists a class or property with several super classes below each of them ([mentor-rdf#38](https://github.com/faubulous/mentor-rdf/issues/38))
-- The top level of the class and property trees is computed faster for large vocabularies
-- Hovers, labels and the missing language tag decoration use the asserted triples only where they ask for them, instead of also picking up inferred ones ([mentor-rdf#36](https://github.com/faubulous/mentor-rdf/pull/36))
-- Updated mentor-rdf to 2.6.1 and mentor-rdf-serializers to 1.10.0
+- **Security:** the glob patterns of the workspace index and SHACL validation are matched with minimatch instead of the unmaintained picomatch ([GHSA-fc5q-39xc-vjpf](https://github.com/advisories/GHSA-fc5q-39xc-vjpf)), and minimatch and semver are updated ([GHSA-3924-r96c-gp9w](https://github.com/advisories/GHSA-3924-r96c-gp9w), [GHSA-rfgr-cjwv-66j6](https://github.com/advisories/GHSA-rfgr-cjwv-66j6)). Vulnerabilities can be reported privately as described in the [security policy](https://github.com/faubulous/mentor-vscode/blob/main/SECURITY.md)
+- Documents with syntax errors keep their valid statements in the definitions tree, completion and hovers
+- XSD literals are checked against the exact lexical spaces of XML Schema 1.1: e.g. `"1.5"^^xsd:integer` and `"2023-02-30"^^xsd:date` are now reported, `"INF"^^xsd:double` and `"\u0031"^^xsd:integer` no longer are
+- Formatting leaves documents with syntax errors unchanged ([mentor-rdf-serializers#13](https://github.com/faubulous/mentor-rdf-serializers/issues/13))
+- Fixed:
+  - `'''…'''` literals with an apostrophe being highlighted as code ([#224](https://github.com/faubulous/mentor-vscode/issues/224))
+  - signed numbers such as `-3` being reported as syntax errors in SPARQL ([mentor-rdf-parsers#22](https://github.com/faubulous/mentor-rdf-parsers/issues/22))
+  - a stack overflow on large TriG, SPARQL and N3 blocks ([mentor-rdf-parsers#19](https://github.com/faubulous/mentor-rdf-parsers/issues/19))
+  - the formatter moving the punctuation after a line comment into the comment ([mentor-rdf-serializers#15](https://github.com/faubulous/mentor-rdf-serializers/issues/15))
+  - duplicate inferred super classes for the members of anonymous unions, e.g. in BFO
+  - invalid text fields cutting into their rounded corners
+- Updated mentor-rdf to 2.8.1, mentor-rdf-parsers to 2.7.0 and mentor-rdf-serializers to 1.14.1
+
+Thank you, [@doga](https://github.com/doga), [@cbnsndwch](https://github.com/cbnsndwch) and [@trackoor](https://github.com/trackoor), for reporting and diagnosing these bugs!
 
 ### Version 0.7.0: Rename Across Files and Lower Memory Use
 - **Breaking change:** renaming an IRI (F2) now also renames it in all other indexed files that reference it; the changes in other files are shown in the Refactor Preview before they are applied. Set `mentor.editor.renameAcrossFiles` to `false` to rename within the document only, as before
