@@ -223,6 +223,23 @@ describe('IriShapeService', () => {
 		expect(context.takeLoadedStatements).toHaveBeenCalledTimes(1);
 	});
 
+	test('validates a document that is not open without keeping its validator', async () => {
+		const { service, store } = createService();
+		const context = createContext();
+
+		const results = await service.validateUnopenedDocument(context);
+
+		expect(results.map(result => result.expected)).toEqual(['https://example.org/plant#WaterPump']);
+		expect(service.getValidationResults(context.uri.toString())).toEqual(results);
+
+		const update = vi.spyOn(IncrementalIriValidator.prototype, 'update');
+
+		loadEdit(store, context, DOCUMENT.replace('"Water pump"', '"Pump"'));
+
+		expect(await service.validateDocument(context)).toEqual([]);
+		expect(update).not.toHaveBeenCalled();
+	});
+
 	test('checks a document in full when the change of the last load is not kept', async () => {
 		const { service, store } = createService();
 		const context = createContext();

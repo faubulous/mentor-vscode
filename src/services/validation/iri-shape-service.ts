@@ -157,10 +157,32 @@ export class IriShapeService implements vscode.Disposable {
 	 * document that is excluded as data.
 	 */
 	async validateDocument(context: IDocumentContext): Promise<readonly IriValidationResult[]> {
-		const key = context.uri.toString();
-
 		// Taken first, so that they are released whether they are used or not.
 		const loaded = context.takeLoadedStatements();
+
+		return this._validate(context, shapes => this._getValidator(context, shapes, loaded));
+	}
+
+	/**
+	 * Validates the IRIs of a document that is not open in an editor, as the workspace-wide check
+	 * of `index.diagnoseFiles` does: the validator reads the statements from the store and is not
+	 * kept, since the document is not edited.
+	 * @param context The context of the document.
+	 * @returns The results, as {@link validateDocument} gives them.
+	 */
+	async validateUnopenedDocument(context: IDocumentContext): Promise<readonly IriValidationResult[]> {
+		this._validations.delete(context.uri.toString());
+
+		return this._validate(context, shapes => this._createValidator(context, shapes, this._readStatements(context.graphs, shapes.predicates)));
+	}
+
+	/**
+	 * Validates the IRIs of a document with a validator, and keeps the results.
+	 * @param context The context of the document.
+	 * @param getValidator Gives the validator of the document for the shapes that apply to it.
+	 */
+	private _validate(context: IDocumentContext, getValidator: (shapes: IriShapeSet) => IncrementalIriValidator): readonly IriValidationResult[] {
+		const key = context.uri.toString();
 		const applying = this._workspaceShapes.getApplyingShapes(context);
 		const shapes = this.getShapes(applying?.shapesGraphs ?? [], applying?.excludedShapes);
 
@@ -172,7 +194,7 @@ export class IriShapeService implements vscode.Disposable {
 
 		this._workspaceGraph = new WorkspaceGraph(this._store, this._workspaceShapes.getWorkspaceGraphs(), context.graphs);
 
-		const results = applySuppressions(this._getValidator(context, shapes, loaded).validate(), applying?.suppressions ?? []);
+		const results = applySuppressions(getValidator(shapes).validate(), applying?.suppressions ?? []);
 
 		this._results.set(key, results);
 
@@ -212,11 +234,7 @@ export class IriShapeService implements vscode.Disposable {
 
 		const isCurrent = loaded !== undefined && version !== undefined && loaded.graphUri === context.graphs[0] && loaded.version === version;
 		const statements = isCurrent ? loaded.quads : this._readStatements(context.graphs, shapes.predicates);
-
-		const validator = new IncrementalIriValidator(shapes, {
-			getSuperClasses: classIri => this._workspaceGraph?.getSuperClasses(classIri) ?? [],
-			isDefinedElsewhere: iri => this._workspaceGraph?.hasSubject(iri) ?? false,
-		}, statements, context.namespaces, context.baseIri);
+		const validator = this._createValidator(context, shapes, statements);
 
 		if (version === undefined) {
 			this._validations.delete(key);
@@ -225,6 +243,20 @@ export class IriShapeService implements vscode.Disposable {
 		}
 
 		return validator;
+	}
+
+	/**
+	 * Creates a validator of a document that looks up collisions and super classes in the workspace
+	 * graph of the validation in progress.
+	 * @param context The context of the document.
+	 * @param shapes The shapes that apply to it.
+	 * @param statements The statements of the document the shapes read.
+	 */
+	private _createValidator(context: IDocumentContext, shapes: IriShapeSet, statements: Iterable<Quad>): IncrementalIriValidator {
+		return new IncrementalIriValidator(shapes, {
+			getSuperClasses: classIri => this._workspaceGraph?.getSuperClasses(classIri) ?? [],
+			isDefinedElsewhere: iri => this._workspaceGraph?.hasSubject(iri) ?? false,
+		}, statements, context.namespaces, context.baseIri);
 	}
 
 	/**

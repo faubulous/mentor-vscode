@@ -176,24 +176,27 @@ describe('DocumentLintingService IRI shapes', () => {
 	async function setup(results: any[], problems: any[] = []) {
 		const document = { uri: vscode.Uri.parse('file:///w/a.ttl'), languageId: 'turtle', version: 1 };
 		const set = vi.fn();
+		const del = vi.fn();
 		let shapesHandler: (() => void) | undefined;
 
-		(vscode.languages as any).createDiagnosticCollection = vi.fn(() => ({ set, delete: vi.fn(), clear: vi.fn(), dispose: vi.fn() }));
+		(vscode.languages as any).createDiagnosticCollection = vi.fn(() => ({ set, delete: del, clear: vi.fn(), dispose: vi.fn() }));
 		(vscode.workspace as any).textDocuments = [document];
 		(vscode.workspace as any).notebookDocuments = [];
 
-		const context = {
-			subjects: { first: (iri: string) => iri === 'https://example.org/plant#Pump' ? { start: { line: 4, character: 0 }, end: { line: 4, character: 5 } } : undefined },
-		};
+		const subjects = { first: (iri: string) => iri === 'https://example.org/plant#Pump' ? { start: { line: 4, character: 0 }, end: { line: 4, character: 5 } } : undefined };
+		const context = { uri: document.uri, graphIri: vscode.Uri.parse('workspace:///a.ttl'), subjects };
+		const unopenedContext = { uri: vscode.Uri.parse('file:///w/b.ttl'), graphIri: vscode.Uri.parse('workspace:///b.ttl'), subjects };
+		const cellContext = { uri: vscode.Uri.parse('vscode-notebook-cell:/w/c.mnb#cell'), graphIri: vscode.Uri.parse('workspace:///c.mnb#cell'), subjects };
 
 		const contextService = {
-			contexts: {},
+			contexts: { [document.uri.toString()]: context, [unopenedContext.uri.toString()]: unopenedContext, [cellContext.uri.toString()]: cellContext },
 			getDocumentContextFromUri: vi.fn(() => context),
 			onDidChangeDocumentContext: vi.fn(() => ({ dispose: () => {} })),
 		};
 
 		const iriShapes = {
 			validateDocument: vi.fn(async () => results),
+			validateUnopenedDocument: vi.fn(async () => results),
 			getShapeProblems: vi.fn(async () => problems),
 			clearValidationResults: vi.fn(),
 			onDidChangeShapes: vi.fn((handler: () => void) => {
@@ -202,20 +205,21 @@ describe('DocumentLintingService IRI shapes', () => {
 			}),
 		};
 
-		new DocumentLintingService(
+		const service = new DocumentLintingService(
 			{ subscriptions: mockSubscriptions } as any,
 			{ store: { version: 1 } } as any,
 			{ supportedLanguages: mockSupportedLanguages } as any,
-			{ waitForIndexed: async () => {} } as any,
+			{ waitForIndexed: async () => {}, onDidFinishIndexing: vi.fn(() => ({ dispose: () => {} })) } as any,
 			contextService as any,
 			iriShapes as any,
 		);
 
 		await new Promise(resolve => setTimeout(resolve, 0));
 
-		const published = (): vscode.Diagnostic[] => set.mock.calls[set.mock.calls.length - 1][1];
+		const published = (): vscode.Diagnostic[] => set.mock.calls.filter(call => call[0] === document.uri)[0][1];
+		const checkUnopened = () => (service as any)._checkUnopenedDocuments() as Promise<void>;
 
-		return { published, iriShapes, shapesHandler: () => shapesHandler!() };
+		return { service, document, unopenedContext, contextService, published, set, del, iriShapes, checkUnopened, shapesHandler: () => shapesHandler!() };
 	}
 
 	it('publishes a validation result at the first place its resource is described', async () => {
@@ -264,5 +268,39 @@ describe('DocumentLintingService IRI shapes', () => {
 		await new Promise(resolve => setTimeout(resolve, 0));
 
 		expect(iriShapes.validateDocument).toHaveBeenCalledTimes(1);
+	});
+
+	const RESULT = { code: 'NonconformingIri', focusNode: { value: 'https://example.org/plant#Pump' }, severity: SH.Warning, message: 'Should be :WaterPump.' };
+
+	it('checks the workspace files that are not open, without the open documents and notebook cells', async () => {
+		const { iriShapes, unopenedContext, set, checkUnopened } = await setup([RESULT]);
+
+		await checkUnopened();
+
+		expect(iriShapes.validateUnopenedDocument.mock.calls.map(call => (call as any[])[0])).toEqual([unopenedContext]);
+		expect(set).toHaveBeenCalledWith(unopenedContext.uri, [expect.objectContaining({ code: 'NonconformingIri' })]);
+	});
+
+	it('removes the diagnostics of a file that is no longer indexed', async () => {
+		const { unopenedContext, contextService, del, checkUnopened } = await setup([RESULT]);
+
+		await checkUnopened();
+
+		delete (contextService.contexts as any)[unopenedContext.uri.toString()];
+
+		await checkUnopened();
+
+		expect(del).toHaveBeenCalledWith(expect.objectContaining({ path: unopenedContext.uri.path }));
+	});
+
+	it('checks a closed workspace file in the background', async () => {
+		const { service, document, iriShapes } = await setup([RESULT]);
+
+		(vscode.workspace as any).textDocuments = [];
+		(service as any)._onDocumentClosed(document);
+
+		await new Promise(resolve => setTimeout(resolve, 0));
+
+		expect(iriShapes.validateUnopenedDocument).toHaveBeenCalledWith(expect.objectContaining({ uri: document.uri }));
 	});
 });
