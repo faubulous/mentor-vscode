@@ -127,6 +127,20 @@ describe('WorkspaceShapesGraphService', () => {
 		expect(service.getApplyingShapes(createContext('untitled:Untitled-1'))).toBeUndefined();
 	});
 
+	test('gives the graphs of the workspace graph: workspace files not excluded as data and the framework vocabularies', () => {
+		const { service, configure } = createService({ [CORE_SHAPES]: SHAPES, [ONTOLOGY]: DATA, 'workspace:///archive/plant.ttl': DATA, 'untitled:Untitled-1': DATA });
+
+		configure({ exclusions: [{ kind: 'data', data: ['archive/**'] }] });
+
+		const graphs = service.getWorkspaceGraphs();
+
+		expect(graphs.has(CORE_SHAPES)).toBe(true);
+		expect(graphs.has(ONTOLOGY)).toBe(true);
+		expect(graphs.has('http://www.w3.org/2000/01/rdf-schema#')).toBe(true);
+		expect(graphs.has('workspace:///archive/plant.ttl')).toBe(false);
+		expect(graphs.has('untitled:Untitled-1')).toBe(false);
+	});
+
 	test('tells when the configuration changes', () => {
 		const { service, onDidChangeConfiguration } = createService();
 		const listener = vi.fn();

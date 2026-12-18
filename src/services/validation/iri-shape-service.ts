@@ -8,12 +8,12 @@ import {
 	IriShapeSet,
 	SHX,
 	Store,
-	VocabularyRepository,
 } from '@faubulous/mentor-rdf';
 import { IDocumentContextService } from '@src/services/document/document-context-service.interface';
 import { IDocumentContext } from '@src/services/document/document-context.interface';
 import { DocumentLoadedStatements } from '@src/services/document/document-loaded-statements';
 import { PrefixMap } from '@src/utilities/tokens';
+import { WorkspaceGraph } from './workspace-graph';
 import { WorkspaceShapesGraphService } from './workspace-shapes-graph-service';
 
 /**
@@ -80,7 +80,8 @@ interface MergedShapes {
 
 /**
  * Validates the IRIs of documents against the IRI shapes (`shx:iri`) of the shapes graphs of the
- * workspace that apply to them, less the shapes the repository configuration excludes.
+ * workspace that apply to them, less the shapes the repository configuration excludes. Collisions
+ * and super classes are looked up in the workspace graph and the document's own graphs.
  *
  * The shapes of a shapes graph are read once per version of the graph in the store and kept, so a
  * validation never parses a template. The first validation of a document indexes the statements
@@ -113,9 +114,10 @@ export class IriShapeService implements vscode.Disposable {
 	private readonly _mergedShapes = new Map<string, MergedShapes>();
 
 	/**
-	 * Tests whether an IRI is described in a graph of the store, for the validation in progress.
+	 * The statements the validation in progress reads besides those of the document: the workspace
+	 * graph, for collisions and super classes.
 	 */
-	private _isDefinedInStore: (iri: string) => boolean = () => false;
+	private _workspaceGraph: WorkspaceGraph | undefined;
 
 	private readonly _onDidChangeShapes = new vscode.EventEmitter<void>();
 
@@ -129,7 +131,6 @@ export class IriShapeService implements vscode.Disposable {
 
 	constructor(
 		private readonly _store: Store,
-		private readonly _vocabulary: VocabularyRepository,
 		private readonly _contextService: IDocumentContextService,
 		private readonly _workspaceShapes: WorkspaceShapesGraphService
 	) {
@@ -159,7 +160,7 @@ export class IriShapeService implements vscode.Disposable {
 			return [];
 		}
 
-		this._isDefinedInStore = this._createDefinedTest();
+		this._workspaceGraph = new WorkspaceGraph(this._store, this._workspaceShapes.getWorkspaceGraphs(), context.graphs);
 
 		const results = this._getValidator(context, shapes, loaded).validate();
 
@@ -203,8 +204,8 @@ export class IriShapeService implements vscode.Disposable {
 		const statements = isCurrent ? loaded.quads : this._readStatements(context.graphs, shapes.predicates);
 
 		const validator = new IncrementalIriValidator(shapes, {
-			getSuperClasses: classIri => this._vocabulary.getSuperClasses(undefined, classIri),
-			isDefinedElsewhere: iri => this._isDefinedInStore(iri),
+			getSuperClasses: classIri => this._workspaceGraph?.getSuperClasses(classIri) ?? [],
+			isDefinedElsewhere: iri => this._workspaceGraph?.hasSubject(iri) ?? false,
 		}, statements, context.namespaces, context.baseIri);
 
 		if (version === undefined) {
@@ -325,21 +326,6 @@ export class IriShapeService implements vscode.Disposable {
 		for (const predicate of predicates) {
 			yield* this._store.matchAll(graphs, null, this._store.dataFactory.namedNode(predicate), null, false);
 		}
-	}
-
-	/**
-	 * Creates the test whether an IRI is described in any graph that is not an inference graph,
-	 * the document's own included: its index holds only the statements the shapes read. The graphs
-	 * are listed once, on the first test.
-	 */
-	private _createDefinedTest(): (iri: string) => boolean {
-		let graphs: string[] | undefined;
-
-		return iri => {
-			graphs ??= this._store.getGraphs().filter(graph => !this._store.isInferenceGraph(graph));
-
-			return this._vocabulary.hasSubject(graphs, iri);
-		};
 	}
 
 	dispose(): void {

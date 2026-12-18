@@ -188,7 +188,7 @@ export function configureServiceContainer(context: vscode.ExtensionContext): voi
 	context.subscriptions.push(workspaceShapesGraphService);
 
 	// Checks the IRIs of documents against the IRI shapes of the shapes graphs that apply to them.
-	const iriShapeService = new IriShapeService(store, vocabularyRepository, documentContextService, workspaceShapesGraphService);
+	const iriShapeService = new IriShapeService(store, documentContextService, workspaceShapesGraphService);
 	container.registerInstance(ServiceToken.IriShapeService, iriShapeService);
 	context.subscriptions.push(iriShapeService);
 

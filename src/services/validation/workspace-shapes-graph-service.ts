@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { Store } from '@faubulous/mentor-rdf';
 import { WorkspaceUri } from '@src/providers/workspace-uri';
 import { IWorkspaceIndexerService } from '@src/services/core';
+import { FRAMEWORK_VOCABULARY_GRAPHS } from '@src/services/core/preset-graphs';
 import { RepositoryConfigurationService } from '@src/services/core/configuration/repository-configuration-service';
 import { IDocumentContextService } from '@src/services/document/document-context-service.interface';
 import { IDocumentContext } from '@src/services/document/document-context.interface';
@@ -21,7 +22,8 @@ const SHAPES_GRAPH_CHECK_DELAY_MS = 300;
 /**
  * Finds the shapes graphs of the workspace and tells which of them apply to a document: every
  * workspace file with shapes in it is a shapes graph, and applies to the whole workspace unless the
- * scopes and exclusions of the repository configuration restrict it.
+ * scopes and exclusions of the repository configuration restrict it. Also gives the graphs of the
+ * workspace graph that documents are validated against.
  */
 export class WorkspaceShapesGraphService implements vscode.Disposable {
 	/**
@@ -34,6 +36,12 @@ export class WorkspaceShapesGraphService implements vscode.Disposable {
 	 * documents they were found at, so that validating many documents lists them once.
 	 */
 	private _shapesGraphs: { storeVersion: number; contextCount: number; graphs: string[] } | undefined;
+
+	/**
+	 * The graphs of the workspace graph found last, with the version of the store, the number of
+	 * indexed documents and the repository configuration they were found with.
+	 */
+	private _workspaceGraphs: { storeVersion: number; contextCount: number; configuration: unknown; graphs: ReadonlySet<string> } | undefined;
 
 	/**
 	 * The shapes graphs and their versions at the last check, to tell whether they changed.
@@ -132,6 +140,37 @@ export class WorkspaceShapesGraphService implements vscode.Disposable {
 	}
 
 	/**
+	 * Gives the graphs of the workspace graph: those of the indexed workspace files and notebook
+	 * cells that are not excluded as data, and those of the framework vocabularies Mentor ships,
+	 * which are read for lookups such as super classes.
+	 */
+	getWorkspaceGraphs(): ReadonlySet<string> {
+		const storeVersion = this._store.version;
+		const contextCount = Object.keys(this._contextService.contexts).length;
+		const configuration = this._configurationService.configuration;
+		const cached = this._workspaceGraphs;
+
+		if (cached?.storeVersion === storeVersion && cached.contextCount === contextCount && cached.configuration === configuration) {
+			return cached.graphs;
+		}
+
+		const resolver = configuration ? new ValidationScopeResolver(configuration.validation, this._getRdfExtensions()) : undefined;
+		const graphs = new Set(FRAMEWORK_VOCABULARY_GRAPHS.map(graph => graph.graphIri));
+
+		for (const graph of this._getWorkspaceGraphs()) {
+			const location = toLocation(graph);
+
+			if (!location || !resolver?.isExcludedAsData(location)) {
+				graphs.add(graph);
+			}
+		}
+
+		this._workspaceGraphs = { storeVersion, contextCount, configuration, graphs };
+
+		return graphs;
+	}
+
+	/**
 	 * Gives the URIs of the graphs of the workspace files and notebook cells that are indexed.
 	 */
 	private _getWorkspaceGraphs(): Set<string> {
@@ -196,6 +235,7 @@ export class WorkspaceShapesGraphService implements vscode.Disposable {
 
 		this._recognitions.clear();
 		this._shapesGraphs = undefined;
+		this._workspaceGraphs = undefined;
 	}
 }
 

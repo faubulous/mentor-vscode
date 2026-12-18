@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import * as vscode from 'vscode';
-import { IncrementalIriValidator, SH, Store, VocabularyRepository } from '@faubulous/mentor-rdf';
+import { IncrementalIriValidator, SH, Store } from '@faubulous/mentor-rdf';
 import { IriShapeService } from '@src/services/validation/iri-shape-service';
 import { replaceGraphQuads } from '@src/utilities/rdf';
 
@@ -75,6 +75,11 @@ interface ServiceOptions {
 	 * The text of another graph of the workspace.
 	 */
 	other?: string;
+
+	/**
+	 * The graphs of the workspace graph; all graphs of the test when not given.
+	 */
+	workspaceGraphs?: string[];
 }
 
 /**
@@ -94,12 +99,13 @@ function createService(options: ServiceOptions = {}) {
 	const applyingShapesGraphs = options.applyingShapesGraphs === undefined ? [SHAPE_GRAPH] : options.applyingShapesGraphs;
 	const workspaceShapes = {
 		getShapesGraphs: () => options.workspaceShapesGraphs ?? [SHAPE_GRAPH],
+		getWorkspaceGraphs: () => new Set(options.workspaceGraphs ?? [SHAPE_GRAPH, DOCUMENT_GRAPH, OTHER_GRAPH]),
 		getApplyingShapes: () => applyingShapesGraphs ? { shapesGraphs: applyingShapesGraphs, excludedShapes: new Set(options.excludedShapes ?? []) } : undefined,
 		onDidChange: () => ({ dispose: () => undefined }),
 	};
 
 	const contextService = { contexts: { 'file:///w/shapes/core.ttl': { graphs: [SHAPE_GRAPH], namespaces: SHAPE_PREFIXES } } };
-	const service = new IriShapeService(store, new VocabularyRepository(store), contextService as any, workspaceShapes as any);
+	const service = new IriShapeService(store, contextService as any, workspaceShapes as any);
 
 	return { service, store };
 }
@@ -351,6 +357,28 @@ describe('IriShapeService', () => {
 
 		expect(results).toHaveLength(1);
 		expect(results[0]).toMatchObject({ code: 'IriCollision', severity: SH.Violation });
+	});
+
+	test('reports no collision with an IRI described only in a graph outside the workspace graph', async () => {
+		const { service } = createService({
+			other: '<https://example.org/plant#WaterPump> a <http://www.w3.org/2002/07/owl#Class> .',
+			workspaceGraphs: [SHAPE_GRAPH],
+		});
+
+		const results = await service.validateDocument(createContext());
+
+		expect(results.map(result => result.code)).toEqual(['NonconformingIri']);
+	});
+
+	test('reads the super classes of a type from the workspace graph only', async () => {
+		const document = DOCUMENT.replace(':Pump a owl:Class', ':Pump a :Machine').replace(':Valve a owl:Class ; rdfs:label "Valve" .', '');
+		const other = '<https://example.org/plant#Machine> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <http://www.w3.org/2002/07/owl#Class> .';
+
+		const included = await createService({ document, other }).service.validateDocument(createContext());
+		const excluded = await createService({ document, other, workspaceGraphs: [SHAPE_GRAPH] }).service.validateDocument(createContext());
+
+		expect(included.map(result => result.expected)).toEqual(['https://example.org/plant#WaterPump']);
+		expect(excluded).toEqual([]);
 	});
 
 	test('reports a collision when the expected IRI is described in the document by statements the shapes do not read', async () => {
