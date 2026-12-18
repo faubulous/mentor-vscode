@@ -1,6 +1,7 @@
 import * as rdfjs from '@rdfjs/types';
 import { Store } from '@faubulous/mentor-rdf';
 import { DataFactory } from 'rdf-data-factory';
+import { InlineLeafNestedMapIndex } from './inline-leaf-nested-map-index';
 import { IRdfStoreIndex, IRdfStoreOptions, RdfStore, RdfStoreIndexNestedMapQuoted, RdfStoreIndexNestedRecordQuoted, RdfStoreIndexSortedBlocks, TermDictionaryNumberRecordFullTerms, TermDictionaryQuotedIndexed } from 'rdf-stores';
 
 /**
@@ -9,16 +10,16 @@ import { IRdfStoreIndex, IRdfStoreOptions, RdfStore, RdfStoreIndexNestedMapQuote
 export type QuadComponent = 'subject' | 'predicate' | 'object' | 'graph';
 
 /**
- * The bundled rdf-stores index structures: nested Maps (`createDefault`), nested
- * records (plain objects), and sorted blocks of quads in flat Int32Arrays
- * (`createOrdered`).
+ * The index structures: the bundled nested Maps (`createDefault`), nested
+ * records (plain objects) and sorted blocks of quads in flat Int32Arrays
+ * (`createOrdered`), and the prototype {@link InlineLeafNestedMapIndex}.
  */
-export type IndexStructure = 'nested-map' | 'nested-record' | 'sorted-blocks';
+export type IndexStructure = 'nested-map' | 'nested-record' | 'sorted-blocks' | 'inline-leaf';
 
 /**
  * The marks of the structures other than nested Maps in variant descriptions.
  */
-const STRUCTURE_MARKS: Record<IndexStructure, string> = { 'nested-map': '', 'nested-record': ' (record)', 'sorted-blocks': ' (sorted blocks)' };
+const STRUCTURE_MARKS: Record<IndexStructure, string> = { 'nested-map': '', 'nested-record': ' (record)', 'sorted-blocks': ' (sorted blocks)', 'inline-leaf': ' (inline leaf)' };
 
 /**
  * The components in SPOG order, the order of the bits in rdf-stores' best-index lookup table.
@@ -95,6 +96,10 @@ export class IndexLayoutVariant {
 			return new RdfStoreIndexSortedBlocks(options);
 		}
 
+		if (structure === 'inline-leaf') {
+			return new InlineLeafNestedMapIndex(options);
+		}
+
 		if (structure === 'nested-record') {
 			return new RdfStoreIndexNestedRecordQuoted(options) as unknown as IRdfStoreIndex<number, boolean>;
 		}
@@ -107,7 +112,7 @@ export class IndexLayoutVariant {
 	 * @throws When the constructor calls did not follow the order of the combinations.
 	 */
 	private _verifyStructures(store: RdfStore<number, rdfjs.Quad>): void {
-		const classes: Record<IndexStructure, abstract new (...args: never[]) => unknown> = { 'nested-map': RdfStoreIndexNestedMapQuoted, 'nested-record': RdfStoreIndexNestedRecordQuoted, 'sorted-blocks': RdfStoreIndexSortedBlocks };
+		const classes: Record<IndexStructure, abstract new (...args: never[]) => unknown> = { 'nested-map': RdfStoreIndexNestedMapQuoted, 'nested-record': RdfStoreIndexNestedRecordQuoted, 'sorted-blocks': RdfStoreIndexSortedBlocks, 'inline-leaf': InlineLeafNestedMapIndex };
 		const wrapped = (store as unknown as { indexesWrapped: { index: object; componentOrder: QuadComponent[] }[] }).indexesWrapped;
 
 		wrapped.forEach((entry, index) => {
@@ -216,6 +221,8 @@ export const INDEX_LAYOUT_VARIANTS: IndexLayoutVariant[] = [
 	new IndexLayoutVariant('E', [['graph', 'subject', 'predicate', 'object'], ['graph', 'predicate', 'object', 'subject'], ['subject', 'predicate', 'object', 'graph'], ['predicate', 'object', 'subject', 'graph']]),
 	new IndexLayoutVariant('F', [['graph', 'subject', 'predicate', 'object'], ['graph', 'predicate', 'object', 'subject'], ['subject', 'predicate', 'object', 'graph']]),
 	new IndexLayoutVariant('G', G_COMBINATIONS),
+	new IndexLayoutVariant('H', [['graph', 'subject', 'predicate', 'object'], ['graph', 'predicate', 'object', 'subject'], ['graph', 'object', 'subject', 'predicate'], ['subject', 'predicate', 'object', 'graph']]),
+	new IndexLayoutVariant('G-inline', G_COMBINATIONS, ['inline-leaf', 'nested-map', 'inline-leaf', 'inline-leaf']),
 	new IndexLayoutVariant('G-sorted', G_COMBINATIONS, ['sorted-blocks', 'nested-map', 'sorted-blocks', 'sorted-blocks']),
 	new IndexLayoutVariant('G-record', G_COMBINATIONS, ['nested-record', 'nested-map', 'nested-record', 'nested-record']),
 	new IndexLayoutVariant('G-sorted-all', G_COMBINATIONS, ['sorted-blocks', 'sorted-blocks', 'sorted-blocks', 'sorted-blocks'])
