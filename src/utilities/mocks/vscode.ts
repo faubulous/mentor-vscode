@@ -436,6 +436,18 @@ export class Position {
   isEqual(other: Position): boolean {
     return this.line === other.line && this.character === other.character;
   }
+
+  compareTo(other: Position): number {
+    return this.line === other.line ? this.character - other.character : this.line - other.line;
+  }
+
+  isBefore(other: Position): boolean {
+    return this.compareTo(other) < 0;
+  }
+
+  isBeforeOrEqual(other: Position): boolean {
+    return this.compareTo(other) <= 0;
+  }
 }
 
 export class Range {
@@ -482,7 +494,12 @@ export class Range {
 }
 
 export class Location {
-  constructor(public readonly uri: any, public readonly range: Range) {}
+  public readonly range: Range;
+
+  // Like VS Code, a position becomes an empty range at that position.
+  constructor(public readonly uri: any, rangeOrPosition: Range | Position) {
+    this.range = rangeOrPosition instanceof Position ? new Range(rangeOrPosition, rangeOrPosition) : rangeOrPosition;
+  }
 }
 
 /**
@@ -767,6 +784,13 @@ export class TreeItem {
 
   constructor(public uri: any, collapsibleState?: number) {
     this.collapsibleState = collapsibleState ?? TreeItemCollapsibleState.None;
+
+    // Like VS Code, a string is the label and anything else the resource URI.
+    if (typeof uri === 'string') {
+      this.label = uri;
+    } else {
+      this.resourceUri = uri;
+    }
   }
 }
 

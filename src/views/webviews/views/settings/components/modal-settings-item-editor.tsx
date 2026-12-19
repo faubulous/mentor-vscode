@@ -9,7 +9,7 @@ import modalFormStylesheet from '@src/views/webviews/components/modal-form.css';
 
 export interface ModalSettingsItemEditorProps {
 	/**
-	 * Extra class for the `modal-form` root (e.g. `store-editor-content`, `validation-profile-editor`).
+	 * Extra class for the `modal-form` root (e.g. `store-editor-content`, `authoring-profile-editor`).
 	 */
 	className?: string;
 

@@ -58,6 +58,11 @@ export interface ShaclValidationProfile {
 }
 
 /**
+ * The full name of the setting that holds the SHACL validation profiles.
+ */
+export const SHACL_VALIDATION_SETTING = 'mentor.shacl.validation';
+
+/**
  * The `mentor.shacl.validation` settings value: named, self-contained
  * validation profiles.
  */

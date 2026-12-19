@@ -28,12 +28,17 @@ import { TripleStoreConfigService } from '@src/languages/sparql/services/triple-
 import { SparqlResultSerializer } from '@src/languages/sparql/services/sparql-result-serializer';
 import { GraphManagementService } from '@src/languages/sparql/services/graph-management-service';
 import { TurtlePrefixDefinitionService } from '@src/languages/turtle/services/turtle-prefix-definition-service';
+import { TurtleDeprecationService } from '@src/languages/turtle/services/turtle-deprecation-service';
 import { SparqlPrefixDefinitionService } from '@src/languages/sparql/services/sparql-prefix-definition-service';
 import { ShaclProfileSettingsService } from '@src/services/validation/shacl-profile-settings-service';
 import { ShaclValidationProfilesMigration, ShaclValidationScopeMigration } from '@src/services/validation/migrations';
 import { ShaclValidationService } from '@src/services/validation/shacl-validation-service';
 import { ShapeGraphService } from '@src/services/validation/shape-graph-service';
+import { IriShapeService } from '@src/services/validation/iri-shape-service';
+import { WorkspaceShapesGraphService } from '@src/services/validation/workspace-shapes-graph-service';
+import { ShapeTargetService } from '@src/services/validation/shape-target-service';
 import { ShapeReferenceRegistryService } from '@src/services/validation/shape-reference-registry-service';
+import { RepositoryConfigurationService } from './core/configuration/repository-configuration-service';
 import { SettingsFileStore } from './core/settings-file-store';
 import { ReferenceUpdateService } from '@src/services/core/reference-update-service';
 import { WorkspaceRenameService } from './core/workspace-rename-service';
@@ -99,6 +104,11 @@ export function configureServiceContainer(context: vscode.ExtensionContext): voi
 	const workspaceService = new WorkspaceService();
 	container.registerInstance(ServiceToken.WorkspaceService, workspaceService);
 
+	// The repository configuration (.mentor/config.json), read once the workspace root is known.
+	const repositoryConfigurationService = new RepositoryConfigurationService();
+	container.registerInstance(ServiceToken.RepositoryConfigurationService, repositoryConfigurationService);
+	context.subscriptions.push(repositoryConfigurationService);
+
 	const workspaceFileService = new WorkspaceFileService(documentFactory);
 	container.registerInstance(ServiceToken.WorkspaceFileService, workspaceFileService);
 
@@ -117,9 +127,6 @@ export function configureServiceContainer(context: vscode.ExtensionContext): voi
 		workspaceFileService.onDidChangeFileList(e => workspaceIndexerService.handleFileListChanged(e)),
 		workspaceIndexerService
 	);
-
-	// The linting service self-registers with the extension context for disposal.
-	new DocumentLintingService(context, vocabularyRepository, documentFactory, workspaceIndexerService, documentContextService);
 
 	const sparqlStoreConfigService = new TripleStoreConfigService();
 	container.registerInstance(ServiceToken.StoreConfigService, sparqlStoreConfigService);
@@ -150,6 +157,9 @@ export function configureServiceContainer(context: vscode.ExtensionContext): voi
 	const turtlePrefixDefinitionService = new TurtlePrefixDefinitionService(documentContextService, prefixLookupService);
 	container.registerInstance(ServiceToken.TurtlePrefixDefinitionService, turtlePrefixDefinitionService);
 
+	const turtleDeprecationService = new TurtleDeprecationService(turtlePrefixDefinitionService, prefixLookupService);
+	container.registerInstance(ServiceToken.TurtleDeprecationService, turtleDeprecationService);
+
 	const sparqlPrefixDefinitionService = new SparqlPrefixDefinitionService(documentContextService, prefixLookupService);
 	container.registerInstance(ServiceToken.SparqlPrefixDefinitionService, sparqlPrefixDefinitionService);
 
@@ -171,6 +181,24 @@ export function configureServiceContainer(context: vscode.ExtensionContext): voi
 	container.registerInstance(ServiceToken.ShaclValidationService, shaclValidationService);
 
 	context.subscriptions.push(userFileStore, shapeGraphService);
+
+	// Finds the shapes graphs of the workspace and where they apply, as .mentor/config.json says.
+	const workspaceShapesGraphService = new WorkspaceShapesGraphService(store, documentContextService, repositoryConfigurationService, workspaceIndexerService, documentFactory);
+	container.registerInstance(ServiceToken.WorkspaceShapesGraphService, workspaceShapesGraphService);
+	context.subscriptions.push(workspaceShapesGraphService);
+
+	// Checks the IRIs of documents against the IRI shapes of the shapes graphs that apply to them.
+	const iriShapeService = new IriShapeService(store, documentContextService, workspaceShapesGraphService);
+	container.registerInstance(ServiceToken.IriShapeService, iriShapeService);
+	context.subscriptions.push(iriShapeService);
+
+	// Finds the focus nodes of shapes for the shape target code lenses.
+	const shapeTargetService = new ShapeTargetService(store, documentContextService, workspaceIndexerService, workspaceFileService, shaclValidationService, shapeGraphService);
+	container.registerInstance(ServiceToken.ShapeTargetService, shapeTargetService);
+	context.subscriptions.push(shapeTargetService);
+
+	// The linting service self-registers with the extension context for disposal.
+	new DocumentLintingService(context, vocabularyRepository, documentFactory, workspaceIndexerService, documentContextService, iriShapeService);
 
 	// Record which workspaces reference each user shape file so shapes used by
 	// other workspaces are protected from the orphan-cleanup prompt. Reconciles

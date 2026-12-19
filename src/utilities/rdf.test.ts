@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { Quad, Quad_Object } from '@rdfjs/types';
 import { LanguageTagUsageStats, Store } from '@faubulous/mentor-rdf';
-import { addLanguageTagUsage, InferenceGraphUriGenerator, RdfDataFactory, replaceGraphQuads } from '@src/utilities/rdf';
+import { addLanguageTagUsage, InferenceGraphUriGenerator, isGraphChanged, RdfDataFactory, replaceGraphQuads } from '@src/utilities/rdf';
 
 describe('addLanguageTagUsage', () => {
 	it('counts literals by their language tag and untagged literals under the empty tag', () => {
@@ -71,7 +71,7 @@ describe('replaceGraphQuads', () => {
 	it('adds the quads to an empty graph', () => {
 		const store = new Store();
 
-		expect(replaceGraphQuads(store, graph, [makeQuad(RdfDataFactory.literal('1'))])).toBe(true);
+		expect(isGraphChanged(replaceGraphQuads(store, graph, [makeQuad(RdfDataFactory.literal('1'))]))).toBe(true);
 		expect(getObjects(store)).toEqual(['Literal:1']);
 	});
 
@@ -83,7 +83,7 @@ describe('replaceGraphQuads', () => {
 
 		const version = store.getGraphVersion(graph.value);
 
-		expect(replaceGraphQuads(store, graph, quads)).toBe(false);
+		expect(isGraphChanged(replaceGraphQuads(store, graph, quads))).toBe(false);
 		expect(store.getGraphVersion(graph.value)).toBe(version);
 	});
 
@@ -92,7 +92,10 @@ describe('replaceGraphQuads', () => {
 
 		replaceGraphQuads(store, graph, [makeQuad(RdfDataFactory.literal('1')), makeQuad(RdfDataFactory.literal('2'))]);
 
-		expect(replaceGraphQuads(store, graph, [makeQuad(RdfDataFactory.literal('2')), makeQuad(RdfDataFactory.literal('3'))])).toBe(true);
+		const change = replaceGraphQuads(store, graph, [makeQuad(RdfDataFactory.literal('2')), makeQuad(RdfDataFactory.literal('3'))]);
+
+		expect(change.added.map(quad => quad.object.value)).toEqual(['3']);
+		expect(change.deleted.map(quad => quad.object.value)).toEqual(['1']);
 		expect(getObjects(store)).toEqual(['Literal:2', 'Literal:3']);
 	});
 
@@ -102,8 +105,8 @@ describe('replaceGraphQuads', () => {
 
 		replaceGraphQuads(store, graph, [makeQuad(RdfDataFactory.literal('1'))]);
 
-		expect(replaceGraphQuads(store, graph, [makeQuad(RdfDataFactory.literal('1', 'en'))])).toBe(true);
-		expect(replaceGraphQuads(store, graph, [makeQuad(RdfDataFactory.literal('1', xsdInteger))])).toBe(true);
+		expect(isGraphChanged(replaceGraphQuads(store, graph, [makeQuad(RdfDataFactory.literal('1', 'en'))]))).toBe(true);
+		expect(isGraphChanged(replaceGraphQuads(store, graph, [makeQuad(RdfDataFactory.literal('1', xsdInteger))]))).toBe(true);
 		expect(Array.from(store.matchQuads(null, null, null, graph)).map(q => (q.object as any).datatype.value)).toEqual([xsdInteger.value]);
 	});
 
@@ -112,7 +115,7 @@ describe('replaceGraphQuads', () => {
 
 		replaceGraphQuads(store, graph, [makeQuad(RdfDataFactory.namedNode('http://example.org/ab'))]);
 
-		expect(replaceGraphQuads(store, graph, [makeQuad(RdfDataFactory.literal('http://example.org/ab'))])).toBe(true);
+		expect(isGraphChanged(replaceGraphQuads(store, graph, [makeQuad(RdfDataFactory.literal('http://example.org/ab'))]))).toBe(true);
 		expect(getObjects(store)).toEqual(['Literal:http://example.org/ab']);
 	});
 
@@ -122,8 +125,8 @@ describe('replaceGraphQuads', () => {
 
 		replaceGraphQuads(store, graph, [quad]);
 
-		expect(replaceGraphQuads(store, graph, [quad, makeQuad(RdfDataFactory.literal('1'))])).toBe(false);
-		expect(replaceGraphQuads(store, graph, [makeQuad(RdfDataFactory.literal('2')), makeQuad(RdfDataFactory.literal('2'))])).toBe(true);
+		expect(isGraphChanged(replaceGraphQuads(store, graph, [quad, makeQuad(RdfDataFactory.literal('1'))]))).toBe(false);
+		expect(isGraphChanged(replaceGraphQuads(store, graph, [makeQuad(RdfDataFactory.literal('2')), makeQuad(RdfDataFactory.literal('2'))]))).toBe(true);
 		expect(getObjects(store)).toEqual(['Literal:2']);
 	});
 

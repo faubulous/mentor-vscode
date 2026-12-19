@@ -9,6 +9,7 @@ import { ISettingsMigrationService, IWorkspaceFileService, IWorkspaceService, Se
 import { IDocumentContextService, IPrefixLookupService } from './services/document';
 import { IViewRouter } from './views/webviews';
 import { WorkspaceIndexerService } from './services/core/workspace-indexer-service';
+import { RepositoryConfigurationService } from './services/core/configuration/repository-configuration-service';
 import { WorkspaceUri } from './providers/workspace-uri';
 import { WORKSPACE_CONNECTION } from './languages/sparql/services/sparql-connection-registry';
 import { ITripleStoreConfigService, IDocumentConnectionService } from './languages/sparql/services';
@@ -296,6 +297,9 @@ async function initializeWorkspace() {
 
 		// Set the monorepo root for workspace URI resolution.
 		WorkspaceUri.rootUri = workspaceService.activeRootUri;
+
+		// Read the repository configuration before anything is validated.
+		await container.resolve<RepositoryConfigurationService>(ServiceToken.RepositoryConfigurationService).initialize();
 	} catch (e) {
 		// This function is intentionally not awaited during activation; log instead
 		// of surfacing an unhandled rejection that could disrupt the extension host.

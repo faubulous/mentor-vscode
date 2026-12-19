@@ -41,8 +41,66 @@ declare module 'shacl-engine' {
 		results: ValidationResult[];
 	}
 
+	/**
+	 * A grapoi pointer list: the nodes of a dataset that shacl-engine walks.
+	 */
+	export interface PathList {
+		/**
+		 * The terms the pointers point to.
+		 */
+		readonly terms: Term[];
+
+		/**
+		 * Points to the given terms in the same dataset.
+		 */
+		node(terms: Term[]): PathList;
+
+		/**
+		 * Follows the given predicates backwards, from objects to subjects.
+		 */
+		in(predicates: Term[]): PathList;
+
+		/**
+		 * Creates a pointer list of the same kind with the given arguments; with
+		 * `ptrs: undefined` and a dataset it points to any node of that dataset.
+		 */
+		clone(args: { dataset?: DatasetCore; ptrs?: undefined }): PathList;
+	}
+
+	/**
+	 * The context a shape resolves its targets in.
+	 */
+	export interface TargetContext {
+		/**
+		 * A pointer to any node of the data graph.
+		 */
+		focusNode: PathList;
+	}
+
+	/**
+	 * A compiled shape.
+	 */
+	export interface Shape {
+		/**
+		 * Resolves the focus nodes the shape targets in the data graph.
+		 */
+		resolveTargets(context: TargetContext): Promise<PathList>;
+	}
+
 	export class Validator {
 		constructor(shapes: DatasetCore, options: ValidatorOptions);
+
+		/**
+		 * A pointer to any node of the shapes graph.
+		 */
+		readonly shapesPtr: PathList;
+
+		/**
+		 * The shapes a validation run validates at the top level: those with targets
+		 * and those typed `sh:NodeShape` or `sh:PropertyShape`.
+		 */
+		readonly shapes: { get(term: Term): Shape | undefined };
+
 		validate(data: ValidateOptions): Promise<ValidationReport>;
 	}
 }

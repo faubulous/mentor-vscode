@@ -5,7 +5,7 @@ import { UserUri } from '@src/providers/user-uri';
 import { WorkspaceUri } from '@src/providers/workspace-uri';
 import { getWorkspaceId } from '@src/utilities/vscode/workspace';
 import { loadRdfContent } from '@src/utilities/rdf';
-import { loadPresetShapeGraphs } from './presets';
+import { loadPresetShapeGraphs, PRESET_SHAPE_GRAPHS } from './presets';
 import { ShaclProfileSettingsService } from './shacl-profile-settings-service';
 import { getAllReferencedShapeUris } from './shacl-validation-configuration';
 import { getErrorMessage } from '@src/utilities/error';
@@ -230,6 +230,42 @@ export class ShapeGraphService implements vscode.Disposable {
 	 */
 	hasShapeSource(graphUri: string): boolean {
 		return this._files.keys().some(fileName => this.getUserShapeGraphUri(fileName) === graphUri);
+	}
+
+	/**
+	 * Reads the source text of a shape graph: the bundled source of a preset, a
+	 * user shape file or a workspace file.
+	 * @param graphUri The shape graph URI.
+	 * @returns The text, or `undefined` when the graph has no source that can be read.
+	 */
+	async readShapeSource(graphUri: string): Promise<string | undefined> {
+		const preset = PRESET_SHAPE_GRAPHS.find(graph => graph.graphIri === graphUri);
+
+		if (preset) {
+			return preset.source;
+		}
+
+		let parsed: vscode.Uri;
+
+		try {
+			parsed = vscode.Uri.parse(graphUri, true);
+		} catch {
+			return undefined;
+		}
+
+		try {
+			if (parsed.scheme === UserUri.uriScheme) {
+				return await this._files.read(parsed.path.replace(/^\/+/, ''));
+			}
+
+			const fileUri = parsed.scheme === WorkspaceUri.uriScheme ? WorkspaceUri.tryToFileUri(parsed) : undefined;
+
+			return fileUri ? new TextDecoder().decode(await vscode.workspace.fs.readFile(fileUri)) : undefined;
+		} catch (error) {
+			this._log.warn(`Could not read the shape graph ${graphUri}: ${getErrorMessage(error)}`);
+
+			return undefined;
+		}
 	}
 
 	/**

@@ -466,7 +466,7 @@ class ManageShaclShapesCommand {
 
 			vscode.window.showInformationMessage(
 				`The selection for ${names.map(name => `"${name}"`).join(', ')} could not be applied. `
-				+ 'Manage these profiles in the validation settings.'
+				+ 'Manage these profiles in the authoring settings.'
 			);
 		}
 	}
@@ -559,9 +559,9 @@ class ManageShaclShapesCommand {
 	}
 
 	/**
-	 * Opens the Validation > Profiles section of the Mentor settings panel.
+	 * Opens the Authoring > Profiles section of the Mentor settings panel.
 	 */
 	private _openProfileSettings(): Thenable<unknown> {
-		return vscode.commands.executeCommand('mentor.command.openSettings', 'validation.profiles');
+		return vscode.commands.executeCommand('mentor.command.openSettings', 'authoring.profiles');
 	}
 }

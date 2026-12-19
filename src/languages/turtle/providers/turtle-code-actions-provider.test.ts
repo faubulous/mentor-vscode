@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import * as vscode from 'vscode';
+import { SH } from '@faubulous/mentor-rdf';
 import { RdfToken } from '@faubulous/mentor-rdf-parsers';
 
 vi.mock('vscode', () => import('@src/utilities/mocks/vscode'));
@@ -427,6 +428,124 @@ describe('TurtleCodeActionsProvider', () => {
                 const action = result.find(a => a.title === 'Remove unused prefix: skos');
                 expect(action).toBeDefined();
                 expect(action!.command?.command).toBe('mentor.command.deletePrefixes');
+            });
+        });
+
+        describe('_provideConformingIriActions', () => {
+            const PUMP = 'https://example.org/plant#Pump';
+            const subjectRange = new vscode.Range(new vscode.Position(4, 0), new vscode.Position(4, 5));
+
+            /**
+             * Builds a provider whose document context places the subject at `subjectRange` and whose
+             * last IRI validation gave a nonconforming result with the given expected IRI, from the
+             * given shape.
+             */
+            function createProvider(expected: string, options: { resultShape?: object; severity?: string; graphIri?: string } = {}) {
+                const context = {
+                    graphIri: vscode.Uri.parse(options.graphIri ?? 'workspace:///ontologies/plant.ttl'),
+                    namespaces: { '': 'https://example.org/plant#', shapes: 'https://example.org/shapes#' },
+                    subjects: { first: (iri: string) => iri === PUMP ? subjectRange : undefined },
+                };
+
+                const contextService = {
+                    getDocumentContext: mockGetDocumentContext,
+                    getDocumentContextFromUri: () => context,
+                };
+
+                const results = {
+                    getValidationResults: () => [{ code: 'NonconformingIri', focusNode: { value: PUMP }, severity: options.severity ?? SH.Warning, message: '', expected }],
+                    getResultShape: () => options.resultShape,
+                };
+
+                return new TurtleCodeActionsProvider(contextService as any, results as any);
+            }
+
+            const diagnostic = { code: 'NonconformingIri', range: subjectRange, message: '' };
+
+            it('offers a rename to the expected IRI in the same namespace', async () => {
+                const provider = createProvider('https://example.org/plant#WaterPump');
+
+                const result = await provider.provideCodeActions(mockDoc, subjectRange, { diagnostics: [diagnostic], triggerKind: 1 } as any);
+                const action = result.find(a => a.title === 'Rename to :WaterPump');
+
+                expect(action).toBeDefined();
+                expect(action!.kind).toEqual(vscode.CodeActionKind.QuickFix);
+                expect(action!.command?.command).toBe('mentor.command.renameToConformingIri');
+                expect(action!.command?.arguments?.slice(2)).toEqual([PUMP, 'https://example.org/plant#WaterPump']);
+            });
+
+            it('offers to deprecate the IRI and replace it by the expected one, not as the preferred fix', async () => {
+                const provider = createProvider('https://example.org/plant#WaterPump');
+
+                const result = await provider.provideCodeActions(mockDoc, subjectRange, { diagnostics: [diagnostic], triggerKind: 1 } as any);
+                const action = result.find(a => a.title === 'Deprecate and replace with :WaterPump');
+
+                expect(action).toBeDefined();
+                expect(action!.isPreferred).toBe(false);
+                expect(action!.command?.command).toBe('mentor.command.deprecateAndReplaceIri');
+                expect(action!.command?.arguments?.slice(2)).toEqual([PUMP, 'https://example.org/plant#WaterPump']);
+            });
+
+            it('offers no rename to an IRI in another namespace', async () => {
+                const provider = createProvider('https://example.org/schemes/plant/WaterPump');
+
+                const result = await provider.provideCodeActions(mockDoc, subjectRange, { diagnostics: [diagnostic], triggerKind: 1 } as any);
+
+                expect(result.some(a => a.title.startsWith('Rename to') || a.title.startsWith('Deprecate'))).toBe(false);
+            });
+
+            it('offers no rename without a nonconforming diagnostic at the range', async () => {
+                const provider = createProvider('https://example.org/plant#WaterPump');
+
+                const result = await provider.provideCodeActions(mockDoc, subjectRange, { diagnostics: [], triggerKind: 1 } as any);
+
+                expect(result.some(a => a.title.startsWith('Rename to'))).toBe(false);
+            });
+
+            const RESULT_SHAPE = { shape: 'https://example.org/shapes#ClassShape', shapesGraph: 'workspace:///shapes/core.ttl' };
+
+            /**
+             * Gives the titles of the quick fixes that write `.mentor/config.json`, with the command
+             * arguments of each.
+             */
+            async function getConfigurationActions(provider: TurtleCodeActionsProvider) {
+                const result = await provider.provideCodeActions(mockDoc, subjectRange, { diagnostics: [diagnostic], triggerKind: 1 } as any);
+
+                return result
+                    .filter(a => a.command?.command === 'mentor.command.addValidationConfigurationEntry' || a.command?.command === 'mentor.command.lowerShapeSeverity')
+                    .map(a => [a.title, a.command?.arguments]);
+            }
+
+            it('offers to suppress the result, lower the severity of its shape and exclude its shape or shapes graph', async () => {
+                const provider = createProvider('https://example.org/plant#WaterPump', { resultShape: RESULT_SHAPE });
+
+                expect(await getConfigurationActions(provider)).toEqual([
+                    ['Suppress this result', ['suppressions', { focusNode: PUMP, shape: RESULT_SHAPE.shape, constraint: 'NonconformingIri' }]],
+                    ['Lower the severity of shapes:ClassShape…', [RESULT_SHAPE.shape, 'shapes:ClassShape', SH.Warning]],
+                    ['Exclude shapes:ClassShape from this file', ['exclusions', { shape: RESULT_SHAPE.shape, files: ['ontologies/plant.ttl'] }]],
+                    ['Exclude shapes:ClassShape from this folder', ['exclusions', { shape: RESULT_SHAPE.shape, files: ['ontologies/**'] }]],
+                    ['Exclude shapes/core.ttl from this file', ['exclusions', { shapes: ['shapes/core.ttl'], files: ['ontologies/plant.ttl'] }]],
+                    ['Exclude shapes/core.ttl from this folder', ['exclusions', { shapes: ['shapes/core.ttl'], files: ['ontologies/**'] }]],
+                    ['Exclude shapes/core.ttl from the workspace', ['exclusions', { shapes: ['shapes/core.ttl'], files: ['**'] }]],
+                ]);
+            });
+
+            it('offers no folder for a file at the workspace root and no lower severity below Info', async () => {
+                const provider = createProvider('https://example.org/plant#WaterPump', { resultShape: RESULT_SHAPE, severity: SH.Info, graphIri: 'workspace:///plant.ttl' });
+                const titles = (await getConfigurationActions(provider)).map(([title]) => title);
+
+                expect(titles).toEqual([
+                    'Suppress this result',
+                    'Exclude shapes:ClassShape from this file',
+                    'Exclude shapes/core.ttl from this file',
+                    'Exclude shapes/core.ttl from the workspace',
+                ]);
+            });
+
+            it('offers no configuration fixes for a result without a named shape', async () => {
+                const provider = createProvider('https://example.org/plant#WaterPump');
+
+                expect(await getConfigurationActions(provider)).toEqual([]);
             });
         });
     });

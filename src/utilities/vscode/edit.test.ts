@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 // The `vscode` module is aliased to `@src/utilities/mocks/vscode` in the vitest
 // config, so these are the API-faithful mock implementations at runtime.
 import { WorkspaceEdit, Range, Position, Uri } from 'vscode';
-import { calculateLineOffset } from '@src/utilities/vscode/edit';
+import { appendWorkspaceEdit, calculateLineOffset } from '@src/utilities/vscode/edit';
 
 const uri = Uri.parse('file:///test.ttl');
 
@@ -75,5 +75,22 @@ describe('calculateLineOffset', () => {
 
 		// newLines = 2, span = 1 → offset = 2 - 1 = 1
 		expect(calculateLineOffset(edit)).toBe(1);
+	});
+});
+
+describe('appendWorkspaceEdit', () => {
+	it('adds the text edits of another edit, for every document', () => {
+		const other = Uri.parse('file:///other.ttl');
+		const target = new WorkspaceEdit();
+		const source = new WorkspaceEdit();
+
+		target.insert(uri, new Position(0, 0), 'a');
+		source.insert(uri, new Position(1, 0), 'b');
+		source.replace(other, new Range(new Position(2, 0), new Position(2, 3)), 'c');
+
+		appendWorkspaceEdit(target, source);
+
+		expect(target.get(uri).map(edit => edit.newText)).toEqual(['a', 'b']);
+		expect(target.get(other).map(edit => [edit.range.start.line, edit.newText])).toEqual([[2, 'c']]);
 	});
 });

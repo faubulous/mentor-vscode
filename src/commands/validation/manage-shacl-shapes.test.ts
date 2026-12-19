@@ -564,7 +564,7 @@ describe('manageShaclShapes', () => {
 
 		await manageShaclShapes.handler();
 
-		expect(vscode.commands.executeCommand).toHaveBeenCalledWith('mentor.command.openSettings', 'validation.profiles');
+		expect(vscode.commands.executeCommand).toHaveBeenCalledWith('mentor.command.openSettings', 'authoring.profiles');
 		expect(mockConfigUpdate).not.toHaveBeenCalled();
 	});
 
