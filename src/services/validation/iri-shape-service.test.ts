@@ -14,7 +14,7 @@ const OTHER_GRAPH = 'workspace:///other.ttl';
 const CLASS_SHAPE = 'https://example.org/shapes#ClassShape';
 
 const SHAPES = `
-PREFIX shx: <https://w3id.org/mentor-vscode/shacl/1.0#>
+PREFIX mint: <https://w3id.org/mentor-vscode/mint#>
 PREFIX owl: <http://www.w3.org/2002/07/owl#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 PREFIX sh: <http://www.w3.org/ns/shacl#>
@@ -22,7 +22,7 @@ PREFIX : <https://example.org/shapes#>
 
 :ClassShape a sh:NodeShape ;
     sh:targetClass owl:Class ;
-    shx:iri [ a shx:IriShape ; shx:localPart "{rdfs:label|pascal}" ] .
+    mint:iri [ a mint:IriShape ; mint:localPart "{rdfs:label|pascal}" ] .
 `;
 
 const DOCUMENT = `
@@ -38,7 +38,7 @@ PREFIX : <https://example.org/plant#>
  * The prefixes the shapes graph declares, as its document context holds them.
  */
 const SHAPE_PREFIXES = {
-	shx: 'https://w3id.org/mentor-vscode/shacl/1.0#',
+	mint: 'https://w3id.org/mentor-vscode/mint#',
 	owl: 'http://www.w3.org/2002/07/owl#',
 	rdfs: 'http://www.w3.org/2000/01/rdf-schema#',
 	sh: 'http://www.w3.org/ns/shacl#',
@@ -343,7 +343,7 @@ describe('IriShapeService', () => {
 	});
 
 	test('leaves out an IRI shape that is excluded from the document by its own IRI', async () => {
-		const shapes = SHAPES.replace('shx:iri [ a shx:IriShape ;', 'shx:iri :ClassIri .\n:ClassIri a shx:IriShape ;').replace('" ] .', '" .');
+		const shapes = SHAPES.replace('mint:iri [ a mint:IriShape ;', 'mint:iri :ClassIri .\n:ClassIri a mint:IriShape ;').replace('" ] .', '" .');
 		const { service } = createService({ shapes, excludedShapes: ['https://example.org/shapes#ClassIri'] });
 
 		expect(await service.validateDocument(createContext())).toEqual([]);
@@ -381,7 +381,7 @@ describe('IriShapeService', () => {
 	});
 
 	test('names a named IRI shape when only blank node shapes hold it', async () => {
-		const shapes = SHAPES.replace(':ClassShape a sh:NodeShape', '[] a sh:NodeShape').replace('shx:iri [ a shx:IriShape ;', 'shx:iri :ClassIri .\n:ClassIri a shx:IriShape ;').replace('" ] .', '" .');
+		const shapes = SHAPES.replace(':ClassShape a sh:NodeShape', '[] a sh:NodeShape').replace('mint:iri [ a mint:IriShape ;', 'mint:iri :ClassIri .\n:ClassIri a mint:IriShape ;').replace('" ] .', '" .');
 		const { service } = createService({ shapes });
 		const [result] = await service.validateDocument(createContext());
 

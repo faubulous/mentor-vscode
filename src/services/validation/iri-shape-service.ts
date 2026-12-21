@@ -8,7 +8,7 @@ import {
 	IriShapeReader,
 	IriShapeSet,
 	SH,
-	SHX,
+	MINT,
 	Store,
 } from '@faubulous/mentor-rdf';
 import { ValidationSuppression } from '@src/services/core/configuration/validation-suppression';
@@ -88,7 +88,7 @@ interface MergedShapes {
 }
 
 /**
- * Validates the IRIs of documents against the IRI shapes (`shx:iri`) of the shapes graphs of the
+ * Validates the IRIs of documents against the IRI shapes (`mint:iri`) of the shapes graphs of the
  * workspace that apply to them, less the shapes the repository configuration excludes. Collisions
  * and super classes are looked up in the workspace graph and the document's own graphs.
  *
@@ -124,9 +124,10 @@ export class IriShapeService implements vscode.Disposable {
 
 	/**
 	 * The statements the validation in progress reads besides those of the document: the workspace
-	 * graph, for collisions and super classes.
+	 * graph, for collisions and super classes. Scoped to the graphs of each validation, so that the
+	 * validators kept for the documents read the current ones.
 	 */
-	private _workspaceGraph: WorkspaceGraph | undefined;
+	private readonly _workspaceGraph: WorkspaceGraph;
 
 	private readonly _onDidChangeShapes = new vscode.EventEmitter<void>();
 
@@ -143,6 +144,8 @@ export class IriShapeService implements vscode.Disposable {
 		private readonly _contextService: IDocumentContextService,
 		private readonly _workspaceShapes: WorkspaceShapesGraphService
 	) {
+		this._workspaceGraph = new WorkspaceGraph(_store);
+
 		this._disposables.push(
 			this._onDidChangeShapes,
 			this._workspaceShapes.onDidChange(() => this._onDidChangeShapes.fire())
@@ -192,7 +195,7 @@ export class IriShapeService implements vscode.Disposable {
 			return [];
 		}
 
-		this._workspaceGraph = new WorkspaceGraph(this._store, this._workspaceShapes.getWorkspaceGraphs(), context.graphs);
+		this._workspaceGraph.scopeTo(this._workspaceShapes.getWorkspaceGraphs(), context.graphs);
 
 		const results = applySuppressions(getValidator(shapes).validate(), applying?.suppressions ?? []);
 
@@ -253,10 +256,7 @@ export class IriShapeService implements vscode.Disposable {
 	 * @param statements The statements of the document the shapes read.
 	 */
 	private _createValidator(context: IDocumentContext, shapes: IriShapeSet, statements: Iterable<Quad>): IncrementalIriValidator {
-		return new IncrementalIriValidator(shapes, {
-			getSuperClasses: classIri => this._workspaceGraph?.getSuperClasses(classIri) ?? [],
-			isDefinedElsewhere: iri => this._workspaceGraph?.hasSubject(iri) ?? false,
-		}, statements, context.namespaces, context.baseIri);
+		return new IncrementalIriValidator(shapes, { workspaceGraph: this._workspaceGraph }, statements, context.namespaces, context.baseIri);
 	}
 
 	/**
@@ -288,7 +288,7 @@ export class IriShapeService implements vscode.Disposable {
 	}
 
 	/**
-	 * Whether a named node is the subject or the object of a `shx:iri` statement of a graph, which
+	 * Whether a named node is the subject or the object of a `mint:iri` statement of a graph, which
 	 * tells a named shape from a blank node with the same label.
 	 * @param graphUri The shapes graph URI.
 	 * @param iri The IRI.
@@ -296,7 +296,7 @@ export class IriShapeService implements vscode.Disposable {
 	 */
 	private _isNamedInIriLink(graphUri: string, iri: string, position: 'subject' | 'object'): boolean {
 		const term = this._store.dataFactory.namedNode(iri);
-		const predicate = this._store.dataFactory.namedNode(SHX.iri);
+		const predicate = this._store.dataFactory.namedNode(MINT.iri);
 
 		return position === 'subject'
 			? this._store.any(graphUri, term, predicate, null, false)
@@ -427,7 +427,7 @@ function getExclusionKey(excludedShapes: ReadonlySet<string>): string {
 }
 
 /**
- * Leaves out the `shx:iri` statements of excluded shapes: those of an excluded node shape or
+ * Leaves out the `mint:iri` statements of excluded shapes: those of an excluded node shape or
  * property shape, and those that name an excluded IRI shape. An IRI shape that is a blank node is
  * excluded through the shape that holds it.
  * @param statements The statements of a shapes graph.
@@ -435,7 +435,7 @@ function getExclusionKey(excludedShapes: ReadonlySet<string>): string {
  */
 function* withoutExcludedShapes(statements: Iterable<Quad>, excludedShapes: ReadonlySet<string>): Generator<Quad> {
 	for (const quad of statements) {
-		const isExcluded = quad.predicate.value === SHX.iri && (excludedShapes.has(quad.subject.value) || excludedShapes.has(quad.object.value));
+		const isExcluded = quad.predicate.value === MINT.iri && (excludedShapes.has(quad.subject.value) || excludedShapes.has(quad.object.value));
 
 		if (!isExcluded) {
 			yield quad;

@@ -6,7 +6,7 @@ PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 PREFIX sh: <http://www.w3.org/ns/shacl#>
 PREFIX shapes: <https://w3id.org/mentor-vscode/shapes/>
-PREFIX shx: <https://w3id.org/mentor-vscode/shacl/1.0#>
+PREFIX mint: <https://w3id.org/mentor-vscode/mint#>
 PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
 PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
 
@@ -96,26 +96,26 @@ shapes:ontology a owl:Ontology ;
 		sh:message "The property must have at least one rdfs:domain."@en
 	] .
 
-:ClassIriShape a shx:IriShape ;
+:ClassIriShape a mint:IriShape ;
 	rdfs:label "Class IRI Shape"@en ;
 	rdfs:comment "The local part of the IRI of a class is its label in PascalCase."@en ;
 	rdfs:isDefinedBy shapes:ontology ;
-	shx:localPart "{rdfs:label|pascal}" .
+	mint:localPart "{rdfs:label|pascal}" .
 
-:PropertyIriShape a shx:IriShape ;
+:PropertyIriShape a mint:IriShape ;
 	rdfs:label "Property IRI Shape"@en ;
 	rdfs:comment "The local part of the IRI of a property is its label in camelCase."@en ;
 	rdfs:isDefinedBy shapes:ontology ;
-	shx:localPart "{rdfs:label|camel}" .
+	mint:localPart "{rdfs:label|camel}" .
 
 :ClassIriNodeShape a sh:NodeShape ;
 	rdfs:label "Class IRI Node Shape"@en ;
 	rdfs:isDefinedBy shapes:ontology ;
 	sh:targetClass rdfs:Class, owl:Class ;
-	shx:iri :ClassIriShape .
+	mint:iri :ClassIriShape .
 
 :PropertyIriNodeShape a sh:NodeShape ;
 	rdfs:label "Property IRI Node Shape"@en ;
 	rdfs:isDefinedBy shapes:ontology ;
 	sh:targetClass rdf:Property, owl:ObjectProperty, owl:DatatypeProperty, owl:AnnotationProperty ;
-	shx:iri :PropertyIriShape .
+	mint:iri :PropertyIriShape .

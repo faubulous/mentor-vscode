@@ -1,60 +1,51 @@
-import { Store, rdfs } from '@faubulous/mentor-rdf';
+import type * as rdfjs from '@rdfjs/types';
+import { DatasetView, IndexedGraph, Store } from '@faubulous/mentor-rdf';
 
 /**
  * The statements a document is validated against: the asserted statements of the workspace graph
- * and of the document's own graphs. Lookups read the store once across all graphs and keep the
- * statements of these graphs, rather than reading each of the many graphs of a workspace.
+ * and of the document's own graphs. The validators kept for each document read it for collisions
+ * and super classes, so it follows the graphs of the validation in progress. A lookup in many graphs
+ * is one lookup across all of them.
  */
-export class WorkspaceGraph {
+export class WorkspaceGraph implements IndexedGraph {
+	/**
+	 * The view of the graphs of the validation in progress.
+	 */
+	private _view: DatasetView;
+
 	/**
 	 * @param _store The store.
-	 * @param _workspaceGraphs The URIs of the graphs of the workspace graph.
-	 * @param _documentGraphs The URIs of the graphs of the document.
 	 */
-	constructor(
-		private readonly _store: Store,
-		private readonly _workspaceGraphs: ReadonlySet<string>,
-		private readonly _documentGraphs: readonly string[]
-	) { }
-
-	/**
-	 * Whether an IRI is the subject of an asserted statement.
-	 * @param iri The IRI.
-	 */
-	hasSubject(iri: string): boolean {
-		for (const quad of this._store.matchAll(undefined, this._store.dataFactory.namedNode(iri), null, null, false)) {
-			if (this._includes(quad.graph.value)) {
-				return true;
-			}
-		}
-
-		return false;
+	constructor(private readonly _store: Store) {
+		this._view = new DatasetView(_store, { graphUris: [], includeInferred: false });
 	}
 
 	/**
-	 * Gives the direct super classes of a class that are named nodes, whether or not they are
-	 * described themselves.
-	 * @param classIri The IRI of the class.
+	 * Scopes the statements to the workspace graph and the graphs of a document.
+	 * @param workspaceGraphs The URIs of the graphs of the workspace graph.
+	 * @param documentGraphs The URIs of the graphs of the document.
 	 */
-	*getSuperClasses(classIri: string): Generator<string> {
-		const yielded = new Set<string>();
-
-		for (const quad of this._store.matchAll(undefined, this._store.dataFactory.namedNode(classIri), rdfs.subClassOf, null, false)) {
-			const superClass = quad.object;
-
-			if (superClass.termType === 'NamedNode' && this._includes(quad.graph.value) && !yielded.has(superClass.value)) {
-				yielded.add(superClass.value);
-
-				yield superClass.value;
-			}
-		}
+	scopeTo(workspaceGraphs: Iterable<string>, documentGraphs: readonly string[]): void {
+		this._view = new DatasetView(this._store, { graphUris: [...workspaceGraphs, ...documentGraphs], includeInferred: false });
 	}
 
-	/**
-	 * Whether a graph belongs to the statements the document is validated against.
-	 * @param graph The graph URI.
-	 */
-	private _includes(graph: string): boolean {
-		return this._workspaceGraphs.has(graph) || this._documentGraphs.includes(graph);
+	getObjects(subject: rdfjs.Term, predicate: string): readonly rdfjs.Term[] {
+		return this._view.getObjects(subject, predicate);
+	}
+
+	getSubjects(predicate: string, object: rdfjs.Term): readonly rdfjs.Term[] {
+		return this._view.getSubjects(predicate, object);
+	}
+
+	getTypes(subject: rdfjs.Term): string[] {
+		return this._view.getTypes(subject);
+	}
+
+	hasSubject(subject: rdfjs.Term): boolean {
+		return this._view.hasSubject(subject);
+	}
+
+	getAllSubjects(): Iterable<rdfjs.Term> {
+		return this._view.getAllSubjects();
 	}
 }

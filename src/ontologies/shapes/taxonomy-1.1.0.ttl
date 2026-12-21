@@ -1,7 +1,7 @@
 PREFIX : <https://w3id.org/mentor-vscode/shapes/taxonomy#>
 PREFIX dct: <http://purl.org/dc/terms/>
 PREFIX shapes: <https://w3id.org/mentor-vscode/shapes/>
-PREFIX shx: <https://w3id.org/mentor-vscode/shacl/1.0#>
+PREFIX mint: <https://w3id.org/mentor-vscode/mint#>
 PREFIX owl: <http://www.w3.org/2002/07/owl#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 PREFIX sh: <http://www.w3.org/ns/shacl#>
@@ -70,14 +70,14 @@ shapes:taxonomy a owl:Ontology ;
         [ sh:property [ sh:path skos:definition ; sh:minCount 1 ] ]
     ) .
 
-:PrefLabelIriShape a shx:IriShape ;
+:PrefLabelIriShape a mint:IriShape ;
     rdfs:label "Preferred Label IRI Shape"@en ;
     rdfs:comment "The local part of the IRI of a concept or concept scheme is its preferred label in PascalCase."@en ;
     rdfs:isDefinedBy shapes:taxonomy ;
-    shx:localPart "{skos:prefLabel|pascal}" .
+    mint:localPart "{skos:prefLabel|pascal}" .
 
 :ConceptIriNodeShape a sh:NodeShape ;
     rdfs:label "Concept IRI Node Shape"@en ;
     rdfs:isDefinedBy shapes:taxonomy ;
     sh:targetClass skos:Concept, skos:ConceptScheme ;
-    shx:iri :PrefLabelIriShape .
+    mint:iri :PrefLabelIriShape .
