@@ -1,6 +1,8 @@
 import * as vscode from 'vscode';
+import type { Term } from '@rdfjs/types';
 import { IriValidationResult, SH, Uri } from "@faubulous/mentor-rdf";
-import { RdfToken, IToken } from '@faubulous/mentor-rdf-parsers';
+import { RdfSyntax, RdfToken, IToken } from '@faubulous/mentor-rdf-parsers';
+import { TermSerializer } from '@faubulous/mentor-rdf-serializers';
 import { WorkspaceUri } from '@src/providers/workspace-uri';
 import { IDocumentContextService } from '@src/services/document';
 import { IDocumentContext } from '@src/services/document/document-context.interface';
@@ -26,6 +28,20 @@ export interface IriValidationResultSource {
 	 * @param result A result of the last validation of a document.
 	 */
 	getResultShape(result: IriValidationResult): ResultShape | undefined;
+
+	/**
+	 * Indicates whether value shapes apply to a document, so that values can be generated in it.
+	 * @param context The context of the document.
+	 */
+	hasValueShapes(context: IDocumentContext): boolean;
+
+	/**
+	 * Generates the value a `PendingValue` or `NonconformingValue` result asks for.
+	 * @param context The context of the document the result is about.
+	 * @param result A result of the last validation of the document.
+	 * @returns The value; none when its template cannot make one yet.
+	 */
+	generateValue(context: IDocumentContext, result: IriValidationResult): Term | undefined;
 }
 
 /**
@@ -72,11 +88,17 @@ export class TurtleCodeActionsProvider extends TurtleFeatureProvider implements 
 	}
 
 	/**
+	 * The kind of the source action that adds the generated values of a document.
+	 */
+	public static readonly addGeneratedValuesKind = vscode.CodeActionKind.Source.append('addGeneratedValues');
+
+	/**
 	 * The kinds of code actions provided by this provider.
 	 */
 	public static readonly providedCodeActionKinds = [
 		vscode.CodeActionKind.QuickFix,
 		vscode.CodeActionKind.Refactor,
+		TurtleCodeActionsProvider.addGeneratedValuesKind,
 	];
 
 	async provideCodeActions(document: vscode.TextDocument, range: vscode.Range, actionContext: vscode.CodeActionContext): Promise<vscode.CodeAction[]> {
@@ -85,6 +107,8 @@ export class TurtleCodeActionsProvider extends TurtleFeatureProvider implements 
 			...this._provideInlineBlankNodesActions(document),
 			...this._provideFixMissingPrefixesActions(document, actionContext),
 			...this._provideConformingIriActions(document, actionContext),
+			...this._provideGeneratedValueActions(document, actionContext),
+			...this._provideAddGeneratedValuesAction(document, actionContext),
 			...this._provideConfigurationActions(document, actionContext)
 		];
 	}
@@ -154,6 +178,67 @@ export class TurtleCodeActionsProvider extends TurtleFeatureProvider implements 
 		}
 
 		return result;
+	}
+
+	/**
+	 * Get quick fixes that write the value a value shape generates: "Add" for a property without a
+	 * value, "Set … to" in place of the values of a property that does not conform.
+	 * @param document An RDF document.
+	 * @param actionContext The action context with the diagnostics at the range.
+	 * @returns An array of code actions.
+	 */
+	private _provideGeneratedValueActions(document: vscode.TextDocument, actionContext: vscode.CodeActionContext): vscode.CodeAction[] {
+		const result: vscode.CodeAction[] = [];
+
+		for (const { context, result: validationResult, diagnostic } of this._getDiagnosedResults(document, actionContext)) {
+			const isPending = validationResult.code === 'PendingValue';
+			const shape = validationResult.valueShape;
+			const focusNode = validationResult.focusNode;
+
+			if ((!isPending && validationResult.code !== 'NonconformingValue') || !shape || !focusNode) {
+				continue;
+			}
+
+			const value = this._iriResults?.generateValue(context, validationResult);
+
+			if (!value) {
+				continue;
+			}
+
+			const property = this._toDisplayIri(context.namespaces, shape.path);
+			const valueText = TermSerializer.forSyntax(RdfSyntax.Turtle, { prefixes: context.namespaces }).serializeObject(value);
+			const title = isPending ? `Add ${property} ${valueText}` : `Set ${property} to ${valueText}`;
+			const commandArguments = [document.uri, focusNode.value, { predicate: shape.path, value }];
+
+			result.push(this._createCommandAction(title, 'mentor.command.writeGeneratedValue', commandArguments, diagnostic, true));
+		}
+
+		return result;
+	}
+
+	/**
+	 * Get the source action that adds the generated values of all properties without a value in
+	 * a document, when it is asked for and value shapes apply to the document.
+	 * @param document An RDF document.
+	 * @param actionContext The action context, whose requested kinds include the source action.
+	 * @returns The code action, or none.
+	 */
+	private _provideAddGeneratedValuesAction(document: vscode.TextDocument, actionContext: vscode.CodeActionContext): vscode.CodeAction[] {
+		const kind = TurtleCodeActionsProvider.addGeneratedValuesKind;
+
+		if (!actionContext.only?.contains(kind) || !this._iriResults) {
+			return [];
+		}
+
+		const context = this._contextService.getDocumentContextFromUri(document.uri.toString());
+
+		if (!context || !this._iriResults.hasValueShapes(context)) {
+			return [];
+		}
+
+		const title = 'Add generated values in this file';
+
+		return [{ kind, title, command: { title, command: 'mentor.command.addGeneratedValues', arguments: [document.uri] } }];
 	}
 
 	/**

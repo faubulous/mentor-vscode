@@ -74,8 +74,13 @@ describe('TurtleCodeActionsProvider', () => {
             expect(TurtleCodeActionsProvider.providedCodeActionKinds).toContainEqual(vscode.CodeActionKind.Refactor);
         });
 
-        it('contains exactly two kinds', () => {
-            expect(TurtleCodeActionsProvider.providedCodeActionKinds).toHaveLength(2);
+        it('contains the source action that adds generated values', () => {
+            expect(TurtleCodeActionsProvider.providedCodeActionKinds).toContainEqual(TurtleCodeActionsProvider.addGeneratedValuesKind);
+            expect(TurtleCodeActionsProvider.addGeneratedValuesKind.value).toBe('source.addGeneratedValues');
+        });
+
+        it('contains exactly three kinds', () => {
+            expect(TurtleCodeActionsProvider.providedCodeActionKinds).toHaveLength(3);
         });
     });
 
@@ -551,3 +556,90 @@ describe('TurtleCodeActionsProvider', () => {
     });
 });
 
+
+describe('TurtleCodeActionsProvider generated values', () => {
+    const PUMP = 'https://example.org/plant#Pump';
+    const SKOS_NOTATION = 'http://www.w3.org/2004/02/skos/core#notation';
+    const subjectRange = new vscode.Range(new vscode.Position(4, 0), new vscode.Position(4, 5));
+    const generated = { termType: 'Literal', value: 'Q-0042', language: '', datatype: { termType: 'NamedNode', value: 'http://www.w3.org/2001/XMLSchema#string' } };
+
+    /**
+     * Builds a provider whose last IRI validation gave a value result with the given code for
+     * `skos:notation` of the subject at `subjectRange`, and whose value shapes generate `"Q-0042"`.
+     */
+    function createProvider(code: string, options: { value?: object; hasValueShapes?: boolean } = {}) {
+        const context = {
+            graphIri: vscode.Uri.parse('workspace:///ontologies/plant.ttl'),
+            namespaces: { '': 'https://example.org/plant#', skos: 'http://www.w3.org/2004/02/skos/core#' },
+            subjects: { first: (iri: string) => iri === PUMP ? subjectRange : undefined },
+        };
+
+        const contextService = {
+            getDocumentContext: mockGetDocumentContext,
+            getDocumentContextFromUri: () => context,
+        };
+
+        const results = {
+            getValidationResults: () => [{ code, focusNode: { value: PUMP }, severity: SH.Warning, message: '', valueShape: { path: SKOS_NOTATION } }],
+            getResultShape: () => undefined,
+            hasValueShapes: vi.fn(() => options.hasValueShapes ?? true),
+            generateValue: vi.fn(() => 'value' in options ? options.value : generated),
+        };
+
+        return new TurtleCodeActionsProvider(contextService as any, results as any);
+    }
+
+    /**
+     * Gives the code actions for a diagnostic with a code at the subject.
+     */
+    async function getActions(provider: TurtleCodeActionsProvider, code: string, only?: vscode.CodeActionKind) {
+        return provider.provideCodeActions(mockDoc, subjectRange, { diagnostics: [{ code, range: subjectRange, message: '' }], triggerKind: 1, only } as any);
+    }
+
+    it('offers to add the generated value of a property without a value', async () => {
+        const actions = await getActions(createProvider('PendingValue'), 'PendingValue');
+        const action = actions.find(a => a.title === 'Add skos:notation "Q-0042"');
+
+        expect(action).toBeDefined();
+        expect(action!.isPreferred).toBe(true);
+        expect(action!.command?.command).toBe('mentor.command.writeGeneratedValue');
+        expect(action!.command?.arguments?.slice(1)).toEqual([PUMP, { predicate: SKOS_NOTATION, value: generated }]);
+    });
+
+    it('offers to set a property that does not conform to the generated value', async () => {
+        const actions = await getActions(createProvider('NonconformingValue'), 'NonconformingValue');
+
+        expect(actions.map(a => a.title)).toContain('Set skos:notation to "Q-0042"');
+    });
+
+    it('offers no value when its template cannot make one yet', async () => {
+        const actions = await getActions(createProvider('PendingValue', { value: undefined }), 'PendingValue');
+
+        expect(actions.some(a => a.command?.command === 'mentor.command.writeGeneratedValue')).toBe(false);
+    });
+
+    it('offers no value for other results', async () => {
+        const actions = await getActions(createProvider('ValueCollision'), 'ValueCollision');
+
+        expect(actions.some(a => a.command?.command === 'mentor.command.writeGeneratedValue')).toBe(false);
+    });
+
+    it('offers the source action that adds the generated values of the document when source actions are asked for', async () => {
+        const actions = await getActions(createProvider('PendingValue'), 'PendingValue', vscode.CodeActionKind.Source);
+        const action = actions.find(a => a.title === 'Add generated values in this file');
+
+        expect(action).toBeDefined();
+        expect(action!.kind).toEqual(TurtleCodeActionsProvider.addGeneratedValuesKind);
+        expect(action!.command?.command).toBe('mentor.command.addGeneratedValues');
+        expect(action!.command?.arguments).toEqual([mockDoc.uri]);
+    });
+
+    it('offers no source action when quick fixes are asked for or no value shapes apply', async () => {
+        const quickFixes = await getActions(createProvider('PendingValue'), 'PendingValue', vscode.CodeActionKind.QuickFix);
+        const withoutShapes = await getActions(createProvider('PendingValue', { hasValueShapes: false }), 'PendingValue', vscode.CodeActionKind.Source);
+        const isSourceAction = (action: vscode.CodeAction) => action.title === 'Add generated values in this file';
+
+        expect(quickFixes.some(isSourceAction)).toBe(false);
+        expect(withoutShapes.some(isSourceAction)).toBe(false);
+    });
+});

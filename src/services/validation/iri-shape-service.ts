@@ -1,12 +1,18 @@
 import * as vscode from 'vscode';
-import type { Quad } from '@rdfjs/types';
+import type { Quad, Term } from '@rdfjs/types';
 import {
+	ClassAncestry,
+	CounterAllocator,
 	IncrementalIriValidator,
 	IriShape,
+	IriShapeContext,
 	IriValidationResult,
 	IriShapeProblem,
 	IriShapeReader,
 	IriShapeSet,
+	MintingGraph,
+	RDFS,
+	ResourceMinter,
 	SH,
 	MINT,
 	Store,
@@ -15,7 +21,9 @@ import { ValidationSuppression } from '@src/services/core/configuration/validati
 import { IDocumentContextService } from '@src/services/document/document-context-service.interface';
 import { IDocumentContext } from '@src/services/document/document-context.interface';
 import { DocumentLoadedStatements } from '@src/services/document/document-loaded-statements';
+import { RdfDataFactory } from '@src/utilities/rdf';
 import { PrefixMap } from '@src/utilities/tokens';
+import { PropertyValue } from './property-value';
 import { ResultShape } from './result-shape';
 import { WorkspaceGraph } from './workspace-graph';
 import { WorkspaceShapesGraphService } from './workspace-shapes-graph-service';
@@ -85,6 +93,32 @@ interface MergedShapes {
 	 * The shapes of all graphs.
 	 */
 	readonly shapes: IriShapeSet;
+}
+
+/**
+ * What the values of the resources of a document are generated with in one run.
+ */
+interface MintingRun {
+	/**
+	 * The shapes that apply to the document.
+	 */
+	readonly shapes: IriShapeSet;
+
+	/**
+	 * The statements of the document the shapes read, its prefixes and base, and the class
+	 * hierarchy of the workspace graph.
+	 */
+	readonly context: IriShapeContext;
+
+	/**
+	 * The class hierarchy of the workspace graph.
+	 */
+	readonly classAncestry: ClassAncestry;
+
+	/**
+	 * Allocates the numbers of counters over the workspace graph, each once in the run.
+	 */
+	readonly allocator: CounterAllocator;
 }
 
 /**
@@ -195,7 +229,7 @@ export class IriShapeService implements vscode.Disposable {
 			return [];
 		}
 
-		this._workspaceGraph.scopeTo(this._workspaceShapes.getWorkspaceGraphs(), context.graphs);
+		this._scopeWorkspaceGraph(context);
 
 		const results = applySuppressions(getValidator(shapes).validate(), applying?.suppressions ?? []);
 
@@ -257,6 +291,155 @@ export class IriShapeService implements vscode.Disposable {
 	 */
 	private _createValidator(context: IDocumentContext, shapes: IriShapeSet, statements: Iterable<Quad>): IncrementalIriValidator {
 		return new IncrementalIriValidator(shapes, { workspaceGraph: this._workspaceGraph }, statements, context.namespaces, context.baseIri);
+	}
+
+	/**
+	 * Gives the IRI shapes and value shapes that apply to a document, less those the repository
+	 * configuration excludes.
+	 * @param context The context of the document.
+	 */
+	private _getApplyingShapes(context: IDocumentContext): IriShapeSet {
+		const applying = this._workspaceShapes.getApplyingShapes(context);
+
+		return this.getShapes(applying?.shapesGraphs ?? [], applying?.excludedShapes);
+	}
+
+	/**
+	 * Scopes the workspace graph to the graphs of the workspace and those of a document.
+	 * @param context The context of the document.
+	 */
+	private _scopeWorkspaceGraph(context: IDocumentContext): void {
+		this._workspaceGraph.scopeTo(this._workspaceShapes.getWorkspaceGraphs(), context.graphs);
+	}
+
+	/**
+	 * Indicates whether value shapes apply to a document, so that values can be generated in it.
+	 * @param context The context of the document.
+	 */
+	hasValueShapes(context: IDocumentContext): boolean {
+		return this._getApplyingShapes(context).valueShapes.length > 0;
+	}
+
+	/**
+	 * Generates the value a value result asks for: the value its template gives, or for a
+	 * template with a counter, a UUID or a ULID a new one, whose counter takes the next number in
+	 * the workspace graph.
+	 * @param context The context of the document the result is about.
+	 * @param result A `PendingValue` or `NonconformingValue` result of the last validation of the
+	 * document.
+	 * @returns The value; none when the template cannot make one yet.
+	 */
+	generateValue(context: IDocumentContext, result: IriValidationResult): Term | undefined {
+		const shape = result.valueShape;
+		const focusNode = result.focusNode;
+
+		if (result.expectedValue || !shape || !focusNode || !shape.lexicalForm.isGenerative) {
+			return result.expectedValue;
+		}
+
+		const run = this._createMintingRun(context);
+		const generated = run ? shape.generate(focusNode, run.context, pattern => run.allocator.allocateValueNumber(shape.path, pattern)) : undefined;
+
+		return generated?.kind === 'value' ? generated.value : undefined;
+	}
+
+	/**
+	 * Generates the values of the properties the resources of a document have none of yet, in the
+	 * order their templates read each other. Counters take numbers of their own for each resource.
+	 * @param context The context of the document.
+	 * @returns The values, by the IRI of their resource; resources without new values are left out.
+	 */
+	mintPendingValues(context: IDocumentContext): Map<string, PropertyValue[]> {
+		const run = this._createMintingRun(context);
+		const valuesBySubject = new Map<string, PropertyValue[]>();
+
+		if (!run || run.shapes.valueShapes.length === 0) {
+			return valuesBySubject;
+		}
+
+		const minter = new ResourceMinter(new IriShapeSet([], run.shapes.valueShapes));
+
+		for (const subject of run.context.graph.getAllSubjects()) {
+			if (subject.termType !== 'NamedNode') {
+				continue;
+			}
+
+			const values = minter.mint(subject, run.context, run.allocator).values.flatMap(({ shape, result }) => result.kind === 'value' ? [{ predicate: shape.path, value: result.value }] : []);
+
+			if (values.length > 0) {
+				valuesBySubject.set(subject.value, values);
+			}
+		}
+
+		return valuesBySubject;
+	}
+
+	/**
+	 * Gives the values that follow a rename of a resource: those of the templates that read
+	 * `{$this}`, for the values that conform now. Values written by hand, and values of templates
+	 * with a counter, a UUID or a ULID, are kept.
+	 * @param context The context of the document that describes the resource.
+	 * @param iri The IRI of the resource.
+	 * @param newIri The IRI it is renamed to.
+	 * @returns The values that change.
+	 */
+	getRenamedValues(context: IDocumentContext, iri: string, newIri: string): PropertyValue[] {
+		const run = this._createMintingRun(context);
+
+		if (!run) {
+			return [];
+		}
+
+		const subject = RdfDataFactory.namedNode(iri);
+		const renamedGraph = new MintingGraph(run.context.graph, subject);
+		const renamedContext: IriShapeContext = { ...run.context, graph: renamedGraph };
+		const values: PropertyValue[] = [];
+
+		renamedGraph.rename(RdfDataFactory.namedNode(newIri));
+
+		for (const match of run.shapes.createValueMatcher(run.classAncestry)(run.context.graph.getTypes(subject))) {
+			const shape = match.kind === 'shape' ? match.shape : undefined;
+
+			if (!shape?.readsThis || shape.lexicalForm.isGenerative) {
+				continue;
+			}
+
+			const status = shape.validate(subject, run.context);
+			const generated = status.kind === 'conforming' ? shape.generate(renamedGraph.name, renamedContext) : undefined;
+
+			// A value that is the resource itself is a reference, which the rename updates.
+			if (status.kind === 'conforming' && generated?.kind === 'value' && !generated.value.equals(status.value) && !status.value.equals(subject)) {
+				values.push({ predicate: shape.path, value: generated.value });
+			}
+		}
+
+		return values;
+	}
+
+	/**
+	 * Prepares a run that generates values for a document: the statements of the document the
+	 * shapes read, from its kept validator when there is one, the class hierarchy and the counters
+	 * of the workspace graph.
+	 * @param context The context of the document.
+	 * @returns The run; none when no shapes apply to the document.
+	 */
+	private _createMintingRun(context: IDocumentContext): MintingRun | undefined {
+		const shapes = this._getApplyingShapes(context);
+
+		if (shapes.isEmpty) {
+			return undefined;
+		}
+
+		this._scopeWorkspaceGraph(context);
+
+		const validation = this._validations.get(context.uri.toString());
+		const validator = validation?.shapes === shapes ? validation.validator : this._createValidator(context, shapes, this._readStatements(context.graphs, shapes.predicates));
+		const workspaceGraph = this._workspaceGraph;
+		const classAncestry = new ClassAncestry(classIri => workspaceGraph.getObjects(RdfDataFactory.namedNode(classIri), RDFS.subClassOf)
+			.filter(superClass => superClass.termType === 'NamedNode')
+			.map(superClass => superClass.value));
+
+		return { shapes, context: { ...validator.context, classAncestry }, classAncestry, allocator: new CounterAllocator([workspaceGraph]) };
 	}
 
 	/**

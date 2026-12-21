@@ -270,17 +270,40 @@ export const languages = {
   registerRenameProvider: (_selector: any, _provider: any) => ({ dispose: () => {} }),
 };
 
+/**
+ * A kind of code action, a hierarchical identifier such as `source.organizeImports`.
+ */
+class MockCodeActionKind {
+  constructor(public readonly value: string) {}
+
+  /**
+   * Create a kind below this one.
+   * @param part The part to append.
+   */
+  append(part: string): MockCodeActionKind {
+    return new MockCodeActionKind(this.value ? `${this.value}.${part}` : part);
+  }
+
+  /**
+   * Whether a kind is this one or below it.
+   * @param other The other kind.
+   */
+  contains(other: MockCodeActionKind): boolean {
+    return this.value === '' || other.value === this.value || other.value.startsWith(`${this.value}.`);
+  }
+}
+
 export const CodeActionKind = {
-  Empty: { value: '' },
-  QuickFix: { value: 'quickfix' },
-  Refactor: { value: 'refactor' },
-  RefactorExtract: { value: 'refactor.extract' },
-  RefactorInline: { value: 'refactor.inline' },
-  RefactorMove: { value: 'refactor.move' },
-  RefactorRewrite: { value: 'refactor.rewrite' },
-  Source: { value: 'source' },
-  SourceOrganizeImports: { value: 'source.organizeImports' },
-  SourceFixAll: { value: 'source.fixAll' },
+  Empty: new MockCodeActionKind(''),
+  QuickFix: new MockCodeActionKind('quickfix'),
+  Refactor: new MockCodeActionKind('refactor'),
+  RefactorExtract: new MockCodeActionKind('refactor.extract'),
+  RefactorInline: new MockCodeActionKind('refactor.inline'),
+  RefactorMove: new MockCodeActionKind('refactor.move'),
+  RefactorRewrite: new MockCodeActionKind('refactor.rewrite'),
+  Source: new MockCodeActionKind('source'),
+  SourceOrganizeImports: new MockCodeActionKind('source.organizeImports'),
+  SourceFixAll: new MockCodeActionKind('source.fixAll'),
 };
 
 export class CodeAction {

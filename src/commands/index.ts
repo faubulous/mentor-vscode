@@ -1,5 +1,6 @@
 export { reindexWorkspace } from './workspace/reindex-workspace';
 export { addActiveEditorToNotebook } from './notebook/add-active-editor-to-notebook';
+export { addGeneratedValues } from './document/add-generated-values';
 export { addValidationConfigurationEntry } from './validation/add-validation-configuration-entry';
 export { cancelSparqlQueryExecution } from './sparql/cancel-sparql-query-execution';
 export { cancelValidation } from './validation/cancel-validation';
@@ -91,4 +92,5 @@ export { updatePrefixes } from './document/update-prefixes';
 export { validateDocument } from './validation/validate-document';
 export { validateProfile } from './validation/validate-profile';
 export { validateAllProfiles } from './validation/validate-all-profiles';
+export { writeGeneratedValue } from './document/write-generated-value';
 export { diagnoseWorkspace } from './workspace/diagnose-workspace';

@@ -47,6 +47,7 @@ describe('deprecateAndReplaceIri', () => {
 
 		services[ServiceToken.DocumentContextService] = { getDocumentContext: vi.fn(() => ({})) };
 		services[ServiceToken.TurtleDeprecationService] = { createDeprecationEdit: vi.fn(async () => deprecation) };
+		services[ServiceToken.IriShapeService] = { getRenamedValues: vi.fn(() => []) };
 
 		(vscode.workspace as any).openTextDocument = vi.fn(async () => ({ uri: documentUri }));
 		(vscode.workspace as any).applyEdit = vi.fn(async () => true);

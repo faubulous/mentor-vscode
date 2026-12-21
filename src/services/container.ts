@@ -29,6 +29,7 @@ import { SparqlResultSerializer } from '@src/languages/sparql/services/sparql-re
 import { GraphManagementService } from '@src/languages/sparql/services/graph-management-service';
 import { TurtlePrefixDefinitionService } from '@src/languages/turtle/services/turtle-prefix-definition-service';
 import { TurtleDeprecationService } from '@src/languages/turtle/services/turtle-deprecation-service';
+import { TurtlePropertyValueService } from '@src/languages/turtle/services/turtle-property-value-service';
 import { SparqlPrefixDefinitionService } from '@src/languages/sparql/services/sparql-prefix-definition-service';
 import { ShaclProfileSettingsService } from '@src/services/validation/shacl-profile-settings-service';
 import { ShaclValidationProfilesMigration, ShaclValidationScopeMigration } from '@src/services/validation/migrations';
@@ -159,6 +160,7 @@ export function configureServiceContainer(context: vscode.ExtensionContext): voi
 
 	const turtleDeprecationService = new TurtleDeprecationService(turtlePrefixDefinitionService, prefixLookupService);
 	container.registerInstance(ServiceToken.TurtleDeprecationService, turtleDeprecationService);
+	container.registerInstance(ServiceToken.TurtlePropertyValueService, new TurtlePropertyValueService());
 
 	const sparqlPrefixDefinitionService = new SparqlPrefixDefinitionService(documentContextService, prefixLookupService);
 	container.registerInstance(ServiceToken.SparqlPrefixDefinitionService, sparqlPrefixDefinitionService);

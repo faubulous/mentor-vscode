@@ -46,6 +46,7 @@ export enum ServiceToken {
 	TurtlePrefixDefinitionService = "TurtlePrefixDefinitionService",
 	/** Service for deprecating resources in Turtle documents. */
 	TurtleDeprecationService = "TurtleDeprecationService",
+	TurtlePropertyValueService = "TurtlePropertyValueService",
 	/** Service for SPARQL prefix definitions. */
 	SparqlPrefixDefinitionService = "SparqlPrefixDefinitionService",
 	/** Dynamic settings that can be changed during runtime without persisting. */

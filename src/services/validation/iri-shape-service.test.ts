@@ -42,6 +42,8 @@ const SHAPE_PREFIXES = {
 	owl: 'http://www.w3.org/2002/07/owl#',
 	rdfs: 'http://www.w3.org/2000/01/rdf-schema#',
 	sh: 'http://www.w3.org/ns/shacl#',
+	skos: 'http://www.w3.org/2004/02/skos/core#',
+	plant: 'https://example.org/plant#',
 	'': 'https://example.org/shapes#',
 };
 
@@ -476,5 +478,110 @@ describe('IriShapeService', () => {
 		const { service } = createService({ shapes, workspaceShapesGraphs: [] });
 
 		expect(await service.getShapeProblems(createContext(SHAPE_GRAPH, {}))).toEqual([]);
+	});
+});
+
+describe('IriShapeService value generation', () => {
+	const VALUE_SHAPES = `
+PREFIX mint: <https://w3id.org/mentor-vscode/mint#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX sh: <http://www.w3.org/ns/shacl#>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX plant: <https://example.org/plant#>
+PREFIX : <https://example.org/shapes#>
+
+:EquipmentShape a sh:NodeShape ;
+    sh:targetClass plant:Equipment ;
+    sh:property [ sh:path skos:notation ; mint:value [ mint:lexicalForm "Q-{counter|4}" ] ] ;
+    sh:property [ sh:path rdfs:comment ; mint:value [ mint:lexicalForm "{skos:notation} {rdfs:label}" ] ] ;
+    sh:property [ sh:path rdfs:seeAlso ; sh:nodeKind sh:IRI ; mint:value [ mint:lexicalForm "https://example.org/docs/{$this}" ] ] .
+`;
+
+	const VALUE_DOCUMENT = `
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX : <https://example.org/plant#>
+
+:Pump a :Equipment ; rdfs:label "Water pump" ; skos:notation "Q-0007" ; rdfs:seeAlso <https://example.org/docs/Pump> .
+:Tank a :Vessel ; rdfs:label "Tank" .
+`;
+
+	/**
+	 * The other graph of the workspace: the class hierarchy and a notation that takes a number.
+	 */
+	const OTHER = `
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX : <https://example.org/plant#>
+
+:Vessel rdfs:subClassOf :Equipment .
+:Old a :Equipment ; skos:notation "Q-0041" .
+`;
+
+	const PLANT = 'https://example.org/plant#';
+
+	/**
+	 * Builds the service over the value shapes, the document and the other graph, with the
+	 * document's validation results.
+	 * @param document The text of the document.
+	 */
+	async function createValueService(document = VALUE_DOCUMENT) {
+		const { service } = createService({ shapes: VALUE_SHAPES, document, other: OTHER });
+		const context = createContext();
+		const results = await service.validateDocument(context);
+
+		return { service, context, results };
+	}
+
+	/**
+	 * Shows values as `‹property local name› ‹value›`, the way they read in a test.
+	 * @param values The values.
+	 */
+	function show(values: readonly { predicate: string; value: { value: string } }[] | undefined): string[] {
+		return (values ?? []).map(({ predicate, value }) => `${predicate.substring(predicate.search(/[^#/]*$/))} ${value.value}`);
+	}
+
+	test('indicates whether value shapes apply to a document', async () => {
+		const { service, context } = await createValueService();
+
+		expect(service.hasValueShapes(context)).toBe(true);
+		expect(createService().service.hasValueShapes(createContext())).toBe(false);
+	});
+
+	test('mints the values of the properties without a value, with the class hierarchy and counters of the workspace graph', async () => {
+		const { service, context } = await createValueService();
+		const values = service.mintPendingValues(context);
+
+		expect([...values.keys()]).toEqual([`${PLANT}Pump`, `${PLANT}Tank`]);
+		expect(show(values.get(`${PLANT}Pump`))).toEqual(['comment Q-0007 Water pump']);
+		expect(show(values.get(`${PLANT}Tank`))).toEqual(['notation Q-0042', 'seeAlso https://example.org/docs/Tank', 'comment Q-0042 Tank']);
+	});
+
+	test('generates the value of a pending counter with the next number of the workspace graph', async () => {
+		const { service, context, results } = await createValueService();
+		const pending = results.find(result => result.code === 'PendingValue' && result.focusNode?.value === `${PLANT}Tank` && result.valueShape?.path.endsWith('notation'));
+
+		expect(pending).toBeDefined();
+		expect(service.generateValue(context, pending!)?.value).toBe('Q-0042');
+	});
+
+	test('generates no value while the sources of its template are empty', async () => {
+		const { service, context, results } = await createValueService();
+		const pending = results.find(result => result.code === 'PendingValue' && result.focusNode?.value === `${PLANT}Tank` && result.valueShape?.path.endsWith('comment'));
+
+		expect(pending).toBeDefined();
+		expect(service.generateValue(context, pending!)).toBeUndefined();
+	});
+
+	test('gives the values that read the IRI of a renamed resource the values of its new IRI', async () => {
+		const { service, context } = await createValueService();
+
+		expect(show(service.getRenamedValues(context, `${PLANT}Pump`, `${PLANT}WaterPump`))).toEqual(['seeAlso https://example.org/docs/WaterPump']);
+	});
+
+	test('keeps values that do not conform when a resource is renamed', async () => {
+		const { service, context } = await createValueService(VALUE_DOCUMENT.replace('docs/Pump', 'docs/pump-manual'));
+
+		expect(service.getRenamedValues(context, `${PLANT}Pump`, `${PLANT}WaterPump`)).toEqual([]);
 	});
 });
