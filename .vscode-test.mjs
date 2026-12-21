@@ -47,6 +47,15 @@ export default defineConfig([
 		env,
 	},
 	{
+		// Shapes with IRI and value templates and the data they name, for the quick fixes that
+		// rename resources and write generated values.
+		label: 'authoring',
+		files: 'out/e2e/authoring/*.test.js',
+		workspaceFolder: 'e2e/fixtures/authoring-workspace',
+		mocha,
+		env,
+	},
+	{
 		// The tests create, move and delete folders in this workspace from outside
 		// of VS Code, which is how #95 was reported.
 		label: 'file-watcher',

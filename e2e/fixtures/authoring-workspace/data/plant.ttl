@@ -1,0 +1,15 @@
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX : <https://example.org/plant#>
+
+:Pump a :Equipment ;
+    rdfs:label "Water pump" ;
+    skos:notation "Q-0007" ;
+    rdfs:seeAlso <https://example.org/docs/Pump> .
+
+:Valve a :Equipment ;
+    rdfs:label "Valve" ;
+    skos:notation "X-1" .
+
+:Tank a :Vessel ;
+    rdfs:label "Tank" .

@@ -192,7 +192,9 @@ export class TurtleCodeActionsProvider extends TurtleFeatureProvider implements 
 				continue;
 			}
 
-			const position = diagnostic.range.start;
+			// The last character of the subject, since the rename provider renames the prefix of a
+			// prefixed name when the position is on the prefix.
+			const position = diagnostic.range.end.translate(0, -1);
 			const displayIri = this._toDisplayIri(context.namespaces, expected);
 			const commandArguments = [document.uri, position, iri, expected];
 
