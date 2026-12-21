@@ -124,10 +124,11 @@
   },
   "dependencies": {
     "@comunica/query-sparql": "^5.4.1",
-    "@faubulous/mentor-rdf": "^2.8.1",
+    "@faubulous/mentor-rdf": "^2.12.0",
     "@faubulous/mentor-rdf-parsers": "^2.7.0",
     "@faubulous/mentor-rdf-serializers": "^1.14.1",
     "asynciterator": "^3.10.0",
+    "jsonc-parser": "^3.3.1",
     "minimatch": "^11.0.9",
     "rdf-data-factory": "^2.1.0",
     "rdf-stores": "^2.8.0",
@@ -249,6 +250,12 @@
         "mimeTypes": [
           "application/sparql-results+json"
         ]
+      }
+    ],
+    "jsonValidation": [
+      {
+        "fileMatch": "**/.mentor/config.json",
+        "url": "./schemas/config.schema.json"
       }
     ],
     "grammars": [
@@ -958,6 +965,56 @@
         "category": "Mentor"
       },
       {
+        "command": "mentor.command.deprecateAndReplaceIri",
+        "title": "Deprecate and Replace with Conforming IRI",
+        "category": "Mentor"
+      },
+      {
+        "command": "mentor.command.renameToConformingIri",
+        "title": "Rename to Conforming IRI",
+        "category": "Mentor"
+      },
+      {
+        "command": "mentor.command.writeGeneratedValue",
+        "title": "Write Generated Value",
+        "category": "Mentor"
+      },
+      {
+        "command": "mentor.command.addGeneratedValues",
+        "title": "Add Generated Values in This File",
+        "category": "Mentor"
+      },
+      {
+        "command": "mentor.command.fixAllIriIssues",
+        "title": "Fix All IRI and Value Issues",
+        "category": "Mentor"
+      },
+      {
+        "command": "mentor.command.addValidationConfigurationEntry",
+        "title": "Add Validation Configuration Entry",
+        "category": "Mentor"
+      },
+      {
+        "command": "mentor.command.lowerShapeSeverity",
+        "title": "Lower Shape Severity",
+        "category": "Mentor"
+      },
+      {
+        "command": "mentor.command.configureShapeValidation",
+        "title": "Configure Shape Validation",
+        "category": "Mentor"
+      },
+      {
+        "command": "mentor.command.makeDefaultPrefix",
+        "title": "Make Default Prefix",
+        "category": "Mentor"
+      },
+      {
+        "command": "mentor.command.showShapeTargets",
+        "title": "Show Shape Targets",
+        "category": "Mentor"
+      },
+      {
         "command": "mentor.command.validateDocument",
         "title": "Validate Document using SHACL",
         "icon": "$(run-coverage)",
@@ -1321,6 +1378,46 @@
         },
         {
           "command": "mentor.command.sortDocumentSemanticallySubmenu",
+          "when": "false"
+        },
+        {
+          "command": "mentor.command.deprecateAndReplaceIri",
+          "when": "false"
+        },
+        {
+          "command": "mentor.command.renameToConformingIri",
+          "when": "false"
+        },
+        {
+          "command": "mentor.command.writeGeneratedValue",
+          "when": "false"
+        },
+        {
+          "command": "mentor.command.addGeneratedValues",
+          "when": "false"
+        },
+        {
+          "command": "mentor.command.fixAllIriIssues",
+          "when": "false"
+        },
+        {
+          "command": "mentor.command.addValidationConfigurationEntry",
+          "when": "false"
+        },
+        {
+          "command": "mentor.command.lowerShapeSeverity",
+          "when": "false"
+        },
+        {
+          "command": "mentor.command.configureShapeValidation",
+          "when": "false"
+        },
+        {
+          "command": "mentor.command.makeDefaultPrefix",
+          "when": "false"
+        },
+        {
+          "command": "mentor.command.showShapeTargets",
           "when": "false"
         }
       ],

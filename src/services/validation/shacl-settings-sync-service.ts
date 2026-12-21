@@ -82,7 +82,7 @@ export class ShaclSettingsSyncService {
 		);
 
 		if (action === 'Manage Profiles') {
-			await vscode.commands.executeCommand('mentor.command.openSettings', 'validation.profiles');
+			await vscode.commands.executeCommand('mentor.command.openSettings', 'authoring.profiles');
 		}
 	}
 
@@ -238,7 +238,7 @@ export class ShaclSettingsSyncService {
 		);
 
 		if (action === 'Manage Profiles') {
-			await vscode.commands.executeCommand('mentor.command.openSettings', 'validation.profiles');
+			await vscode.commands.executeCommand('mentor.command.openSettings', 'authoring.profiles');
 		}
 	}
 

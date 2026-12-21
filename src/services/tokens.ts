@@ -22,6 +22,8 @@ export enum ServiceToken {
 	WorkspaceIndexerService = "WorkspaceIndexerService",
 	/** Service for discovering workspace files. */
 	WorkspaceFileService = "WorkspaceFileService",
+	/** Service that reads the repository configuration from .mentor/config.json. */
+	RepositoryConfigurationService = "RepositoryConfigurationService",
 	/** Service for secure credential storage. */
 	CredentialStorageService = "CredentialStorageService",
 	/** Service for managing SPARQL connections. */
@@ -42,6 +44,9 @@ export enum ServiceToken {
 	PrefixDownloaderService = "PrefixDownloaderService",
 	/** Service for Turtle prefix definitions. */
 	TurtlePrefixDefinitionService = "TurtlePrefixDefinitionService",
+	/** Service for deprecating resources in Turtle documents. */
+	TurtleDeprecationService = "TurtleDeprecationService",
+	TurtlePropertyValueService = "TurtlePropertyValueService",
 	/** Service for SPARQL prefix definitions. */
 	SparqlPrefixDefinitionService = "SparqlPrefixDefinitionService",
 	/** Dynamic settings that can be changed during runtime without persisting. */
@@ -57,6 +62,19 @@ export enum ServiceToken {
 	ShaclValidationService = "ShaclValidationService",
 	/** Service that loads the bundled preset and user shape graphs into the store. */
 	ShapeGraphService = "ShapeGraphService",
+	/**
+	 * Service that checks the IRIs of documents against the IRI shapes of the shapes graphs that
+	 * apply to them.
+	 */
+	IriShapeService = "IriShapeService",
+	/**
+	 * Service that finds the shapes graphs of the workspace and where they apply.
+	 */
+	WorkspaceShapesGraphService = "WorkspaceShapesGraphService",
+	/**
+	 * Service that finds the focus nodes the shapes of a shape graph validate.
+	 */
+	ShapeTargetService = "ShapeTargetService",
 	/** Settings-backed virtual file store for user-scoped files (mentor.files). */
 	UserFileStore = "UserFileStore",
 	/** Service for updating workspace: URI references across all indexed documents on rename. */

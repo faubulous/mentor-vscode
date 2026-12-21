@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
-import { Store } from '@faubulous/mentor-rdf';
+import { IriShapeReader, Store } from '@faubulous/mentor-rdf';
+import { RdfSyntax } from '@faubulous/mentor-rdf-parsers';
+import { ParserFactory } from '@src/languages/parser-factory';
+import { getPrefixDefinitions } from '@src/utilities/tokens';
 import { getShapeGraphCandidates } from '@src/utilities/shacl';
 import {
 	ONTOLOGY_SHAPES_URI,
@@ -58,4 +61,31 @@ describe('loadPresetShapeGraphs', () => {
 		}
 	});
 
+	it('names classes and properties by their label in the ontology preset, without problems', () => {
+		const store = new Store();
+		const source = getPresetShapeSource('ontology')!;
+
+		loadPresetShapeGraphs(store);
+
+		const prefixes = getPrefixDefinitions(ParserFactory.getLexer(RdfSyntax.Turtle).tokenize(source).tokens);
+		const { shapes, problems } = IriShapeReader.read(store.matchAll(ONTOLOGY_SHAPES_URI, null, null, null, false), prefixes);
+
+		expect(problems).toEqual([]);
+		expect(shapes.shapes.map(shape => shape.localPart.source).sort()).toEqual(['{rdfs:label|camel}', '{rdfs:label|pascal}']);
+	});
+
+	it('names concepts and concept schemes by their preferred label in the taxonomy preset, without problems', () => {
+		const store = new Store();
+		const source = getPresetShapeSource('taxonomy')!;
+
+		loadPresetShapeGraphs(store);
+
+		const prefixes = getPrefixDefinitions(ParserFactory.getLexer(RdfSyntax.Turtle).tokenize(source).tokens);
+		const { shapes, problems } = IriShapeReader.read(store.matchAll(TAXONOMY_SHAPES_URI, null, null, null, false), prefixes);
+
+		expect(problems).toEqual([]);
+		expect(shapes.shapes.map(shape => [shape.localPart.source, [...shape.targetClasses].sort()])).toEqual([
+			['{skos:prefLabel|pascal}', ['http://www.w3.org/2004/02/skos/core#Concept', 'http://www.w3.org/2004/02/skos/core#ConceptScheme']]
+		]);
+	});
 });

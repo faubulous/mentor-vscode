@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import * as vscode from 'vscode';
+import { SH } from '@faubulous/mentor-rdf';
 import { RdfToken } from '@faubulous/mentor-rdf-parsers';
 
 vi.mock('vscode', () => import('@src/utilities/mocks/vscode'));
@@ -73,8 +74,18 @@ describe('TurtleCodeActionsProvider', () => {
             expect(TurtleCodeActionsProvider.providedCodeActionKinds).toContainEqual(vscode.CodeActionKind.Refactor);
         });
 
-        it('contains exactly two kinds', () => {
-            expect(TurtleCodeActionsProvider.providedCodeActionKinds).toHaveLength(2);
+        it('contains the source action that adds generated values', () => {
+            expect(TurtleCodeActionsProvider.providedCodeActionKinds).toContainEqual(TurtleCodeActionsProvider.addGeneratedValuesKind);
+            expect(TurtleCodeActionsProvider.addGeneratedValuesKind.value).toBe('source.addGeneratedValues');
+        });
+
+        it('contains the source action that fixes all IRI and value results, which runs on save', () => {
+            expect(TurtleCodeActionsProvider.providedCodeActionKinds).toContainEqual(TurtleCodeActionsProvider.fixAllKind);
+            expect(TurtleCodeActionsProvider.fixAllKind.value).toBe('source.fixAll.mentor');
+        });
+
+        it('contains exactly four kinds', () => {
+            expect(TurtleCodeActionsProvider.providedCodeActionKinds).toHaveLength(4);
         });
     });
 
@@ -94,6 +105,7 @@ describe('TurtleCodeActionsProvider', () => {
 
         it('returns array when context exists but no tokens', async () => {
             mockGetDocumentContext.mockReturnValue({
+                namespaces: {},
                 tokens: [],
                 getTokenAtPosition: vi.fn(() => null),
                 getTokenIndexAtPosition: vi.fn(() => -1),
@@ -115,6 +127,7 @@ describe('TurtleCodeActionsProvider', () => {
             it('returns a code action to define prefix for IRI when cursor is on IRIREF', async () => {
                 const irirefToken = makeToken(RdfToken.IRIREF.name, '<http://example.org/foo#Bar>');
                 mockGetDocumentContext.mockReturnValue({
+                    namespaces: {},
                     tokens: [irirefToken],
                     getTokenAtPosition: vi.fn(() => irirefToken),
                     getTokenIndexAtPosition: vi.fn(() => 0),
@@ -134,6 +147,7 @@ describe('TurtleCodeActionsProvider', () => {
             it('returns sort prefixes action when cursor is on PNAME_NS', async () => {
                 const pnameToken = makeToken(RdfToken.PNAME_NS.name, 'ex:');
                 mockGetDocumentContext.mockReturnValue({
+                    namespaces: {},
                     tokens: [pnameToken],
                     getTokenAtPosition: vi.fn(() => pnameToken),
                     getTokenIndexAtPosition: vi.fn(() => 0),
@@ -150,6 +164,7 @@ describe('TurtleCodeActionsProvider', () => {
             it('does NOT return a convert action for PNAME_NS (only PREFIX/TTL_PREFIX get convert actions)', async () => {
                 const pnameToken = makeToken(RdfToken.PNAME_NS.name, 'ex:');
                 mockGetDocumentContext.mockReturnValue({
+                    namespaces: {},
                     tokens: [pnameToken],
                     getTokenAtPosition: vi.fn(() => pnameToken),
                     getTokenIndexAtPosition: vi.fn(() => 0),
@@ -163,6 +178,52 @@ describe('TurtleCodeActionsProvider', () => {
             });
         });
 
+        describe('prefix → Make default prefix action', () => {
+            const prefixToken = makeToken(RdfToken.PREFIX.name, 'PREFIX', 1, 1);
+            const pnameNsToken = makeToken(RdfToken.PNAME_NS.name, 'ex:', 1, 8);
+            const irirefToken = makeToken(RdfToken.IRIREF.name, '<http://example.org/>', 1, 12);
+            const pnameLnToken = makeToken(RdfToken.PNAME_LN.name, 'ex:Thing', 2, 1);
+
+            /**
+             * Gets the make-default-prefix actions offered with the cursor on a token.
+             * @param token The token at the cursor.
+             * @param position The position of the cursor.
+             * @param namespaces The declared prefixes of the document.
+             */
+            async function getDefaultPrefixActions(token: any, position: vscode.Position, namespaces: Record<string, string> = { ex: 'http://example.org/' }) {
+                mockGetDocumentContext.mockReturnValue({ tokens: [prefixToken, pnameNsToken, irirefToken, pnameLnToken], namespaces });
+
+                const provider = new TurtleCodeActionsProvider({ getDocumentContext: mockGetDocumentContext } as any);
+                const range = new vscode.Range(position, position);
+                const result = await provider.provideCodeActions(mockDoc, range, { diagnostics: [], triggerKind: 1 } as any);
+
+                return result.filter(action => action.command?.command === 'mentor.command.makeDefaultPrefix');
+            }
+
+            it('is offered on the keyword of a prefix declaration, for the prefix it declares', async () => {
+                const [action] = await getDefaultPrefixActions(prefixToken, new vscode.Position(0, 2));
+
+                expect(action.title).toBe('Make ex: the default prefix (:)');
+                expect(action.kind).toEqual(vscode.CodeActionKind.RefactorRewrite);
+                expect(action.command!.arguments).toEqual([mockDoc.uri, new vscode.Position(0, 7)]);
+            });
+
+            it('is offered on the prefix of a prefixed name', async () => {
+                const actions = await getDefaultPrefixActions(pnameLnToken, new vscode.Position(1, 1));
+
+                expect(actions).toHaveLength(1);
+                expect(actions[0].command!.arguments).toEqual([mockDoc.uri, new vscode.Position(1, 0)]);
+            });
+
+            it('is not offered on the local part of a prefixed name', async () => {
+                expect(await getDefaultPrefixActions(pnameLnToken, new vscode.Position(1, 5))).toHaveLength(0);
+            });
+
+            it('is not offered when the empty prefix is declared', async () => {
+                expect(await getDefaultPrefixActions(pnameNsToken, new vscode.Position(0, 8), { ex: 'http://example.org/', '': 'http://example.org/other#' })).toHaveLength(0);
+            });
+        });
+
         describe('PREFIX token → Convert all to @prefix', () => {
             it('returns sort and convert-to-@prefix actions for PREFIX token', async () => {
                 const prefixToken = makeToken(RdfToken.PREFIX.name, 'PREFIX', 1, 1);
@@ -171,6 +232,7 @@ describe('TurtleCodeActionsProvider', () => {
                 const tokens = [prefixToken, pnameNsToken, irirefToken];
 
                 mockGetDocumentContext.mockReturnValue({
+                    namespaces: {},
                     tokens,
                     getTokenAtPosition: vi.fn(() => prefixToken),
                     getTokenIndexAtPosition: vi.fn(() => 0),
@@ -196,6 +258,7 @@ describe('TurtleCodeActionsProvider', () => {
                 const tokens = [ttlPrefixToken, pnameNsToken, irirefToken];
 
                 mockGetDocumentContext.mockReturnValue({
+                    namespaces: {},
                     tokens,
                     getTokenAtPosition: vi.fn(() => ttlPrefixToken),
                     getTokenIndexAtPosition: vi.fn(() => 0),
@@ -224,6 +287,7 @@ describe('TurtleCodeActionsProvider', () => {
                 const tokens = [ttlPrefix, pnameDecl, irirefDecl, period, pnameLn];
 
                 mockGetDocumentContext.mockReturnValue({
+                    namespaces: {},
                     tokens,
                     getTokenAtPosition: vi.fn(() => null),
                     getTokenIndexAtPosition: vi.fn(() => -1),
@@ -242,6 +306,7 @@ describe('TurtleCodeActionsProvider', () => {
             it('does not return inline action when selection has no prefix declarations', async () => {
                 const pnameLn = makeToken(RdfToken.PNAME_LN.name, 'ex:Foo', 2, 1);
                 mockGetDocumentContext.mockReturnValue({
+                    namespaces: {},
                     tokens: [pnameLn],
                     getTokenAtPosition: vi.fn(() => null),
                     getTokenIndexAtPosition: vi.fn(() => -1),
@@ -260,6 +325,7 @@ describe('TurtleCodeActionsProvider', () => {
                 // A PREFIX token that getNamespaceDefinition cannot resolve (no IRIREF after it)
                 const prefixToken = makeToken(RdfToken.TTL_PREFIX.name, '@prefix', 1, 1);
                 mockGetDocumentContext.mockReturnValue({
+                    namespaces: {},
                     tokens: [prefixToken],
                     getTokenAtPosition: vi.fn(() => null),
                 });
@@ -281,6 +347,7 @@ describe('TurtleCodeActionsProvider', () => {
                 const tokens = [ttlPrefix, pnameDecl, irirefDecl, period];
 
                 mockGetDocumentContext.mockReturnValue({
+                    namespaces: {},
                     tokens,
                     getTokenAtPosition: vi.fn(() => null),
                 });
@@ -305,6 +372,7 @@ describe('TurtleCodeActionsProvider', () => {
                 const tokens = [ttlPrefix, pnameDecl, irirefDecl, period, otherPname];
 
                 mockGetDocumentContext.mockReturnValue({
+                    namespaces: {},
                     tokens,
                     getTokenAtPosition: vi.fn(() => null),
                 });
@@ -328,6 +396,7 @@ describe('TurtleCodeActionsProvider', () => {
                 const tokens = [ttlPrefix, pnameDecl, irirefDecl, period];
 
                 mockGetDocumentContext.mockReturnValue({
+                    namespaces: {},
                     tokens,
                     getTokenAtPosition: vi.fn(() => null),
                 });
@@ -353,6 +422,7 @@ describe('TurtleCodeActionsProvider', () => {
                 const tokens = [ttlPrefix, pnameDecl, irirefDecl, period, noColonToken];
 
                 mockGetDocumentContext.mockReturnValue({
+                    namespaces: {},
                     tokens,
                     getTokenAtPosition: vi.fn(() => null),
                 });
@@ -429,6 +499,325 @@ describe('TurtleCodeActionsProvider', () => {
                 expect(action!.command?.command).toBe('mentor.command.deletePrefixes');
             });
         });
+
+        describe('_provideConformingIriActions', () => {
+            const PUMP = 'https://example.org/plant#Pump';
+            const subjectRange = new vscode.Range(new vscode.Position(4, 0), new vscode.Position(4, 5));
+
+            /**
+             * Builds a provider whose document context places the subject at `subjectRange` and whose
+             * last IRI validation gave a nonconforming result with the given expected IRI, from the
+             * given shape.
+             */
+            function createProvider(expected: string, options: { resultShape?: object; severity?: string; graphIri?: string } = {}) {
+                const context = {
+                    graphIri: vscode.Uri.parse(options.graphIri ?? 'workspace:///ontologies/plant.ttl'),
+                    namespaces: { '': 'https://example.org/plant#', shapes: 'https://example.org/shapes#' },
+                    subjects: { first: (iri: string) => iri === PUMP ? subjectRange : undefined },
+                };
+
+                const contextService = {
+                    getDocumentContext: mockGetDocumentContext,
+                    getDocumentContextFromUri: () => context,
+                };
+
+                const results = {
+                    getValidationResults: () => [{ code: 'NonconformingIri', focusNode: { value: PUMP }, severity: options.severity ?? SH.Warning, message: '', expected }],
+                    getResultShape: () => options.resultShape,
+                    getResultRange: () => subjectRange,
+                    isFixable: () => true,
+                };
+
+                return new TurtleCodeActionsProvider(contextService as any, results as any);
+            }
+
+            const diagnostic = { code: 'NonconformingIri', range: subjectRange, message: '' };
+
+            it('offers a rename to the expected IRI in the same namespace', async () => {
+                const provider = createProvider('https://example.org/plant#WaterPump');
+
+                const result = await provider.provideCodeActions(mockDoc, subjectRange, { diagnostics: [diagnostic], triggerKind: 1 } as any);
+                const action = result.find(a => a.title === 'Rename to :WaterPump');
+
+                expect(action).toBeDefined();
+                expect(action!.kind).toEqual(vscode.CodeActionKind.QuickFix);
+                expect(action!.command?.command).toBe('mentor.command.renameToConformingIri');
+                expect(action!.command?.arguments?.slice(2)).toEqual([PUMP, 'https://example.org/plant#WaterPump']);
+            });
+
+            it('offers to deprecate the IRI and replace it by the expected one, not as the preferred fix', async () => {
+                const provider = createProvider('https://example.org/plant#WaterPump');
+
+                const result = await provider.provideCodeActions(mockDoc, subjectRange, { diagnostics: [diagnostic], triggerKind: 1 } as any);
+                const action = result.find(a => a.title === 'Deprecate and replace with :WaterPump');
+
+                expect(action).toBeDefined();
+                expect(action!.isPreferred).toBe(false);
+                expect(action!.kind).toEqual(vscode.CodeActionKind.RefactorRewrite);
+                expect(action!.command?.command).toBe('mentor.command.deprecateAndReplaceIri');
+                expect(action!.command?.arguments?.slice(2)).toEqual([PUMP, 'https://example.org/plant#WaterPump']);
+            });
+
+            it('offers no rename to an IRI in another namespace', async () => {
+                const provider = createProvider('https://example.org/schemes/plant/WaterPump');
+
+                const result = await provider.provideCodeActions(mockDoc, subjectRange, { diagnostics: [diagnostic], triggerKind: 1 } as any);
+
+                expect(result.some(a => a.title.startsWith('Rename to') || a.title.startsWith('Deprecate'))).toBe(false);
+            });
+
+            it('offers no rename without a nonconforming diagnostic at the range', async () => {
+                const provider = createProvider('https://example.org/plant#WaterPump');
+
+                const result = await provider.provideCodeActions(mockDoc, subjectRange, { diagnostics: [], triggerKind: 1 } as any);
+
+                expect(result.some(a => a.title.startsWith('Rename to'))).toBe(false);
+            });
+
+            const RESULT_SHAPE = { shape: 'https://example.org/shapes#ClassShape', shapesGraph: 'workspace:///shapes/core.ttl' };
+
+            /**
+             * Gives the titles of the quick fixes that write `.mentor/config.json`, with the command
+             * arguments of each; the choices of "Configure validation…" as their titles and arguments.
+             */
+            async function getConfigurationActions(provider: TurtleCodeActionsProvider) {
+                const result = await provider.provideCodeActions(mockDoc, subjectRange, { diagnostics: [diagnostic], triggerKind: 1 } as any);
+
+                return result.flatMap(a => {
+                    switch (a.command?.command) {
+                        case 'mentor.command.addValidationConfigurationEntry':
+                            return [[a.title, a.command.arguments]];
+                        case 'mentor.command.configureShapeValidation': {
+                            const [shapeLabel, choices] = a.command.arguments as [string, vscode.Command[]];
+
+                            return [[a.title, [shapeLabel, choices.map(choice => [choice.title, choice.command, choice.arguments])]]];
+                        }
+                        default:
+                            return [];
+                    }
+                });
+            }
+
+            it('offers to suppress the result, and to configure the validation of its shape: lower its severity, exclude it or its shapes graph', async () => {
+                const provider = createProvider('https://example.org/plant#WaterPump', { resultShape: RESULT_SHAPE });
+                const addEntry = 'mentor.command.addValidationConfigurationEntry';
+
+                expect(await getConfigurationActions(provider)).toEqual([
+                    ['Suppress this result', ['suppressions', { focusNode: PUMP, shape: RESULT_SHAPE.shape, constraint: 'NonconformingIri' }]],
+                    ['Configure validation of shapes:ClassShape…', ['shapes:ClassShape', [
+                        ['Lower the severity of shapes:ClassShape…', 'mentor.command.lowerShapeSeverity', [RESULT_SHAPE.shape, 'shapes:ClassShape', SH.Warning]],
+                        ['Exclude shapes:ClassShape from this file', addEntry, ['exclusions', { shape: RESULT_SHAPE.shape, files: ['ontologies/plant.ttl'] }]],
+                        ['Exclude shapes:ClassShape from this folder', addEntry, ['exclusions', { shape: RESULT_SHAPE.shape, files: ['ontologies/**'] }]],
+                        ['Exclude shapes/core.ttl from this file', addEntry, ['exclusions', { shapes: ['shapes/core.ttl'], files: ['ontologies/plant.ttl'] }]],
+                        ['Exclude shapes/core.ttl from this folder', addEntry, ['exclusions', { shapes: ['shapes/core.ttl'], files: ['ontologies/**'] }]],
+                        ['Exclude shapes/core.ttl from the workspace', addEntry, ['exclusions', { shapes: ['shapes/core.ttl'], files: ['**'] }]],
+                    ]]],
+                ]);
+            });
+
+            it('offers no folder for a file at the workspace root and no lower severity below Info', async () => {
+                const provider = createProvider('https://example.org/plant#WaterPump', { resultShape: RESULT_SHAPE, severity: SH.Info, graphIri: 'workspace:///plant.ttl' });
+                const [, configure] = await getConfigurationActions(provider);
+                const choices = (configure[1] as [string, [string][]])[1].map(([title]) => title);
+
+                expect(choices).toEqual([
+                    'Exclude shapes:ClassShape from this file',
+                    'Exclude shapes/core.ttl from this file',
+                    'Exclude shapes/core.ttl from the workspace',
+                ]);
+            });
+
+            it('offers no configuration fixes for a result without a named shape', async () => {
+                const provider = createProvider('https://example.org/plant#WaterPump');
+
+                expect(await getConfigurationActions(provider)).toEqual([]);
+            });
+        });
     });
 });
 
+
+describe('TurtleCodeActionsProvider generated values', () => {
+    const PUMP = 'https://example.org/plant#Pump';
+    const SKOS_NOTATION = 'http://www.w3.org/2004/02/skos/core#notation';
+    const subjectRange = new vscode.Range(new vscode.Position(4, 0), new vscode.Position(4, 5));
+    const generated = { termType: 'Literal', value: 'Q-0042', language: '', datatype: { termType: 'NamedNode', value: 'http://www.w3.org/2001/XMLSchema#string' } };
+
+    /**
+     * Builds a provider whose last IRI validation gave a value result with the given code for
+     * `skos:notation` of the subject at `subjectRange`, and whose value shapes generate `"Q-0042"`.
+     */
+    function createProvider(code: string, options: { value?: object; hasValueShapes?: boolean } = {}) {
+        const context = {
+            graphIri: vscode.Uri.parse('workspace:///ontologies/plant.ttl'),
+            namespaces: { '': 'https://example.org/plant#', skos: 'http://www.w3.org/2004/02/skos/core#' },
+            subjects: { first: (iri: string) => iri === PUMP ? subjectRange : undefined },
+        };
+
+        const contextService = {
+            getDocumentContext: mockGetDocumentContext,
+            getDocumentContextFromUri: () => context,
+        };
+
+        const results = {
+            getValidationResults: () => [{ code, focusNode: { value: PUMP }, severity: SH.Warning, message: '', valueShape: { path: SKOS_NOTATION } }],
+            getResultShape: () => undefined,
+            getResultRange: () => subjectRange,
+            isFixable: () => true,
+            hasValueShapes: vi.fn(() => options.hasValueShapes ?? true),
+            generateValue: vi.fn(() => 'value' in options ? options.value : generated),
+        };
+
+        return new TurtleCodeActionsProvider(contextService as any, results as any);
+    }
+
+    /**
+     * Gives the code actions for a diagnostic with a code at the subject.
+     */
+    async function getActions(provider: TurtleCodeActionsProvider, code: string, only?: vscode.CodeActionKind) {
+        return provider.provideCodeActions(mockDoc, subjectRange, { diagnostics: [{ code, range: subjectRange, message: '' }], triggerKind: 1, only } as any);
+    }
+
+    it('offers to add the generated value of a property without a value', async () => {
+        const actions = await getActions(createProvider('PendingValue'), 'PendingValue');
+        const action = actions.find(a => a.title === 'Add skos:notation "Q-0042"');
+
+        expect(action).toBeDefined();
+        expect(action!.isPreferred).toBe(true);
+        expect(action!.command?.command).toBe('mentor.command.writeGeneratedValue');
+        expect(action!.command?.arguments?.slice(1)).toEqual([PUMP, { predicate: SKOS_NOTATION, value: generated }]);
+    });
+
+    it('offers to set a property that does not conform to the generated value', async () => {
+        const actions = await getActions(createProvider('NonconformingValue'), 'NonconformingValue');
+
+        expect(actions.map(a => a.title)).toContain('Set skos:notation to "Q-0042"');
+    });
+
+    it('offers no value when its template cannot make one yet', async () => {
+        const actions = await getActions(createProvider('PendingValue', { value: undefined }), 'PendingValue');
+
+        expect(actions.some(a => a.command?.command === 'mentor.command.writeGeneratedValue')).toBe(false);
+    });
+
+    it('offers no value for other results', async () => {
+        const actions = await getActions(createProvider('ValueCollision'), 'ValueCollision');
+
+        expect(actions.some(a => a.command?.command === 'mentor.command.writeGeneratedValue')).toBe(false);
+    });
+
+    it('offers the source action that adds the generated values of the document when source actions are asked for', async () => {
+        const actions = await getActions(createProvider('PendingValue'), 'PendingValue', vscode.CodeActionKind.Source);
+        const action = actions.find(a => a.title === 'Add generated values in this file');
+
+        expect(action).toBeDefined();
+        expect(action!.kind).toEqual(TurtleCodeActionsProvider.addGeneratedValuesKind);
+        expect(action!.command?.command).toBe('mentor.command.addGeneratedValues');
+        expect(action!.command?.arguments).toEqual([mockDoc.uri]);
+    });
+
+    it('offers no source action when quick fixes are asked for or no value shapes apply', async () => {
+        const quickFixes = await getActions(createProvider('PendingValue'), 'PendingValue', vscode.CodeActionKind.QuickFix);
+        const withoutShapes = await getActions(createProvider('PendingValue', { hasValueShapes: false }), 'PendingValue', vscode.CodeActionKind.Source);
+        const isSourceAction = (action: vscode.CodeAction) => action.title === 'Add generated values in this file';
+
+        expect(quickFixes.some(isSourceAction)).toBe(false);
+        expect(withoutShapes.some(isSourceAction)).toBe(false);
+    });
+});
+
+describe('TurtleCodeActionsProvider fix all', () => {
+    const PUMP = 'https://example.org/plant#Pump';
+    const VALVE = 'https://example.org/plant#Valve';
+    const SKOS_NOTATION = 'http://www.w3.org/2004/02/skos/core#notation';
+    const RDFS_COMMENT = 'http://www.w3.org/2000/01/rdf-schema#comment';
+    const pumpRange = new vscode.Range(new vscode.Position(4, 0), new vscode.Position(4, 5));
+    const valveRange = new vscode.Range(new vscode.Position(8, 0), new vscode.Position(8, 6));
+
+    /**
+     * A value result about a resource; `ValueCollision` is not fixable.
+     */
+    function valueResult(code: string, focusNode: string, path: string) {
+        return { code, focusNode: { value: focusNode }, severity: SH.Warning, message: '', valueShape: { path } };
+    }
+
+    /**
+     * Builds a provider whose last IRI validation gave the given results; results about the pump
+     * are shown at `pumpRange`, those about the valve at `valveRange`.
+     */
+    function createProvider(results: object[]) {
+        const context = {
+            graphIri: vscode.Uri.parse('workspace:///ontologies/plant.ttl'),
+            namespaces: { '': 'https://example.org/plant#' },
+            subjects: { first: () => undefined },
+        };
+
+        const iriResults = {
+            getValidationResults: () => results,
+            getResultShape: () => undefined,
+            getResultRange: (_context: unknown, result: { focusNode: { value: string } }) => result.focusNode.value === PUMP ? pumpRange : valveRange,
+            hasValueShapes: () => true,
+            generateValue: () => undefined,
+            isFixable: (result: { code: string }) => result.code !== 'ValueCollision',
+        };
+
+        return new TurtleCodeActionsProvider({ getDocumentContext: mockGetDocumentContext, getDocumentContextFromUri: () => context } as any, iriResults as any);
+    }
+
+    /**
+     * Gives the titles and command arguments of the fix-all actions for the diagnostics of the
+     * pump's results.
+     */
+    async function getFixAllActions(provider: TurtleCodeActionsProvider, codes: string[]) {
+        const diagnostics = codes.map(code => ({ code, range: pumpRange, message: '' }));
+        const actions = await provider.provideCodeActions(mockDoc, pumpRange, { diagnostics, triggerKind: 1 } as any);
+
+        return actions.filter(action => action.command?.command === 'mentor.command.fixAllIriIssues').map(action => [action.title, action.command?.arguments?.slice(1)]);
+    }
+
+    it('offers to fix all issues of a resource with several fixable results', async () => {
+        const provider = createProvider([valueResult('PendingValue', PUMP, SKOS_NOTATION), valueResult('NonconformingValue', PUMP, RDFS_COMMENT)]);
+
+        expect(await getFixAllActions(provider, ['PendingValue', 'NonconformingValue'])).toEqual([
+            ['Fix all IRI and value issues of :Pump', [PUMP]]
+        ]);
+    });
+
+    it('offers to fix all issues of the resource only, when it has several and the file has more', async () => {
+        const provider = createProvider([valueResult('PendingValue', PUMP, SKOS_NOTATION), valueResult('NonconformingValue', PUMP, RDFS_COMMENT), valueResult('PendingValue', VALVE, SKOS_NOTATION)]);
+
+        expect(await getFixAllActions(provider, ['PendingValue', 'NonconformingValue'])).toEqual([
+            ['Fix all IRI and value issues of :Pump', [PUMP]]
+        ]);
+    });
+
+    it('offers to fix all issues of the file when it has more fixable results than the resource', async () => {
+        const provider = createProvider([valueResult('PendingValue', PUMP, SKOS_NOTATION), valueResult('PendingValue', VALVE, SKOS_NOTATION)]);
+
+        expect(await getFixAllActions(provider, ['PendingValue'])).toEqual([
+            ['Fix all IRI and value issues in this file', []]
+        ]);
+    });
+
+    it('offers no fix-all for a single fixable result, and counts no collisions', async () => {
+        const provider = createProvider([valueResult('PendingValue', PUMP, SKOS_NOTATION), valueResult('ValueCollision', PUMP, RDFS_COMMENT), valueResult('ValueCollision', VALVE, RDFS_COMMENT)]);
+
+        expect(await getFixAllActions(provider, ['PendingValue', 'ValueCollision'])).toEqual([]);
+    });
+
+    it('offers the source action that fixes all issues of the file when fix-all actions are asked for, as on save', async () => {
+        const provider = createProvider([valueResult('PendingValue', VALVE, SKOS_NOTATION)]);
+        const actions = await provider.provideCodeActions(mockDoc, pumpRange, { diagnostics: [], triggerKind: 1, only: vscode.CodeActionKind.SourceFixAll } as any);
+
+        expect(actions.map(action => [action.title, action.kind, action.command?.arguments])).toEqual([
+            ['Fix all IRI and value issues', TurtleCodeActionsProvider.fixAllKind, [mockDoc.uri]]
+        ]);
+    });
+
+    it('offers no fix-all source action without fixable results', async () => {
+        const provider = createProvider([valueResult('ValueCollision', VALVE, SKOS_NOTATION)]);
+        const actions = await provider.provideCodeActions(mockDoc, pumpRange, { diagnostics: [], triggerKind: 1, only: vscode.CodeActionKind.SourceFixAll } as any);
+
+        expect(actions).toEqual([]);
+    });
+});

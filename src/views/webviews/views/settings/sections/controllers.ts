@@ -2,8 +2,8 @@ import { SettingsSectionController } from '../settings-section-controller';
 import { ConnectionsSectionController } from './query/connections-controller';
 import { StoresSectionController } from './query/stores-controller';
 import { IndexingSectionController } from './workspace/indexing-controller';
-import { ValidationGeneralSectionController } from './validation/general-controller';
-import { ValidationProfilesSectionController } from './validation/profiles-controller';
+import { AuthoringGeneralSectionController } from './authoring/general-controller';
+import { AuthoringProfilesSectionController } from './authoring/profiles-controller';
 
 /**
  * Create instances of all section controllers.
@@ -15,7 +15,7 @@ export function createSectionControllers(): SettingsSectionController[] {
 		new ConnectionsSectionController(),
 		new StoresSectionController(),
 		new IndexingSectionController(),
-		new ValidationGeneralSectionController(),
-		new ValidationProfilesSectionController(),
+		new AuthoringGeneralSectionController(),
+		new AuthoringProfilesSectionController(),
 	];
 }

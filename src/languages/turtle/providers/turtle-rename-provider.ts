@@ -101,33 +101,7 @@ export class TurtleRenameProvider extends TurtleFeatureProvider implements vscod
 		}
 
 		if (isPrefixTokenAtPosition(token, position)) {
-			const i = token.image.indexOf(":");
-			const prefix = token.image.substring(0, i);
-
-			for (const t of context.tokens) {
-				const tokenType = t.tokenType.name;
-
-				switch (tokenType) {
-					case RdfToken.PNAME_NS.name:
-					case RdfToken.PNAME_LN.name: {
-						const p = t.image.split(":")[0];
-
-						if (p === prefix) {
-							const r = this.getPrefixEditRange(t);
-
-							if (!r) continue;
-
-							edits.replace(document.uri, r, newName);
-						}
-
-						break;
-					}
-				}
-			}
-
-			if (edits.size > 0) {
-				context.updateNamespacePrefix(prefix, newName);
-			}
+			this._addPrefixRenameEdits(edits, document, context, token, newName);
 		} else if (isVariableToken(token)) {
 			this._applyVariableRename(edits, document, context, token, position, newName);
 		} else {
@@ -155,6 +129,45 @@ export class TurtleRenameProvider extends TurtleFeatureProvider implements vscod
 		}
 
 		return edits;
+	}
+
+	/**
+	 * Adds the edits that rename the prefix of a token in its declaration and in every prefixed
+	 * name of the document. The new name may end with a colon, as prefixed names are written, so
+	 * that `:` renames it to the empty prefix: the rename box of VS Code does not accept an empty name.
+	 * @param edits The edits to add to.
+	 * @param document The document.
+	 * @param context The context of the document.
+	 * @param token A prefixed name or prefix whose prefix is renamed.
+	 * @param newName The new prefix, with or without its colon.
+	 * @throws When the new prefix is already declared for another namespace.
+	 */
+	private _addPrefixRenameEdits(edits: vscode.WorkspaceEdit, document: vscode.TextDocument, context: TurtleDocument, token: IToken, newName: string): void {
+		const prefix = token.image.substring(0, token.image.indexOf(':'));
+		const newPrefix = newName.endsWith(':') ? newName.slice(0, -1) : newName;
+		const declaredNamespace = context.namespaces[newPrefix];
+
+		if (newPrefix !== prefix && declaredNamespace !== undefined && declaredNamespace !== context.namespaces[prefix]) {
+			throw new Error(`The prefix '${newPrefix}:' is already declared for <${declaredNamespace}>.`);
+		}
+
+		for (const prefixedName of context.tokens) {
+			const tokenType = prefixedName.tokenType.name;
+
+			if (tokenType !== RdfToken.PNAME_NS.name && tokenType !== RdfToken.PNAME_LN.name) {
+				continue;
+			}
+
+			const range = prefixedName.image.split(':')[0] === prefix ? this.getPrefixEditRange(prefixedName) : null;
+
+			if (range) {
+				edits.replace(document.uri, range, newPrefix);
+			}
+		}
+
+		if (edits.size > 0) {
+			context.updateNamespacePrefix(prefix, newPrefix);
+		}
 	}
 
 	/**

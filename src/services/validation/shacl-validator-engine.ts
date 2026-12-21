@@ -1,6 +1,6 @@
-import { DatasetCore } from '@rdfjs/types';
+import { DatasetCore, Term } from '@rdfjs/types';
 import { Validator, ValidationResult } from 'shacl-engine';
-import { Store } from '@faubulous/mentor-rdf';
+import { SH, Store } from '@faubulous/mentor-rdf';
 import { RdfDataFactory } from '@src/utilities/rdf';
 
 /**
@@ -111,6 +111,44 @@ export class ShaclValidatorEngine {
 			reportDataset: report.dataset,
 			results: mapValidationResults(report.results)
 		};
+	}
+
+	/**
+	 * Resolves the focus nodes a shape validates in a data graph, the way a validation
+	 * run does: the shape's own targets and, for a property shape, the targets of the
+	 * node shapes that reference it by `sh:property`. Shapes applied through nesting
+	 * (`sh:node`, logical constraints, qualified value shapes) are not followed.
+	 * @param shapeGraphUris The shape graphs the data graph is validated against.
+	 * @param shape The shape, as a term of one of those shape graphs.
+	 * @param dataDataset The data graph.
+	 * @returns The distinct focus nodes.
+	 */
+	async resolveFocusNodes(shapeGraphUris: string[], shape: Term, dataDataset: DatasetCore): Promise<Term[]> {
+		const validator = this._getValidator(shapeGraphUris);
+		const shapePointer = validator.shapesPtr.node([shape]);
+		const parentShapes = shapePointer.in([RdfDataFactory.namedNode(SH.property)]).terms;
+
+		// Points to any node of the data graph, as the focus node of a validation run does.
+		const focusNode = validator.shapesPtr.clone({ dataset: dataDataset, ptrs: undefined });
+		const focusNodes = new Map<string, Term>();
+
+		for (const term of [shape, ...parentShapes]) {
+			// Only the shapes a validation run starts from have focus nodes of their own;
+			// looking them up instead of compiling keeps the shared validator unchanged.
+			const topLevelShape = validator.shapes.get(term);
+
+			if (!topLevelShape) {
+				continue;
+			}
+
+			const targets = await topLevelShape.resolveTargets({ focusNode });
+
+			for (const target of targets.terms) {
+				focusNodes.set(`${target.termType}:${target.value}`, target);
+			}
+		}
+
+		return [...focusNodes.values()];
 	}
 
 	/**

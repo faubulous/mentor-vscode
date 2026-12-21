@@ -1,6 +1,19 @@
 import * as vscode from 'vscode';
 
 /**
+ * Add the text edits of one workspace edit to another, so that both are applied as one edit.
+ * @param target The workspace edit to add to.
+ * @param source The workspace edit whose text edits are added.
+ */
+export function appendWorkspaceEdit(target: vscode.WorkspaceEdit, source: vscode.WorkspaceEdit): void {
+	for (const [uri, edits] of source.entries()) {
+		for (const edit of edits) {
+			target.replace(uri, edit.range, edit.newText);
+		}
+	}
+}
+
+/**
  * Get the delta of lines caused by a workspace edit.
  * @param edit A workspace edit.
  * @returns The delta of lines caused by the edit.

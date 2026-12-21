@@ -194,6 +194,7 @@ export function createMockDocumentContext(overrides?: Partial<IDocumentContext>)
 		uri,
 		graphs: [],
 		graphIri: uri,
+		takeLoadedStatements: () => undefined,
 		baseIri: undefined,
 		namespaces: {},
 		namespaceDefinitions: new RangeIndex(),

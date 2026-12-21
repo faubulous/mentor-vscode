@@ -1,0 +1,9 @@
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX : <https://example.org/plant#>
+
+:Vessel rdfs:subClassOf :Equipment .
+
+:OldPump a :Equipment ;
+    rdfs:label "Old pump" ;
+    skos:notation "Q-0041" .

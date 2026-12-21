@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { Store, _RDFS, _SPARQL } from '@faubulous/mentor-rdf';
+import { Store, _RDFS, _MINT, _SPARQL } from '@faubulous/mentor-rdf';
 import { FRAMEWORK_VOCABULARY_GRAPHS, PRESET_GRAPHS, loadFrameworkVocabularies } from '@src/services/core/preset-graphs';
 import { PRESET_SHAPE_GRAPHS } from '@src/services/validation/presets';
 
@@ -23,6 +23,10 @@ describe('preset graphs', () => {
 	it('names the graph of a framework vocabulary by its namespace', () => {
 		expect(FRAMEWORK_VOCABULARY_GRAPHS.find(graph => graph.path === 'vocabularies/rdfs.ttl')?.graphIri).toBe(_RDFS);
 		expect(FRAMEWORK_VOCABULARY_GRAPHS.find(graph => graph.path === 'vocabularies/sparql.ttl')?.graphIri).toBe(_SPARQL);
+	});
+
+	it('includes the Mentor minting vocabulary, named by its namespace', () => {
+		expect(FRAMEWORK_VOCABULARY_GRAPHS.find(graph => graph.path === 'vocabularies/mint.ttl')?.graphIri).toBe(_MINT);
 	});
 
 	it('loads every framework vocabulary into its graph', () => {

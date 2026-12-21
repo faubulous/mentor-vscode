@@ -5,6 +5,8 @@ import { Quad, Quad_Subject } from '@rdfjs/types';
 import { LanguageTagUsageStats } from '@faubulous/mentor-rdf';
 import { Label } from './document-context';
 import { BlankNodeIdGenerator, IRecognitionException, IToken, RdfSyntax } from '@faubulous/mentor-rdf-parsers';
+import { DocumentGraphChange } from './document-graph-change';
+import { DocumentLoadedStatements } from './document-loaded-statements';
 
 /**
  * The output of one parse pass over a document text: the token streams, the
@@ -88,6 +90,20 @@ export interface IDocumentContext {
 	 * Get the URI of the document graph in the triple store.
 	 */
 	readonly graphIri: vscode.Uri;
+
+	/**
+	 * The statements the last load of the document changed in its graph, if it changed few enough
+	 * of them to keep; `undefined` after a load that changed many or failed. Lets the IRI check
+	 * follow an edit without reading the whole graph again.
+	 */
+	readonly graphChange?: DocumentGraphChange;
+
+	/**
+	 * Gives the statements the last load parsed and releases them. They are kept only for a
+	 * document open in an editor, until they are taken or the document is loaded again.
+	 * @returns The statements, or `undefined` when none are kept.
+	 */
+	takeLoadedStatements(): DocumentLoadedStatements | undefined;
 
 	/**
 	 * Get the base IRI of the document that can be used for resolving local names into IRIs.

@@ -119,7 +119,7 @@ export class ShaclValidationPresenter implements vscode.Disposable {
 			this._statusBarItem.command = {
 				title: 'Manage Profiles',
 				command: 'mentor.command.openSettings',
-				arguments: ['validation.profiles'],
+				arguments: ['authoring.profiles'],
 			};
 			this._statusBarItem.show();
 		} else if (this._summary) {
@@ -128,7 +128,7 @@ export class ShaclValidationPresenter implements vscode.Disposable {
 			this._statusBarItem.command = {
 				title: 'Open Validation Dashboard',
 				command: 'mentor.command.openSettings',
-				arguments: ['validation.general'],
+				arguments: ['authoring.general'],
 			};
 			this._statusBarItem.show();
 		} else if (this._enabled) {
@@ -141,7 +141,7 @@ export class ShaclValidationPresenter implements vscode.Disposable {
 			this._statusBarItem.command = {
 				title: 'Open Validation Dashboard',
 				command: 'mentor.command.openSettings',
-				arguments: ['validation.general'],
+				arguments: ['authoring.general'],
 			};
 			this._statusBarItem.show();
 		} else {

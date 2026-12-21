@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { Quad_Subject } from "@rdfjs/types";
+import { Quad, Quad_Graph, Quad_Subject } from "@rdfjs/types";
 import { Store, VocabularyRepository, _OWL, _RDF, _RDFS, _SH, _SKOS, _SKOS_XL, SH } from '@faubulous/mentor-rdf';
 import { Uri, NamedNode, BlankNode, Literal } from '@faubulous/mentor-rdf';
 import { LanguageTagUsageStats } from '@faubulous/mentor-rdf';
@@ -9,7 +9,16 @@ import { WorkspaceUri } from '@src/providers/workspace-uri';
 import { TreeLabelStyle } from '@src/services/core/settings-service';
 import { getPredicatesConfig } from '@src/utilities/vscode/config';
 import { IDocumentContext, ITokenizedDocumentContext } from './document-context.interface';
+import { DocumentGraphChange } from './document-graph-change';
+import { DocumentLoadedStatements } from './document-loaded-statements';
 import { RangeIndex } from '@src/utilities/range-index';
+import { isGraphChanged, replaceGraphQuads } from '@src/utilities/rdf';
+
+/**
+ * The most statements a load may add and delete for the change to be kept on the context: an edit
+ * changes a few, and a larger change is cheaper to read again from the graph than to keep.
+ */
+const MAX_KEPT_GRAPH_CHANGE = 1000;
 
 /**
  * A literal value with optional language tag.
@@ -40,6 +49,13 @@ export abstract class DocumentContext implements IDocumentContext {
 	get graphIri(): vscode.Uri {
 		return WorkspaceUri.toWorkspaceUri(this.uri, this.slug) || this.uri;
 	}
+
+	graphChange: DocumentGraphChange | undefined;
+
+	/**
+	 * The statements of the last load, kept for a document open in an editor until taken.
+	 */
+	private _loadedStatements: DocumentLoadedStatements | undefined;
 
 	baseIri: string | undefined;
 
@@ -148,6 +164,55 @@ export abstract class DocumentContext implements IDocumentContext {
 	abstract parse(text: string): IToken[];
 
 	abstract loadTriples(data: string): Promise<void>;
+
+	/**
+	 * Updates the graph of the document to the given quads, changing only the statements that
+	 * differ. Keeps the change in {@link graphChange} when it is small, and the statements for
+	 * {@link takeLoadedStatements} when the document is open in an editor, where a check of the
+	 * document follows the load.
+	 * @param graph The graph of the document.
+	 * @param quads The quads the graph should contain, in that graph.
+	 * @returns `true` if the graph was changed, otherwise `false`.
+	 */
+	protected _replaceGraphQuads(graph: Quad_Graph, quads: Quad[]): boolean {
+		const fromVersion = this._store.getGraphVersion(graph.value);
+		const change = replaceGraphQuads(this._store, graph, quads);
+		const isKept = change.added.length + change.deleted.length <= MAX_KEPT_GRAPH_CHANGE;
+
+		const toVersion = this._store.getGraphVersion(graph.value);
+
+		this.graphChange = isKept ? { graphUri: graph.value, fromVersion, toVersion, ...change } : undefined;
+		this._loadedStatements = this._isOpenInEditor() ? { graphUri: graph.value, version: toVersion, quads } : undefined;
+
+		return isGraphChanged(change);
+	}
+
+	/**
+	 * Forgets the change and the statements of the last load, so that a load that fails leaves
+	 * nothing behind that could be taken for its own.
+	 */
+	protected _forgetLastLoad(): void {
+		this.graphChange = undefined;
+		this._loadedStatements = undefined;
+	}
+
+	takeLoadedStatements(): DocumentLoadedStatements | undefined {
+		const statements = this._loadedStatements;
+
+		this._loadedStatements = undefined;
+
+		return statements;
+	}
+
+	/**
+	 * Indicates whether the document is open in an editor. Documents read by the workspace index
+	 * are not, and keep no statements after a load.
+	 */
+	private _isOpenInEditor(): boolean {
+		const uri = this.uri.toString();
+
+		return vscode.workspace.textDocuments.some(document => document.uri.toString() === uri);
+	}
 
 	abstract infer(): Promise<void>;
 

@@ -18,7 +18,7 @@ import {
 	isPrefixTokenAtPosition
 } from '@src/utilities';
 import { PrefixedNameResolver } from '@src/languages/prefixed-name-resolver';
-import { addLanguageTagUsage, replaceGraphQuads } from '@src/utilities/rdf';
+import { addLanguageTagUsage } from '@src/utilities/rdf';
 
 /**
  * A document context for Turtle and TriG documents.
@@ -336,6 +336,8 @@ export class TurtleDocument extends DocumentContext implements ITokenizedDocumen
 			// The graphs of a previous graph IRI, e.g. before a notebook cell got its slug.
 			const previousGraphs = this.graphs.filter(uri => uri !== graphUri);
 
+			this._forgetLastLoad();
+
 			// Initialize the graphs *before* trying to load the document so
 			// that they are initialized even when loading the document fails.
 			this.graphs.length = 0;
@@ -349,7 +351,7 @@ export class TurtleDocument extends DocumentContext implements ITokenizedDocumen
 
 			// Only the triples that changed are applied, so an edit does not replace all
 			// triples of a large document, and the inference re-runs only after a change.
-			if (replaceGraphQuads(store, g, quads)) {
+			if (this._replaceGraphQuads(g, quads)) {
 				this._inferenceExecuted = false;
 			}
 		} catch (e) {

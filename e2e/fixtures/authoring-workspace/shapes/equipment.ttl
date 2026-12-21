@@ -1,0 +1,23 @@
+PREFIX mint: <https://w3id.org/mentor-vscode/mint#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX sh: <http://www.w3.org/ns/shacl#>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX plant: <https://example.org/plant#>
+PREFIX : <https://example.org/shapes#>
+
+:EquipmentShape a sh:NodeShape ;
+    sh:targetClass plant:Equipment ;
+    mint:iri [ a mint:IriShape ; mint:localPart "{rdfs:label|pascal}" ] ;
+    sh:property [
+        sh:path skos:notation ;
+        mint:value [ mint:lexicalForm "Q-{counter|4}" ]
+    ] ;
+    sh:property [
+        sh:path rdfs:comment ;
+        mint:value [ mint:lexicalForm "{skos:notation} {rdfs:label}" ]
+    ] ;
+    sh:property [
+        sh:path rdfs:seeAlso ;
+        sh:nodeKind sh:IRI ;
+        mint:value [ mint:lexicalForm "https://example.org/docs/{$this}" ]
+    ] .

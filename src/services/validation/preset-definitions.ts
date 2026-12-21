@@ -71,15 +71,15 @@ export const VALIDATION_PRESETS: ValidationPreset[] = [
 	{
 		id: 'ontology',
 		name: 'Basic Ontology',
-		description: 'Classes, properties and named individuals must have a label, a comment and a reference to the defining ontology.',
-		version: '1.0.0',
+		description: 'Classes, properties and named individuals must have a label, a comment and a reference to the defining ontology. The IRIs of classes are their label in PascalCase, those of properties their label in camelCase.',
+		version: '1.1.0',
 		shapes: [ONTOLOGY_SHAPES_URI],
 	},
 	{
 		id: 'taxonomy',
 		name: 'Basic Taxonomy',
-		description: 'Concepts and schemes must have a preferred label and a definition. Every concept must belong to a scheme.',
-		version: '1.0.0',
+		description: 'Concepts and schemes must have a preferred label and a definition. Every concept must belong to a scheme. The IRIs of concepts and schemes are their preferred label in PascalCase.',
+		version: '1.1.0',
 		shapes: [TAXONOMY_SHAPES_URI],
 	},
 ];

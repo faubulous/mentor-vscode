@@ -27,6 +27,7 @@ vi.mock('tsyringe', () => ({
 		resolve: vi.fn((token: string) => {
 			if (token === ServiceToken.ExtensionContext) return { subscriptions: mockSubscriptions };
 			if (token === ServiceToken.DocumentContextService) return { onDidChangeDocumentContext: vi.fn() };
+			if (token === ServiceToken.ShapeTargetService) return { onDidChangeTargets: vi.fn() };
 			return {};
 		}),
 	},
