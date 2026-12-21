@@ -494,6 +494,7 @@ describe('TurtleCodeActionsProvider', () => {
 
                 expect(action).toBeDefined();
                 expect(action!.isPreferred).toBe(false);
+                expect(action!.kind).toEqual(vscode.CodeActionKind.RefactorRewrite);
                 expect(action!.command?.command).toBe('mentor.command.deprecateAndReplaceIri');
                 expect(action!.command?.arguments?.slice(2)).toEqual([PUMP, 'https://example.org/plant#WaterPump']);
             });
@@ -518,36 +519,49 @@ describe('TurtleCodeActionsProvider', () => {
 
             /**
              * Gives the titles of the quick fixes that write `.mentor/config.json`, with the command
-             * arguments of each.
+             * arguments of each; the choices of "Configure validation…" as their titles and arguments.
              */
             async function getConfigurationActions(provider: TurtleCodeActionsProvider) {
                 const result = await provider.provideCodeActions(mockDoc, subjectRange, { diagnostics: [diagnostic], triggerKind: 1 } as any);
 
-                return result
-                    .filter(a => a.command?.command === 'mentor.command.addValidationConfigurationEntry' || a.command?.command === 'mentor.command.lowerShapeSeverity')
-                    .map(a => [a.title, a.command?.arguments]);
+                return result.flatMap(a => {
+                    switch (a.command?.command) {
+                        case 'mentor.command.addValidationConfigurationEntry':
+                            return [[a.title, a.command.arguments]];
+                        case 'mentor.command.configureShapeValidation': {
+                            const [shapeLabel, choices] = a.command.arguments as [string, vscode.Command[]];
+
+                            return [[a.title, [shapeLabel, choices.map(choice => [choice.title, choice.command, choice.arguments])]]];
+                        }
+                        default:
+                            return [];
+                    }
+                });
             }
 
-            it('offers to suppress the result, lower the severity of its shape and exclude its shape or shapes graph', async () => {
+            it('offers to suppress the result, and to configure the validation of its shape: lower its severity, exclude it or its shapes graph', async () => {
                 const provider = createProvider('https://example.org/plant#WaterPump', { resultShape: RESULT_SHAPE });
+                const addEntry = 'mentor.command.addValidationConfigurationEntry';
 
                 expect(await getConfigurationActions(provider)).toEqual([
                     ['Suppress this result', ['suppressions', { focusNode: PUMP, shape: RESULT_SHAPE.shape, constraint: 'NonconformingIri' }]],
-                    ['Lower the severity of shapes:ClassShape…', [RESULT_SHAPE.shape, 'shapes:ClassShape', SH.Warning]],
-                    ['Exclude shapes:ClassShape from this file', ['exclusions', { shape: RESULT_SHAPE.shape, files: ['ontologies/plant.ttl'] }]],
-                    ['Exclude shapes:ClassShape from this folder', ['exclusions', { shape: RESULT_SHAPE.shape, files: ['ontologies/**'] }]],
-                    ['Exclude shapes/core.ttl from this file', ['exclusions', { shapes: ['shapes/core.ttl'], files: ['ontologies/plant.ttl'] }]],
-                    ['Exclude shapes/core.ttl from this folder', ['exclusions', { shapes: ['shapes/core.ttl'], files: ['ontologies/**'] }]],
-                    ['Exclude shapes/core.ttl from the workspace', ['exclusions', { shapes: ['shapes/core.ttl'], files: ['**'] }]],
+                    ['Configure validation of shapes:ClassShape…', ['shapes:ClassShape', [
+                        ['Lower the severity of shapes:ClassShape…', 'mentor.command.lowerShapeSeverity', [RESULT_SHAPE.shape, 'shapes:ClassShape', SH.Warning]],
+                        ['Exclude shapes:ClassShape from this file', addEntry, ['exclusions', { shape: RESULT_SHAPE.shape, files: ['ontologies/plant.ttl'] }]],
+                        ['Exclude shapes:ClassShape from this folder', addEntry, ['exclusions', { shape: RESULT_SHAPE.shape, files: ['ontologies/**'] }]],
+                        ['Exclude shapes/core.ttl from this file', addEntry, ['exclusions', { shapes: ['shapes/core.ttl'], files: ['ontologies/plant.ttl'] }]],
+                        ['Exclude shapes/core.ttl from this folder', addEntry, ['exclusions', { shapes: ['shapes/core.ttl'], files: ['ontologies/**'] }]],
+                        ['Exclude shapes/core.ttl from the workspace', addEntry, ['exclusions', { shapes: ['shapes/core.ttl'], files: ['**'] }]],
+                    ]]],
                 ]);
             });
 
             it('offers no folder for a file at the workspace root and no lower severity below Info', async () => {
                 const provider = createProvider('https://example.org/plant#WaterPump', { resultShape: RESULT_SHAPE, severity: SH.Info, graphIri: 'workspace:///plant.ttl' });
-                const titles = (await getConfigurationActions(provider)).map(([title]) => title);
+                const [, configure] = await getConfigurationActions(provider);
+                const choices = (configure[1] as [string, [string][]])[1].map(([title]) => title);
 
-                expect(titles).toEqual([
-                    'Suppress this result',
+                expect(choices).toEqual([
                     'Exclude shapes:ClassShape from this file',
                     'Exclude shapes/core.ttl from this file',
                     'Exclude shapes/core.ttl from the workspace',

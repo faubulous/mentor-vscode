@@ -1000,6 +1000,11 @@
         "category": "Mentor"
       },
       {
+        "command": "mentor.command.configureShapeValidation",
+        "title": "Configure Shape Validation",
+        "category": "Mentor"
+      },
+      {
         "command": "mentor.command.showShapeTargets",
         "title": "Show Shape Targets",
         "category": "Mentor"
@@ -1387,6 +1392,10 @@
           "when": "false"
         },
         {
+          "command": "mentor.command.fixAllIriIssues",
+          "when": "false"
+        },
+        {
           "command": "mentor.command.addValidationConfigurationEntry",
           "when": "false"
         },
@@ -1395,7 +1404,7 @@
           "when": "false"
         },
         {
-          "command": "mentor.command.fixAllIriIssues",
+          "command": "mentor.command.configureShapeValidation",
           "when": "false"
         },
         {

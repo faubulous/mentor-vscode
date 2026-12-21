@@ -198,7 +198,7 @@ export class TurtleCodeActionsProvider extends TurtleFeatureProvider implements 
 
 			result.push(
 				this._createCommandAction(`Rename to ${displayIri}`, 'mentor.command.renameToConformingIri', commandArguments, diagnostic, true),
-				this._createCommandAction(`Deprecate and replace with ${displayIri}`, 'mentor.command.deprecateAndReplaceIri', commandArguments, diagnostic, false)
+				this._createCommandAction(`Deprecate and replace with ${displayIri}`, 'mentor.command.deprecateAndReplaceIri', commandArguments, diagnostic, false, vscode.CodeActionKind.RefactorRewrite)
 			);
 		}
 
@@ -348,39 +348,61 @@ export class TurtleCodeActionsProvider extends TurtleFeatureProvider implements 
 	}
 
 	/**
-	 * Create the quick fixes that write an entry into `.mentor/config.json` for one result.
+	 * Create the quick fixes that write an entry into `.mentor/config.json` for one result:
+	 * "Suppress this result", and "Configure validation of ‹shape›…" with the other entries.
 	 * @param diagnosed The result, its diagnostic and the context of its document.
 	 * @param resultShape The named shape of the result and its shapes graph.
 	 */
 	private _createConfigurationActions({ context, result, diagnostic }: DiagnosedResult, resultShape: ResultShape): vscode.CodeAction[] {
-		const { shape, shapesGraph } = resultShape;
+		const { shape } = resultShape;
 		const shapeLabel = this._toDisplayIri(context.namespaces, shape);
-		const shapesGraphPath = toWorkspacePath(shapesGraph);
-		const documentReaches = getDocumentReaches(toWorkspacePath(context.graphIri));
-		const addEntry = (title: string, section: 'exclusions' | 'suppressions', entry: object) =>
-			this._createCommandAction(title, 'mentor.command.addValidationConfigurationEntry', [section, entry], diagnostic, false);
-
 		const actions: vscode.CodeAction[] = [];
 
 		if (result.focusNode) {
-			actions.push(addEntry('Suppress this result', 'suppressions', { focusNode: result.focusNode.value, shape, constraint: result.code }));
+			const entry = { focusNode: result.focusNode.value, shape, constraint: result.code };
+
+			actions.push(this._createCommandAction('Suppress this result', 'mentor.command.addValidationConfigurationEntry', ['suppressions', entry], diagnostic, false));
 		}
 
+		const choices = this._getConfigurationChoices(context, result, resultShape, shapeLabel);
+
+		actions.push(this._createCommandAction(`Configure validation of ${shapeLabel}…`, 'mentor.command.configureShapeValidation', [shapeLabel, choices], diagnostic, false));
+
+		return actions;
+	}
+
+	/**
+	 * Get the entries of `.mentor/config.json` that the configuration of a shape offers for one
+	 * result: lower the severity of the shape, or exclude the shape or its shapes graph from the
+	 * document's file or folder, or the shapes graph from the workspace.
+	 * @param context The context of the document.
+	 * @param result The result.
+	 * @param resultShape The named shape of the result and its shapes graph.
+	 * @param shapeLabel How the shape is shown.
+	 * @returns The commands that write the entries, with their titles.
+	 */
+	private _getConfigurationChoices(context: IDocumentContext, result: IriValidationResult, resultShape: ResultShape, shapeLabel: string): vscode.Command[] {
+		const { shape, shapesGraph } = resultShape;
+		const shapesGraphPath = toWorkspacePath(shapesGraph);
+		const documentReaches = getDocumentReaches(toWorkspacePath(context.graphIri));
+		const exclude = (title: string, entry: object): vscode.Command => ({ title, command: 'mentor.command.addValidationConfigurationEntry', arguments: ['exclusions', entry] });
+		const choices: vscode.Command[] = [];
+
 		if (result.severity !== SH.Info) {
-			actions.push(this._createCommandAction(`Lower the severity of ${shapeLabel}…`, 'mentor.command.lowerShapeSeverity', [shape, shapeLabel, result.severity], diagnostic, false));
+			choices.push({ title: `Lower the severity of ${shapeLabel}…`, command: 'mentor.command.lowerShapeSeverity', arguments: [shape, shapeLabel, result.severity] });
 		}
 
 		for (const reach of documentReaches) {
-			actions.push(addEntry(`Exclude ${shapeLabel} from ${reach.label}`, 'exclusions', { shape, files: reach.files }));
+			choices.push(exclude(`Exclude ${shapeLabel} from ${reach.label}`, { shape, files: reach.files }));
 		}
 
 		if (shapesGraphPath) {
 			for (const reach of [...documentReaches, { label: 'the workspace', files: ['**'] }]) {
-				actions.push(addEntry(`Exclude ${shapesGraphPath} from ${reach.label}`, 'exclusions', { shapes: [shapesGraphPath], files: reach.files }));
+				choices.push(exclude(`Exclude ${shapesGraphPath} from ${reach.label}`, { shapes: [shapesGraphPath], files: reach.files }));
 			}
 		}
 
-		return actions;
+		return choices;
 	}
 
 	/**
@@ -390,11 +412,12 @@ export class TurtleCodeActionsProvider extends TurtleFeatureProvider implements 
 	 * @param commandArguments The arguments of the command.
 	 * @param diagnostic The diagnostic the quick fix resolves.
 	 * @param isPreferred Whether the quick fix is the preferred one for the diagnostic.
+	 * @param kind The kind of the code action; a quick fix by default.
 	 * @returns The code action.
 	 */
-	private _createCommandAction(title: string, command: string, commandArguments: unknown[], diagnostic: vscode.Diagnostic, isPreferred: boolean): vscode.CodeAction {
+	private _createCommandAction(title: string, command: string, commandArguments: unknown[], diagnostic: vscode.Diagnostic, isPreferred: boolean, kind: vscode.CodeActionKind = vscode.CodeActionKind.QuickFix): vscode.CodeAction {
 		return {
-			kind: vscode.CodeActionKind.QuickFix,
+			kind,
 			title,
 			diagnostics: [diagnostic],
 			isPreferred,
