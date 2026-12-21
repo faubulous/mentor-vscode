@@ -10,7 +10,7 @@ import { IDocumentContext } from '@src/services/document/document-context.interf
 import { ResultShape } from '@src/services/validation/result-shape';
 import { TurtleDocument } from '@src/languages/turtle/turtle-document';
 import { TurtleFeatureProvider } from '@src/languages/turtle/turtle-feature-provider';
-import { getIriFromIriReference, getIriFromPrefixedName, getNamespaceDefinition, getTokenAtPosition, getTokenPosition } from '@src/utilities';
+import { getIriFromIriReference, getIriFromPrefixedName, getNamespaceDefinition, getTokenAtPosition, getTokenPosition, isPrefixTokenAtPosition } from '@src/utilities';
 import { getPrefixesWithErrorCode } from '@src/utilities/vscode/diagnostic';
 import { INLINE_SINGLE_USE_BLANK_NODE_CODE } from '@src/providers/linting/linters';
 
@@ -500,6 +500,12 @@ export class TurtleCodeActionsProvider extends TurtleFeatureProvider implements 
 			return result;
 		}
 
+		const defaultPrefixAction = this._createMakeDefaultPrefixAction(document, context, token, range.start);
+
+		if (defaultPrefixAction) {
+			result.push(defaultPrefixAction);
+		}
+
 		switch (token.tokenType.name) {
 			case RdfToken.IRIREF.name: {
 				const namespaceIri = Uri.getNamespaceIri(getIriFromIriReference(token.image));
@@ -543,6 +549,64 @@ export class TurtleCodeActionsProvider extends TurtleFeatureProvider implements 
 		}
 
 		return result;
+	}
+
+	/**
+	 * Creates a refactor code action that renames the prefix at a position to the empty prefix
+	 * (`:`), when the prefix is declared and the empty prefix is not.
+	 * @param document The text document.
+	 * @param context The Turtle document context.
+	 * @param token The token at the position.
+	 * @param position The position of the cursor.
+	 * @returns The code action, or `undefined` when the prefix cannot become the empty prefix.
+	 */
+	private _createMakeDefaultPrefixAction(document: vscode.TextDocument, context: TurtleDocument, token: IToken, position: vscode.Position): vscode.CodeAction | undefined {
+		const prefixToken = this._getPrefixTokenAt(context, token, position);
+
+		if (!prefixToken) {
+			return undefined;
+		}
+
+		const prefix = prefixToken.image.substring(0, prefixToken.image.indexOf(':'));
+
+		if (prefix === '' || context.namespaces[prefix] === undefined || context.namespaces[''] !== undefined) {
+			return undefined;
+		}
+
+		const title = `Make ${prefix}: the default prefix (:)`;
+		const { start } = getTokenPosition(prefixToken);
+
+		return {
+			kind: vscode.CodeActionKind.RefactorRewrite,
+			title,
+			command: { title, command: 'mentor.command.makeDefaultPrefix', arguments: [document.uri, new vscode.Position(start.line, start.character)] }
+		};
+	}
+
+	/**
+	 * Gets the token whose prefix the cursor is on: the prefix of a declaration when the cursor is
+	 * on its keyword, or a prefixed name when the cursor is on its prefix.
+	 * @param context The Turtle document context.
+	 * @param token The token at the position.
+	 * @param position The position of the cursor.
+	 * @returns The token, or `undefined` when the cursor is not on a prefix.
+	 */
+	private _getPrefixTokenAt(context: TurtleDocument, token: IToken, position: vscode.Position): IToken | undefined {
+		switch (token.tokenType.name) {
+			case RdfToken.PREFIX.name:
+			case RdfToken.TTL_PREFIX.name: {
+				const prefixToken = context.tokens[context.tokens.indexOf(token) + 1];
+
+				return prefixToken?.tokenType.name === RdfToken.PNAME_NS.name ? prefixToken : undefined;
+			}
+			case RdfToken.PNAME_NS.name:
+			case RdfToken.PNAME_LN.name: {
+				return isPrefixTokenAtPosition(token, position) ? token : undefined;
+			}
+			default: {
+				return undefined;
+			}
+		}
 	}
 
 	/**

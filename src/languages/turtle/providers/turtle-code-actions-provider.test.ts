@@ -105,6 +105,7 @@ describe('TurtleCodeActionsProvider', () => {
 
         it('returns array when context exists but no tokens', async () => {
             mockGetDocumentContext.mockReturnValue({
+                namespaces: {},
                 tokens: [],
                 getTokenAtPosition: vi.fn(() => null),
                 getTokenIndexAtPosition: vi.fn(() => -1),
@@ -126,6 +127,7 @@ describe('TurtleCodeActionsProvider', () => {
             it('returns a code action to define prefix for IRI when cursor is on IRIREF', async () => {
                 const irirefToken = makeToken(RdfToken.IRIREF.name, '<http://example.org/foo#Bar>');
                 mockGetDocumentContext.mockReturnValue({
+                    namespaces: {},
                     tokens: [irirefToken],
                     getTokenAtPosition: vi.fn(() => irirefToken),
                     getTokenIndexAtPosition: vi.fn(() => 0),
@@ -145,6 +147,7 @@ describe('TurtleCodeActionsProvider', () => {
             it('returns sort prefixes action when cursor is on PNAME_NS', async () => {
                 const pnameToken = makeToken(RdfToken.PNAME_NS.name, 'ex:');
                 mockGetDocumentContext.mockReturnValue({
+                    namespaces: {},
                     tokens: [pnameToken],
                     getTokenAtPosition: vi.fn(() => pnameToken),
                     getTokenIndexAtPosition: vi.fn(() => 0),
@@ -161,6 +164,7 @@ describe('TurtleCodeActionsProvider', () => {
             it('does NOT return a convert action for PNAME_NS (only PREFIX/TTL_PREFIX get convert actions)', async () => {
                 const pnameToken = makeToken(RdfToken.PNAME_NS.name, 'ex:');
                 mockGetDocumentContext.mockReturnValue({
+                    namespaces: {},
                     tokens: [pnameToken],
                     getTokenAtPosition: vi.fn(() => pnameToken),
                     getTokenIndexAtPosition: vi.fn(() => 0),
@@ -174,6 +178,52 @@ describe('TurtleCodeActionsProvider', () => {
             });
         });
 
+        describe('prefix → Make default prefix action', () => {
+            const prefixToken = makeToken(RdfToken.PREFIX.name, 'PREFIX', 1, 1);
+            const pnameNsToken = makeToken(RdfToken.PNAME_NS.name, 'ex:', 1, 8);
+            const irirefToken = makeToken(RdfToken.IRIREF.name, '<http://example.org/>', 1, 12);
+            const pnameLnToken = makeToken(RdfToken.PNAME_LN.name, 'ex:Thing', 2, 1);
+
+            /**
+             * Gets the make-default-prefix actions offered with the cursor on a token.
+             * @param token The token at the cursor.
+             * @param position The position of the cursor.
+             * @param namespaces The declared prefixes of the document.
+             */
+            async function getDefaultPrefixActions(token: any, position: vscode.Position, namespaces: Record<string, string> = { ex: 'http://example.org/' }) {
+                mockGetDocumentContext.mockReturnValue({ tokens: [prefixToken, pnameNsToken, irirefToken, pnameLnToken], namespaces });
+
+                const provider = new TurtleCodeActionsProvider({ getDocumentContext: mockGetDocumentContext } as any);
+                const range = new vscode.Range(position, position);
+                const result = await provider.provideCodeActions(mockDoc, range, { diagnostics: [], triggerKind: 1 } as any);
+
+                return result.filter(action => action.command?.command === 'mentor.command.makeDefaultPrefix');
+            }
+
+            it('is offered on the keyword of a prefix declaration, for the prefix it declares', async () => {
+                const [action] = await getDefaultPrefixActions(prefixToken, new vscode.Position(0, 2));
+
+                expect(action.title).toBe('Make ex: the default prefix (:)');
+                expect(action.kind).toEqual(vscode.CodeActionKind.RefactorRewrite);
+                expect(action.command!.arguments).toEqual([mockDoc.uri, new vscode.Position(0, 7)]);
+            });
+
+            it('is offered on the prefix of a prefixed name', async () => {
+                const actions = await getDefaultPrefixActions(pnameLnToken, new vscode.Position(1, 1));
+
+                expect(actions).toHaveLength(1);
+                expect(actions[0].command!.arguments).toEqual([mockDoc.uri, new vscode.Position(1, 0)]);
+            });
+
+            it('is not offered on the local part of a prefixed name', async () => {
+                expect(await getDefaultPrefixActions(pnameLnToken, new vscode.Position(1, 5))).toHaveLength(0);
+            });
+
+            it('is not offered when the empty prefix is declared', async () => {
+                expect(await getDefaultPrefixActions(pnameNsToken, new vscode.Position(0, 8), { ex: 'http://example.org/', '': 'http://example.org/other#' })).toHaveLength(0);
+            });
+        });
+
         describe('PREFIX token → Convert all to @prefix', () => {
             it('returns sort and convert-to-@prefix actions for PREFIX token', async () => {
                 const prefixToken = makeToken(RdfToken.PREFIX.name, 'PREFIX', 1, 1);
@@ -182,6 +232,7 @@ describe('TurtleCodeActionsProvider', () => {
                 const tokens = [prefixToken, pnameNsToken, irirefToken];
 
                 mockGetDocumentContext.mockReturnValue({
+                    namespaces: {},
                     tokens,
                     getTokenAtPosition: vi.fn(() => prefixToken),
                     getTokenIndexAtPosition: vi.fn(() => 0),
@@ -207,6 +258,7 @@ describe('TurtleCodeActionsProvider', () => {
                 const tokens = [ttlPrefixToken, pnameNsToken, irirefToken];
 
                 mockGetDocumentContext.mockReturnValue({
+                    namespaces: {},
                     tokens,
                     getTokenAtPosition: vi.fn(() => ttlPrefixToken),
                     getTokenIndexAtPosition: vi.fn(() => 0),
@@ -235,6 +287,7 @@ describe('TurtleCodeActionsProvider', () => {
                 const tokens = [ttlPrefix, pnameDecl, irirefDecl, period, pnameLn];
 
                 mockGetDocumentContext.mockReturnValue({
+                    namespaces: {},
                     tokens,
                     getTokenAtPosition: vi.fn(() => null),
                     getTokenIndexAtPosition: vi.fn(() => -1),
@@ -253,6 +306,7 @@ describe('TurtleCodeActionsProvider', () => {
             it('does not return inline action when selection has no prefix declarations', async () => {
                 const pnameLn = makeToken(RdfToken.PNAME_LN.name, 'ex:Foo', 2, 1);
                 mockGetDocumentContext.mockReturnValue({
+                    namespaces: {},
                     tokens: [pnameLn],
                     getTokenAtPosition: vi.fn(() => null),
                     getTokenIndexAtPosition: vi.fn(() => -1),
@@ -271,6 +325,7 @@ describe('TurtleCodeActionsProvider', () => {
                 // A PREFIX token that getNamespaceDefinition cannot resolve (no IRIREF after it)
                 const prefixToken = makeToken(RdfToken.TTL_PREFIX.name, '@prefix', 1, 1);
                 mockGetDocumentContext.mockReturnValue({
+                    namespaces: {},
                     tokens: [prefixToken],
                     getTokenAtPosition: vi.fn(() => null),
                 });
@@ -292,6 +347,7 @@ describe('TurtleCodeActionsProvider', () => {
                 const tokens = [ttlPrefix, pnameDecl, irirefDecl, period];
 
                 mockGetDocumentContext.mockReturnValue({
+                    namespaces: {},
                     tokens,
                     getTokenAtPosition: vi.fn(() => null),
                 });
@@ -316,6 +372,7 @@ describe('TurtleCodeActionsProvider', () => {
                 const tokens = [ttlPrefix, pnameDecl, irirefDecl, period, otherPname];
 
                 mockGetDocumentContext.mockReturnValue({
+                    namespaces: {},
                     tokens,
                     getTokenAtPosition: vi.fn(() => null),
                 });
@@ -339,6 +396,7 @@ describe('TurtleCodeActionsProvider', () => {
                 const tokens = [ttlPrefix, pnameDecl, irirefDecl, period];
 
                 mockGetDocumentContext.mockReturnValue({
+                    namespaces: {},
                     tokens,
                     getTokenAtPosition: vi.fn(() => null),
                 });
@@ -364,6 +422,7 @@ describe('TurtleCodeActionsProvider', () => {
                 const tokens = [ttlPrefix, pnameDecl, irirefDecl, period, noColonToken];
 
                 mockGetDocumentContext.mockReturnValue({
+                    namespaces: {},
                     tokens,
                     getTokenAtPosition: vi.fn(() => null),
                 });

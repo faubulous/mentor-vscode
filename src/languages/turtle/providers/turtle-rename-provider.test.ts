@@ -466,6 +466,29 @@ describe('TurtleRenameProvider across files', () => {
         expect(renameService.addEditsInOtherFiles).not.toHaveBeenCalled();
     });
 
+    it('renames a prefix to the empty prefix when the new name is a colon', async () => {
+        const { provider } = setup();
+
+        const edits = await provider.provideRenameEdits({ uri: docUri } as any, new Position(1, 0) as any, ':');
+        const newTexts = getTextEdits(edits).map(edit => edit.newText);
+
+        expect(newTexts).toEqual(['', '', '', '']);
+    });
+
+    it('accepts a new prefix written with its colon', async () => {
+        const { provider } = setup();
+
+        const edits = await provider.provideRenameEdits({ uri: docUri } as any, new Position(1, 0) as any, 'ns:');
+
+        expect(getTextEdits(edits).map(edit => edit.newText)).toEqual(['ns', 'ns', 'ns', 'ns']);
+    });
+
+    it('refuses a new prefix that is already declared for another namespace', async () => {
+        const { provider } = setup(`@prefix : <http://example.org/other#> .\n${text}`);
+
+        await expect(provider.provideRenameEdits({ uri: docUri } as any, new Position(2, 0) as any, ':')).rejects.toThrow("The prefix ':' is already declared for <http://example.org/other#>.");
+    });
+
     it('keeps the rename of a variable within the document', async () => {
         const context = makeDoc();
         const renameService = { addEditsInOtherFiles: vi.fn(async () => 0) };

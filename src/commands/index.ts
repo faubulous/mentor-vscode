@@ -57,6 +57,7 @@ export { inlineBlankNodes } from './document/inline-blank-nodes';
 export { listGraphs } from './sparql/list-graphs';
 export { loginMicrosoftAuthProvider } from './login-microsoft-auth-provider';
 export { lowerShapeSeverity } from './validation/lower-shape-severity';
+export { makeDefaultPrefix } from './document/make-default-prefix';
 export { manageShaclShapes } from './validation/manage-shacl-shapes';
 export { manageSparqlConnections } from './sparql/manage-sparql-connections';
 export { openDocument } from './document/open-document';
