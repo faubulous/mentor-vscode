@@ -35,17 +35,14 @@ export const renameToConformingIri = {
 	 * @returns The edit, or `undefined` when the resource cannot be renamed.
 	 */
 	createEdit: async (documentUri: vscode.Uri, position: vscode.Position, iri: string, expected: string): Promise<vscode.WorkspaceEdit | undefined> => {
-		const namespace = Uri.getNamespaceIri(iri);
-
-		if (Uri.getNamespaceIri(expected) !== namespace) {
+		if (Uri.getNamespaceIri(expected) !== Uri.getNamespaceIri(iri)) {
 			vscode.window.showErrorMessage(`<${iri}> cannot be renamed to <${expected}>: the namespaces differ.`);
 			return undefined;
 		}
 
-		const localPart = expected.substring(namespace.length);
-		const edit = await vscode.commands.executeCommand<vscode.WorkspaceEdit | undefined>('vscode.executeDocumentRenameProvider', documentUri, position, localPart);
+		const edit = await renameToConformingIri.createRenameEdit(documentUri, position, iri, expected);
 
-		if (!edit || edit.size === 0) {
+		if (!edit) {
 			vscode.window.showErrorMessage(`<${iri}> could not be renamed.`);
 			return undefined;
 		}
@@ -57,6 +54,28 @@ export const renameToConformingIri = {
 		}
 
 		return edit;
+	},
+
+	/**
+	 * Create the edit that only renames a resource to another IRI in the same namespace, through
+	 * the rename provider of the document; its values are not updated.
+	 * @param documentUri The document the resource is described in.
+	 * @param position The position of the resource in the document.
+	 * @param iri The IRI of the resource.
+	 * @param expected The IRI to rename it to.
+	 * @returns The edit, or `undefined` when the namespaces differ or the resource cannot be renamed.
+	 */
+	createRenameEdit: async (documentUri: vscode.Uri, position: vscode.Position, iri: string, expected: string): Promise<vscode.WorkspaceEdit | undefined> => {
+		const namespace = Uri.getNamespaceIri(iri);
+
+		if (Uri.getNamespaceIri(expected) !== namespace) {
+			return undefined;
+		}
+
+		const localPart = expected.substring(namespace.length);
+		const edit = await vscode.commands.executeCommand<vscode.WorkspaceEdit | undefined>('vscode.executeDocumentRenameProvider', documentUri, position, localPart);
+
+		return edit && edit.size > 0 ? edit : undefined;
 	}
 };
 

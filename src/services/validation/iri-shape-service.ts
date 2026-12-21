@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import type { Quad, Term } from '@rdfjs/types';
+import type { NamedNode, Quad, Term } from '@rdfjs/types';
 import {
 	ClassAncestry,
 	CounterAllocator,
@@ -12,10 +12,12 @@ import {
 	IriShapeSet,
 	MintingGraph,
 	RDFS,
+	MintingResult,
 	ResourceMinter,
 	SH,
 	MINT,
 	Store,
+	Uri,
 } from '@faubulous/mentor-rdf';
 import { ValidationSuppression } from '@src/services/core/configuration/validation-suppression';
 import { IDocumentContextService } from '@src/services/document/document-context-service.interface';
@@ -24,7 +26,9 @@ import { DocumentLoadedStatements } from '@src/services/document/document-loaded
 import type { Range } from 'vscode-languageserver-types';
 import { RdfDataFactory } from '@src/utilities/rdf';
 import { getObjectLists, getTokenIndexAtPosition, getTokenRange, PrefixMap } from '@src/utilities/tokens';
+import { ClearedValuesGraph } from './cleared-values-graph';
 import { PropertyValue } from './property-value';
+import { ResourceFix } from './resource-fix';
 import { ResultShape } from './result-shape';
 import { WorkspaceGraph } from './workspace-graph';
 import { WorkspaceShapesGraphService } from './workspace-shapes-graph-service';
@@ -387,11 +391,18 @@ export class IriShapeService implements vscode.Disposable {
 	getRenamedValues(context: IDocumentContext, iri: string, newIri: string): PropertyValue[] {
 		const run = this._createMintingRun(context);
 
-		if (!run) {
-			return [];
-		}
+		return run ? this._getRenamedValues(run, RdfDataFactory.namedNode(iri), newIri) : [];
+	}
 
-		const subject = RdfDataFactory.namedNode(iri);
+	/**
+	 * Gives the values that follow a rename of a resource in a run, as {@link getRenamedValues}
+	 * describes them.
+	 * @param run The run.
+	 * @param subject The resource.
+	 * @param newIri The IRI it is renamed to.
+	 * @returns The values that change.
+	 */
+	private _getRenamedValues(run: MintingRun, subject: NamedNode, newIri: string): PropertyValue[] {
 		const renamedGraph = new MintingGraph(run.context.graph, subject);
 		const renamedContext: IriShapeContext = { ...run.context, graph: renamedGraph };
 		const values: PropertyValue[] = [];
@@ -415,6 +426,115 @@ export class IriShapeService implements vscode.Disposable {
 		}
 
 		return values;
+	}
+
+	/**
+	 * Indicates whether a result has a quick fix that writes the document: a nonconforming IRI
+	 * whose expected IRI is in its namespace, or a value that is pending or does not conform and
+	 * that its template can make.
+	 * @param result A result of the last validation of a document.
+	 */
+	isFixable(result: IriValidationResult): boolean {
+		switch (result.code) {
+			case 'NonconformingIri':
+				return result.focusNode !== undefined && result.expected !== undefined && Uri.getNamespaceIri(result.expected) === Uri.getNamespaceIri(result.focusNode.value);
+			case 'PendingValue':
+			case 'NonconformingValue':
+				return result.expectedValue !== undefined || (result.valueShape?.lexicalForm.isGenerative ?? false);
+			default:
+				return false;
+		}
+	}
+
+	/**
+	 * Plans the fixes of the results of the last validation of a document that {@link isFixable}
+	 * accepts, for one resource or all of them: the values that are pending or do not conform are
+	 * generated anew, and a nonconforming IRI is renamed, in the order the templates read each
+	 * other. A rename to an IRI that is taken is left out, and so are values that collide.
+	 * @param context The context of the document.
+	 * @param subject The IRI of the resource to fix; all resources of the document when not given.
+	 * @returns The fixes, one per resource with something to write; counters take numbers of their
+	 * own for each resource.
+	 */
+	planFixes(context: IDocumentContext, subject?: string): ResourceFix[] {
+		const resultsBySubject = new Map<string, IriValidationResult[]>();
+
+		for (const result of this.getValidationResults(context.uri.toString())) {
+			const iri = result.focusNode?.value;
+
+			if (iri !== undefined && (subject === undefined || iri === subject)) {
+				resultsBySubject.set(iri, [...resultsBySubject.get(iri) ?? [], result]);
+			}
+		}
+
+		const run = [...resultsBySubject.values()].some(results => results.some(result => this.isFixable(result))) ? this._createMintingRun(context) : undefined;
+
+		if (!run) {
+			return [];
+		}
+
+		return [...resultsBySubject].flatMap(([iri, results]) => this._planResourceFix(run, iri, results) ?? []);
+	}
+
+	/**
+	 * Plans the fix of the results of one resource: mints it with the values that do not conform
+	 * left out, with its IRI shape when its IRI is renamed, and else with its value shapes only, so
+	 * that values that read `{$this}` read the IRI it keeps. A rename also updates the conforming
+	 * values that read `{$this}`.
+	 * @param run The run.
+	 * @param iri The IRI of the resource.
+	 * @param results The results about the resource.
+	 * @returns The fix; none when there is nothing to write.
+	 */
+	private _planResourceFix(run: MintingRun, iri: string, results: readonly IriValidationResult[]): ResourceFix | undefined {
+		const fixable = results.filter(result => this.isFixable(result));
+
+		if (fixable.length === 0) {
+			return undefined;
+		}
+
+		const subject = RdfDataFactory.namedNode(iri);
+		const regenerated = new Set(fixable.flatMap(result => result.code === 'NonconformingValue' && result.valueShape ? [result.valueShape.path] : []));
+		const collided = new Set(results.filter(result => result.code === 'ValueCollision').map(result => result.valueShape?.path));
+		const graph = new ClearedValuesGraph(run.context.graph, subject, regenerated);
+		const valueShapes = new IriShapeSet([], run.shapes.valueShapes);
+		const renamed = fixable.some(result => result.code === 'NonconformingIri') ? this._mint(run, run.shapes, subject, graph) : undefined;
+		const newIri = renamed?.iri?.kind === 'iri' && this._canRename(run, iri, renamed.iri.iri) ? renamed.iri.iri : undefined;
+		const minted = renamed && newIri ? renamed : this._mint(run, valueShapes, subject, graph);
+		const values: PropertyValue[] = minted.values.flatMap(({ shape, result }) => result.kind === 'value' && !collided.has(shape.path) ? [{ predicate: shape.path, value: result.value }] : []);
+
+		if (newIri) {
+			values.push(...this._getRenamedValues(run, subject, newIri).filter(renamed => !values.some(value => value.predicate === renamed.predicate)));
+		}
+
+		return newIri || values.length > 0 ? { subject: iri, newIri, values } : undefined;
+	}
+
+	/**
+	 * Mints a resource in a run.
+	 * @param run The run.
+	 * @param shapes The shapes to mint with.
+	 * @param subject The resource.
+	 * @param graph The statements of the document, as the resource is minted from them.
+	 */
+	private _mint(run: MintingRun, shapes: IriShapeSet, subject: NamedNode, graph: ClearedValuesGraph): MintingResult {
+		return new ResourceMinter(shapes).mint(subject, { ...run.context, graph }, run.allocator);
+	}
+
+	/**
+	 * Indicates whether a resource can be renamed to an IRI: another one in its namespace that no
+	 * resource of the document or the workspace graph has.
+	 * @param run The run.
+	 * @param iri The IRI of the resource.
+	 * @param newIri The IRI to rename it to.
+	 */
+	private _canRename(run: MintingRun, iri: string, newIri: string): boolean {
+		const term = RdfDataFactory.namedNode(newIri);
+
+		return newIri !== iri
+			&& Uri.getNamespaceIri(newIri) === Uri.getNamespaceIri(iri)
+			&& !run.context.graph.hasSubject(term)
+			&& !this._workspaceGraph.hasSubject(term);
 	}
 
 	/**
@@ -469,6 +589,35 @@ export class IriShapeService implements vscode.Disposable {
 		const shape = nodeShape ?? (this._isNamedInIriLink(report.graphUri, sourceShape.id, 'object') ? sourceShape.id : undefined);
 
 		return shape ? { shape, shapesGraph: report.graphUri } : undefined;
+	}
+
+	/**
+	 * Gives where a result is shown in its document: a result about a value on the objects of its
+	 * property, in the first statement about the resource that states it; any other result, and one
+	 * about a property without a value, on the first statement about the resource.
+	 * @param context The context of the document.
+	 * @param result A result of the last validation of the document.
+	 * @returns The range; none for a result about the document, or a resource it does not describe.
+	 */
+	getResultRange(context: IDocumentContext, result: IriValidationResult): Range | undefined {
+		const focusNode = result.focusNode?.value;
+		const path = result.valueShape?.path;
+		const subjectRanges = focusNode ? context.subjects.getRanges(focusNode) : [];
+
+		if (path && context.isTokenized()) {
+			const tokens = context.tokens;
+
+			for (const subjectRange of subjectRanges) {
+				const subjectIndex = getTokenIndexAtPosition(tokens, subjectRange.start);
+				const objects = subjectIndex >= 0 ? getObjectLists(tokens, context.namespaces, subjectIndex).find(list => list.predicate === path) : undefined;
+
+				if (objects) {
+					return { start: getTokenRange(tokens[objects.startIndex]).start, end: getTokenRange(tokens[objects.endIndex]).end };
+				}
+			}
+		}
+
+		return subjectRanges[0];
 	}
 
 	/**
@@ -576,35 +725,6 @@ export class IriShapeService implements vscode.Disposable {
 		const context = Object.values(this._contextService.contexts).find(c => c.graphs.includes(graphUri));
 
 		return context?.namespaces ?? {};
-	}
-
-	/**
-	 * Gives where a result is shown in its document: a result about a value on the objects of its
-	 * property, in the first statement about the resource that states it; any other result, and one
-	 * about a property without a value, on the first statement about the resource.
-	 * @param context The context of the document.
-	 * @param result A result of the last validation of the document.
-	 * @returns The range; none for a result about the document, or a resource it does not describe.
-	 */
-	getResultRange(context: IDocumentContext, result: IriValidationResult): Range | undefined {
-		const focusNode = result.focusNode?.value;
-		const path = result.valueShape?.path;
-		const subjectRanges = focusNode ? context.subjects.getRanges(focusNode) : [];
-
-		if (path && context.isTokenized()) {
-			const tokens = context.tokens;
-
-			for (const subjectRange of subjectRanges) {
-				const subjectIndex = getTokenIndexAtPosition(tokens, subjectRange.start);
-				const objects = subjectIndex >= 0 ? getObjectLists(tokens, context.namespaces, subjectIndex).find(list => list.predicate === path) : undefined;
-
-				if (objects) {
-					return { start: getTokenRange(tokens[objects.startIndex]).start, end: getTokenRange(tokens[objects.endIndex]).end };
-				}
-			}
-		}
-
-		return subjectRanges[0];
 	}
 
 	/**

@@ -79,8 +79,13 @@ describe('TurtleCodeActionsProvider', () => {
             expect(TurtleCodeActionsProvider.addGeneratedValuesKind.value).toBe('source.addGeneratedValues');
         });
 
-        it('contains exactly three kinds', () => {
-            expect(TurtleCodeActionsProvider.providedCodeActionKinds).toHaveLength(3);
+        it('contains the source action that fixes all IRI and value results, which runs on save', () => {
+            expect(TurtleCodeActionsProvider.providedCodeActionKinds).toContainEqual(TurtleCodeActionsProvider.fixAllKind);
+            expect(TurtleCodeActionsProvider.fixAllKind.value).toBe('source.fixAll.mentor');
+        });
+
+        it('contains exactly four kinds', () => {
+            expect(TurtleCodeActionsProvider.providedCodeActionKinds).toHaveLength(4);
         });
     });
 
@@ -461,6 +466,7 @@ describe('TurtleCodeActionsProvider', () => {
                     getValidationResults: () => [{ code: 'NonconformingIri', focusNode: { value: PUMP }, severity: options.severity ?? SH.Warning, message: '', expected }],
                     getResultShape: () => options.resultShape,
                     getResultRange: () => subjectRange,
+                    isFixable: () => true,
                 };
 
                 return new TurtleCodeActionsProvider(contextService as any, results as any);
@@ -584,6 +590,7 @@ describe('TurtleCodeActionsProvider generated values', () => {
             getValidationResults: () => [{ code, focusNode: { value: PUMP }, severity: SH.Warning, message: '', valueShape: { path: SKOS_NOTATION } }],
             getResultShape: () => undefined,
             getResultRange: () => subjectRange,
+            isFixable: () => true,
             hasValueShapes: vi.fn(() => options.hasValueShapes ?? true),
             generateValue: vi.fn(() => 'value' in options ? options.value : generated),
         };
@@ -643,5 +650,101 @@ describe('TurtleCodeActionsProvider generated values', () => {
 
         expect(quickFixes.some(isSourceAction)).toBe(false);
         expect(withoutShapes.some(isSourceAction)).toBe(false);
+    });
+});
+
+describe('TurtleCodeActionsProvider fix all', () => {
+    const PUMP = 'https://example.org/plant#Pump';
+    const VALVE = 'https://example.org/plant#Valve';
+    const SKOS_NOTATION = 'http://www.w3.org/2004/02/skos/core#notation';
+    const RDFS_COMMENT = 'http://www.w3.org/2000/01/rdf-schema#comment';
+    const pumpRange = new vscode.Range(new vscode.Position(4, 0), new vscode.Position(4, 5));
+    const valveRange = new vscode.Range(new vscode.Position(8, 0), new vscode.Position(8, 6));
+
+    /**
+     * A value result about a resource; `ValueCollision` is not fixable.
+     */
+    function valueResult(code: string, focusNode: string, path: string) {
+        return { code, focusNode: { value: focusNode }, severity: SH.Warning, message: '', valueShape: { path } };
+    }
+
+    /**
+     * Builds a provider whose last IRI validation gave the given results; results about the pump
+     * are shown at `pumpRange`, those about the valve at `valveRange`.
+     */
+    function createProvider(results: object[]) {
+        const context = {
+            graphIri: vscode.Uri.parse('workspace:///ontologies/plant.ttl'),
+            namespaces: { '': 'https://example.org/plant#' },
+            subjects: { first: () => undefined },
+        };
+
+        const iriResults = {
+            getValidationResults: () => results,
+            getResultShape: () => undefined,
+            getResultRange: (_context: unknown, result: { focusNode: { value: string } }) => result.focusNode.value === PUMP ? pumpRange : valveRange,
+            hasValueShapes: () => true,
+            generateValue: () => undefined,
+            isFixable: (result: { code: string }) => result.code !== 'ValueCollision',
+        };
+
+        return new TurtleCodeActionsProvider({ getDocumentContext: mockGetDocumentContext, getDocumentContextFromUri: () => context } as any, iriResults as any);
+    }
+
+    /**
+     * Gives the titles and command arguments of the fix-all actions for the diagnostics of the
+     * pump's results.
+     */
+    async function getFixAllActions(provider: TurtleCodeActionsProvider, codes: string[]) {
+        const diagnostics = codes.map(code => ({ code, range: pumpRange, message: '' }));
+        const actions = await provider.provideCodeActions(mockDoc, pumpRange, { diagnostics, triggerKind: 1 } as any);
+
+        return actions.filter(action => action.command?.command === 'mentor.command.fixAllIriIssues').map(action => [action.title, action.command?.arguments?.slice(1)]);
+    }
+
+    it('offers to fix all issues of a resource with several fixable results', async () => {
+        const provider = createProvider([valueResult('PendingValue', PUMP, SKOS_NOTATION), valueResult('NonconformingValue', PUMP, RDFS_COMMENT)]);
+
+        expect(await getFixAllActions(provider, ['PendingValue', 'NonconformingValue'])).toEqual([
+            ['Fix all IRI and value issues of :Pump', [PUMP]]
+        ]);
+    });
+
+    it('offers to fix all issues of the resource only, when it has several and the file has more', async () => {
+        const provider = createProvider([valueResult('PendingValue', PUMP, SKOS_NOTATION), valueResult('NonconformingValue', PUMP, RDFS_COMMENT), valueResult('PendingValue', VALVE, SKOS_NOTATION)]);
+
+        expect(await getFixAllActions(provider, ['PendingValue', 'NonconformingValue'])).toEqual([
+            ['Fix all IRI and value issues of :Pump', [PUMP]]
+        ]);
+    });
+
+    it('offers to fix all issues of the file when it has more fixable results than the resource', async () => {
+        const provider = createProvider([valueResult('PendingValue', PUMP, SKOS_NOTATION), valueResult('PendingValue', VALVE, SKOS_NOTATION)]);
+
+        expect(await getFixAllActions(provider, ['PendingValue'])).toEqual([
+            ['Fix all IRI and value issues in this file', []]
+        ]);
+    });
+
+    it('offers no fix-all for a single fixable result, and counts no collisions', async () => {
+        const provider = createProvider([valueResult('PendingValue', PUMP, SKOS_NOTATION), valueResult('ValueCollision', PUMP, RDFS_COMMENT), valueResult('ValueCollision', VALVE, RDFS_COMMENT)]);
+
+        expect(await getFixAllActions(provider, ['PendingValue', 'ValueCollision'])).toEqual([]);
+    });
+
+    it('offers the source action that fixes all issues of the file when fix-all actions are asked for, as on save', async () => {
+        const provider = createProvider([valueResult('PendingValue', VALVE, SKOS_NOTATION)]);
+        const actions = await provider.provideCodeActions(mockDoc, pumpRange, { diagnostics: [], triggerKind: 1, only: vscode.CodeActionKind.SourceFixAll } as any);
+
+        expect(actions.map(action => [action.title, action.kind, action.command?.arguments])).toEqual([
+            ['Fix all IRI and value issues', TurtleCodeActionsProvider.fixAllKind, [mockDoc.uri]]
+        ]);
+    });
+
+    it('offers no fix-all source action without fixable results', async () => {
+        const provider = createProvider([valueResult('ValueCollision', VALVE, SKOS_NOTATION)]);
+        const actions = await provider.provideCodeActions(mockDoc, pumpRange, { diagnostics: [], triggerKind: 1, only: vscode.CodeActionKind.SourceFixAll } as any);
+
+        expect(actions).toEqual([]);
     });
 });

@@ -51,6 +51,13 @@ export interface IriValidationResultSource {
 	 * @returns The value; none when its template cannot make one yet.
 	 */
 	generateValue(context: IDocumentContext, result: IriValidationResult): Term | undefined;
+
+	/**
+	 * Indicates whether a result has a quick fix that writes the document, which fixing all
+	 * results applies.
+	 * @param result A result of the last validation of a document.
+	 */
+	isFixable(result: IriValidationResult): boolean;
 }
 
 /**
@@ -102,12 +109,19 @@ export class TurtleCodeActionsProvider extends TurtleFeatureProvider implements 
 	public static readonly addGeneratedValuesKind = vscode.CodeActionKind.Source.append('addGeneratedValues');
 
 	/**
+	 * The kind of the source action that fixes all IRI and value results of a document, which
+	 * `editor.codeActionsOnSave` can run.
+	 */
+	public static readonly fixAllKind = vscode.CodeActionKind.SourceFixAll.append('mentor');
+
+	/**
 	 * The kinds of code actions provided by this provider.
 	 */
 	public static readonly providedCodeActionKinds = [
 		vscode.CodeActionKind.QuickFix,
 		vscode.CodeActionKind.Refactor,
 		TurtleCodeActionsProvider.addGeneratedValuesKind,
+		TurtleCodeActionsProvider.fixAllKind,
 	];
 
 	async provideCodeActions(document: vscode.TextDocument, range: vscode.Range, actionContext: vscode.CodeActionContext): Promise<vscode.CodeAction[]> {
@@ -118,6 +132,8 @@ export class TurtleCodeActionsProvider extends TurtleFeatureProvider implements 
 			...this._provideConformingIriActions(document, actionContext),
 			...this._provideGeneratedValueActions(document, actionContext),
 			...this._provideAddGeneratedValuesAction(document, actionContext),
+			...this._provideFixAllActions(document, actionContext),
+			...this._provideFixAllSourceAction(document, actionContext),
 			...this._provideConfigurationActions(document, actionContext)
 		];
 	}
@@ -251,9 +267,68 @@ export class TurtleCodeActionsProvider extends TurtleFeatureProvider implements 
 	}
 
 	/**
+	 * Get the quick fixes that fix all IRI and value results of the resources at the range, each
+	 * with more than one, or else of the document, when it fixes more results than the quick fix of
+	 * a single result. Fixing the whole document is also the `source.fixAll.mentor` source action.
+	 * @param document An RDF document.
+	 * @param actionContext The action context with the diagnostics at the range.
+	 * @returns An array of code actions.
+	 */
+	private _provideFixAllActions(document: vscode.TextDocument, actionContext: vscode.CodeActionContext): vscode.CodeAction[] {
+		const iriResults = this._iriResults;
+		const diagnosed = iriResults ? this._getDiagnosedResults(document, actionContext).filter(({ result }) => iriResults.isFixable(result)) : [];
+
+		if (!iriResults || diagnosed.length === 0) {
+			return [];
+		}
+
+		const fixable = iriResults.getValidationResults(document.uri.toString()).filter(result => iriResults.isFixable(result));
+		const countFixable = (subject: string) => fixable.filter(result => result.focusNode?.value === subject).length;
+		const subjects = [...new Set(diagnosed.flatMap(({ result }) => result.focusNode ? [result.focusNode.value] : []))];
+		const actions: vscode.CodeAction[] = [];
+
+		for (const subject of subjects) {
+			if (countFixable(subject) > 1) {
+				const title = `Fix all IRI and value issues of ${this._toDisplayIri(diagnosed[0].context.namespaces, subject)}`;
+				const diagnostics = diagnosed.filter(({ result }) => result.focusNode?.value === subject).map(({ diagnostic }) => diagnostic);
+
+				actions.push({ kind: vscode.CodeActionKind.QuickFix, title, diagnostics, command: { title, command: 'mentor.command.fixAllIriIssues', arguments: [document.uri, subject] } });
+			}
+		}
+
+		if (actions.length === 0 && fixable.length > Math.max(...subjects.map(countFixable))) {
+			const title = 'Fix all IRI and value issues in this file';
+
+			actions.push({ kind: vscode.CodeActionKind.QuickFix, title, diagnostics: diagnosed.map(({ diagnostic }) => diagnostic), command: { title, command: 'mentor.command.fixAllIriIssues', arguments: [document.uri] } });
+		}
+
+		return actions;
+	}
+
+	/**
+	 * Get the source action that fixes all IRI and value results of a document, when it is asked
+	 * for, such as on save, and the document has results to fix.
+	 * @param document An RDF document.
+	 * @param actionContext The action context, whose requested kinds include the source action.
+	 * @returns The code action, or none.
+	 */
+	private _provideFixAllSourceAction(document: vscode.TextDocument, actionContext: vscode.CodeActionContext): vscode.CodeAction[] {
+		const kind = TurtleCodeActionsProvider.fixAllKind;
+		const iriResults = this._iriResults;
+
+		if (!actionContext.only?.contains(kind) || !iriResults?.getValidationResults(document.uri.toString()).some(result => iriResults.isFixable(result))) {
+			return [];
+		}
+
+		const title = 'Fix all IRI and value issues';
+
+		return [{ kind, title, command: { title, command: 'mentor.command.fixAllIriIssues', arguments: [document.uri] } }];
+	}
+
+	/**
 	 * Get quick fixes that write an entry into `.mentor/config.json` for an IRI result: suppress
-	 * the result, lower the severity of its shape, or exclude its shape or its shapes graph from
-	 * the document's file or folder, or the shapes graph from the workspace.
+	 * the result, or configure the validation of its shape, which offers the other entries in a
+	 * quick pick.
 	 * @param document An RDF document.
 	 * @param actionContext The action context with the diagnostics at the range.
 	 * @returns An array of code actions.

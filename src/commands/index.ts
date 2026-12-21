@@ -43,6 +43,7 @@ export { executeTriplateExample } from './triplate/execute-triplate-example';
 export { executeSparqlQueryFromString } from './sparql/execute-sparql-query-from-string';
 export { viewShaclReport } from './validation/export-shacl-report';
 export { excludeFromIndex } from './workspace/exclude-from-index';
+export { fixAllIriIssues } from './document/fix-all-iri-issues';
 export { findReferences } from './definition-tree/find-references';
 export { groupDefinitionsBySource } from './definition-tree/group-definitions-by-source';
 export { groupDefinitionsByType } from './definition-tree/group-definitions-by-type';

@@ -985,6 +985,11 @@
         "category": "Mentor"
       },
       {
+        "command": "mentor.command.fixAllIriIssues",
+        "title": "Fix All IRI and Value Issues",
+        "category": "Mentor"
+      },
+      {
         "command": "mentor.command.addValidationConfigurationEntry",
         "title": "Add Validation Configuration Entry",
         "category": "Mentor"
@@ -1387,6 +1392,10 @@
         },
         {
           "command": "mentor.command.lowerShapeSeverity",
+          "when": "false"
+        },
+        {
+          "command": "mentor.command.fixAllIriIssues",
           "when": "false"
         },
         {

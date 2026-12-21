@@ -612,6 +612,64 @@ PREFIX : <https://example.org/plant#>
 		expect(getResultRange('Tank')).toBe(`${line}:0-5`);
 	});
 
+	/**
+	 * The value shapes with an IRI shape that names equipment after its label.
+	 */
+	const NAMING_SHAPES = VALUE_SHAPES.replace('sh:targetClass plant:Equipment ;', 'sh:targetClass plant:Equipment ;\n    mint:iri [ a mint:IriShape ; mint:localPart "{rdfs:label|pascal}" ] ;');
+
+	/**
+	 * A document with a nonconforming IRI, pending values and values that do not conform.
+	 */
+	const FIX_DOCUMENT = `
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX : <https://example.org/plant#>
+
+:Pump a :Equipment ; rdfs:label "Water pump" ; skos:notation "Q-0007" ; rdfs:seeAlso <https://example.org/docs/Pump> .
+:Tank a :Vessel ; rdfs:label "Tank" ; skos:notation "Q-0043" ; rdfs:comment "Q-0042 Tank" .
+:Valve a :Equipment ; rdfs:label "Valve" ; skos:notation "X-1" .
+`;
+
+	/**
+	 * Plans the fixes of the fix document, after validating it.
+	 * @param subject The local name of the resource to fix; all when not given.
+	 * @param other The other graph of the workspace.
+	 * @returns Each fix as its resource, the IRI it is renamed to and its values, sorted by resource
+	 * and value.
+	 */
+	async function planFixes(subject?: string, other = OTHER) {
+		const { service } = createService({ shapes: NAMING_SHAPES, document: FIX_DOCUMENT, other });
+		const context = createContext();
+
+		await service.validateDocument(context);
+
+		return service.planFixes(context, subject ? `${PLANT}${subject}` : undefined)
+			.map(fix => [fix.subject.substring(PLANT.length), fix.newIri?.substring(PLANT.length), show(fix.values).sort()])
+			.sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+	}
+
+	test('plans the fixes of all resources: renamed IRIs with the values that read them, values generated in reading order', async () => {
+		expect(await planFixes()).toEqual([
+			['Pump', 'WaterPump', ['comment Q-0007 Water pump', 'seeAlso https://example.org/docs/WaterPump']],
+			['Tank', undefined, ['comment Q-0043 Tank', 'seeAlso https://example.org/docs/Tank']],
+			['Valve', undefined, ['comment Q-0044 Valve', 'notation Q-0044', 'seeAlso https://example.org/docs/Valve']],
+		]);
+	});
+
+	test('plans the fix of one resource', async () => {
+		expect(await planFixes('Tank')).toEqual([
+			['Tank', undefined, ['comment Q-0043 Tank', 'seeAlso https://example.org/docs/Tank']],
+		]);
+	});
+
+	test('does not rename a resource to an IRI that is taken, and keeps the values that read its IRI', async () => {
+		const fixes = await planFixes('Pump', `${OTHER}\n:WaterPump a :Equipment .`);
+
+		expect(fixes).toEqual([
+			['Pump', undefined, ['comment Q-0007 Water pump']],
+		]);
+	});
+
 	test('keeps values that do not conform when a resource is renamed', async () => {
 		const { service, context } = await createValueService(VALUE_DOCUMENT.replace('docs/Pump', 'docs/pump-manual'));
 
