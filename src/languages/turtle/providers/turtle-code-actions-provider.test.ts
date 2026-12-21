@@ -460,6 +460,7 @@ describe('TurtleCodeActionsProvider', () => {
                 const results = {
                     getValidationResults: () => [{ code: 'NonconformingIri', focusNode: { value: PUMP }, severity: options.severity ?? SH.Warning, message: '', expected }],
                     getResultShape: () => options.resultShape,
+                    getResultRange: () => subjectRange,
                 };
 
                 return new TurtleCodeActionsProvider(contextService as any, results as any);
@@ -582,6 +583,7 @@ describe('TurtleCodeActionsProvider generated values', () => {
         const results = {
             getValidationResults: () => [{ code, focusNode: { value: PUMP }, severity: SH.Warning, message: '', valueShape: { path: SKOS_NOTATION } }],
             getResultShape: () => undefined,
+            getResultRange: () => subjectRange,
             hasValueShapes: vi.fn(() => options.hasValueShapes ?? true),
             generateValue: vi.fn(() => 'value' in options ? options.value : generated),
         };

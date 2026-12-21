@@ -198,6 +198,7 @@ describe('DocumentLintingService IRI shapes', () => {
 			validateDocument: vi.fn(async () => results),
 			validateUnopenedDocument: vi.fn(async () => results),
 			getShapeProblems: vi.fn(async () => problems),
+			getResultRange: vi.fn((resultContext: typeof context, result: { focusNode?: { value: string } }) => result.focusNode ? resultContext.subjects.first(result.focusNode.value) : undefined),
 			clearValidationResults: vi.fn(),
 			onDidChangeShapes: vi.fn((handler: () => void) => {
 				shapesHandler = handler;
@@ -222,7 +223,7 @@ describe('DocumentLintingService IRI shapes', () => {
 		return { service, document, unopenedContext, contextService, published, set, del, iriShapes, checkUnopened, shapesHandler: () => shapesHandler!() };
 	}
 
-	it('publishes a validation result at the first place its resource is described', async () => {
+	it('publishes a validation result where the IRI shape service places it', async () => {
 		const { published } = await setup([
 			{ code: 'NonconformingIri', focusNode: { value: 'https://example.org/plant#Pump' }, severity: SH.Warning, message: 'Should be :WaterPump.' },
 		]);

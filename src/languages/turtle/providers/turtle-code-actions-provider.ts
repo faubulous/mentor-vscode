@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import type { Term } from '@rdfjs/types';
+import type { Range } from 'vscode-languageserver-types';
 import { IriValidationResult, SH, Uri } from "@faubulous/mentor-rdf";
 import { RdfSyntax, RdfToken, IToken } from '@faubulous/mentor-rdf-parsers';
 import { TermSerializer } from '@faubulous/mentor-rdf-serializers';
@@ -28,6 +29,14 @@ export interface IriValidationResultSource {
 	 * @param result A result of the last validation of a document.
 	 */
 	getResultShape(result: IriValidationResult): ResultShape | undefined;
+
+	/**
+	 * Gives where the diagnostic of a result is shown in its document.
+	 * @param context The context of the document.
+	 * @param result A result of the last validation of the document.
+	 * @returns The range; none for a result about the document.
+	 */
+	getResultRange(context: IDocumentContext, result: IriValidationResult): Range | undefined;
 
 	/**
 	 * Indicates whether value shapes apply to a document, so that values can be generated in it.
@@ -136,7 +145,7 @@ export class TurtleCodeActionsProvider extends TurtleFeatureProvider implements 
 		const result: DiagnosedResult[] = [];
 
 		for (const validationResult of this._iriResults.getValidationResults(document.uri.toString())) {
-			const range = validationResult.focusNode ? context.subjects.first(validationResult.focusNode.value) : undefined;
+			const range = this._iriResults.getResultRange(context, validationResult);
 			const start = range?.start ?? { line: 0, character: 0 };
 			const diagnostic = diagnostics.find(d => d.code === validationResult.code && d.range.start.line === start.line && d.range.start.character === start.character);
 

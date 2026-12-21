@@ -2,7 +2,8 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import * as vscode from 'vscode';
 import { IncrementalIriValidator, SH, Store } from '@faubulous/mentor-rdf';
 import { IriShapeService } from '@src/services/validation/iri-shape-service';
-import { replaceGraphQuads } from '@src/utilities/rdf';
+import { RdfDataFactory, replaceGraphQuads } from '@src/utilities/rdf';
+import { createTurtleDocument } from '@src/utilities/mocks/factories';
 import { ValidationSuppression } from '@src/services/core/configuration/validation-suppression';
 
 const SHAPE_GRAPH = 'workspace:///shapes/core.ttl';
@@ -577,6 +578,38 @@ PREFIX : <https://example.org/plant#>
 		const { service, context } = await createValueService();
 
 		expect(show(service.getRenamedValues(context, `${PLANT}Pump`, `${PLANT}WaterPump`))).toEqual(['seeAlso https://example.org/docs/WaterPump']);
+	});
+
+	/**
+	 * Gives where a result about a resource of the value document, and about a property if given,
+	 * is shown, as `line:start-end`.
+	 * @param resource The local name of the resource.
+	 * @param path The IRI of the property, for a value result.
+	 */
+	function getResultRange(resource: string, path?: string): string | undefined {
+		const { service } = createService({ shapes: VALUE_SHAPES, document: VALUE_DOCUMENT, other: OTHER });
+		const document = createTurtleDocument('file:///w/ontology.ttl');
+		const result = { code: path ? 'NonconformingValue' : 'NonconformingIri', focusNode: RdfDataFactory.namedNode(`${PLANT}${resource}`), severity: SH.Warning, message: '', valueShape: path ? { path } : undefined };
+
+		document.parse(VALUE_DOCUMENT);
+
+		const range = service.getResultRange(document, result as any);
+
+		return range ? `${range.start.line}:${range.start.character}-${range.end.character}` : undefined;
+	}
+
+	test('places a value result on the objects of its property', () => {
+		const line = VALUE_DOCUMENT.split('\n').findIndex(text => text.startsWith(':Pump'));
+		const start = VALUE_DOCUMENT.split('\n')[line].indexOf('"Q-0007"');
+
+		expect(getResultRange('Pump', 'http://www.w3.org/2004/02/skos/core#notation')).toBe(`${line}:${start}-${start + '"Q-0007"'.length}`);
+	});
+
+	test('places a result about a property without a value, or about the IRI, on the resource', () => {
+		const line = VALUE_DOCUMENT.split('\n').findIndex(text => text.startsWith(':Tank'));
+
+		expect(getResultRange('Tank', 'http://www.w3.org/2004/02/skos/core#notation')).toBe(`${line}:0-5`);
+		expect(getResultRange('Tank')).toBe(`${line}:0-5`);
 	});
 
 	test('keeps values that do not conform when a resource is renamed', async () => {

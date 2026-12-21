@@ -21,8 +21,9 @@ import { ValidationSuppression } from '@src/services/core/configuration/validati
 import { IDocumentContextService } from '@src/services/document/document-context-service.interface';
 import { IDocumentContext } from '@src/services/document/document-context.interface';
 import { DocumentLoadedStatements } from '@src/services/document/document-loaded-statements';
+import type { Range } from 'vscode-languageserver-types';
 import { RdfDataFactory } from '@src/utilities/rdf';
-import { PrefixMap } from '@src/utilities/tokens';
+import { getObjectLists, getTokenIndexAtPosition, getTokenRange, PrefixMap } from '@src/utilities/tokens';
 import { PropertyValue } from './property-value';
 import { ResultShape } from './result-shape';
 import { WorkspaceGraph } from './workspace-graph';
@@ -575,6 +576,35 @@ export class IriShapeService implements vscode.Disposable {
 		const context = Object.values(this._contextService.contexts).find(c => c.graphs.includes(graphUri));
 
 		return context?.namespaces ?? {};
+	}
+
+	/**
+	 * Gives where a result is shown in its document: a result about a value on the objects of its
+	 * property, in the first statement about the resource that states it; any other result, and one
+	 * about a property without a value, on the first statement about the resource.
+	 * @param context The context of the document.
+	 * @param result A result of the last validation of the document.
+	 * @returns The range; none for a result about the document, or a resource it does not describe.
+	 */
+	getResultRange(context: IDocumentContext, result: IriValidationResult): Range | undefined {
+		const focusNode = result.focusNode?.value;
+		const path = result.valueShape?.path;
+		const subjectRanges = focusNode ? context.subjects.getRanges(focusNode) : [];
+
+		if (path && context.isTokenized()) {
+			const tokens = context.tokens;
+
+			for (const subjectRange of subjectRanges) {
+				const subjectIndex = getTokenIndexAtPosition(tokens, subjectRange.start);
+				const objects = subjectIndex >= 0 ? getObjectLists(tokens, context.namespaces, subjectIndex).find(list => list.predicate === path) : undefined;
+
+				if (objects) {
+					return { start: getTokenRange(tokens[objects.startIndex]).start, end: getTokenRange(tokens[objects.endIndex]).end };
+				}
+			}
+		}
+
+		return subjectRanges[0];
 	}
 
 	/**

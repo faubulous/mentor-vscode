@@ -591,13 +591,14 @@ export class DocumentLintingService implements vscode.Disposable {
 	}
 
 	/**
-	 * Create the diagnostic of an IRI validation result, at the first place the resource is
-	 * described, or at the start of the document for a result about the document.
+	 * Create the diagnostic of an IRI validation result, where {@link IriShapeService.getResultRange}
+	 * places it: on the value a result is about, else on the first place the resource is described,
+	 * or at the start of the document for a result about the document.
 	 * @param context The document context.
 	 * @param result The validation result.
 	 */
 	private _createIriResultDiagnostic(context: IDocumentContext, result: IriValidationResult): vscode.Diagnostic {
-		const range = result.focusNode ? context.subjects.first(result.focusNode.value) : undefined;
+		const range = this._iriShapes?.getResultRange(context, result);
 		const diagnostic = new vscode.Diagnostic(this._toVscodeRange(range), result.message, ShaclDiagnosticsMapper.getDiagnosticSeverity(result.severity));
 
 		diagnostic.code = result.code;

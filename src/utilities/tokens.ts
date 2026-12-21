@@ -38,6 +38,26 @@ export interface PrefixDefinition {
 }
 
 /**
+ * The objects of one property in a statement, by the indexes of their tokens.
+ */
+export interface ObjectList {
+	/**
+	 * The IRI of the property.
+	 */
+	readonly predicate: string;
+
+	/**
+	 * The index of the first token of the first object.
+	 */
+	readonly startIndex: number;
+
+	/**
+	 * The index of the last token of the last object.
+	 */
+	readonly endIndex: number;
+}
+
+/**
 * Gets the position of a token in a document.
 * @param token A token.
 * @returns The position of the token.
@@ -397,6 +417,103 @@ export function getStatementEndIndex(tokens: IToken[], subjectIndex: number): nu
 	}
 
 	return tokens.length - 1;
+}
+
+/**
+ * Get the index of the last token of a statement before the `.` that ends it: its last object, or
+ * a `;` after it.
+ * @param tokens The document tokens.
+ * @param subjectIndex The index of the subject token.
+ * @returns The index of the last token of the statement that is not its `.`.
+ */
+export function getStatementContentEndIndex(tokens: IToken[], subjectIndex: number): number {
+	const endIndex = getStatementEndIndex(tokens, subjectIndex);
+
+	return tokens[endIndex]?.tokenType.name === RdfToken.PERIOD.name ? endIndex - 1 : endIndex;
+}
+
+/**
+ * Get the object lists of the properties of the statement a subject starts, in the order of the
+ * statement. Those of nested blank nodes, collections and annotations are skipped, and so are
+ * properties that are not written as IRIs.
+ * @param tokens The document tokens.
+ * @param prefixes The prefixes the document declares.
+ * @param subjectIndex The index of the subject token.
+ * @returns The object lists.
+ */
+export function getObjectLists(tokens: IToken[], prefixes: PrefixMap, subjectIndex: number): ObjectList[] {
+	const lastIndex = getStatementContentEndIndex(tokens, subjectIndex);
+	const lists: ObjectList[] = [];
+	let index = subjectIndex + 1;
+
+	while (index <= lastIndex) {
+		if (tokens[index].tokenType.name === RdfToken.SEMICOLON.name) {
+			index++;
+			continue;
+		}
+
+		const predicate = tokens[index].tokenType.name === RdfToken.A.name ? RDF.type : getIriFromToken(prefixes, tokens[index]);
+		const endIndex = getObjectListEndIndex(tokens, index + 1, lastIndex);
+
+		if (predicate && endIndex > index) {
+			lists.push({ predicate, startIndex: index + 1, endIndex });
+		}
+
+		index = endIndex + 1;
+	}
+
+	return lists;
+}
+
+/**
+ * Get the index of the last token of the objects of a property: the token before the `;` that
+ * ends them at the level of the statement, or the last token of the statement.
+ * @param tokens The document tokens.
+ * @param startIndex The index of the first token after the predicate.
+ * @param lastIndex The index of the last token of the statement before its `.`.
+ * @returns The index.
+ */
+function getObjectListEndIndex(tokens: IToken[], startIndex: number, lastIndex: number): number {
+	let depth = 0;
+
+	for (let index = startIndex; index <= lastIndex; index++) {
+		const type = tokens[index].tokenType.name;
+
+		if (type === RdfToken.SEMICOLON.name && depth === 0) {
+			return index - 1;
+		}
+
+		depth += getNestingChange(type);
+	}
+
+	return lastIndex;
+}
+
+/**
+ * Get how a token changes the nesting of a statement: a blank node property list, a collection,
+ * an annotation, a triple term, a reified triple or a formula opens or closes there.
+ * @param tokenType The name of the token type.
+ * @returns `1` for a token that opens a nested part, `-1` for one that closes it, else `0`.
+ */
+function getNestingChange(tokenType: string): number {
+	switch (tokenType) {
+		case RdfToken.LBRACKET.name:
+		case RdfToken.LPARENT.name:
+		case RdfToken.OPEN_ANNOTATION.name:
+		case RdfToken.OPEN_TRIPLE_TERM.name:
+		case RdfToken.OPEN_REIFIED_TRIPLE.name:
+		case RdfToken.LCURLY.name:
+			return 1;
+		case RdfToken.RBRACKET.name:
+		case RdfToken.RPARENT.name:
+		case RdfToken.CLOSE_ANNOTATION.name:
+		case RdfToken.CLOSE_TRIPLE_TERM.name:
+		case RdfToken.CLOSE_REIFIED_TRIPLE.name:
+		case RdfToken.RCURLY.name:
+			return -1;
+		default:
+			return 0;
+	}
 }
 
 /**
